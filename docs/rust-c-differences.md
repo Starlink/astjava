@@ -540,6 +540,40 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: has its own messages, with the same statuses.
 - Java: as C, the public constructor giving the public function's message.
 
+### The directions of a loaded IntraMap
+
+- C: `astLoadIntraMap` leaves TranForward and TranInverse to the Mapping part of the dump (`Fwd` and `Inv`); the registered function's AST__NOFWD and AST__NOINV flags decide them only when an IntraMap is made (`astInitIntraMap`).
+- Rust: `has_forward` and `has_inverse` read the transformation's flags each time, so a dump whose `Fwd` or `Inv` disagrees with them reads back with the transformation's directions.
+- Java: as C.
+
+### Registering a transformation function a second time
+
+- C: `IntraReg` accepts a second registration of a name only if the numbers of coordinates, the function, the flags and the purpose, author and contact strings are all the same, and otherwise reports AST__MRITF.
+  Its table is process-wide.
+- Rust: `IntraRegistry::register` accepts a second registration of the same `Arc`, whatever else differs; the registry belongs to a Channel.
+- Java: as C, comparing the Transformer object as C compares the function pointer.
+  Functions are registered with a Channel for its reads, and the process-wide table holds the Transformer of each IntraMap made in the process, weakly; a read looks in the Channel's first.
+  The process-wide names are made from identity hash codes, which two Transformers may share, so where C would refuse a name held by another function, making an IntraMap takes the next free name instead (`#1`, `#2`, ... added); the same Transformer with other details is still AST__MRITF.
+
+### Concurrent calls of an IntraMap's transformation function
+
+- C: `Transform` (`intramap.c`) holds `LOCK_MUTEX2` around each call of a registered function, so no two run at once; jniast's calls were serialised too, through its global `AstLock`.
+- Rust: holds no lock, and requires `IntraTransform: Send + Sync`.
+- Java: holds no lock; the Javadoc of Transformer and IntraMap says a Transformer must be thread-safe, since copies of an IntraMap share it (a user decision).
+
+### The numbers of coordinates `astLoadIntraMap` checks
+
+- **C quirk**: `astLoadIntraMap` compares the numbers of input and output coordinates the Mapping class's `GetNin` and `GetNout` give, which take account of the Invert attribute already loaded, with those registered.
+  An inverted IntraMap of a function with different numbers of inputs and outputs therefore cannot be read back: AST__BADNI (probe `src/test/resources/probes/intramap_load_probe.c`, case `inverted`).
+- Rust: `IntraMap::from_node` does not compare the numbers of coordinates with the transformation's.
+- Java: as C.
+
+### The status of an error from an IntraMap's transformation function
+
+- C: `Transform` (`intramap.c`) keeps the status the function set; jniast's `tranWrap` sets AST__ITFER for any exception the Transformer throws or any result of the wrong shape.
+- Rust: keeps the code of the error the transformation returns.
+- Java: AST__ITFER, as jniast, with the Transformer's exception as the cause.
+
 ## Units
 
 Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follows C in each.
