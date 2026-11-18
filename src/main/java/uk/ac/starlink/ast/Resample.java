@@ -46,6 +46,9 @@ final class Resample {
 
     private final Mapping.Interpolator interp;
 
+    /** The flags, which a caller's interpolation function is given. */
+    private final ResampleFlags resampleFlags;
+
     /** The flags as C's integer. */
     private final int flags;
 
@@ -67,6 +70,7 @@ final class Resample {
             PixelArray in,
             PixelArray inVar,
             Mapping.Interpolator interp,
+            ResampleFlags resampleFlags,
             int flags,
             double tol,
             int maxpix,
@@ -82,6 +86,7 @@ final class Resample {
         this.in = in;
         this.inVar = inVar;
         this.interp = interp;
+        this.resampleFlags = resampleFlags;
         this.flags = flags;
         this.tol = tol;
         this.maxpix = maxpix;
@@ -225,6 +230,7 @@ final class Resample {
                 in,
                 usevar ? inVar : null,
                 interp,
+                flags,
                 iflags,
                 tol,
                 maxpix,
@@ -574,7 +580,20 @@ final class Resample {
         }
 
         int result = ResampleInterpolators.interpolate(
-                interp, method, cls, lbndIn, ubndIn, in, inVar, npoint, offset, ptrIn, flags, out, outVar);
+                interp,
+                method,
+                cls,
+                lbndIn,
+                ubndIn,
+                in,
+                inVar,
+                npoint,
+                offset,
+                ptrIn,
+                flags,
+                resampleFlags,
+                out,
+                outVar);
 
         if (conserve) {
             conserveFlux(factor, npoint, offset);
