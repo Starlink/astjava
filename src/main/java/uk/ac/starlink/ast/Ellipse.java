@@ -665,4 +665,35 @@ public class Ellipse extends Region {
         }
         return null;
     }
+
+    // ------------------------------------------------------------------
+    // Simplification
+    // ------------------------------------------------------------------
+
+    /**
+     * Simplifies the Ellipse (C's {@code Simplify}, ellipse.c): after the Region-generic
+     * simplification, the Ellipse is fitted in its current Frame, about its centre transformed
+     * there, with a Circle ({@link Circle#bestCircle}) and, failing that, an Ellipse ({@link
+     * #bestEllipse}); the first fit whose boundary holds every point of the Ellipse's boundary mesh
+     * in that Frame, within the uncertainty, is the result. The fit is made whatever the Mapping
+     * from the base to the current Frame, a UnitMap included, as C makes it. A new Region takes
+     * this Ellipse's Negated, Closed, MeshSize, FillFactor and Adaptive values, and has no
+     * uncertainty if this one has none set.
+     */
+    @Override
+    @SuppressWarnings({"ReferenceEquality", "PMD.CompareObjectsWithEquals"}) // C compares the pointers.
+    Mapping simplifyStep() {
+        Region nw = parentSimplify();
+        boolean simpler = nw != this;
+        Region fit = Circle.fittedCircleOrEllipse(this, nw);
+        if (fit != null) {
+            nw = fit;
+            simpler = true;
+        }
+        if (simpler) {
+            nw.regOverlay(this, true);
+            return nw;
+        }
+        return this;
+    }
 }
