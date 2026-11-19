@@ -1,8 +1,10 @@
 package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -16,20 +18,48 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * holding no Region gives itself (mapping.c, C's {@code astClone}). A container replaces a
  * component that comes back as a Frame with a UnitMap: a CmpMap and a TranMap every such
  * component, so also a plain Frame or a FrameSet component that was already there when the other
- * component changed (cmpmap.c, tranmap.c); a SwitchMap and a FrameSet only a component that
- * changed (switchmap.c, frameset.c). A CmpFrame or a FrameSet that changed is a copy whose
- * unchanged components are the original's own Objects (cmpframe.c, frameset.c), so that an
- * attribute set through the result is seen in the original.
+ * component changed (cmpmap.c, tranmap.c); a SwitchMap (its routes and both selectors), a RateMap
+ * and a FrameSet only a component that changed (switchmap.c, ratemap.c, frameset.c), which includes
+ * a FrameSet holding a Region, since C's {@code astIsAFrame} is true of a FrameSet. A CmpFrame or a
+ * FrameSet that changed is a copy whose unchanged components are the original's own Objects
+ * (cmpframe.c, frameset.c), so that an attribute set through the result is seen in the original.
  *
  * <p>Each case writes the lines the probe writes and compares them with C's exactly: the dump of
  * the Mapping ({@code in}), the dump of the result ({@code out}), whether the result is the Mapping
  * itself ({@code same}), and for a CmpFrame or a FrameSet whether each component of the result is
- * the original's own. The probe's cases whose names start with {@code selectormap} need SelectorMap
- * and are not made here.
+ * the original's own. A SelectorMap removes no Regions (selectormap.c installs no {@code
+ * RemoveRegions}), so it is itself, and a SwitchMap with one as its selector removes the Regions of
+ * its routes only.
  */
 class RemoveRegionsTest {
 
     private static final Map<String, String> PROBE = ProbeOutput.load("remove_regions_extra_probe");
+
+    /** The names of the probe's cases, in the probe's order. */
+    private static final List<String> CASES = Arrays.asList(
+            "region_alone",
+            "frame_alone",
+            "no_regions_cmpmap",
+            "no_regions_frameset",
+            "cmpmap_frame_beside_region",
+            "tranmap_frame_beside_region",
+            "tranmap_frameset_beside_region",
+            "switchmap_region_route",
+            "switchmap_frame_route",
+            "switchmap_no_regions",
+            "switchmap_inverse_selector_region",
+            "switchmap_inverse_selector_is_region",
+            "switchmap_frameset_route",
+            "ratemap_frameset",
+            "frameset_region_frame",
+            "frameset_region_in_cmpmap",
+            "frameset_region_map",
+            "frameset_frame_map",
+            "cmpframe_two_regions",
+            "cmpframe_shared_component",
+            "cmpframe_no_regions",
+            "selectormap_alone",
+            "selectormap_switchmap");
 
     private static final double[] SHIFT = {100.0, 100.0};
 
@@ -96,6 +126,7 @@ class RemoveRegionsTest {
     }
 
     private static void check(String name, Out out) {
+        assertTrue(CASES.contains(name), name + " is not in CASES");
         assertEquals(PROBE.get(name), out.toString(), name);
     }
 
@@ -206,6 +237,46 @@ class RemoveRegionsTest {
     }
 
     @Test
+    void aSwitchMapRemovesRegionsFromItsInverseSelector() {
+        Mapping inv = pickFirst();
+        inv.invert();
+        check(
+                "switchmap_inverse_selector_region",
+                new SwitchMap(null, new CmpMap(inv, box2(0.0, 10.0), true), new Mapping[] {
+                    new ZoomMap(2, 2.0), new ZoomMap(2, 3.0)
+                }));
+    }
+
+    @Test
+    void aSwitchMapTurnsAnInverseSelectorRegionIntoAUnitMap() {
+        check(
+                "switchmap_inverse_selector_is_region",
+                new SwitchMap(
+                        null,
+                        new Interval(frame(1, null), new double[] {0.0}, new double[] {10.0}, null),
+                        new Mapping[] {new ZoomMap(1, 2.0), new ZoomMap(1, 3.0)}));
+    }
+
+    /** A FrameSet from PIX to SKY whose Mapping is a Box. */
+    private static FrameSet frameSetWithRegion() {
+        FrameSet fs = new FrameSet(frame(2, "PIX"));
+        fs.addFrame(FrameSet.AST__BASE, box2(0.0, 10.0), frame(2, "SKY"));
+        return fs;
+    }
+
+    /** C's {@code astIsAFrame} is true of a FrameSet, so its Mapping is lost: a C quirk, kept. */
+    @Test
+    void aSwitchMapTurnsAChangedFrameSetRouteIntoAUnitMap() {
+        check("switchmap_frameset_route", switch2(pickFirst(), new ZoomMap(2, 2.0), frameSetWithRegion()));
+    }
+
+    /** C's {@code astIsAFrame} is true of a FrameSet, so its Mapping is lost: a C quirk, kept. */
+    @Test
+    void aRateMapTurnsAChangedFrameSetIntoAUnitMap() {
+        check("ratemap_frameset", new RateMap(frameSetWithRegion(), 1, 1));
+    }
+
+    @Test
     void aRegionAsAFrameOfAFrameSetBecomesItsFrame() {
         FrameSet fs = new FrameSet(frame(2, "PIX"));
         fs.addFrame(FrameSet.AST__BASE, new ZoomMap(2, 2.0), box2(0.0, 10.0));
@@ -257,10 +328,22 @@ class RemoveRegionsTest {
         check("cmpframe_no_regions", cmpFrameCase(new CmpFrame(frame(2, null), frame(1, null))));
     }
 
+    private static SelectorMap selectorOfTwoBoxes() {
+        return new SelectorMap(new Region[] {box2(0.0, 1.0), box2(2.0, 3.0)}, AstObject.AST__BAD);
+    }
+
+    @Test
+    void aSelectorMapKeepsItsRegions() {
+        check("selectormap_alone", selectorOfTwoBoxes());
+    }
+
+    @Test
+    void aSwitchMapKeepsTheRegionsOfItsSelectorMap() {
+        check("selectormap_switchmap", switch2(selectorOfTwoBoxes(), box2(0.0, 1.0), new ZoomMap(2, 3.0)));
+    }
+
     @Test
     void probeCasesAreAllCovered() {
-        List<String> names = new ArrayList<>(PROBE.keySet());
-        names.removeIf(n -> n.startsWith("selectormap"));
-        assertEquals(17, names.size(), names.toString());
+        assertEquals(CASES, new ArrayList<>(PROBE.keySet()));
     }
 }
