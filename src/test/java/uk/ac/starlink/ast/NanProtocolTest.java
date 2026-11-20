@@ -186,6 +186,32 @@ class NanProtocolTest {
     }
 
     @Test
+    void nanProtocolNormmap() {
+        // A plain Frame's normalisation does nothing, so this tests the per-point copy and the
+        // (empty) normalisation.
+        NormMap map = new NormMap(new Frame(2));
+        double[][] rows = new double[32][];
+        for (int i = 0; i < 32; i++) {
+            rows[i] = new double[] {i, -i};
+        }
+        rows[3][0] = BAD;
+        rows[9][1] = Double.NaN;
+        assertNanProtocolMatchesTransform(map, fromRows(rows), 32, true, 0.0);
+    }
+
+    @Test
+    void nanProtocolUnitnormmap() {
+        UnitNormMap map = new UnitNormMap(2, new double[] {0.0, 0.0});
+        double[][] rows = new double[32][];
+        for (int i = 0; i < 32; i++) {
+            rows[i] = new double[] {i + 1, (i + 1) * 0.5};
+        }
+        rows[5][0] = BAD;
+        rows[7][1] = Double.NaN;
+        assertNanProtocolMatchesTransform(map, fromRows(rows), 32, true, 1e-14);
+    }
+
+    @Test
     void nanProtocolLutmap() {
         // A 5-entry table covering x in [0, 4].
         LutMap map = new LutMap(new double[] {10.0, 12.0, 14.0, 16.0, 18.0}, 0.0, 1.0);

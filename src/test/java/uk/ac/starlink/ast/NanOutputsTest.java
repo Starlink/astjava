@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
  * NaN input is taken to be bad. Each Mapping is given points with a NaN on one input axis at a
  * time, and transformed in each direction it defines.
  *
- * <p>The Rust test's UnitNormMap is a class not yet ported. A DssMap, which the Rust test lacks (its
+ * <p>A DssMap, which the Rust test lacks (its
  * constructor is crate-private, as C's is protected), is read from the C fixture.
  */
 class NanOutputsTest {
@@ -50,6 +50,7 @@ class NanOutputsTest {
         m.put("MathMap", new MathMap(2, 2, new String[] {"y1=x1", "y2=x2*2"}, new String[] {"x1=y1", "x2=y2/2"}));
         m.put("TranMap", new TranMap(new ZoomMap(2, 2.0), new UnitMap(2)));
         m.put("PolyMap", new PolyMap(2, 2, 2, new double[] {1.0, 1.0, 1.0, 0.0, 2.0, 2.0, 0.0, 1.0}, 0, null));
+        m.put("UnitNormMap", new UnitNormMap(2, new double[] {0.5, 0.5}));
         return m;
     }
 

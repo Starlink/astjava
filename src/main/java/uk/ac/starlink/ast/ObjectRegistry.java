@@ -68,6 +68,8 @@ final class ObjectRegistry {
                 return MathMap::new;
             case "MatrixMap":
                 return MatrixMap::new;
+            case "NormMap":
+                return NormMap::new;
             case "NullRegion":
                 return NullRegion::new;
             case "PcdMap":
@@ -122,6 +124,8 @@ final class ObjectRegistry {
                 return TranMap::new;
             case "UnitMap":
                 return UnitMap::new;
+            case "UnitNormMap":
+                return UnitNormMap::new;
             case "WcsMap":
                 return WcsMap::new;
             case "WinMap":

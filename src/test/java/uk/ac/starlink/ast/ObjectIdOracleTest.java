@@ -26,13 +26,15 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * frame}, {@code skyframe}, {@code frameset}, {@code frameset_frame_id}, {@code
  * frameset_part_ids}, {@code cmpframe}, {@code fitschan}, {@code cmpmap_unsimplifiable}, {@code
  * tranmap}, {@code ratemap}, {@code circle}, {@code cmpregion}, {@code cmpregion_part_ids},
- * {@code prism}, {@code prism_part_ids}, {@code selectormap} and {@code selectormap_part_ids}.
+ * {@code prism}, {@code prism_part_ids}, {@code selectormap}, {@code selectormap_part_ids} and
+ * {@code normmap}: every case of the file.
  * {@code simplify} returns the ZoomMap itself, as C's {@code astSimplify} returns a Mapping it cannot simplify, recording it as
  * simplified, and a CmpMap shares its components, as C's does, so the Rust test's exclusions for
  * copies do not arise for them. A case whose dump differs from C's is listed in {@link #EXCLUDED},
  * and {@code excluded_cases_still_differ} fails when it matches. A SelectorMap copies its Regions,
  * as C's does, so their IDs are not in its dump, and {@code selectormap_part_ids}, which the Rust
- * test excludes, matches C. The remaining cases need NormMap, which is not in jniast.
+ * test excludes, matches C. A NormMap holds the Frame it is given, as C's {@code astClone} does,
+ * so the Frame's ID is in its dump.
  */
 class ObjectIdOracleTest {
 
@@ -63,7 +65,8 @@ class ObjectIdOracleTest {
             "prism",
             "prism_part_ids",
             "selectormap",
-            "selectormap_part_ids");
+            "selectormap_part_ids",
+            "normmap");
 
     /** The cases whose dump differs from C's, with the reason. */
     private static final String[][] EXCLUDED = {};
@@ -201,6 +204,11 @@ class ObjectIdOracleTest {
                 TranMap t = new TranMap(zoom(2.0, "a"), zoom(3.0, "b"));
                 t.setID("t");
                 return t;
+            }
+            case "normmap": {
+                NormMap n = new NormMap(frame(2, "nf"));
+                n.setID("n");
+                return n;
             }
             case "ratemap": {
                 RateMap r = new RateMap(zoom(2.0, "rz"), 1, 1);

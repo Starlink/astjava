@@ -17,8 +17,6 @@ import uk.ac.starlink.ast.testsupport.Fixtures;
  * Translation of Rust {@code tests/test_map_split.rs}. Rust's {@code map_split_zero_based} is the
  * package-private {@code mapSplit(int[])}, C's protected {@code astMapSplit} with zero-based
  * indices, and Rust's public {@code map_split} is jniast's {@code mapSplit(int[], int[])}.
- *
- * <p>The {@code normmap_*} tests need a class not yet ported.
  */
 class MapSplitTest {
 
@@ -763,5 +761,41 @@ class MapSplitTest {
         assertEquals(1, s.map.getNin());
         assertEquals(1, s.map.getNout());
         assertNull(split(rm, 1));
+    }
+
+    // ------------------------------------------------------------------
+    // NormMap
+    // ------------------------------------------------------------------
+
+    @Test
+    void normmapSplitPicksAxes() {
+        MapSplit s = split(new NormMap(new Frame(3)), 0, 2);
+        assertNotNull(s);
+        assertArrayEquals(new int[] {0, 2}, s.outputs);
+        assertEquals(2, s.map.getNin());
+        assertEquals(2, s.map.getNout());
+    }
+
+    @Test
+    void normmapSplitFullInputsViaDefault() {
+        MapSplit s = split(new NormMap(new Frame(3)), 0, 1, 2);
+        assertNotNull(s);
+        assertArrayEquals(new int[] {0, 1, 2}, s.outputs);
+        assertEquals(3, s.map.getNin());
+    }
+
+    /**
+     * normmap.c {@code MapSplit} calls the parent's first (AST__AXIIN for an index out of range)
+     * and then picks the Frame's axes, which refuses a repeated axis (AST__SELIN).
+     */
+    @Test
+    void normmapSplitRefusesOutOfRangeAndRepeatedAxes() {
+        NormMap nm = new NormMap(new Frame(3));
+        assertEquals(
+                AstException.AST__AXIIN,
+                assertThrows(AstException.class, () -> split(nm, 3)).getStatus());
+        assertEquals(
+                AstException.AST__SELIN,
+                assertThrows(AstException.class, () -> split(nm, 0, 0)).getStatus());
     }
 }

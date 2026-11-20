@@ -13,6 +13,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `selectormap_merge` | none | Two equal 1-D SelectorMaps in series simplify to a UnitMap |
 | `tab_missing_table` | none, or `first` | Reading a `-TAB` header whose table is missing annuls a UnitMap twice |
 | `switchmap_selector` | none | SwitchMap converts selector values outside the `int` range to `int` |
+| `unitnormmap_bad_centre` | none | A UnitNormMap with a bad centre writes outside its output |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 

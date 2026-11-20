@@ -641,6 +641,48 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: reads the terms of an owned WinMap, so nothing changes.
 - Java: the merged DssMap is C's, but Java sets back the WinMap's Invert attribute as it was, set or unset, whether or not the two merge, so the WinMap keeps Invert 1 (`DssMapTest.aMergeLeavesTheWinmapAsItWas`); after a failed merge the two differ only in what `test("Invert")` gives afterwards.
 
+### A NormMap holds the Frame it is given
+
+- C: `astInitNormMap` (`normmap.c`) takes a clone of the Frame (`astClone`), so a change made later through the caller's pointer changes the NormMap, and the Frame keeps its ID in the NormMap's dump.
+- Rust: `NormMap::new` takes ownership of the Frame, so the caller cannot change it afterwards.
+- Java: as C; the NormMap holds the Frame and marks it shared (`ObjectIdOracleTest`, case `normmap`, where the Frame's ID is in C's dump).
+
+### Loading a NormMap or UnitNormMap whose numbers of inputs and outputs do not fit
+
+- C: `astLoadNormMap` stores the Frame item and the Nin and Nout the Mapping loader read, with no check (`normmap.c`); without a Frame, or with an Object that is not a Frame, the transformation fails; with Nin equal to Nout but more than the Frame's axes it transforms, `astNorm` normalising only the Frame's axes, but `MapMerge` replaces a NormMap of a plain Frame, or of a Frame that simplifies, with a Mapping of the Frame's axes, and `MapSplit` picks the Frame's axes by input number; with fewer, `astNorm` reads and writes beyond the values of a point; and with Nin and Nout different, `Transform` copies as many values as a point has (Nin forward, Nout in the inverse) into the outputs, writing beyond them or leaving some unwritten.
+  `astLoadUnitNormMap` refuses only a UnitNormMap of no inputs (AST__LDERR) and stores the Nout it read (`unitnormmap.c`): with Nout less than Nin the forward transformation writes beyond the last output and the inverse reads beyond the last input; with Nout equal to Nin the forward transformation's norm overwrites the last component of the unit vector and the inverse takes that component as the norm; with Nout more than Nin + 1 the forward transformation leaves the outputs between the unit vector and the norm unwritten and the inverse ignores those inputs.
+  The hardening PR (Starlink/ast #104, at `1d0714fb`) refuses all of these when loading.
+- Rust: `NormMap::from_node` refuses a missing Frame and takes its numbers of inputs and outputs from the Frame, ignoring Nin and Nout; `UnitNormMap::from_node` makes the UnitNormMap of Nin centre values, so Nout is ignored, and no inputs is AST__BADSM from its constructor.
+- Java: refuses each with AST__LDERR (no inputs with C's message), so that no NormMap or UnitNormMap whose counts do not fit is made, rather than ignoring the numbers the description gives, as Rust does.
+
+### The tolerance of UnitNormMap's merges
+
+- C: `MakeMergedMap` (`unitnormmap.c`) compares centres, and a WinMap's scales with 1, with the file's own `EQUAL` macro, `|a - b| <= 1.0E9 * max((|a| + |b|) * DBL_EPSILON, DBL_MIN)`, not `astEQUAL` (1.0E5 epsilons, at least 1.0E-12), which only `Equal` uses.
+  A UnitNormMap followed by the inverse of one whose centre is 2.0E-7 away cancels to a UnitMap, and a WinMap of scale 1.00000001 before a UnitNormMap is absorbed into its centre (probe `src/test/resources/probes/normmap_probe.c`, cases `unm_simplify_near_centres` and `unm_simplify_win_near_unit`).
+- Rust: `make_merged_map` and `try_merge_into_unitnormmap` compare with `ast_equal`, C's `astEQUAL`, so neither pair merges into what C gives.
+- Java: as C.
+
+### A UnitNormMap with a bad centre
+
+- **C bug**: the bad-centre branch of `Transform` (`unitnormmap.c:1017`) indexes its output `ptr_out[ point ][ coord_out ]`, the indices exchanged, so when the numbers of points and outputs differ it reads or writes outside the arrays and leaves outputs unwritten (`docs/c-library-bugs.md`, "A UnitNormMap with a bad centre writes outside its output").
+- Rust: every output of every point is bad, which is what the code means.
+- Java: as Rust.
+
+### Multiply-adds contracted in a UnitNormMap's arithmetic
+
+- **C quirk**, the Rust repository's "`UnitNormMap`'s zero-norm guard is defeated by compiler multiply-add contraction": a compiler allowed to contract a multiply and an add into a fused multiply-add, as Apple clang is by default when it optimises, does so in `unitnormmap.c`'s inverse, `in*norm + centre`, and in `winmap.c`'s `x*b + a`.
+  The pinned library built for release on macOS AArch64 then gives values a few units in the last place away from the unfused ones, and, where an inverse reconstructs exactly the centre of the next UnitNormMap (fixture `neg_unitnormmap_inv_fwd_diffcentre` at its zero sample), a unit vector made of the rounding residue where the unfused arithmetic gives a bad unit vector and a zero norm (probe `src/test/resources/probes/normmap_probe.c`, built against both a default and a `-ffp-contract=off` library; the rows that differ are listed in `src/test/resources/deferred/oracle-rows.txt`).
+  The library built unoptimised (as the phase 8 C build is) does not contract them and gives the unfused values.
+- Rust: never contracts, so it gives the unfused values.
+- Java: never contracts, so it gives the unfused values; the listed probe rows are compared with the library built with `-ffp-contract=off`.
+
+### NormMap and UnitNormMap merges leave Invert attributes set
+
+- C: `MapMerge` (`normmap.c`) sets the nominated NormMap's Invert attribute to the value the list applies it with and puts it back with `astSetInvert( map, map_inv )`; `MapMerge` (`unitnormmap.c`) does the same to both Mappings of each pair it offers to `MakeMergedMap`, before either is annulled.
+  Each attribute ends with the value it had, but set, where it may have been unset.
+- Rust: holds the Mappings with the attribute unset and passes the list's values alongside.
+- Java: NormMap's merge neither reads nor changes the attribute, since nothing in it depends on the direction; UnitNormMap's restores each attribute as it was, set or unset, so the two differ from C only in what `test("Invert")` gives afterwards.
+
 ## Units
 
 Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follows C in each.

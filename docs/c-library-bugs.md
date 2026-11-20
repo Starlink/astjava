@@ -20,6 +20,7 @@ An entry is removed when an upstream commit fixes the bug; the commit that remov
 - [Two equal 1-D SelectorMaps in series simplify to a UnitMap](#two-equal-1-d-selectormaps-in-series-simplify-to-a-unitmap)
 - [Reading a `-TAB` header whose table is missing annuls a UnitMap twice](#reading-a--tab-header-whose-table-is-missing-annuls-a-unitmap-twice)
 - [SwitchMap converts selector values outside the `int` range to `int`](#switchmap-converts-selector-values-outside-the-int-range-to-int)
+- [A UnitNormMap with a bad centre writes outside its output](#a-unitnormmap-with-a-bad-centre-writes-outside-its-output)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
 ## Open
@@ -120,6 +121,15 @@ An entry is removed when an upstream commit fixes the bug; the commit that remov
 - Java: converts as C does (`SwitchMap.routeIndex`), with Java's defined conversion, which leaves every such value outside the routes; `docs/rust-c-differences.md`, "A SwitchMap selector value beyond the range of `int`".
 - Rust: its quirks file has the same bug ("SwitchMap converts its selector to `int` without a range check"); the Rust port compares the rounded value with the route range before converting.
 - Reproducer: `switchmap_selector`: `switchmap.c:1737:22: runtime error: -1e+30 is outside the range of representable values of type 'int'` and `switchmap.c:1737:45: runtime error: signed integer overflow: -2147483648 - 1 cannot be represented in type 'int'`, and the same pairs at 1796, 1815 and 499.
+
+### A UnitNormMap with a bad centre writes outside its output
+
+- C location: `unitnormmap.c` `Transform`, whose branch for a centre with a bad coordinate sets `ptr_out[ point ][ coord_out ] = AST__BAD` at 1017 (1025 at `1d0714fb`).
+- What happens: the indices are exchanged, the first of `ptr_out` being the coordinate and the second the point, so the loop over every point and output coordinate reads row pointers beyond the last output coordinate when there are more points than output coordinates, and writes beyond the end of a coordinate's array when there are more output coordinates than points.
+- Consequence: a UnitNormMap whose centre holds `AST__BAD` (which the public constructor accepts, and which a null centre gives) corrupts memory or crashes when it transforms a number of points other than its number of outputs; when the numbers are equal it does make every output bad, as the code means to.
+- Java: every output of every point is bad (`UnitNormMap.transformInto`); `docs/rust-c-differences.md`, "A UnitNormMap with a bad centre".
+- Rust: its `docs/audits/mapping-c-parity.md` notes "C's bad-center branch indexes `ptr_out[point][coord]`, a C defect", not its quirks file; the Rust port makes every output bad.
+- Reproducer: `unitnormmap_bad_centre` (a 1-D UnitNormMap with a bad centre transforming three points): `AddressSanitizer: heap-buffer-overflow ... READ of size 8 ... in Transform unitnormmap.c:1017`.
 
 ## C quirks recorded with the differences from Rust
 

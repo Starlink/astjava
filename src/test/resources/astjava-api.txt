@@ -1,0 +1,10 @@
+# The public and protected API of the public classes of this library that jniast lacks, in the
+# format of jniast-api.txt: <Class>|<kind>|<modifiers>|<type>|<name>(<parameter types>), sorted.
+# Each class's API is what jniast's generator (JMaker.pm) would make from the C prologue (the
+# spec's "Decisions already made"). JniastApiTest fails on a public class in neither this file
+# nor jniast-api.txt, on a public or protected member of a class listed here that is not listed,
+# and on a listed member that does not exist.
+NormMap|constructor|public||<init>(Frame)
+NormMap|type|public|class|NormMap
+UnitNormMap|constructor|public||<init>(int,double[])
+UnitNormMap|type|public|class|UnitNormMap

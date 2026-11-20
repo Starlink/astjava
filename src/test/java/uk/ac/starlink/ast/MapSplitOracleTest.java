@@ -20,7 +20,7 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * range with {@code AST__AXIIN}; the others give no split. A split is compared by its outputs and
  * its dump, byte for byte.
  *
- * <p>The NormMap cases need a class not yet ported. Rust compares {@code tranmap_full_permuted}
+ * <p>Rust compares {@code tranmap_full_permuted}
  * and {@code ratemap_full_permuted} without their {@code IsSimp} cards, for one card C writes on a
  * component and the port does not. Here a case whose dump differs from C's only in those cards is
  * listed in {@link #ISSIMP_COMPONENT_EXCLUDED}, and {@code
@@ -57,7 +57,7 @@ class MapSplitOracleTest {
         return m;
     }
 
-    /** The probe's Mapping for a case, by the case name's prefix, or null for one not yet here. */
+    /** The probe's Mapping for a case, by the case name's prefix. */
     private static Mapping mapping(String name) {
         if (name.startsWith("unitmap_")) {
             return new UnitMap(3);
@@ -83,7 +83,7 @@ class MapSplitOracleTest {
         } else if (name.startsWith("ratemap_")) {
             return new RateMap(new ZoomMap(2, 2.0), 1, 1);
         } else if (name.startsWith("normmap_")) {
-            return null;
+            return new NormMap(new Frame(3));
         }
         throw new IllegalArgumentException("no Java construction for case " + name);
     }
@@ -134,9 +134,6 @@ class MapSplitOracleTest {
         for (JsonNode c : ProbeData.load("map_split").get("CASES")) {
             String name = c.get(0).asText();
             Mapping map = mapping(name);
-            if (map == null) {
-                continue;
-            }
             int[] inputs = ints(c.get(1));
             String got = outcome(map, inputs);
             String want = want(c.get(2));
@@ -147,7 +144,7 @@ class MapSplitOracleTest {
             ran++;
         }
         assertTrue(failures.isEmpty(), String.join("\n", failures));
-        assertEquals(60, ran, "cases run");
+        assertEquals(66, ran, "cases run");
     }
 
     /**

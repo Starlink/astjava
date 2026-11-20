@@ -1,6 +1,7 @@
 package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -55,5 +56,18 @@ class FrameEqualityTest {
         SkyFrame sf2 = new SkyFrame();
         sf2.setSystem("Galactic");
         assertFalse(icrs().astEqual(sf2));
+    }
+
+    /**
+     * A NormMap followed by the inverse of one whose Frame differs only in Title simplifies to a
+     * UnitMap, as the Frames are equal (normmap.c {@code MapMerge}).
+     */
+    @Test
+    void normmapPairOverCosmeticallyDifferentFramesCancels() {
+        SkyFrame sf2 = icrs();
+        sf2.setTitle("A different description");
+        NormMap nm2 = new NormMap(sf2);
+        nm2.invert();
+        assertInstanceOf(UnitMap.class, new CmpMap(new NormMap(icrs()), nm2, true).simplify());
     }
 }

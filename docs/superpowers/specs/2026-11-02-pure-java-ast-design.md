@@ -103,6 +103,12 @@ First phase (the prototype):
 - The ERFA and PAL subset is ported from Rust, as the Rust port did, rather than using a third-party jar.
 - Rust's structural speed-ups (whole-array loops, the NaN protocol, bulk kernels) are ported; its hardware-SIMD paths, which Java 8 cannot express, are ported as their scalar fallbacks and tagged `MODERN-JAVA`.
 - `Frame extends Mapping` is kept because jniast's hierarchy needs it (FrameSet and later Region are Mappings); a plain Frame transforms as the identity, as in C, and nothing more of C's Frame-as-Mapping handling is ported.
+- The public API of a class that is in AST but not in jniast is what jniast's generator (`reference/starjava/jniast/src/perl/JMaker.pm`) would make from the C prologue, and nothing else; everything else the class needs is package-private, and a class whose C constructor is protected is package-private itself.
+  A constructor takes the C constructor's arguments without `options`, in C order, with C's names in camelCase and explicit counts beside arrays, as astjava's `PolyMap(int nin, int nout, int ncoeffF, double[] coeffF, int ncoeffI, double[] coeffI)` has jniast's `ncoeff_f` and `coeff_f` as `ncoeffF` and `coeffF`.
+  A function `astFoo(this, ..., status)` becomes `foo(...)`; a C out-parameter array that the caller sizes from the object's own attributes becomes a returned array, as `Region.getRegionBounds()` returns `double[][]`; a C boolean argument is a Java `boolean`.
+  A public attribute gets `get<Name>()` and, unless read-only, `set<Name>(value)`, typed as C's synopsis says (Integer `int`, Floating point `double`, Boolean `boolean`, String `String`); test and clear go through `AstObject.test(String)` and `clear(String)`, as in jniast.
+  Constants are `public static final` fields on the class whose C header defines them, and Javadoc is drawn from the C prologue, with `@throws AstException` as jniast's.
+  `src/test/resources/astjava-api.txt` lists the public and protected members of each such class, in the format of `jniast-api.txt`, and `JniastApiTest` fails on a public class in neither file, on an unlisted member of a listed class, and on a listed member that does not exist.
 
 ## Constraints
 

@@ -159,6 +159,20 @@ class NativeRoundTripTest {
     }
 
     @Test
+    void roundTripUnitnormmap() {
+        UnitNormMap m = new UnitNormMap(2, new double[] {0.5, -0.5});
+        assertDoubleRoundTrip(m, "UnitNormMap");
+        // The text holds the centre, which is not zero.
+        String text = ChannelText.dump(m);
+        assertTrue(text.contains("0.5") && text.contains("-0.5"), text);
+    }
+
+    @Test
+    void roundTripNormmap() {
+        assertDoubleRoundTrip(new NormMap(new Frame(2)), "NormMap");
+    }
+
+    @Test
     void roundTripPermmap() {
         PermMap m = new PermMap(3, new int[] {2, -1, 1}, 2, new int[] {3, 1}, new double[] {7.5});
         m.setInvert(true);

@@ -7,3 +7,11 @@
 # A cause starting "runtime Math:" marks rows whose outcome hangs on the last bit of an elementary
 # function of java.lang.Math, which is not C's libm and differs between platforms: such a row is
 # not reported when it matches C, since on another runtime it may not.
+# Rows of a C probe's output are listed the same way, as probes/<probe>/<case> <forward|inverse>
+# <rows>, counting the case's "fwd" or "inv" lines from 0; the probe's test reads them, the gates
+# of TransformOracleTest leave them alone, and its PROBE_ROW_TESTS must name the test of each probe.
+probes/normmap_probe/testsimplify_0 forward 1,2 | fused multiply-add: the default build of C fuses unitnormmap.c's inverse in*norm + centre; built with -ffp-contract=off it gives Java's values (probes/normmap_probe_nocontract.json)
+probes/normmap_probe/testsimplify_3 forward 1,4 | fused multiply-add: the default build of C fuses winmap.c's forward x*b + a; built with -ffp-contract=off it gives Java's values (probes/normmap_probe_nocontract.json)
+probes/normmap_probe/unm_2d inverse 9 | fused multiply-add: the default build of C fuses unitnormmap.c's inverse in*norm + centre; built with -ffp-contract=off it gives Java's values (probes/normmap_probe_nocontract.json)
+probes/normmap_probe/unm_inv_diffcentre_second inverse 0 | fused multiply-add: the default build of C fuses unitnormmap.c's inverse in*norm + centre; built with -ffp-contract=off it gives Java's values (probes/normmap_probe_nocontract.json)
+probes/normmap_probe/unm_inv_fwd_diffcentre inverse 0 | fused multiply-add: the default build of C fuses unitnormmap.c's inverse in*norm + centre, which then misses the next UnitNormMap's centre by a rounding residue, so its zero-norm guard does not fire; built with -ffp-contract=off it gives Java's values (probes/normmap_probe_nocontract.json)

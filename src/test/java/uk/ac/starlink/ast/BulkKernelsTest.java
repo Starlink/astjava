@@ -14,8 +14,7 @@ import org.junit.jupiter.api.Test;
  * non-finite input as bad, and write only the points they are given into outputs longer than the
  * input.
  *
- * <p>The UnitNormMap tests need a class that is out of scope and are deferred.
- * Rust's NaN-path entry point is {@link Mapping#transformIntoNan}.
+ * <p>Rust's NaN-path entry point is {@link Mapping#transformIntoNan}.
  */
 class BulkKernelsTest {
 
@@ -253,5 +252,201 @@ class BulkKernelsTest {
         assertThrows(
                 AstException.class, () -> m.transformIntoNan(new double[][] {{}, {}}, 0, false, new double[][] {{}}));
         assertTrue(m.getTranForward());
+    }
+
+    // ------------------------------------------------------------------
+    // UnitNormMap
+    // ------------------------------------------------------------------
+
+    private static final double[] CENTRE = {1.0, -2.0};
+
+    private static boolean badInput(double v) {
+        return !Double.isFinite(v) || v == BAD;
+    }
+
+    /** One point of UnitNormMap's forward transformation about {@code centre} (unitnormmap.c). */
+    private static double[] unitNormAbout(double[] centre, double[] p) {
+        int n = centre.length;
+        double[] out = new double[n + 1];
+        Arrays.fill(out, BAD);
+        for (double v : p) {
+            if (badInput(v)) {
+                return out;
+            }
+        }
+        double[] rel = new double[n];
+        double max = 0.0;
+        for (int k = 0; k < n; k++) {
+            rel[k] = p[k] - centre[k];
+            if (Math.abs(rel[k]) > max) {
+                max = Math.abs(rel[k]);
+            }
+        }
+        if (max == 0.0) {
+            out[n] = 0.0;
+            return out;
+        }
+        double sum = 0.0;
+        for (double r : rel) {
+            sum += (r / max) * (r / max);
+        }
+        double norm = max * Math.sqrt(sum);
+        for (int k = 0; k < n; k++) {
+            out[k] = rel[k] / norm;
+        }
+        out[n] = norm;
+        return out;
+    }
+
+    @Test
+    void unitnormmapKernelKeepsEachPointsStateAcrossBlocks() {
+        UnitNormMap m = new UnitNormMap(2, CENTRE);
+        // Cycle through a good point, a bad first coordinate followed by a larger good one, a bad
+        // second coordinate, the centre itself and an infinity, over enough points to cross a
+        // block boundary.
+        int n = 1030;
+        double[][] inp = new double[2][n];
+        for (int i = 0; i < n; i++) {
+            double t = i;
+            double[] p;
+            switch (i % 5) {
+                case 0:
+                    p = new double[] {t, -t * 0.5};
+                    break;
+                case 1:
+                    p = new double[] {BAD, 1.0e6 + t};
+                    break;
+                case 2:
+                    p = new double[] {3.0 * t, Double.NaN};
+                    break;
+                case 3:
+                    p = CENTRE.clone();
+                    break;
+                default:
+                    p = new double[] {Double.POSITIVE_INFINITY, t};
+                    break;
+            }
+            inp[0][i] = p[0];
+            inp[1][i] = p[1];
+        }
+        assertPoints(m, true, inp, 3, p -> unitNormAbout(CENTRE, p));
+    }
+
+    @Test
+    void unitnormmapInverseKernelKeepsEachPointsState() {
+        UnitNormMap m = new UnitNormMap(2, CENTRE);
+        // A good point, a bad norm, a zero norm, a bad component, and a bad component with a zero
+        // norm, which gives the centre.
+        int n = 1030;
+        double[][] inp = new double[3][n];
+        for (int i = 0; i < n; i++) {
+            double t = i;
+            double[] p;
+            switch (i % 5) {
+                case 0:
+                    p = new double[] {0.6, 0.8, t};
+                    break;
+                case 1:
+                    p = new double[] {0.6, 0.8, BAD};
+                    break;
+                case 2:
+                    p = new double[] {0.6, 0.8, 0.0};
+                    break;
+                case 3:
+                    p = new double[] {Double.NaN, 0.8, t};
+                    break;
+                default:
+                    p = new double[] {BAD, 0.8, 0.0};
+                    break;
+            }
+            for (int k = 0; k < 3; k++) {
+                inp[k][i] = p[k];
+            }
+        }
+        assertPoints(m, false, inp, 2, p -> {
+            double norm = p[2];
+            if (norm == BAD) {
+                return new double[] {BAD, BAD};
+            } else if (norm == 0.0) {
+                return CENTRE.clone();
+            }
+            double[] out = new double[2];
+            for (int k = 0; k < 2; k++) {
+                out[k] = Double.isFinite(p[k]) ? p[k] * norm + CENTRE[k] : BAD;
+            }
+            return out;
+        });
+    }
+
+    @Test
+    void unitnormmapForwardKernelMatchesCForEachAxisCount() {
+        // 1030 points cross a block boundary; every seventh point is the centre, giving a zero norm.
+        double[] odd = {BAD, Double.NaN, Double.POSITIVE_INFINITY, -0.0};
+        for (int ncoord = 1; ncoord <= 5; ncoord++) {
+            double[] centre = new double[ncoord];
+            for (int j = 0; j < ncoord; j++) {
+                centre[j] = j * 1.5 - 2.0;
+            }
+            UnitNormMap m = new UnitNormMap(ncoord, centre);
+            double[][] inp = new double[ncoord][1030];
+            for (int j = 0; j < ncoord; j++) {
+                for (int i = 0; i < 1030; i++) {
+                    if (i % 7 == 3) {
+                        inp[j][i] = centre[j];
+                    } else if (i % (5 + j) == 2) {
+                        inp[j][i] = odd[(i + j) % odd.length];
+                    } else {
+                        inp[j][i] = i * 0.37 - 20.0 + j;
+                    }
+                }
+            }
+            assertPoints(m, true, inp, ncoord + 1, p -> unitNormAbout(centre, p));
+        }
+    }
+
+    /**
+     * Transforms two points with {@code map} into one more output coordinate than it gives, each
+     * holding one point more than given, directly and through the NaN protocol, and checks that
+     * the surplus is untouched; gives the number of the two calls that ran.
+     */
+    private static int surplusKept(Mapping map, boolean forward) {
+        int nin = forward ? map.getNin() : map.getNout();
+        int nout = forward ? map.getNout() : map.getNin();
+        double[][] inp = new double[nin][];
+        for (int j = 0; j < nin; j++) {
+            inp[j] = new double[] {0.5 + j, 2.0};
+        }
+        int ok = 0;
+        for (boolean nan : new boolean[] {false, true}) {
+            double[][] out = new double[nout + 1][3];
+            for (double[] axis : out) {
+                Arrays.fill(axis, 7.0);
+            }
+            try {
+                if (nan) {
+                    map.transformIntoNan(inp, 2, forward, out);
+                } else {
+                    map.transformInto(inp, 2, forward, out);
+                }
+            } catch (AstException e) {
+                continue;
+            }
+            ok++;
+            for (int k = 0; k < nout; k++) {
+                assertEquals(7.0, out[k][2], "nan=" + nan + ": surplus point written");
+            }
+            for (double v : out[nout]) {
+                assertEquals(7.0, v, "nan=" + nan + ": surplus axis written");
+            }
+        }
+        return ok;
+    }
+
+    @Test
+    void transformsThatFillEveryOutputLeaveSurplusAxesAlone() {
+        // A bad centre makes every UnitNormMap output bad.
+        assertEquals(2, surplusKept(new UnitNormMap(2, new double[] {BAD, 0.0}), true));
+        // A NullRegion's transformation is all bad.
+        assertEquals(2, surplusKept(new NullRegion(new Frame(2), null), true));
     }
 }

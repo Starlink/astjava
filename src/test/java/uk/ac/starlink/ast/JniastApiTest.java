@@ -9,7 +9,13 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.net.JarURLConnection;
+import java.net.URISyntaxException;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -18,7 +24,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.CValues;
 import uk.ac.starlink.ast.testsupport.Deferred;
@@ -101,8 +111,8 @@ class JniastApiTest {
             "WinMap",
             "ZoomMap");
 
-    /** One line of {@code jniast-api.txt}. */
-    private static final class Member {
+    /** One line of {@code jniast-api.txt} or {@code astjava-api.txt}. */
+    static final class Member {
         final String owner;
         final String kind;
         final String access;
@@ -129,13 +139,15 @@ class JniastApiTest {
     }
 
     private static List<Member> api() throws IOException {
+        return members(readResource("jniast-api.txt"));
+    }
+
+    /** The members {@code text} lists, one per line, in the format of {@code jniast-api.txt}; lines starting {@code #} are comments. */
+    static List<Member> members(String text) {
         List<Member> out = new ArrayList<>();
-        try (InputStream in = JniastApiTest.class.getResourceAsStream("/jniast-api.txt")) {
-            byte[] all = readAll(in);
-            for (String l : CValues.lines(new String(all, StandardCharsets.UTF_8))) {
-                if (!CValues.isBlank(l)) {
-                    out.add(new Member(l));
-                }
+        for (String l : CValues.lines(text)) {
+            if (!CValues.isBlank(l) && !l.startsWith("#")) {
+                out.add(new Member(l));
             }
         }
         return out;
@@ -466,5 +478,218 @@ class JniastApiTest {
         assertTrue(
                 stale.isEmpty(),
                 "jniast-api-additions.txt entries naming no such member:\n" + String.join("\n", stale));
+    }
+
+    // ------------------------------------------------------------------
+    // Public classes jniast lacks: astjava-api.txt
+    // ------------------------------------------------------------------
+
+    /**
+     * The public top-level classes and interfaces of the package, read from the directory or JAR
+     * file holding {@link AstObject}.
+     */
+    static Set<String> publicTypes() throws IOException {
+        URL url = AstObject.class.getResource("AstObject.class");
+        List<String> files = new ArrayList<>();
+        if ("file".equals(url.getProtocol())) {
+            try (Stream<Path> list = Files.list(Paths.get(url.toURI()).getParent())) {
+                list.forEach(f -> files.add(f.getFileName().toString()));
+            } catch (URISyntaxException e) {
+                throw new IOException(e);
+            }
+        } else if ("jar".equals(url.getProtocol())) {
+            String dir = PACKAGE.replace('.', '/') + "/";
+            try (JarFile jar = ((JarURLConnection) url.openConnection()).getJarFile()) {
+                for (JarEntry e : Collections.list(jar.entries())) {
+                    String name = e.getName();
+                    if (name.startsWith(dir) && name.indexOf('/', dir.length()) < 0) {
+                        files.add(name.substring(dir.length()));
+                    }
+                }
+            }
+        } else {
+            throw new IOException("cannot list the classes at " + url);
+        }
+        Set<String> out = new TreeSet<>();
+        for (String f : files) {
+            if (f.endsWith(".class") && f.indexOf('$') < 0 && !"package-info.class".equals(f)) {
+                String name = f.substring(0, f.length() - ".class".length());
+                Class<?> c = lookup(name);
+                if (c != null && Modifier.isPublic(c.getModifiers())) {
+                    out.add(name);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** The types {@code members} lists. */
+    private static Set<String> types(List<Member> members) {
+        Set<String> out = new TreeSet<>();
+        for (Member m : members) {
+            if ("type".equals(m.kind)) {
+                out.add(m.owner);
+            }
+        }
+        return out;
+    }
+
+    /** The keys of the members, other than types, {@code members} lists, as {@link #additions} keys them. */
+    private static Set<String> memberKeys(List<Member> members) {
+        Set<String> out = new TreeSet<>();
+        for (Member m : members) {
+            if (!"type".equals(m.kind)) {
+                out.add(exclusionKey(m));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The keys of the public and protected members and nested types {@code c} declares, other than
+     * those overriding a member of a JDK type or a member one of its superclasses or interfaces in
+     * the package has in {@code inherited} (keyed by {@link #memberKeys}).
+     */
+    private static Set<String> declaredApi(Class<?> c, Set<String> inherited) {
+        String owner = jniastName(c);
+        List<String> supers = new ArrayList<>();
+        for (Class<?> k : hierarchy(c)) {
+            if (k != c && !isJdk(k)) {
+                supers.add(jniastName(k));
+            }
+        }
+        Set<String> out = new TreeSet<>();
+        for (Class<?> n : c.getDeclaredClasses()) {
+            if (isApi(n.getModifiers())) {
+                out.add(jniastName(n));
+            }
+        }
+        for (Field f : c.getDeclaredFields()) {
+            if (isApi(f.getModifiers()) && !f.isSynthetic() && !inherited(inherited, supers, f.getName())) {
+                out.add(owner + "." + f.getName());
+            }
+        }
+        for (Constructor<?> k : c.getDeclaredConstructors()) {
+            if (isApi(k.getModifiers()) && !k.isSynthetic()) {
+                out.add(owner + ".<init>(" + String.join(",", paramNames(k.getParameterTypes())) + ")");
+            }
+        }
+        for (Method m : c.getDeclaredMethods()) {
+            if (!isApi(m.getModifiers()) || m.isSynthetic() || m.isBridge() || overridesJdk(c, m)) {
+                continue;
+            }
+            String sig = m.getName() + "(" + String.join(",", paramNames(m.getParameterTypes())) + ")";
+            if (!inherited(inherited, supers, sig)) {
+                out.add(owner + "." + sig);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * What is wrong with {@code astjava}, the API of the public classes jniast lacks, given the
+     * public types of the package and {@code jniast}, jniast's API: a public type in neither list;
+     * a type in both; a listed type that is not a public class; a public or protected member of a
+     * listed type that is not listed; and a listed member that does not exist with the type and
+     * access given.
+     */
+    static List<String> astjavaApiProblems(Set<String> publicTypes, List<Member> jniast, List<Member> astjava) {
+        Set<String> jniastTypes = types(jniast);
+        Set<String> astjavaTypes = types(astjava);
+        List<String> problems = new ArrayList<>();
+        for (String t : publicTypes) {
+            if (!jniastTypes.contains(t) && !astjavaTypes.contains(t)) {
+                problems.add("public class " + t + " is in neither jniast-api.txt nor astjava-api.txt");
+            }
+        }
+        Set<String> listed = memberKeys(astjava);
+        Set<String> inherited = new TreeSet<>(memberKeys(jniast));
+        inherited.addAll(listed);
+        for (String t : astjavaTypes) {
+            if (jniastTypes.contains(t)) {
+                problems.add("astjava-api.txt lists " + t + ", which is a jniast class");
+                continue;
+            }
+            Class<?> c = lookup(t);
+            if (c == null || !isApi(c.getModifiers())) {
+                problems.add("astjava-api.txt lists " + t + ", which is not a public class");
+                continue;
+            }
+            for (String key : declaredApi(c, inherited)) {
+                if (!listed.contains(key) && !astjavaTypes.contains(key)) {
+                    problems.add("public member " + key + " is not in astjava-api.txt");
+                }
+            }
+        }
+        for (Member m : astjava) {
+            if ("type".equals(m.kind)) {
+                continue;
+            }
+            Class<?> c = lookup(m.owner);
+            if (!astjavaTypes.contains(m.owner) || c == null) {
+                problems.add("astjava-api.txt lists " + m.line + ", a member of a type it does not list");
+            } else if (!exists(m, c)) {
+                problems.add("astjava-api.txt lists " + m.line + ", which does not exist");
+            }
+        }
+        return problems;
+    }
+
+    private static List<Member> astjavaApi() throws IOException {
+        return members(readResource("astjava-api.txt"));
+    }
+
+    @Test
+    void everyPublicClassIsInAnApiFileWithItsMembers() throws IOException {
+        List<String> problems = astjavaApiProblems(publicTypes(), api(), astjavaApi());
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
+    }
+
+    /** {@code astjavaApi()} without the lines {@code drop} matches, with {@code add} appended. */
+    private static List<Member> edited(Predicate<String> drop, String... add) throws IOException {
+        List<Member> out = new ArrayList<>();
+        for (Member m : astjavaApi()) {
+            if (!drop.test(m.line)) {
+                out.add(m);
+            }
+        }
+        for (String line : add) {
+            out.add(new Member(line));
+        }
+        return out;
+    }
+
+    @Test
+    void aPublicClassInNeitherFileFails() throws IOException {
+        List<String> problems = astjavaApiProblems(publicTypes(), api(), edited(l -> l.startsWith("NormMap|")));
+        assertEquals(
+                Collections.singletonList("public class NormMap is in neither jniast-api.txt nor astjava-api.txt"),
+                problems);
+        Set<String> types = new TreeSet<>(publicTypes());
+        types.add("NoSuchMap");
+        assertEquals(
+                Collections.singletonList("public class NoSuchMap is in neither jniast-api.txt nor astjava-api.txt"),
+                astjavaApiProblems(types, api(), astjavaApi()));
+    }
+
+    @Test
+    void anUnlistedMemberFails() throws IOException {
+        List<String> problems = astjavaApiProblems(
+                publicTypes(), api(), edited(l -> "NormMap|constructor|public||<init>(Frame)".equals(l)));
+        assertEquals(
+                Collections.singletonList("public member NormMap.<init>(Frame) is not in astjava-api.txt"), problems);
+    }
+
+    @Test
+    void aListedMemberThatDoesNotExistFails() throws IOException {
+        String getter = "NormMap|method|public|Frame|getFrame()";
+        String wrongAccess = "UnitNormMap|constructor|protected||<init>(int,double[])";
+        List<String> problems = astjavaApiProblems(
+                publicTypes(), api(), edited(l -> l.startsWith("UnitNormMap|constructor"), getter, wrongAccess));
+        assertEquals(
+                Arrays.asList(
+                        "astjava-api.txt lists " + getter + ", which does not exist",
+                        "astjava-api.txt lists " + wrongAccess + ", which does not exist"),
+                problems);
     }
 }

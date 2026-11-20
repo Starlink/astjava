@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -1033,7 +1034,58 @@ class TransformOracleTest {
     }
 
     static boolean isSimplifySection(String relpath) {
-        return !isHeadSection(relpath) && !isSlamapSection(relpath);
+        return !isHeadSection(relpath) && !isSlamapSection(relpath) && !isProbeRows(relpath);
+    }
+
+    /**
+     * Whether an entry of {@code deferred/oracle-rows.txt} names rows of a C probe's output ({@code
+     * probes/<probe>/<case>}), which the probe's own test reads, rather than an oracle section.
+     */
+    static boolean isProbeRows(String relpath) {
+        return relpath.startsWith("probes/");
+    }
+
+    /**
+     * The probes whose rows {@code deferred/oracle-rows.txt} may list, each with the test that
+     * reads and checks them, which declares the prefix of its entries ({@code probes/<probe>/}) as
+     * a package-private {@code static final String ROWS_PREFIX}.
+     */
+    static final Map<String, Class<?>> PROBE_ROW_TESTS =
+            Collections.<String, Class<?>>singletonMap("normmap_probe", NormMapProbeTest.class);
+
+    /**
+     * What is wrong with the probe entries of {@code listed}: an entry naming a probe that no test
+     * in {@code owners} reads, or a test whose {@code ROWS_PREFIX} is not its probe's prefix.
+     */
+    static List<String> unclaimedProbeRows(Map<String, ExcusedRows> listed, Map<String, Class<?>> owners) {
+        List<String> problems = new ArrayList<>();
+        for (ExcusedRows x : listed.values()) {
+            if (!isProbeRows(x.relpath)) {
+                continue;
+            }
+            String rest = x.relpath.substring("probes/".length());
+            int slash = rest.indexOf('/');
+            String probe = slash < 0 ? rest : rest.substring(0, slash);
+            if (!owners.containsKey(probe)) {
+                problems.add(ORACLE_ROWS + ".txt names " + x.relpath + ", of probe " + probe
+                        + ", which no test in PROBE_ROW_TESTS reads");
+            }
+        }
+        for (Map.Entry<String, Class<?>> e : owners.entrySet()) {
+            String prefix;
+            try {
+                Field f = e.getValue().getDeclaredField("ROWS_PREFIX");
+                prefix = (String) f.get(null);
+            } catch (ReflectiveOperationException ex) {
+                problems.add(e.getValue().getSimpleName() + " declares no ROWS_PREFIX: " + ex);
+                continue;
+            }
+            if (!("probes/" + e.getKey() + "/").equals(prefix)) {
+                problems.add(e.getValue().getSimpleName() + ".ROWS_PREFIX is " + prefix + ", not probes/" + e.getKey()
+                        + "/");
+            }
+        }
+        return problems;
     }
 
     /** The fixtures of an oracle's reports, each with its sections, in oracle order. */
@@ -1467,6 +1519,20 @@ class TransformOracleTest {
     }
 
     @Test
+    void everyProbeRowEntryIsReadByItsProbeTest() {
+        List<String> problems = unclaimedProbeRows(committedOracleRows(), PROBE_ROW_TESTS);
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
+        Map<String, ExcusedRows> other = parseOracleRows("probes/other_probe/case forward 0 | c\n", "test");
+        assertEquals(1, unclaimedProbeRows(other, PROBE_ROW_TESTS).size());
+        assertEquals(
+                1,
+                unclaimedProbeRows(
+                                Collections.<String, ExcusedRows>emptyMap(),
+                                Collections.<String, Class<?>>singletonMap("other_probe", NormMapProbeTest.class))
+                        .size());
+    }
+
+    @Test
     void parsesCommittedOracleRows() {
         for (ExcusedRows x : committedOracleRows().values()) {
             assertFalse(x.rows.isEmpty(), x.relpath);
@@ -1530,6 +1596,14 @@ class TransformOracleTest {
                 1,
                 excusedRowEntryProblems(listed, npoints, TransformOracleTest::isSimplifySection)
                         .size());
+        // Rows of a probe's output belong to no gate.
+        Map<String, ExcusedRows> probeRows = parseOracleRows("probes/p/case forward 0 | c\n", "test");
+        for (Predicate<String> gate : Arrays.<Predicate<String>>asList(
+                TransformOracleTest::isHeadSection,
+                TransformOracleTest::isSlamapSection,
+                TransformOracleTest::isSimplifySection)) {
+            assertTrue(excusedRowEntryProblems(probeRows, npoints, gate).isEmpty());
+        }
     }
 
     // ------------------------------------------------------------------

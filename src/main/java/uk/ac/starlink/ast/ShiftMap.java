@@ -68,6 +68,11 @@ public class ShiftMap extends Mapping {
         return true;
     }
 
+    /** A copy of the shifts as stored, for the ShiftMap as created (C's {@code this->shift}). */
+    double[] storedShifts() {
+        return shift.clone();
+    }
+
     /**
      * A copy of the shifts the ShiftMap applies forward in its current orientation, as C's {@code
      * astGetShifts} (shiftmap.c {@code GetShifts}) gives them: negated if it is inverted, a bad

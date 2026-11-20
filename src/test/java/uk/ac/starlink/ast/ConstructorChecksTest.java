@@ -71,6 +71,13 @@ class ConstructorChecksTest {
         assertEquals(AstException.AST__BADNI, e.getStatus());
     }
 
+    /** unitnormmap.c astInitUnitNormMap: a centre of no axes is AST__BADSM. */
+    @Test
+    void aUnitnormmapNeedsACentre() {
+        AstException e = assertThrows(AstException.class, () -> new UnitNormMap(0, new double[0]));
+        assertEquals(AstException.AST__BADSM, e.getStatus());
+    }
+
     /** wcsmap.c SetPV: an axis out of range, or one that is not celestial, is AST__AXIIN. */
     @Test
     void aWcsmapPvNeedsACelestialAxis() {
