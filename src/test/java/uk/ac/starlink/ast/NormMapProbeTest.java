@@ -212,6 +212,17 @@ class NormMapProbeTest {
     // The two builds of C
     // ------------------------------------------------------------------
 
+    /** The name {@link #rowKinds} gives the rows of an entry of kind {@code kind}. */
+    private static String rowKind(String kind) {
+        if ("forward".equals(kind)) {
+            return "fwd";
+        } else if ("inverse".equals(kind)) {
+            return "inv";
+        } else {
+            return kind;
+        }
+    }
+
     /**
      * The rows in which the default and unfused builds of C differ are exactly those {@code
      * oracle-rows.txt} lists for this probe, so that each listed row is shown to depend on the
@@ -238,7 +249,7 @@ class NormMapProbeTest {
                 TransformOracleTest.committedOracleRows().values()) {
             if (x.relpath.startsWith(ROWS_PREFIX)) {
                 for (int row : x.rows) {
-                    listed.add(x.relpath.substring(ROWS_PREFIX.length()) + (x.forward ? " fwd " : " inv ") + row);
+                    listed.add(x.relpath.substring(ROWS_PREFIX.length()) + " " + rowKind(x.kind) + " " + row);
                 }
             }
         }

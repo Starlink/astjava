@@ -4,6 +4,9 @@
 # spec's "Decisions already made"). JniastApiTest fails on a public class in neither this file
 # nor jniast-api.txt, on a public or protected member of a class listed here that is not listed,
 # and on a listed member that does not exist.
+ChebyMap|constructor|public||<init>(int,int,int,double[],int,double[],double[],double[],double[],double[])
+ChebyMap|method|public|double[][]|chebyDomain(boolean)
+ChebyMap|type|public|class|ChebyMap
 NormMap|constructor|public||<init>(Frame)
 NormMap|type|public|class|NormMap
 UnitNormMap|constructor|public||<init>(int,double[])

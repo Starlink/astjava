@@ -51,11 +51,11 @@ class NativeClassesTest {
     void aFitsHeaderNeedsTheClassesOfItsBegastCards() {
         String header = "BEGAST_A= 'FrameSet'           / Set of inter-related coordinate systems\n"
                 + "BEGAST_B= 'Frame   '           / Coordinate system description\n"
-                + "BEGAST_C= 'ChebyMap'           / Chebyshev polynomial transformation\n"
+                + "BEGAST_C= 'Moc     '           / Multi-Order Coverage map\n"
                 + "BEGAST_D= 'SplineMap'\n"
-                + "BEGAST_E= 'ChebyMap'\n"
+                + "BEGAST_E= 'Moc     '\n"
                 + "CTYPE1  = 'RA---TAN'\n";
-        assertEquals("needs ChebyMap, SplineMap", NativeClasses.needsInFitsHeader(header));
+        assertEquals("needs Moc, SplineMap", NativeClasses.needsInFitsHeader(header));
         assertNull(NativeClasses.needsInFitsHeader("BEGAST_A= 'ZoomMap '\nZOOM_A  =                  2.0\n"));
     }
 }

@@ -22,6 +22,9 @@ An entry is removed when an upstream commit fixes the bug; the commit that remov
 - [SwitchMap converts selector values outside the `int` range to `int`](#switchmap-converts-selector-values-outside-the-int-range-to-int)
 - [A UnitNormMap with a bad centre writes outside its output](#a-unitnormmap-with-a-bad-centre-writes-outside-its-output)
 - [An XphMap accepts positions up to a facet left of or below its grid](#an-xphmap-accepts-positions-up-to-a-facet-left-of-or-below-its-grid)
+- [A ChebyMap cancels with a PolyMap of the same coefficients](#a-chebymap-cancels-with-a-polymap-of-the-same-coefficients)
+- [`astChebyDomain` of an inverted ChebyMap with different numbers of inputs and outputs](#astchebydomain-of-an-inverted-chebymap-with-different-numbers-of-inputs-and-outputs)
+- [A ChebyMap is written as SIP coefficients of powers](#a-chebymap-is-written-as-sip-coefficients-of-powers)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
 ## Open
@@ -142,6 +145,35 @@ An entry is removed when an upstream commit fixes the bug; the commit that remov
 - Java: as C (`XphMap.hpxCellSum`, `XphMapTest.positionsUpToAFacetOffTheGridAreAccepted`).
 - Rust: as C (`xphmap.rs`, `hpx_cell`, integer division of `i64`); not in its quirks file.
 - Reproducer: `xphmap_off_grid` (order 1 HPX12 and HPX0 forward at (0, 4); order 2 HPX12 forward at (-2, 8.5) and at (-3, 8.5), one cell further out, which is bad): `order 1 HPX12 forward 0 4 -> 0 4`, `order 1 HPX0 forward 0 4 -> 4 8`, `order 2 HPX12 forward -2 8.5 -> -2 8.5`.
+
+### A ChebyMap cancels with a PolyMap of the same coefficients
+
+- C location: `chebymap.c` `Equal` (413; 413), which calls PolyMap's `Equal` at 468 (468) and compares the bounding boxes only `if( astIsAChebyMap( that ) )` at 478 (478); `polymap.c` `Equal` (638; 658), which accepts any `that` for which `astIsAPolyMap` holds at 699 (719); and `polymap.c` `MapMerge` (3449; 3476), which takes every neighbour that is a PolyMap at 3953 (3980) and cancels it with the nominated one when `astEqual` holds at 3973 (4000).
+- What happens: a ChebyMap is a PolyMap, so `MapMerge` offers a ChebyMap and a PolyMap applied in opposite directions to `astEqual`, and both classes' `Equal` compare only the coefficients when the two classes differ: a ChebyMap's Chebyshev coefficients are compared with the PolyMap's coefficients of powers, and the ChebyMap's bounding box is not compared at all.
+- Consequence: simplifying changes the transformation: the ChebyMap 1 + T1(x') + 0.5 T2(x') over [0, 10] followed by the inverse of the PolyMap 1 + x + 0.5 x^2 maps 0 to -0.96875, and the UnitMap it simplifies to maps 0 to 0; with the PolyMap first it simplifies to a UnitMap too.
+- Java: as C (`ChebyMap.equalTo`, `PolyMap.equalTo`, `ChebyMapProbeTest.cancelsWithAPolyMapOfTheSameCoefficients`); `docs/rust-c-differences.md`, "A ChebyMap compared with a PolyMap".
+- Rust: `ChebyMap::equal` compares only with another ChebyMap, so the pair does not merge; not in its quirks file.
+- Reproducer: `chebymap_polymap_cancel`: `equal 1 1`, `simplified class UnitMap`, `x 0: pair -0.96875 simplified 0`, and `reversed simplified class UnitMap`.
+
+### `astChebyDomain` of an inverted ChebyMap with different numbers of inputs and outputs
+
+- C location: `chebymap.c` `ChebyDomain` (245; 245), which takes the number of axes from the ChebyMap as it stands, `astGetNin( this )` at 342 and `astGetNout( this )` at 350 (the same at `1d0714fb`), and the box from the ChebyMap as created, chosen by `forward != astGetInvert( this )`; the box is read at 358 to 367 and mapped by `astMapBox` at 394.
+- What happens: for an inverted ChebyMap the box chosen belongs to the other space, so the number of axes is that of the wrong space: the box is read for as many axes as the inverted ChebyMap has inputs (forward) or outputs (inverse), which is the number of axes of the other box.
+- Consequence: for ChebyMap(1, 2) with both boxes, inverted, the forward domain fills one of the caller's two bounds and leaves the other unwritten, and the inverse domain reads two values of the one-axis forward box, beyond its end; without the requested box, `astMapBox` is asked for outputs that do not exist (AST__BADCI) or fewer than there are.
+  A ChebyMap with as many inputs as outputs, or not inverted, is not affected.
+- Java: `chebyDomain` returns, for each direction and Invert value, the box C chooses with that box's own number of axes, which is the number of inputs (forward) or outputs (inverse) of the ChebyMap as it stands (`ChebyMapProbeTest.givesTheDomainsWithUnequalAxes`); `docs/rust-c-differences.md`, "`astChebyDomain` of an inverted ChebyMap with different numbers of inputs and outputs".
+- Rust: returns a stored box with its own number of axes; without the requested box it takes the number of axes from the ChebyMap as it stands, as C does, and gives bad bounds where `map_box` fails; not in its quirks file.
+- Reproducer: `chebymap_inverted_domain`: `forward 1 axes 2: -1 -77 : 1 -77` (one bound of two written), then `AddressSanitizer: heap-buffer-overflow ... READ of size 8 ... in ChebyDomain chebymap.c:360`; built without the sanitisers it goes on to `astMapBox(ChebyMap): Output coordinate index (2) invalid - it should be in the range 1 to 1.` for the forward-only ChebyMap(2, 1), inverted.
+
+### A ChebyMap is written as SIP coefficients of powers
+
+- C location: `fitschan.c` `SIPIntWorld` (28888; 29547), which takes the first Mapping for which `astIsAPolyMap` holds at 29112 (29771), a ChebyMap among them; `ScalePolyInputs` (27289; 27864), called at 29215 (29874), which rebuilds it with `astPolyMap` from the coefficients `astPolyCoeffs` gives; and `AnalysePoly` (4402; 4523), called at 29226 (29885), which gives up for a Mapping without an iterative inverse at 4509 (4630) while `SIPIntWorld` goes on.
+- What happens: a ChebyMap's coefficients, which multiply Chebyshev polynomials of its inputs normalised to its bounding box, are taken as coefficients of powers of the pixel offsets and written as SIP's A, B, AP and BP coefficients.
+- Consequence: the header does not describe the FrameSet: a ChebyMap u = 50 T1(x/50) + 5 T2(x/50), v = 50 T1(y/50) + 3 T2(y/50) over [-50, 50] in a TAN FrameSet is written with `A_1_0 = 49` and `A_2_0 = 5`, and reading the header back maps pixel (1, 1) to (2.005, 1.507) where the FrameSet gives (-0.765, 1.570).
+  The same FrameSet with a MathMap of the same transformation in place of the ChebyMap is not written at all (the reproducer's last line).
+- Java: a ChebyMap is passed over when looking for the SIP polynomial (`FitsSipIntWorld.sipIntWorld`), so it is never written as SIP coefficients; with no other PolyMap the FrameSet is not written, as C does for the MathMap (`FitsSipIntWorldTest.aChebyMapIsNotWrittenAsSip`), and a plain PolyMap later in the Mapping, which C would not reach, is taken instead; `docs/rust-c-differences.md`, "A ChebyMap in a FrameSet written as SIP".
+- Rust: `sip_int_world.rs` takes only a PolyMap, so a ChebyMap is passed over, as in Java; not in its quirks file.
+- Reproducer: `chebymap_sip`: `written 1`, `A_1_0   =                 49.0`, `A_2_0   =                  5.0`, and `pixel 1 1: FrameSet -0.7650817839 1.570485557 header 2.005209305 1.507388147`; with the MathMap, `MathMap written 0 ncard 2 status 0`.
 
 ## C quirks recorded with the differences from Rust
 

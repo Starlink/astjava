@@ -11,8 +11,6 @@ import org.junit.jupiter.api.Test;
  * Translation of Rust {@code tests/test_tran_definedness.rs}: which directions a Mapping defines,
  * its TranForward and TranInverse attributes, in its current orientation, a CmpMap combining its
  * components'.
- *
- * <p>{@code chebymap_forward_only_has_no_inverse} needs a class not yet ported.
  */
 class TranDefinednessTest {
 
@@ -40,6 +38,18 @@ class TranDefinednessTest {
         pm.setIterInverse(true);
         assertTrue(pm.getTranForward());
         assertTrue(pm.getTranInverse());
+    }
+
+    /**
+     * A ChebyMap never uses an iterative inverse (chebymap.c {@code GetIterInverse} gives 0), so a
+     * forward-only ChebyMap has no inverse.
+     */
+    @Test
+    void chebymapForwardOnlyHasNoInverse() {
+        ChebyMap cm = new ChebyMap(
+                1, 1, 1, new double[] {1.0, 1.0, 1.0}, 0, null, new double[] {0.0}, new double[] {1.0}, null, null);
+        assertTrue(cm.getTranForward());
+        assertFalse(cm.getTranInverse());
     }
 
     @Test

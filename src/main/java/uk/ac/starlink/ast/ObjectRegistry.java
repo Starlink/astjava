@@ -32,6 +32,8 @@ final class ObjectRegistry {
                 return Box::new;
             case "Channel":
                 return Channel::new;
+            case "ChebyMap":
+                return ChebyMap::new;
             case "Circle":
                 return Circle::new;
             case "CmpFrame":

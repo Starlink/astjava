@@ -6,9 +6,3 @@ neg_spline_same_direction | needs SplineMap
 neg_spline_parallel | needs SplineMap
 neg_spline_nonspline_neighbour | needs SplineMap
 neg_spline_different_coeffs | needs SplineMap
-cap_matrixmap_04 | needs ChebyMap
-chebymap_inverse_cancel | needs ChebyMap
-neg_chebymap_standalone | needs ChebyMap
-cheby_linear_lone_reduce | needs ChebyMap
-neg_cheby_quadratic_no_reduce | needs ChebyMap
-cap_cheby_consolidate | needs ChebyMap

@@ -128,9 +128,17 @@ public class PolyMap extends Mapping {
      *     array is too short, or {@code AST__BADNI} or {@code AST__BADNO} if a count is negative
      */
     public PolyMap(int nin, int nout, int ncoeffF, double[] coeffF, int ncoeffI, double[] coeffI) {
+        this("PolyMap", nin, nout, ncoeffF, coeffF, ncoeffI, coeffI);
+    }
+
+    /**
+     * C's {@code astInitPolyMap} for a PolyMap of class {@code cls}, which names the class in the
+     * error messages.
+     */
+    PolyMap(String cls, int nin, int nout, int ncoeffF, double[] coeffF, int ncoeffI, double[] coeffI) {
         super(nin, nout, true, true);
-        Coeffs f = Coeffs.of(true, nin, nout, ncoeffF, coeffF);
-        Coeffs i = Coeffs.of(false, nin, nout, ncoeffI, coeffI);
+        Coeffs f = Coeffs.of(cls, true, nin, nout, ncoeffF, coeffF);
+        Coeffs i = Coeffs.of(cls, false, nin, nout, ncoeffI, coeffI);
         if (f != null) {
             this.ncoeffF = f.nco;
             this.coeffF = f.cof;
@@ -260,7 +268,8 @@ public class PolyMap extends Mapping {
         if (ncoeffI != null) {
             dumpArrays(node, createdNout(), mxpowI, ncoeffI, coeffI, powerI, false);
         }
-        boolean iter = getIterInverse();
+        // As C, the value held when set, and otherwise the default the class gives.
+        boolean iter = testIterInverse() ? iterInverse != 0 : getIterInverse();
         node.writeInt(
                 "IterInv",
                 testIterInverse(),
@@ -387,7 +396,7 @@ public class PolyMap extends Mapping {
      */
     final void storeArrays(boolean forward, int ncoeff, double[] coeff) {
         boolean origForward = forward != getInvert();
-        Coeffs c = Coeffs.of(origForward, createdNin(), createdNout(), ncoeff, coeff);
+        Coeffs c = Coeffs.of(astClass(), origForward, createdNin(), createdNout(), ncoeff, coeff);
         if (origForward) {
             setForward(c);
         } else {
@@ -425,10 +434,11 @@ public class PolyMap extends Mapping {
 
         /**
          * The arrays C's {@code StoreArrays} makes from {@code ncoeff} coefficients of the original
-         * forward ({@code origForward}) or inverse transformation of a PolyMap with {@code nin}
-         * inputs and {@code nout} outputs, or null if {@code ncoeff} is not positive.
+         * forward ({@code origForward}) or inverse transformation of a PolyMap of class {@code cls}
+         * with {@code nin} inputs and {@code nout} outputs, or null if {@code ncoeff} is not
+         * positive.
          */
-        static Coeffs of(boolean origForward, int nin, int nout, int ncoeff, double[] coeff) {
+        static Coeffs of(String cls, boolean origForward, int nin, int nout, int ncoeff, double[] coeff) {
             if (ncoeff <= 0) {
                 return null;
             }
@@ -440,7 +450,7 @@ public class PolyMap extends Mapping {
             if (length < need) {
                 throw Ast.err(
                         AstException.AST__DIMIN,
-                        "astPolyMap(PolyMap): The " + array + " array holds " + length
+                        "ast" + cls + "(" + cls + "): The " + array + " array holds " + length
                                 + " values.\nThis should not be less than " + need + ".");
             }
             Coeffs c = new Coeffs(npoly, nvar);
@@ -453,7 +463,8 @@ public class PolyMap extends Mapping {
                 if (iout < 1 || iout > npoly) {
                     throw Ast.err(
                             AstException.AST__BADCI,
-                            "astInitPolyMap(PolyMap): " + what + " coefficient " + (i + 1) + " referred to an illegal "
+                            "astInitPolyMap(" + cls + "): " + what + " coefficient " + (i + 1)
+                                    + " referred to an illegal "
                                     + (origForward ? "output" : "input") + " coordinate " + iout
                                     + ".\nThis number should be in the range 1 to " + npoly + ".");
                 }
@@ -462,7 +473,7 @@ public class PolyMap extends Mapping {
                     if (pows[j] < 0) {
                         throw Ast.err(
                                 AstException.AST__BADPW,
-                                "astInitPolyMap(PolyMap): " + what + " coefficient " + (i + 1)
+                                "astInitPolyMap(" + cls + "): " + what + " coefficient " + (i + 1)
                                         + " has a negative power (" + pows[j] + ") for "
                                         + (origForward ? "input" : "output") + " coordinate " + (j + 1)
                                         + ".\nAll powers should be zero or positive.");
@@ -987,7 +998,11 @@ public class PolyMap extends Mapping {
      * original forward transformation has coefficients, as many inputs as outputs, and no term of
      * degree above one, the PolyMap is replaced by the simplified series CmpMap of the MatrixMap of
      * its linear terms and the ShiftMap of its constant terms, applied with the PolyMap's Invert
-     * value from the list. Finally, in series, a neighbouring PolyMap applied in the other
+     * value from the list. The coefficients of a ChebyMap apply to its inputs normalised to its
+     * bounding box, {@code z = scale * x + offset}, and the only Chebyshev polynomials of degree one
+     * or less are 1 and {@code z}, so a ChebyMap that passes the test is linear in its inputs too,
+     * with the normalisation folded into the matrix and offsets; the replacement transforms points
+     * outside the box, which the ChebyMap makes bad. Finally, in series, a neighbouring PolyMap applied in the other
      * direction that is equal to the nominated Mapping once both are applied in the nominated
      * Mapping's direction turns the pair into two UnitMaps.
      */
@@ -1012,13 +1027,19 @@ public class PolyMap extends Mapping {
             pmap0 = consolidated;
         }
 
-        // The ChebyMap branch of polymap.c MapMerge, which folds a ChebyMap's input normalisation
-        // into the matrix and offsets, is absent.
         PolyMap poly0 = (PolyMap) pmap0;
         if (poly0.ncoeffF != null && nout == nin) {
+            // The normalisation applied to each input before the coefficients are used: C takes it
+            // from a ChebyMap, by its class, and a PolyMap has none.
+            double[] normScale = null;
+            double[] normOffset = null;
+            if (poly0 instanceof ChebyMap) {
+                normScale = ((ChebyMap) poly0).forwardScale();
+                normOffset = ((ChebyMap) poly0).forwardOffset();
+            }
             double[] offsets = new double[nout];
             double[] matrix = new double[nout * nout];
-            if (linearTerms(poly0, nin, nout, offsets, matrix)) {
+            if (linearTerms(poly0, nin, nout, normScale, normOffset, offsets, matrix)) {
                 ShiftMap sm = new ShiftMap(offsets);
                 MatrixMap mm = new MatrixMap(nin, nout, MatrixMap.FULL, matrix);
                 Mapping simplified = new CmpMap(mm, sm, true).simplify();
@@ -1087,11 +1108,21 @@ public class PolyMap extends Mapping {
      * The linearity test of polymap.c {@code MapMerge}: adds each non-zero constant term of the
      * original forward transformation of {@code poly} into {@code offsets}, and each non-zero term
      * of degree one into {@code matrix} (row-major, {@code nout} rows of {@code nin}), stopping at
-     * the first term of higher degree.
+     * the first term of higher degree. When the inputs are normalised ({@code normScale} and
+     * {@code normOffset} not null), a term {@code c * z} of input {@code j}, with {@code z = scale *
+     * x + offset}, adds {@code c * scale[j]} to the matrix and {@code c * offset[j]} to the
+     * output's offset.
      *
      * @return whether every term is of degree one or less
      */
-    private static boolean linearTerms(PolyMap poly, int nin, int nout, double[] offsets, double[] matrix) {
+    private static boolean linearTerms(
+            PolyMap poly,
+            int nin,
+            int nout,
+            double[] normScale,
+            double[] normOffset,
+            double[] offsets,
+            double[] matrix) {
         for (int iout = 0; iout < nout; iout++) {
             int nc = poly.ncoeffF[iout];
             double[] outcof = poly.coeffF[iout];
@@ -1119,7 +1150,12 @@ public class PolyMap extends Mapping {
                     if (constTerm) {
                         offsets[iout] += outcof[ic];
                     } else if (linearTerm) {
-                        matrix[jin + iout * nin] += outcof[ic];
+                        if (normScale != null && normOffset != null) {
+                            matrix[jin + iout * nin] += outcof[ic] * normScale[jin];
+                            offsets[iout] += outcof[ic] * normOffset[jin];
+                        } else {
+                            matrix[jin + iout * nin] += outcof[ic];
+                        }
                     } else {
                         return false;
                     }

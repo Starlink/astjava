@@ -1,12 +1,6 @@
 # Fixtures of fixtures/oracle/simplify_fixtures.oracle whose sections do not all match C:
 # <path relative to ast_tester/fixtures> | <reason>
 # Rewritten by TransformOracleTest with -Dast.writeDeferred=true.
-simplify/cap_cheby_consolidate.map | needs ChebyMap
-simplify/cap_cheby_consolidate.simp | needs ChebyMap
-simplify/cheby_linear_lone_reduce.map | needs ChebyMap
-simplify/chebymap_inverse_cancel.map | needs ChebyMap
-simplify/neg_cheby_quadratic_no_reduce.map | needs ChebyMap
-simplify/neg_chebymap_standalone.map | needs ChebyMap
 simplify/neg_spline_different_coeffs.map | needs SplineMap
 simplify/neg_spline_nonspline_neighbour.map | needs SplineMap
 simplify/neg_spline_parallel.map | needs SplineMap

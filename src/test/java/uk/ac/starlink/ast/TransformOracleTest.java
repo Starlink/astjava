@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -86,10 +85,11 @@ class TransformOracleTest {
      * failed both the direct and the aliased comparison. {@code
      * referenceRtripGapsAreExactlyTheRecordedSet} checks this against the oracle files alone.
      *
-     * <p>tnx-cheb has no inverse: its TNX Chebyshev distortion builds a ChebyMap, which cannot
-     * represent its own Jacobian, so sky to pixel is BAD for every row (both relpaths name the same
-     * object). tsc row 10 is a 360-degree alias: the image is wider than the quad-cube period.
-     * total_hi row 3 is an all-sky CAR header whose corner pixel does not recover.
+     * <p>tnx-cheb holds no ChebyMap: C turns the TNX Chebyshev distortion into the polynomial of a
+     * TPN WcsMap, and C's own recorded sky to pixel values, though finite, recover the recorded pixel
+     * in no row (both relpaths name the same object). tsc row 10 is a 360-degree alias: the image
+     * is wider than the quad-cube period. total_hi row 3 is an all-sky CAR header whose corner
+     * pixel does not recover.
      */
     private static final Map<String, List<Integer>> RTRIP_REFERENCE_GAPS_LICENSED = rtripGaps();
 
@@ -522,15 +522,23 @@ class TransformOracleTest {
     static final class ExcusedRows {
         final String relpath;
         final boolean forward;
+
+        /**
+         * What the rows count: {@code forward} or {@code inverse}, or, for a probe's rows, {@code
+         * other}, the case's lines that are not transformed points.
+         */
+        final String kind;
+
         final SortedSet<Integer> rows;
         final String cause;
 
         /** Whether the rows may match C on some runtimes (a cause starting {@link #MAY_MATCH}). */
         final boolean mayMatch;
 
-        ExcusedRows(String relpath, boolean forward, SortedSet<Integer> rows, String cause) {
+        ExcusedRows(String relpath, String kind, SortedSet<Integer> rows, String cause) {
             this.relpath = relpath;
-            this.forward = forward;
+            this.forward = "forward".equals(kind);
+            this.kind = kind;
             this.rows = Collections.unmodifiableSortedSet(rows);
             this.cause = cause;
             this.mayMatch = cause.startsWith(MAY_MATCH);
@@ -546,7 +554,9 @@ class TransformOracleTest {
      * Parses the text of {@code deferred/oracle-rows.txt}: lines {@code <fixture> <forward|inverse>
      * <rows> | <cause>}, the rows numbered from 0 and separated by commas, with {@code #} comments
      * and blank lines ignored; a cause starting {@link #MAY_MATCH} marks rows that may match C on
-     * some runtimes. The result is keyed by {@link #sectionKey}.
+     * some runtimes. An entry of a probe's rows ({@link #isProbeRows}) may instead give {@code
+     * other} for the direction, counting the case's lines that are not transformed points. The
+     * result is keyed by {@link #sectionKey}, or the probe entry and {@code other}.
      *
      * @throws IllegalArgumentException for a malformed line, or a section listed twice
      */
@@ -567,13 +577,10 @@ class TransformOracleTest {
                 throw new IllegalArgumentException(
                         what + ": expected \"<fixture> <forward|inverse> <rows> | <cause>\": " + e.getKey());
             }
-            boolean forward;
-            if ("forward".equals(toks[1])) {
-                forward = true;
-            } else if ("inverse".equals(toks[1])) {
-                forward = false;
-            } else {
-                throw new IllegalArgumentException(what + ": direction must be forward or inverse: " + e.getKey());
+            String kind = toks[1];
+            if (!"forward".equals(kind) && !"inverse".equals(kind) && !("other".equals(kind) && isProbeRows(toks[0]))) {
+                throw new IllegalArgumentException(
+                        what + ": direction must be forward or inverse, or other for a probe: " + e.getKey());
             }
             SortedSet<Integer> rows = new TreeSet<>();
             String list = toks[2];
@@ -598,8 +605,8 @@ class TransformOracleTest {
                 }
                 i = j + 1;
             }
-            String key = sectionKey(toks[0], forward);
-            if (out.put(key, new ExcusedRows(toks[0], forward, rows, e.getValue())) != null) {
+            String key = toks[0] + " " + kind;
+            if (out.put(key, new ExcusedRows(toks[0], kind, rows, e.getValue())) != null) {
                 throw new IllegalArgumentException(what + ": " + key + " listed twice");
             }
         }
@@ -1046,18 +1053,24 @@ class TransformOracleTest {
     }
 
     /**
-     * The probes whose rows {@code deferred/oracle-rows.txt} may list, each with the test that
-     * reads and checks them, which declares the prefix of its entries ({@code probes/<probe>/}) as
-     * a package-private {@code static final String ROWS_PREFIX}.
+     * The probes whose rows {@code deferred/oracle-rows.txt} may list, each with the prefix of its
+     * entries ({@code probes/<probe>/}) that the test reading and checking them declares as its
+     * {@code ROWS_PREFIX}.
      */
-    static final Map<String, Class<?>> PROBE_ROW_TESTS =
-            Collections.<String, Class<?>>singletonMap("normmap_probe", NormMapProbeTest.class);
+    static final Map<String, String> PROBE_ROW_TESTS = probeRowTests();
+
+    private static Map<String, String> probeRowTests() {
+        Map<String, String> m = new TreeMap<>();
+        m.put("chebymap_probe", ChebyMapProbeTest.ROWS_PREFIX);
+        m.put("normmap_probe", NormMapProbeTest.ROWS_PREFIX);
+        return Collections.unmodifiableMap(m);
+    }
 
     /**
      * What is wrong with the probe entries of {@code listed}: an entry naming a probe that no test
-     * in {@code owners} reads, or a test whose {@code ROWS_PREFIX} is not its probe's prefix.
+     * in {@code owners} reads, or a registered prefix that is not its probe's.
      */
-    static List<String> unclaimedProbeRows(Map<String, ExcusedRows> listed, Map<String, Class<?>> owners) {
+    static List<String> unclaimedProbeRows(Map<String, ExcusedRows> listed, Map<String, String> owners) {
         List<String> problems = new ArrayList<>();
         for (ExcusedRows x : listed.values()) {
             if (!isProbeRows(x.relpath)) {
@@ -1071,18 +1084,10 @@ class TransformOracleTest {
                         + ", which no test in PROBE_ROW_TESTS reads");
             }
         }
-        for (Map.Entry<String, Class<?>> e : owners.entrySet()) {
-            String prefix;
-            try {
-                Field f = e.getValue().getDeclaredField("ROWS_PREFIX");
-                prefix = (String) f.get(null);
-            } catch (ReflectiveOperationException ex) {
-                problems.add(e.getValue().getSimpleName() + " declares no ROWS_PREFIX: " + ex);
-                continue;
-            }
-            if (!("probes/" + e.getKey() + "/").equals(prefix)) {
-                problems.add(e.getValue().getSimpleName() + ".ROWS_PREFIX is " + prefix + ", not probes/" + e.getKey()
-                        + "/");
+        for (Map.Entry<String, String> e : owners.entrySet()) {
+            if (!("probes/" + e.getKey() + "/").equals(e.getValue())) {
+                problems.add("PROBE_ROW_TESTS gives " + e.getValue() + " for " + e.getKey() + ", not probes/"
+                        + e.getKey() + "/");
             }
         }
         return problems;
@@ -1507,10 +1512,16 @@ class TransformOracleTest {
                 "a.head inverse 1, | cause",
                 "a.head inverse x | cause",
                 "a.head inverse 1,1 | cause",
-                "a.head inverse 1 | cause\na.head inverse 2 | cause");
+                "a.head inverse 1 | cause\na.head inverse 2 | cause",
+                "a.head other 1 | cause");
         for (String line : bad) {
             assertThrows(IllegalArgumentException.class, () -> parseOracleRows(line + "\n", "test"), line);
         }
+        // A probe's lines that are not transformed points are a third kind of rows.
+        ExcusedRows other =
+                parseOracleRows("probes/p/case other 2 | c\n", "test").get("probes/p/case other");
+        assertEquals("other", other.kind);
+        assertFalse(other.forward);
         // The two directions of one fixture are two sections.
         assertEquals(
                 2,
@@ -1528,7 +1539,7 @@ class TransformOracleTest {
                 1,
                 unclaimedProbeRows(
                                 Collections.<String, ExcusedRows>emptyMap(),
-                                Collections.<String, Class<?>>singletonMap("other_probe", NormMapProbeTest.class))
+                                Collections.singletonMap("other_probe", NormMapProbeTest.ROWS_PREFIX))
                         .size());
     }
 

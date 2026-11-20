@@ -23,8 +23,8 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * that changes the Invert attribute of a shared component, CmpMaps with Ident set, FrameSets, and
  * Objects of classes without their own {@code Equal}.
  *
- * <p>Rust's {@code chebymap_same} and {@code chebymap_different_bounds} need ChebyMap and are listed
- * in {@code deferred/rust-tests.txt}.
+ * <p>Rust's {@code chebymap_same} and {@code chebymap_different_bounds} take C's answers from the
+ * case {@code equal_rust} of {@code probes/chebymap_probe.c}.
  */
 class EqualTest {
 
@@ -349,6 +349,38 @@ class EqualTest {
         PolyMap a = new PolyMap(1, 1, 1, new double[] {2.0, 1.0, 1.0}, 0, null);
         PolyMap b = new PolyMap(1, 1, 1, new double[] {3.0, 1.0, 1.0}, 0, null);
         assertAsC("polymap_different_coeff", a.astEqual(b));
+    }
+
+    // ------------------------------------------------------------------
+    // ChebyMap
+    // ------------------------------------------------------------------
+
+    /** C's answer for the comparison {@code label} of the ChebyMap probe's case {@code equal_rust}. */
+    private static void assertAsChebyMapProbe(String label, boolean result) {
+        String text = ProbeOutput.load("chebymap_probe").get("equal_rust");
+        String prefix = "equal " + label + " ";
+        for (String line : text.split("\n", -1)) {
+            if (line.startsWith(prefix)) {
+                assertEquals(line, prefix + (result ? 1 : 0), label);
+                return;
+            }
+        }
+        throw new IllegalStateException("no probe line " + label);
+    }
+
+    private static ChebyMap cheby1(double lbnd, double ubnd) {
+        return new ChebyMap(
+                1, 1, 1, new double[] {1.0, 1.0, 1.0}, 0, null, new double[] {lbnd}, new double[] {ubnd}, null, null);
+    }
+
+    @Test
+    void chebymapSame() {
+        assertAsChebyMapProbe("chebymap_same", cheby1(-1.0, 1.0).astEqual(cheby1(-1.0, 1.0)));
+    }
+
+    @Test
+    void chebymapDifferentBounds() {
+        assertAsChebyMapProbe("chebymap_different_bounds", cheby1(-1.0, 1.0).astEqual(cheby1(-2.0, 2.0)));
     }
 
     // ------------------------------------------------------------------

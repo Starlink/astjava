@@ -705,6 +705,52 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: compares clones in the list's orientations, leaving the Mappings unchanged.
 - Java: restores each attribute as it was, set or unset, so Java differs from C only in what `test("Invert")` gives afterwards.
 
+### The bounding boxes a ChebyMap keeps
+
+- C: `astInitChebyMap` (`chebymap.c`) stores the scale and offset onto [-1, 1] of the input box only when there are forward coefficients, and of the output box only when there are inverse coefficients; it reads no bounds array otherwise, so either may be null.
+  `astLoadChebyMap` reads a transformation's scales and offsets only when it has coefficients, takes a transformation with none of them as an ordinary polynomial, of the plain powers of its inputs, and refuses one with some but not all (AST__OBJIN).
+  It accepts no inputs or no outputs, as `astInitPolyMap` does, and reads only as many bounds as there are axes (probe `src/test/resources/probes/chebymap_probe.c`, cases `ctor_no_axes`, `domain_no_forward`, `load_standard_polynomial`, `load_insufficient` and `load_unused_scales`).
+- Rust: `ChebyMap::new` always keeps the input box, refuses no inputs or no outputs and a bounds slice of the wrong length, refuses inverse coefficients without an output box, and its loader refuses a ChebyMap with no forward box.
+- Java: as C; a bounds array that is used and null is a `NullPointerException` naming it, and one shorter than the axes AST__DIMIN, as jniast checks its arrays.
+
+### A ChebyMap's domain when the other box cannot be mapped
+
+- C: `ChebyDomain` (`chebymap.c`) finds the box of a transformation without one by `astMapBox` of the other transformation's box, and its prologue says that when this fails the bounds are bad and no error is reported; but it does not check or clear the status, so the error `astMapBox` reports reaches the caller (probe case `domain_bad_coefficient`, a forward transformation whose coefficient is bad, where `astMapBox` reports AST__MTRMT from `astInitMatrixMap`).
+- Rust: `ChebyMap::domain` ignores the error and gives bad bounds, as the prologue says.
+- Java: as C; `chebyDomain` throws the error.
+
+### `astChebyDomain` of an inverted ChebyMap with different numbers of inputs and outputs
+
+- **C bug**: `ChebyDomain` (`chebymap.c`) chooses the box of the ChebyMap as created but takes its number of axes from the ChebyMap as it stands, so for an inverted ChebyMap with different numbers of inputs and outputs it reads beyond the box, leaves bounds unwritten, or asks `astMapBox` for outputs that do not exist (`docs/c-library-bugs.md`).
+- Rust: sizes a stored box by its own length; without the requested box it takes the count of the ChebyMap as it stands, as C does, and gives bad bounds where `map_box` fails.
+- Java: the box C chooses, with that box's own number of axes in both cases, which is the number of inputs (forward) or outputs (inverse) of the ChebyMap as it stands: inverted, each direction gives the other direction's domain of the ChebyMap as created.
+
+### A ChebyMap in a FrameSet written as SIP
+
+- **C bug**: `SIPIntWorld` (`fitschan.c`) takes a ChebyMap as the SIP polynomial, since `astIsAPolyMap` holds for it, and writes its Chebyshev coefficients as SIP's coefficients of powers, without its normalisation, so the header does not describe the FrameSet (`docs/c-library-bugs.md`, "A ChebyMap is written as SIP coefficients of powers").
+- Rust: takes only a PolyMap (`sip_int_world.rs`), so a ChebyMap is passed over.
+- Java: as Rust; a ChebyMap is never written as SIP coefficients, and with no other PolyMap the FrameSet is not written as FITS-WCS, as C does not write it with a MathMap of the same transformation in place of the ChebyMap.
+  With a plain PolyMap later in the Mapping, Java and Rust take that one as the SIP polynomial, where C stops at the ChebyMap.
+
+### IterInverse of a ChebyMap in its dump
+
+- C: a ChebyMap's `GetIterInverse` gives 0 whatever the attribute holds, but the attribute can be set; `Dump` (`polymap.c`) writes the value held when it is set and the class's default otherwise, so a ChebyMap with IterInverse set to 1 is dumped with `IterInv = 1` (probe case `no_inverse`).
+- Rust: never writes IterInv, NiterInv or TolInv as set for a ChebyMap.
+- Java: as C.
+
+### A ChebyMap compared with a PolyMap
+
+- **C bug**: ChebyMap's `Equal` (`chebymap.c`) calls PolyMap's, which compares the coefficients and not the class, and compares the bounding boxes only when the second Object is also a ChebyMap; PolyMap's `Equal` likewise accepts a ChebyMap.
+  A ChebyMap and a PolyMap with the same coefficients are therefore equal, and `MapMerge` (`polymap.c`) cancels them when they are applied in opposite directions in series, although they are different transformations (`docs/c-library-bugs.md`, "A ChebyMap cancels with a PolyMap of the same coefficients"; probe case `simp_cheby_poly_same_coeffs`).
+- Rust: `ChebyMap::equal` compares only with another ChebyMap, and `try_merge` cancels only two ChebyMaps.
+- Java: as C (`ChebyMap.equalTo`, `PolyMap.equalTo`).
+
+### A ChebyMap reduced to a linear Mapping
+
+- C: `MapMerge` (`polymap.c`) replaces a ChebyMap whose terms are all of degree one or less by a MatrixMap and ShiftMap with its normalisation folded in, which transform points outside the ChebyMap's bounding box, where the ChebyMap gives bad values (probe case `simp_linear_win`: the WinMap and ChebyMap pair gives a bad value at 2, outside the box, and the WinMap it simplifies to, 8x - 3, gives 13 there).
+- Rust: as C.
+- Java: as C.
+
 ## Units
 
 Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follows C in each.

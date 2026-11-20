@@ -279,4 +279,55 @@ class FitsSipIntWorldTest {
         assertEquals("RA", store.ctype[0]);
         assertEquals("DEC--TAN-SIP", store.ctype[1]);
     }
+
+    /**
+     * A FrameSet whose pixel to sky Mapping holds a ChebyMap (u = 50 T1(x/50) + 5 T2(x/50), v = 50
+     * T1(y/50) + 3 T2(y/50) over [-50, 50]) is not described with SIP coefficients, as in the Rust
+     * port, so, holding no other PolyMap, it is not written, as C writes no FITS-WCS for the same FrameSet with a MathMap of
+     * the same transformation in place of the ChebyMap, which this test also writes. C takes the
+     * ChebyMap as a PolyMap and writes its Chebyshev coefficients as SIP's (A_1_0 = 49, A_2_0 = 5),
+     * which do not describe it (docs/c-library-bugs.md, "A ChebyMap is written as SIP coefficients
+     * of powers", whose reproducer chebymap_sip.c writes both FrameSets).
+     */
+    @Test
+    void aChebyMapIsNotWrittenAsSip() {
+        double[] fc = {50.0, 1, 1, 0, 5.0, 1, 2, 0, 50.0, 2, 0, 1, 3.0, 2, 0, 2};
+        double[] ic = {50.0, 1, 1, 0, -5.0, 1, 2, 0, 50.0, 2, 0, 1, -3.0, 2, 0, 2};
+        ChebyMap cm = new ChebyMap(
+                2,
+                2,
+                4,
+                fc,
+                4,
+                ic,
+                new double[] {-50.0, -50.0},
+                new double[] {50.0, 50.0},
+                new double[] {-60.0, -60.0},
+                new double[] {60.0, 60.0});
+        MathMap mm = new MathMap(
+                2,
+                2,
+                new String[] {"u = x + 5*(2*(x/50)*(x/50) - 1)", "v = y + 3*(2*(y/50)*(y/50) - 1)"},
+                new String[] {"x = u", "y = v"});
+        for (Mapping distortion : new Mapping[] {cm, mm}) {
+            WcsMap tan = new WcsMap(2, WcsMap.AST__TAN, 1, 2);
+            tan.invert();
+            Mapping m = new CmpMap(
+                    new CmpMap(
+                            new CmpMap(new ShiftMap(new double[] {-50.0, -50.0}), distortion, true),
+                            new ZoomMap(2, 1.0 / 3600 * Math.PI / 180),
+                            true),
+                    tan,
+                    true);
+            FrameSet fs = new FrameSet(new Frame(2));
+            fs.addFrame(FrameSet.AST__BASE, m, new SkyFrame());
+            FitsChan fch = new FitsChan();
+            fch.putFits("NAXIS1  = 100", false);
+            fch.putFits("NAXIS2  = 100", false);
+            fch.setEncoding("FITS-WCS");
+            String name = distortion.getClass().getSimpleName();
+            assertEquals(0, fch.write(fs), name);
+            assertEquals(2, fch.getNcard(), name);
+        }
+    }
 }

@@ -11,13 +11,12 @@ import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.ProbeData;
 
 /**
- * Translation of Rust {@code tests/test_poly_bad.rs}: PolyMaps treat bad values as C does
- * (polymap.c {@code Transform} and {@code PolyPowers}): a bad or NaN input spoils only the terms
- * that use a power of it above zero, and a bad coefficient spoils its output, so outputs that use
- * none of these stay good. Each case's forward and inverse transformations equal C's bit for bit,
- * from {@code oracle/poly_bad.json}, through both the bad-value path and the NaN protocol.
- *
- * <p>The ChebyMap cases ({@code chebymap_*}) need a class outside the first phase.
+ * Translation of Rust {@code tests/test_poly_bad.rs}: PolyMaps and ChebyMaps treat bad values as C
+ * does (polymap.c {@code Transform} and {@code PolyPowers}, chebymap.c {@code PolyPowers}): a bad
+ * or NaN input, or a ChebyMap input outside its bounding box, spoils only the terms that use a
+ * power of it above zero, and a bad coefficient spoils its output, so outputs that use none of
+ * these stay good. Each case's forward and inverse transformations equal C's bit for bit, from
+ * {@code oracle/poly_bad.json}, through both the bad-value path and the NaN protocol.
  */
 class PolyBadTest {
 
@@ -71,9 +70,6 @@ class PolyBadTest {
         int ran = 0;
         for (JsonNode c : ProbeData.load("poly_bad").get("CASES")) {
             String name = c.get(0).asText();
-            if (!name.startsWith("polymap_")) {
-                continue;
-            }
             List<String> lines = new ArrayList<>();
             for (JsonNode l : c.get(1)) {
                 lines.add(l.asText());
@@ -105,6 +101,6 @@ class PolyBadTest {
             ran++;
         }
         assertTrue(failures.isEmpty(), String.join("\n", failures));
-        assertEquals(4, ran, "cases run");
+        assertEquals(6, ran, "cases run");
     }
 }

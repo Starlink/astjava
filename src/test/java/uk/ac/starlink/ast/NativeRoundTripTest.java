@@ -55,6 +55,16 @@ class NativeRoundTripTest {
         assertEquals("w1", r.getID());
     }
 
+    /** A ChebyMap with no inverse and bounds away from [-1, 1]. */
+    @Test
+    void roundTripChebymap() {
+        double[] c = {1.0, 1, 1, 0, 1.0, 2, 0, 1, 0.05, 1, 0, 1, 0.05, 2, 1, 0, 0.02, 1, 2, 0, 0.02, 2, 0, 2};
+        ChebyMap m = new ChebyMap(2, 2, 6, c, 0, null, new double[] {-2.0, -2.0}, new double[] {2.0, 2.0}, null, null);
+        Mapping r = (Mapping) assertDoubleRoundTrip(m, "ChebyMap (no inv, non-default bounds)");
+        assertArrayEquals(
+                m.tranN(1, 2, new double[] {0.5, -1.5}, true, 2), r.tranN(1, 2, new double[] {0.5, -1.5}, true, 2));
+    }
+
     @Test
     void roundTripUnitmap() {
         UnitMap m = new UnitMap(3);

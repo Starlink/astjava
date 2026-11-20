@@ -13,9 +13,39 @@ import org.junit.jupiter.api.Test;
  *
  * <p>{@code numericRateMatchesTheTanDerivatives} is not in the Rust file: it checks the rates of a
  * TAN WcsMap, which is nonlinear, against its derivatives, which they match to within 3e-8
- * relative. The {@code numeric_rate_chebymap_*} tests need a ChebyMap, which is not yet ported.
+ * relative.
  */
 class NumericRateTest {
+
+    /**
+     * 3 T1(x) over [-1, 1] is 3x: the rate is 3, at 0 as well, where the interval C starts from is
+     * small enough to keep the samples inside the ChebyMap's box (probe case {@code t_rate}).
+     */
+    @Test
+    void numericRateChebymapQuadratic() {
+        ChebyMap m = new ChebyMap(
+                1, 1, 1, new double[] {3.0, 1.0, 1.0}, 0, null, new double[] {-1.0}, new double[] {1.0}, null, null);
+        assertEquals(3.0, m.rate(new double[] {0.5}, 1, 1), 1e-4, "chebymap linear rate at x=0.5");
+        assertEquals(3.0, m.rate(new double[] {0.0}, 1, 1), 1e-4, "chebymap linear rate at x=0");
+    }
+
+    /** x^3 = (3 T1(x) + T3(x)) / 4 over [-1, 1]: the rate is 0.75 at 0.5 and 0 at 0. */
+    @Test
+    void numericRateChebymapCubic() {
+        ChebyMap m = new ChebyMap(
+                1,
+                1,
+                2,
+                new double[] {0.75, 1.0, 1.0, 0.25, 1.0, 3.0},
+                0,
+                null,
+                new double[] {-1.0},
+                new double[] {1.0},
+                null,
+                null);
+        assertEquals(0.75, m.rate(new double[] {0.5}, 1, 1), 1e-3, "chebymap cubic rate at x=0.5");
+        assertTrue(Math.abs(m.rate(new double[] {0.0}, 1, 1)) < 1e-4, "chebymap cubic rate at x=0");
+    }
 
     @Test
     void numericRateLinearMapping() {
