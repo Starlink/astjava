@@ -1,0 +1,48 @@
+# Reproducers of the open C library bugs
+
+Each program here reproduces one or more entries of [`../c-library-bugs.md`](../c-library-bugs.md), which names the program, its arguments and what it shows.
+
+| Program | Arguments | Entry |
+| --- | --- | --- |
+| `resample_rebin` | `blockave_zero_variance.txt` | Block averaging with a zero variance converts NaN to an integer type |
+| `resample_rebin` | `conserve_S_conv.txt`, `conserve_B_conv.txt` | Flux conservation converts out-of-range products to an integer type |
+| `resample_rebin` | `spreadkernel_I_overflow.txt` | Rebinning `int` data overflows `int` addition |
+| `resample_rebin` | `spreadnearest_I_conv.txt` | Nearest-neighbour rebinning of `int` data converts out-of-range doubles to `int` |
+| `pointlist_mapped_grid` | none | The grid of a Region with more base Frame axes than current Frame axes fails |
+| `sky_polygon_vertex` | none | A sky Polygon counts a crossing at a vertex twice |
+| `selectormap_merge` | none | Two equal 1-D SelectorMaps in series simplify to a UnitMap |
+| `tab_missing_table` | none, or `first` | Reading a `-TAB` header whose table is missing annuls a UnitMap twice |
+| `switchmap_selector` | none | SwitchMap converts selector values outside the `int` range to `int` |
+
+`resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
+
+## Building
+
+Build the C library, at the pinned commit (`3d3f255f`, the `reference/starlink-ast` submodule) or at an upstream commit, with the sanitisers, so that they see inside the library:
+
+```sh
+cmake -S reference/starlink-ast -B /path/to/build-ast-san -DCMAKE_BUILD_TYPE=Debug -DAST_ENABLE_SANITIZERS=ON
+cmake --build /path/to/build-ast-san -j8
+```
+
+Then compile every reproducer with ASan and UBSan against that build, into a directory outside the repository:
+
+```sh
+docs/c-library-bugs/build.sh /path/to/build-ast-san /path/to/out
+```
+
+`build.sh` links the shared `libast` and the whole of the static error and graphics archives (`-force_load` on macOS, `--whole-archive` elsewhere); `CC` chooses the compiler, clang by default.
+It also builds against a library built without the sanitisers, but the sanitisers then see only the reproducer's own code.
+
+## Running
+
+Run each program from this directory, so that `resample_rebin` finds its case files:
+
+```sh
+cd docs/c-library-bugs
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 /path/to/out/resample_rebin blockave_zero_variance.txt
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 /path/to/out/tab_missing_table
+```
+
+AST's error messages go to standard error, and each program prints its results and the final status to standard output.
+The sanitiser reports given in the entries come from clang on macOS AArch64; the result of `sky_polygon_vertex` depends on whether the library was compiled with floating-point contraction.

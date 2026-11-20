@@ -65,6 +65,7 @@ The spec and plan have the full list; these are the ones that come up on every t
 - No heuristics or shortcuts the original lacks; when results differ, find out why in the Rust or C source.
   A heuristic is allowed only where the original has one, with a comment saying so.
 - Expected test values come from C (oracle files and the converted probe tables), never from running the Rust port.
+- A C library bug found while porting goes in `docs/c-library-bugs.md`, with a reproducer in `docs/c-library-bugs/`; a C quirk that changes behaviour also gets its `docs/rust-c-differences.md` entry.
 - Share where C calls `astClone`, copy where C calls `astCopy`; Rust's copies follow from its ownership rules, not from AST's behaviour.
 - Comments and Javadoc describe the code as it is, never plans or history.
 - Markdown uses one sentence per line.

@@ -9,7 +9,7 @@ Every Mapping and Frame class removes its Regions as C's `astRemoveRegions` does
 `Region.dump` now writes a Region's own Negated, Closed, MeshSize, FillFactor and Adaptive values where they are set, as region.c's `Dump` does, which changed one existing dump (a PointList with Closed set).
 Every fixture of C's corpora that holds a SelectorMap or an StcResourceProfile now reads, writes and simplifies as C's does, and no deferred list names a class of this phase; of the Rust port's tests for these classes and for `remove_regions`, all are translated except `error_ellipse_licence_is_still_needed`, which checks the Rust port's own licence.
 Four new C probes and two converted oracle files give the expected values.
-The work found 6 defects in the C library, which were reported to the user privately and are not described here.
+The work found 6 defects in the C library; the one still open upstream is in `docs/c-library-bugs.md`.
 Against the branch base `55eba4c` (the end of phase 7) the work adds 2,062 lines of main code and 4,058 lines of tests, and removes 18 and 148; `mvn verify` passes with 4,649 tests on JDK 21 (4,555 at the end of phase 7), and the tests pass on the JDK 27 runtime.
 
 ## What was ported
@@ -102,7 +102,7 @@ Each is an entry of [`docs/rust-c-differences.md`](../rust-c-differences.md), un
 
 The tasks and the sweep found 6 defects in the pinned C library (`3d3f255f`).
 At `1d0714fb`, the tip of the upstream pull request (PR #104) the C library is being hardened in, 1 is still present.
-They were reported to the user privately, for upstream, and are not described in this repository beyond the behaviour `docs/rust-c-differences.md` records for each departure.
+That one, with the other C library bugs still open, is described in `docs/c-library-bugs.md`, with a reproducer; `docs/rust-c-differences.md` records the behaviour each departure gives.
 Java follows C in every case that has a defined result, and gives an error or C's documented result where C's result is undefined.
 
 ## Gaps and risks

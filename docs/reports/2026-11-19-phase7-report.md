@@ -10,7 +10,7 @@ Every fixture of C's corpora built only from these classes now reads, writes and
 What still keeps fixtures and tests out is SelectorMap and the Stc classes (the next phase), Moc and MocChan (not in jniast), and the Mapping classes jniast lacks.
 Of the Rust port's Region tests, every test function is translated or listed in `deferred/rust-tests.txt` with its reason; 21 Region oracle files and `box_axin` were converted with `CasesToJson`, and every case of each runs.
 Eleven new C probes give the values no oracle held; four of them link a C file corrected by one line (three C files in all), because the pinned library crashes or fails on the paths they need (see "Patched C builds of four probes").
-The work found 28 defects in the C library, which were reported to the user privately and are not described here.
+The work found 28 defects in the C library; those still open upstream are in `docs/c-library-bugs.md`.
 Against the branch base `05f8461` the work adds 12,893 lines of main code and 22,350 lines of tests, and removes 4 and 753; `mvn verify` passes with 4,540 tests on JDK 21 (3,848 at the end of phase 6), and the tests pass on the JDK 27 runtime.
 
 ## What was ported
@@ -131,7 +131,7 @@ Task 4's first probe rows had come from the runs of the unpatched build that com
 
 The tasks, the final review and the follow-ups found 28 defects in the pinned C library (`3d3f255f`): memory errors, undefined behaviour and wrong results, in region.c, the Region class files, pointset.c, frame.c, skyframe.c and cmpframe.c.
 27 of them are still present at the tip of the upstream pull request the C library is being hardened in, and one is already fixed there.
-They were reported to the user privately, for upstream, and are not described in this repository beyond the behaviour `docs/rust-c-differences.md` records for each departure.
+Those still open upstream are described in `docs/c-library-bugs.md`, with reproducers; `docs/rust-c-differences.md` records the behaviour each departure gives.
 Java follows C in every case that has a defined result, and gives an error or C's evident intent where C's result is undefined.
 
 ## Final review
