@@ -12,33 +12,32 @@ class NativeClassesTest {
     private static final String DUMP = " Begin FrameSet \t# Set of inter-related coordinate systems\n"
             + " IsA Object\n"
             + "    Frm1 = \t# Frame number 1\n"
-            + "       Begin XphMap \t# Xph Mapping\n"
+            + "       Begin Moc \t# Multi-order coverage\n"
             + "          Ax1 = \n"
             + "             Begin SplineMap\n"
             + "             End SplineMap\n"
-            + "       End XphMap\n"
+            + "       End Moc\n"
             + "    Map2 = \n"
             + "       Begin CmpMap\n"
             + "          MapA = \n"
             + "             Begin ZoomMap\n"
             + "             End ZoomMap\n"
             + "          MapB = \n"
-            + "             Begin XphMap\n"
-            + "             End XphMap\n"
+            + "             Begin Moc\n"
+            + "             End Moc\n"
             + "       End CmpMap\n"
             + " End FrameSet\n";
 
     @Test
     void listsTheBegunClassesInOrder() {
         assertEquals(
-                Arrays.asList("FrameSet", "XphMap", "SplineMap", "CmpMap", "ZoomMap", "XphMap"),
-                NativeClasses.begun(DUMP));
+                Arrays.asList("FrameSet", "Moc", "SplineMap", "CmpMap", "ZoomMap", "Moc"), NativeClasses.begun(DUMP));
     }
 
     @Test
     void missingClassesAreSortedWithoutRepeats() {
-        assertEquals(Arrays.asList("SplineMap", "XphMap"), NativeClasses.missing(DUMP));
-        assertEquals("needs SplineMap, XphMap", NativeClasses.needs(DUMP));
+        assertEquals(Arrays.asList("Moc", "SplineMap"), NativeClasses.missing(DUMP));
+        assertEquals("needs Moc, SplineMap", NativeClasses.needs(DUMP));
     }
 
     @Test

@@ -3,9 +3,6 @@
 # Rewritten by TransformOracleTest with -Dast.writeDeferred=true.
 simplify/cap_cheby_consolidate.map | needs ChebyMap
 simplify/cap_cheby_consolidate.simp | needs ChebyMap
-simplify/cap_xphmap_01.map | needs XphMap
-simplify/cap_xphmap_02.map | needs XphMap
-simplify/cap_xphmap_02.simp | needs XphMap
 simplify/cheby_linear_lone_reduce.map | needs ChebyMap
 simplify/chebymap_inverse_cancel.map | needs ChebyMap
 simplify/neg_cheby_quadratic_no_reduce.map | needs ChebyMap
@@ -14,8 +11,4 @@ simplify/neg_spline_different_coeffs.map | needs SplineMap
 simplify/neg_spline_nonspline_neighbour.map | needs SplineMap
 simplify/neg_spline_parallel.map | needs SplineMap
 simplify/neg_spline_same_direction.map | needs SplineMap
-simplify/neg_xph_nonxph_neighbour.map | needs XphMap
-simplify/neg_xph_not_opposite.map | needs XphMap
-simplify/neg_xph_parallel.map | needs XphMap
 simplify/spline_inverse_cancel.map | needs SplineMap
-simplify/xph_inverse_cancel.map | needs XphMap

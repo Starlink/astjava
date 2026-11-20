@@ -130,6 +130,8 @@ final class ObjectRegistry {
                 return WcsMap::new;
             case "WinMap":
                 return WinMap::new;
+            case "XphMap":
+                return XphMap::new;
             case "ZoomMap":
                 return ZoomMap::new;
             default:

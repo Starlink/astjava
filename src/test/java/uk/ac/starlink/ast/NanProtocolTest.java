@@ -242,6 +242,29 @@ class NanProtocolTest {
         assertNanProtocolMatchesTransform(map, fromRows(rows), 32, true, 1e-14);
     }
 
+    /**
+     * A Mapping with no NaN path of its own writes {@link AstObject#AST__BAD} for a bad output;
+     * inside the NaN protocol that must reach the next stage as bad, not as a number for it to
+     * scale.
+     */
+    @Test
+    void nanProtocolCarriesABadOutputOfAMappingWithoutItsOwnNanPath() {
+        Mapping xph = (Mapping) ChannelText.read(
+                " Begin XphMap\n    Nin = 2\n IsA Mapping\n    Order = 3\n    Type = \"HPX12\"\n End XphMap\n");
+        CmpMap map = new CmpMap(xph, new ZoomMap(2, 0.5), true);
+        // The first point is outside the projection, so the XphMap makes it bad.
+        double[][] pts = fromRows(new double[] {1000.0, 1000.0}, new double[] {20.0, 20.0});
+        double[][] regular = map.transform(pts, 2, true);
+        double[][] viaNan = map.transformNanProtocol(pts, 2, true);
+        assertEquals(BAD, regular[0][0]);
+        assertEquals(BAD, regular[1][0]);
+        for (int i = 0; i < 2; i++) {
+            for (int axis = 0; axis < 2; axis++) {
+                assertEquals(regular[axis][i], viaNan[axis][i], "point " + i + " axis " + axis);
+            }
+        }
+    }
+
     /** The simplified FrameSet read from {@code lsst.ast}. */
     private static Mapping loadLsst() {
         return LsstOracleTest.loadLsst().simplify();

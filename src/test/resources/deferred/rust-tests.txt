@@ -7,7 +7,6 @@ tests/error_model.rs::display_includes_context | Rust-only API (AstError context
 tests/error_model.rs::new_tracked_captures_location | Rust-only API (AstError source location)
 tests/error_model.rs::new_has_no_location | Rust-only API (AstError source location)
 src/keymap/serial.rs::a_non_ascii_key_does_not_panic_the_presize_filter | Rust-only API (HashMap presizing)
-tests/test_nan_protocol.rs::nan_protocol_carries_a_bad_output_of_a_mapping_without_its_own_nan_path | XphMap (out of scope)
 tests/points.rs::a_view_over_columns_reads_points_and_axes | Rust-only API (Points)
 tests/points.rs::no_axes_is_ncoin | Rust-only API (Points)
 tests/points.rs::one_short_axis_is_ncpin | Rust-only API (Points)

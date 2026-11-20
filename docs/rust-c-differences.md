@@ -683,6 +683,28 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: holds the Mappings with the attribute unset and passes the list's values alongside.
 - Java: NormMap's merge neither reads nor changes the attribute, since nothing in it depends on the direction; UnitNormMap's restores each attribute as it was, set or unset, so the two differ from C only in what `test("Invert")` gives afterwards.
 
+### Loading an XphMap whose order or numbers of inputs and outputs do not fit
+
+- C: `astLoadXphMap` (`xphmap.c`) stores the Order item and the Nin and Nout the Mapping loader read, with no check, where `astInitXphMap` refuses an order outside 0 to `AST__MXORDHPX` (27); `Transform` shifts 1 by the order, which is undefined for a negative order or one of 31 or more, and multiplies the result by up to 9 in an `int`, which overflows from order 28; it reads two inputs and writes two outputs, reading beyond the inputs of an XphMap of one input and leaving the third output of one of three unwritten.
+  The hardening PR (Starlink/ast #104, at `1d0714fb`) refuses all of these when loading, with AST__LDERR.
+- Rust: `XphMap::from_node` takes the order as a `u32`, so a negative order becomes a large one and the shift overflows, and ignores Nin and Nout, making an XphMap of two inputs and two outputs.
+- Java: refuses each with AST__LDERR, with the hardening PR's messages, after the pinned C's check of the Type item (AST__OPT for an unknown name), where the hardening PR checks the order before reading the Type (`XphMapTest`).
+
+### XphMap positions far from the grid
+
+- C: `Transform` (`xphmap.c`) converts each position's grid indices, `ceil( x - 1.5 )` and the like, to `int`, which is undefined beyond the range of an `int`, and forms their sums and differences in `int`; a NaN input, which is not `AST__BAD`, is converted in the same way.
+  On AArch64 the conversion saturates, so (3e9, 5e9), in the north-polar gore 3 of an XPHN XphMap, has two equal indices and transforms to (4999999998, -2999999989), with the library built with or without optimisation.
+  The hardening PR (Starlink/ast #104, at `1d0714fb`) holds the indices in doubles, rounding the facet indices towards zero with `trunc`, which gives the same result for every position within range of an `int`.
+- Rust: holds the indices in `i64`, converted with Rust's saturating `as`, and treats a NaN or infinite input as bad.
+- Java: holds the indices in doubles as the hardening PR does, so (3e9, 5e9) is bad, and treats a NaN or infinite input as bad, as for every Mapping (`XphMapTest`).
+
+### XphMap merges leave Invert attributes set
+
+- C: `MapMerge` (`xphmap.c`) sets the Invert attributes of the two XphMaps it compares to the values the list applies them with, inverts the first and inverts it back around `astEqual`, and puts both back with `astSetInvert`, before either is annulled.
+  Each attribute ends with the value it had, but set, where it may have been unset (probe `src/test/resources/probes/xphmap_probe.c`).
+- Rust: compares clones in the list's orientations, leaving the Mappings unchanged.
+- Java: restores each attribute as it was, set or unset, so Java differs from C only in what `test("Invert")` gives afterwards.
+
 ## Units
 
 Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follows C in each.

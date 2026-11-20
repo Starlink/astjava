@@ -7,12 +7,6 @@ neg_spline_parallel | needs SplineMap
 neg_spline_nonspline_neighbour | needs SplineMap
 neg_spline_different_coeffs | needs SplineMap
 cap_matrixmap_04 | needs ChebyMap
-cap_xphmap_01 | needs XphMap
-cap_xphmap_02 | needs XphMap
-xph_inverse_cancel | needs XphMap
-neg_xph_parallel | needs XphMap
-neg_xph_nonxph_neighbour | needs XphMap
-neg_xph_not_opposite | needs XphMap
 chebymap_inverse_cancel | needs ChebyMap
 neg_chebymap_standalone | needs ChebyMap
 cheby_linear_lone_reduce | needs ChebyMap
