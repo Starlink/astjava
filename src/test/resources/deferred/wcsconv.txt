@@ -1,4 +1,3 @@
 # Rows of fixtures/wcsconv/cases.txt that do not match C:
 # <row name> | <reason>
 # Rewritten by WcsconvTest with -Dast.writeDeferred=true.
-lsst2_fits-wcs | needs SplineMap

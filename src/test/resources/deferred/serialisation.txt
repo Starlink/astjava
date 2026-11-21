@@ -1,10 +1,5 @@
 # Native fixtures that do not round-trip through a Channel:
 # <path relative to ast_tester/fixtures> | <reason>
 # Rewritten by SerialisationCorpusTest with -Dast.writeDeferred=true.
-simplify/neg_spline_different_coeffs.map | needs SplineMap
-simplify/neg_spline_nonspline_neighbour.map | needs SplineMap
-simplify/neg_spline_parallel.map | needs SplineMap
-simplify/neg_spline_same_direction.map | needs SplineMap
-simplify/spline_inverse_cancel.map | needs SplineMap
 programs/testmocchan/backcompat_json.ast | needs MocChan
 programs/testmocchan/backcompat_string.ast | needs MocChan

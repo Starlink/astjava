@@ -3,9 +3,3 @@
 # Rewritten by FixtureReadWarningsOracleTest with -Dast.writeDeferred=true.
 ./programs/testmocchan/backcompat_json.ast | needs MocChan
 ./programs/testmocchan/backcompat_string.ast | needs MocChan
-./simplify/neg_spline_different_coeffs.map | needs SplineMap
-./simplify/neg_spline_nonspline_neighbour.map | needs SplineMap
-./simplify/neg_spline_parallel.map | needs SplineMap
-./simplify/neg_spline_same_direction.map | needs SplineMap
-./simplify/spline_inverse_cancel.map | needs SplineMap
-./wcsconv/inputs/lsst2.ast | needs SplineMap

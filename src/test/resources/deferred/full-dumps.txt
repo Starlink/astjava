@@ -1,9 +1,3 @@
 # Native fixtures whose Full = 1 dump differs from C's:
 # <path relative to ast_tester/fixtures> | <reason>
 # Rewritten by FixtureFullDumpOracleTest with -Dast.writeDeferred=true.
-simplify/neg_spline_different_coeffs.map | needs SplineMap
-simplify/neg_spline_nonspline_neighbour.map | needs SplineMap
-simplify/neg_spline_parallel.map | needs SplineMap
-simplify/neg_spline_same_direction.map | needs SplineMap
-simplify/spline_inverse_cancel.map | needs SplineMap
-wcsconv/inputs/lsst2.ast | needs SplineMap
