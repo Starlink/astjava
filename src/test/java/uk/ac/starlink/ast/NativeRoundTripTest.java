@@ -65,6 +65,29 @@ class NativeRoundTripTest {
                 m.tranN(1, 2, new double[] {0.5, -1.5}, true, 2), r.tranN(1, 2, new double[] {0.5, -1.5}, true, 2));
     }
 
+    /**
+     * A bicubic SplineMap over the unit square (Rust's coefficients, transposed into the order the
+     * Java constructor takes).
+     */
+    @Test
+    void roundTripSplinemap() {
+        int nx = 5;
+        int ny = 5;
+        double[] t = {0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0};
+        double[] cu = new double[nx * ny];
+        double[] cv = new double[nx * ny];
+        for (int i = 0; i < nx; i++) {
+            for (int j = 0; j < ny; j++) {
+                cu[j + i * ny] = i / (double) (nx - 1) + 0.05 * j;
+                cv[j + i * ny] = j / (double) (ny - 1) + 0.05 * i;
+            }
+        }
+        SplineMap m = new SplineMap(4, 4, nx, ny, t, t, cu, cv);
+        Mapping r = (Mapping) assertDoubleRoundTrip(m, "SplineMap");
+        assertArrayEquals(
+                m.tranN(1, 2, new double[] {0.3, 0.6}, true, 2), r.tranN(1, 2, new double[] {0.3, 0.6}, true, 2));
+    }
+
     @Test
     void roundTripUnitmap() {
         UnitMap m = new UnitMap(3);

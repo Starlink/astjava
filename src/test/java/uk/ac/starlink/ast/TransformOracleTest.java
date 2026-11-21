@@ -1063,6 +1063,7 @@ class TransformOracleTest {
         Map<String, String> m = new TreeMap<>();
         m.put("chebymap_probe", ChebyMapProbeTest.ROWS_PREFIX);
         m.put("normmap_probe", NormMapProbeTest.ROWS_PREFIX);
+        m.put("splinemap_probe", SplineMapProbeTest.ROWS_PREFIX);
         return Collections.unmodifiableMap(m);
     }
 

@@ -108,6 +108,8 @@ final class ObjectRegistry {
                 return SpecMap::new;
             case "SphMap":
                 return SphMap::new;
+            case "SplineMap":
+                return SplineMap::new;
             case "StcCatalogEntryLocation":
                 return StcCatalogEntryLocation::new;
             case "StcObsDataLocation":

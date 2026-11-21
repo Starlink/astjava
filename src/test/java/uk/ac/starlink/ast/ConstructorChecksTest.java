@@ -9,8 +9,6 @@ import org.junit.jupiter.api.Test;
 /**
  * Translation of Rust {@code tests/test_constructor_checks.rs}: constructors and setters refuse
  * arguments C refuses, with C's status.
- *
- * <p>The other tests need classes not yet ported.
  */
 class ConstructorChecksTest {
 
@@ -69,6 +67,28 @@ class ConstructorChecksTest {
         AstException e =
                 assertThrows(AstException.class, () -> new SelectorMap(new Region[] {plain1, sky}, AstObject.AST__BAD));
         assertEquals(AstException.AST__BADNI, e.getStatus());
+    }
+
+    /**
+     * splinemap.c astInitSplineMap: an order outside 1 to 6, fewer coefficients than the order, or
+     * knots that decrease, are AST__ATTIN.
+     */
+    @Test
+    void aSplinemapChecksItsArguments() {
+        double[] knots = {0.0, 0.0, 1.0, 1.0};
+        double[] coeffs = new double[4];
+        new SplineMap(2, 2, 2, 2, knots, knots, coeffs, coeffs);
+        AstException e =
+                assertThrows(AstException.class, () -> new SplineMap(0, 2, 2, 2, knots, knots, coeffs, coeffs));
+        assertEquals(AstException.AST__ATTIN, e.getStatus());
+        e = assertThrows(
+                AstException.class,
+                () -> new SplineMap(2, 2, 1, 2, new double[] {0.0, 0.0, 1.0}, knots, new double[2], new double[2]));
+        assertEquals(AstException.AST__ATTIN, e.getStatus());
+        e = assertThrows(
+                AstException.class,
+                () -> new SplineMap(2, 2, 2, 2, new double[] {0.0, 1.0, 0.5, 1.0}, knots, coeffs, coeffs));
+        assertEquals(AstException.AST__ATTIN, e.getStatus());
     }
 
     /** unitnormmap.c astInitUnitNormMap: a centre of no axes is AST__BADSM. */

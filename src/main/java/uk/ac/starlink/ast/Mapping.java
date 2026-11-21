@@ -624,6 +624,56 @@ public abstract class Mapping extends AstObject {
     }
 
     /**
+     * The neighbour step of polymap.c and splinemap.c {@code MapMerge}, the same code in both: with
+     * {@code pmap0}, the Mapping now at {@code where}, applied as the list applies it, each
+     * neighbour in turn (the one before, then the one after) that is a {@code kind} applied in the
+     * other direction is applied in {@code pmap0}'s direction and compared with it ({@link
+     * #astEqual}); the first equal one and {@code pmap0} are replaced by UnitMaps applied forward,
+     * of {@code pmap0}'s output count if the neighbour comes first and its input count otherwise.
+     * The neighbour's Invert attribute is restored after the comparison as it was, set or unset,
+     * and {@code pmap0}'s at the end, whether or not the pair cancels, since either may be shared
+     * with the Mapping being simplified and held by the caller; the pinned splinemap.c and
+     * polymap.c annul their pointer to a cancelled {@code pmap0} before the restore, leaving it
+     * with the list's value, which the hardening PR (Starlink/ast #104) corrects in polymap.c
+     * (docs/c-library-bugs.md, "Simplifying a CmpMap changes the Invert attribute of a component it
+     * holds").
+     *
+     * @return the index of the first entry changed: the lower of the pair if they cancel, and
+     *     {@code result} otherwise
+     */
+    static int cancelWithOppositeNeighbour(
+            MergeList list, int where, Mapping pmap0, Class<? extends Mapping> kind, int result) {
+        boolean inv0 = list.invert(where);
+        int saved0 = pmap0.swapInvert(inv0);
+        try {
+            int nin = pmap0.getNin();
+            int nout = pmap0.getNout();
+            for (int i = where - 1; i <= where + 1; i += 2) {
+                if (i < 0 || i >= list.size() || !kind.isInstance(list.map(i)) || list.invert(i) == inv0) {
+                    continue;
+                }
+                Mapping pmap1 = list.map(i);
+                int saved1 = pmap1.swapInvert(inv0);
+                boolean ok;
+                try {
+                    ok = pmap0.astEqual(pmap1);
+                } finally {
+                    pmap1.restoreInvert(saved1);
+                }
+                if (ok) {
+                    int n = i < where ? nout : nin;
+                    list.set(where, new UnitMap(n), false);
+                    list.set(i, new UnitMap(n), false);
+                    return Math.min(i, where);
+                }
+            }
+        } finally {
+            pmap0.restoreInvert(saved0);
+        }
+        return result;
+    }
+
+    /**
      * Simplifies a Mapping, eliminating redundant computational steps or merging separate steps
      * that can be performed more efficiently in a single operation, as C's {@code astSimplify}
      * does. The result transforms coordinates as this Mapping does.

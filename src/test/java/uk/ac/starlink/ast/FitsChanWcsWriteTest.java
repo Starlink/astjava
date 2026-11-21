@@ -5,9 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.CValues;
+import uk.ac.starlink.ast.testsupport.Fixtures;
 
 /**
  * Translation of Rust {@code tests/test_fitschan_wcs_write.rs}: a FrameSet read from a FITS-WCS
@@ -18,8 +21,9 @@ import uk.ac.starlink.ast.testsupport.CValues;
  * with {@code -GRI} and {@code -GRA} axes read with each encoding and written back, and FrameSets
  * whose Mapping ends in a GrismMap written FITS-WCS.
  *
- * <p>Listed in {@code deferred/rust-tests.txt}: the four tests of the {@code lsst2.ast} FrameSet
- * (SplineMap).
+ * <p>The four tests of the {@code lsst2.ast} FrameSet, whose Mapping holds a SplineMap, are checked
+ * against C by {@code probes/splinemap_probe.c} too ({@code SplineMapProbeTest}, cases {@code
+ * fits_lsst2_*}).
  */
 class FitsChanWcsWriteTest {
 
@@ -172,6 +176,112 @@ class FitsChanWcsWriteTest {
         assertEquals(
                 FitsHeaders.padded("NAXIS1  =                  100", "NAXIS2  =                  100"),
                 FitsHeaders.foundCards(fc));
+    }
+
+    // ------------------------------------------------------------------
+    // SIP descriptions validated over the image: the lsst2.ast FrameSet
+    // ------------------------------------------------------------------
+
+    /**
+     * The FrameSet of {@code wcsconv/inputs/lsst2.ast}, whose pixel to sky Mapping holds a
+     * SplineMap, so has no exact FITS-WCS description. Its SIP reference point lies some 20000
+     * pixels outside the image, and its SplineMap sets OutUnit.
+     */
+    private static FrameSet readLsst2() {
+        return (FrameSet) ChannelText.read(Fixtures.read("wcsconv/inputs/lsst2.ast"));
+    }
+
+    /** A FITS-WCS FitsChan holding a 1000 by 1000 image size, with FitsTol {@code tol} if not null. */
+    private static FitsChan chanWithDims(Double tol) {
+        FitsChan fc = new FitsChan();
+        fc.setEncoding("FITS-WCS");
+        if (tol != null) {
+            fc.setD("FitsTol", tol);
+        }
+        fc.putFits("NAXIS1  =                 1000", false);
+        fc.putFits("NAXIS2  =                 1000", false);
+        return fc;
+    }
+
+    /** The keywords of the cards {@code fc} holds, in order, without END. */
+    private static List<String> keywordsWithoutEnd(FitsChan fc) {
+        List<String> out = new ArrayList<>(FitsHeaders.keywords(fc));
+        out.remove("END");
+        return out;
+    }
+
+    /**
+     * At a FitsTol tight enough that no linear approximation spans the image, the FrameSet has no
+     * FITS-WCS description, so the write gives 0 and leaves only the cards it was given (Rust's
+     * ancestor: testfitschan.c {@code stopit( 906, ... )}).
+     */
+    @Test
+    void aSplinemapFramesetWritesNothingAtATightFitsTol() {
+        FitsChan fc = chanWithDims(1.0e-4);
+        assertEquals(0, fc.write(readLsst2()));
+        assertEquals(Arrays.asList("NAXIS1", "NAXIS2"), keywordsWithoutEnd(fc));
+    }
+
+    /**
+     * The same FrameSet wrapped as {@code lsst.images}' {@code Transform.as_fits_wcs} writes it, in
+     * an outer FrameSet whose base Frame carries the FITS one-based origin shift, writes nothing
+     * either (Rust's ancestor: testfitschan.c {@code stopit( 907, ... )}).
+     */
+    @Test
+    void theAsFitsWcsWrappingOfASplinemapFramesetAlsoWritesNothing() {
+        Frame detector = new Frame(2);
+        detector.set("Ident=detector");
+        FrameSet outer = new FrameSet(detector);
+        outer.addFrame(FrameSet.AST__BASE, readLsst2(), new SkyFrame());
+        int sky = outer.getNframe();
+        Frame grid = new Frame(2);
+        grid.setDomain("GRID");
+        outer.addFrame(FrameSet.AST__BASE, new ShiftMap(new double[] {1.0, 1.0}), grid);
+        outer.setBase(outer.getNframe());
+        outer.setCurrent(sky);
+        FitsChan fc = chanWithDims(1.0e-4);
+        fc.setCDMatrix(true);
+        assertEquals(0, fc.write(outer));
+    }
+
+    /**
+     * An alternate axis description qualifies a primary one, so a FrameSet whose primary description
+     * cannot be written writes nothing, though its alternates could be: at the default FitsTol every
+     * description is written, the new alternate included, and at a tolerance the primary cannot
+     * meet, none is (C's {@code if( !primok ) break;} in fitschan.c).
+     */
+    @Test
+    void alternateDescriptionsAreWithheldWhenThePrimaryCannotBeWritten() {
+        FrameSet fs = readLsst2();
+        int sky = fs.getNframe();
+        Frame alt = new Frame(2);
+        alt.setDomain("MYALT");
+        alt.set("Ident=A");
+        fs.addFrame(FrameSet.AST__BASE, new UnitMap(2), alt);
+        fs.setCurrent(sky);
+
+        FitsChan fc = chanWithDims(null);
+        assertEquals(1, fc.write(fs), "the default FitsTol should describe this FrameSet");
+        List<String> kw = keywordsWithoutEnd(fc);
+        assertTrue(kw.contains("CTYPE1A"), kw.toString());
+
+        fc = chanWithDims(1.0e-4);
+        assertEquals(0, fc.write(fs), "a failed primary description should write nothing");
+        assertEquals(Arrays.asList("NAXIS1", "NAXIS2"), keywordsWithoutEnd(fc));
+    }
+
+    /**
+     * At the default FitsTol the FrameSet has an adequate linear approximation, so the write succeeds
+     * with a primary axis description and no SIP description (Rust's ancestor: testfitschan.c {@code
+     * stopit( 908, ... )} and {@code stopit( 909, ... )}).
+     */
+    @Test
+    void aSplinemapFramesetWritesACompleteHeaderAtTheDefaultFitsTol() {
+        FitsChan fc = chanWithDims(null);
+        assertEquals(1, fc.write(readLsst2()));
+        List<String> kw = keywordsWithoutEnd(fc);
+        assertTrue(kw.contains("CTYPE1") && kw.contains("CTYPE2"), kw.toString());
+        assertFalse(kw.contains("A_ORDER"), kw.toString());
     }
 
     /** Rust's {@code SPECTRAL_HEADER}: a frequency axis in Hz. */
@@ -351,7 +461,7 @@ class FitsChanWcsWriteTest {
 
     /** The probe's {@code fitsrw}: the header read with the encoding, written with it and read back. */
     private static String fitsrw(String encoding, String... header) {
-        List<String> out = new java.util.ArrayList<>();
+        List<String> out = new ArrayList<>();
         FitsChan fc = FitsHeaders.chan(header);
         fc.setEncoding(encoding);
         fc.clear("Card");
@@ -396,7 +506,7 @@ class FitsChanWcsWriteTest {
 
     /** The probe's {@code fitswrite}: a FrameSet from a GRID Frame to the SpecFrame written FITS-WCS. */
     private static String fitswrite(Mapping map, String specattrs) {
-        List<String> out = new java.util.ArrayList<>();
+        List<String> out = new ArrayList<>();
         Frame grid = new Frame(1);
         grid.setDomain("GRID");
         FrameSet fs = new FrameSet(grid);
@@ -447,7 +557,7 @@ class FitsChanWcsWriteTest {
      */
     static boolean grismMatchesC(String got, String want) {
         List<String> g = CValues.lines(got);
-        List<String> w = new java.util.ArrayList<>();
+        List<String> w = new ArrayList<>();
         for (String line : CValues.lines(want)) {
             if (!line.contains("AST: Error in routine")) {
                 w.add(line);

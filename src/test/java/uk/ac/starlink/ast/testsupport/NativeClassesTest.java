@@ -14,8 +14,8 @@ class NativeClassesTest {
             + "    Frm1 = \t# Frame number 1\n"
             + "       Begin Moc \t# Multi-order coverage\n"
             + "          Ax1 = \n"
-            + "             Begin SplineMap\n"
-            + "             End SplineMap\n"
+            + "             Begin Table\n"
+            + "             End Table\n"
             + "       End Moc\n"
             + "    Map2 = \n"
             + "       Begin CmpMap\n"
@@ -30,14 +30,13 @@ class NativeClassesTest {
 
     @Test
     void listsTheBegunClassesInOrder() {
-        assertEquals(
-                Arrays.asList("FrameSet", "Moc", "SplineMap", "CmpMap", "ZoomMap", "Moc"), NativeClasses.begun(DUMP));
+        assertEquals(Arrays.asList("FrameSet", "Moc", "Table", "CmpMap", "ZoomMap", "Moc"), NativeClasses.begun(DUMP));
     }
 
     @Test
     void missingClassesAreSortedWithoutRepeats() {
-        assertEquals(Arrays.asList("Moc", "SplineMap"), NativeClasses.missing(DUMP));
-        assertEquals("needs Moc, SplineMap", NativeClasses.needs(DUMP));
+        assertEquals(Arrays.asList("Moc", "Table"), NativeClasses.missing(DUMP));
+        assertEquals("needs Moc, Table", NativeClasses.needs(DUMP));
     }
 
     @Test
@@ -52,10 +51,10 @@ class NativeClassesTest {
         String header = "BEGAST_A= 'FrameSet'           / Set of inter-related coordinate systems\n"
                 + "BEGAST_B= 'Frame   '           / Coordinate system description\n"
                 + "BEGAST_C= 'Moc     '           / Multi-Order Coverage map\n"
-                + "BEGAST_D= 'SplineMap'\n"
+                + "BEGAST_D= 'Table   '\n"
                 + "BEGAST_E= 'Moc     '\n"
                 + "CTYPE1  = 'RA---TAN'\n";
-        assertEquals("needs Moc, SplineMap", NativeClasses.needsInFitsHeader(header));
+        assertEquals("needs Moc, Table", NativeClasses.needsInFitsHeader(header));
         assertNull(NativeClasses.needsInFitsHeader("BEGAST_A= 'ZoomMap '\nZOOM_A  =                  2.0\n"));
     }
 }

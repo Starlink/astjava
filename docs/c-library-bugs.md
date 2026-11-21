@@ -25,6 +25,7 @@ An entry is removed when an upstream commit fixes the bug; the commit that remov
 - [A ChebyMap cancels with a PolyMap of the same coefficients](#a-chebymap-cancels-with-a-polymap-of-the-same-coefficients)
 - [`astChebyDomain` of an inverted ChebyMap with different numbers of inputs and outputs](#astchebydomain-of-an-inverted-chebymap-with-different-numbers-of-inputs-and-outputs)
 - [A ChebyMap is written as SIP coefficients of powers](#a-chebymap-is-written-as-sip-coefficients-of-powers)
+- [Simplifying a CmpMap changes the Invert attribute of a component it holds](#simplifying-a-cmpmap-changes-the-invert-attribute-of-a-component-it-holds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
 ## Open
@@ -174,6 +175,19 @@ An entry is removed when an upstream commit fixes the bug; the commit that remov
 - Java: a ChebyMap is passed over when looking for the SIP polynomial (`FitsSipIntWorld.sipIntWorld`), so it is never written as SIP coefficients; with no other PolyMap the FrameSet is not written, as C does for the MathMap (`FitsSipIntWorldTest.aChebyMapIsNotWrittenAsSip`), and a plain PolyMap later in the Mapping, which C would not reach, is taken instead; `docs/rust-c-differences.md`, "A ChebyMap in a FrameSet written as SIP".
 - Rust: `sip_int_world.rs` takes only a PolyMap, so a ChebyMap is passed over, as in Java; not in its quirks file.
 - Reproducer: `chebymap_sip`: `written 1`, `A_1_0   =                 49.0`, `A_2_0   =                  5.0`, and `pixel 1 1: FrameSet -0.7650817839 1.570485557 header 2.005209305 1.507388147`; with the MathMap, `MathMap written 0 ncard 2 status 0`.
+
+### Simplifying a CmpMap changes the Invert attribute of a component it holds
+
+- C location: `splinemap.c` `MapMerge` (1620; 1786), which sets the nominated SplineMap's Invert attribute to the value the merge list applies it with at 1783 (1949), annuls its pointer when the SplineMap cancels with its neighbour at 1829 (1995), and sets the attribute back only when it did not, at 1851 (2017); `dssmap.c` `MapMerge` (845; 863), which does the same to the WinMap it absorbs: it sets the WinMap's attribute at 1021 (1039), annuls its pointer when the two merge at 1110 (1130), and sets the attribute back only when they did not, at 1138 (1158).
+  The list is built by `cmpmap.c` `MapList` (1208; 1239) from the clones of the components that `mapping.c` `MapList` (7541; 7662) gives, so the Mapping in it is the CmpMap's own.
+  `polymap.c` `MapMerge` (3449) did the same to a PolyMap cancelled with its inverse, annulling it at 3984 before setting it back at 4006; `1d0714fb` sets it back first (4013), so that case is fixed there.
+- What happens: the merge list of an inverted CmpMap applies each component with the opposite of its own Invert value; when such a SplineMap cancels with its inverse, or such a WinMap is absorbed into a DssMap, the component is left with the list's value.
+  Each Invert attribute that is set back is set back with `astSetInvert`, so one that was unset is left set to the value it had.
+- Consequence: simplifying the inverse of a series CmpMap of a SplineMap and the inverse of an equal SplineMap b gives a UnitMap, as it should, but leaves b, which the caller may hold and use elsewhere, with Invert 0 where it was 1, so that it then transforms in the other direction; simplifying the inverse of a series CmpMap of an inverted DssMap and an inverted WinMap w does the same to w.
+  The CmpMap itself is unaffected, since it applies each component with the Invert value it recorded.
+- Java: sets each Invert attribute back as it was, set or unset, whether or not the Mappings merge, so a Mapping the caller holds is unchanged (`Mapping.cancelWithOppositeNeighbour`, used by `SplineMap.mapMerge` and `PolyMap.mapMerge`, and `DssMap.mapMerge`; `SplineMapProbeTest.simplifyingAnInvertedCmpMapLeavesTheSplineMapsAsTheyWere`, `DssMapTest.aMergeLeavesTheWinmapAsItWas`, `PolyMapTest.simplifyingLeavesThePolymapsAsTheyWere`); the simplified Mapping is C's; `docs/rust-c-differences.md`, "SplineMap merges change Invert attributes", "A DssMap merge leaves the WinMap's Invert attribute changed" and "Cancelling a PolyMap with its inverse".
+- Rust: compares or reads the Mappings in the list's orientations without changing them; not in its quirks file.
+- Reproducer: `merge_invert`: `before: b Invert 1, b forward (0.5, 0.6) -> (0.25, 0.2)`, `simplified class UnitMap`, `after: b Invert 0, b forward (0.5, 0.6) -> (1, 1.8)`, then `before: w Invert 1, w forward (1, 1) -> (0.75, 0.75)`, `simplified class DssMap`, `after: w Invert 0, w forward (1, 1) -> (1.5, 1.5)`.
 
 ## C quirks recorded with the differences from Rust
 

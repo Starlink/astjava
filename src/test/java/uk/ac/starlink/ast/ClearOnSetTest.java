@@ -19,12 +19,9 @@ import org.junit.jupiter.api.Test;
  * flag must survive it. The loader re-applies attributes through the same setters, which discard a
  * record only when the value changes, so a dumped {@code IsSimp} card survives a read.
  *
- * <p>The cases of SplineMap are listed in {@code deferred/rust-tests.txt} (class not yet
- * ported), and the same class is left out of {@link
- * #loadPreservesTheRecordForEveryClearOnSetClass}. Rust's {@code GrismMap::new}, which sets every
- * attribute, is {@link #grismMap}, through the jniast setters. LutInterp and LutEpsilon, which have no jniast
- * methods, are set through the generic attribute methods, as are the clearing of a MathMap's Seed
- * and its test.
+ * <p>Rust's {@code GrismMap::new}, which sets every attribute, is {@link #grismMap}, through the
+ * jniast setters. LutInterp and LutEpsilon, which have no jniast methods, are set through the
+ * generic attribute methods, as are the clearing of a MathMap's Seed and its test.
  */
 class ClearOnSetTest {
 
@@ -66,6 +63,11 @@ class ClearOnSetTest {
         return map;
     }
 
+    private static SplineMap splineMap() {
+        return new SplineMap(
+                1, 1, 1, 1, new double[] {0.0, 1.0}, new double[] {0.0, 1.0}, new double[] {1.0}, new double[] {2.0});
+    }
+
     private static WcsMap wcsMap() {
         return new WcsMap(2, WcsMap.AST__TAN, 1, 2);
     }
@@ -88,6 +90,21 @@ class ClearOnSetTest {
     @Test
     void polyTolInverseDiscardsTheRecord() {
         assertDiscards(polyMap(), "PolyMap.setTolInverse", m -> m.setTolInverse(1.0e-8));
+    }
+
+    @Test
+    void splineInvNiterDiscardsTheRecord() {
+        assertDiscards(splineMap(), "SplineMap.setInvNiter", m -> m.setInvNiter(20));
+    }
+
+    @Test
+    void splineInvTolDiscardsTheRecord() {
+        assertDiscards(splineMap(), "SplineMap.setInvTol", m -> m.setInvTol(1.0e-8));
+    }
+
+    @Test
+    void splineOutUnitDiscardsTheRecord() {
+        assertDiscards(splineMap(), "SplineMap.setOutUnit", m -> m.setOutUnit(true));
     }
 
     @Test
@@ -349,6 +366,12 @@ class ClearOnSetTest {
         poly.setNiterInverse(7);
         poly.setTolInverse(1e-8);
         assertLoadPreserves(poly, "PolyMap IterInverse");
+
+        SplineMap spline = splineMap();
+        spline.setInvNiter(9);
+        spline.setInvTol(1e-7);
+        spline.setOutUnit(true);
+        assertLoadPreserves(spline, "SplineMap InvNiter");
 
         SphMap sph = new SphMap();
         sph.setUnitRadius(true);

@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.ProbeData;
@@ -18,13 +17,9 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * attribute is written whenever it is set, its default included; a cleared one is written
  * commented, as its default, only when the class marks it "helpful" (such as Zoom and PlrLg).
  *
- * <p>{@link #build} makes each object as the probe does. The cases of SplineMap are skipped (class
- * not yet ported).
+ * <p>{@link #build} makes each object as the probe does.
  */
 class AttrTestClearOracleTest {
-
-    /** The cases whose classes are out of scope. */
-    private static final List<String> OUT_OF_SCOPE = Arrays.asList("splinemap_default", "splinemap_cleared");
 
     private static PermMap perm() {
         return new PermMap(2, new int[] {2, 1}, 2, new int[] {2, 1}, null);
@@ -41,6 +36,19 @@ class AttrTestClearOracleTest {
         LutMap m = new LutMap(new double[] {0.0, 1.0, 4.0, 9.0, 16.0}, 0.0, 1.0);
         m.setI("LutInterp", 0);
         m.setD("LutEpsilon", 1e-10);
+        return m;
+    }
+
+    /**
+     * An order-1 SplineMap with OutUnit, InvNiter and InvTol set to their defaults, as the probe
+     * makes it.
+     */
+    private static SplineMap spline() {
+        SplineMap m = new SplineMap(
+                1, 1, 1, 1, new double[] {0.0, 1.0}, new double[] {0.0, 1.0}, new double[] {1.5}, new double[] {2.5});
+        m.setOutUnit(false);
+        m.setInvNiter(6);
+        m.setInvTol(1.0e-6);
         return m;
     }
 
@@ -104,6 +112,15 @@ class AttrTestClearOracleTest {
                 WcsMap m = new WcsMap(2, WcsMap.AST__SIN, 1, 2);
                 m.set("PV2_1=0.1,PV2_2=0.2");
                 m.clear("PV2_1");
+                return m;
+            }
+            case "splinemap_default":
+                return spline();
+            case "splinemap_cleared": {
+                SplineMap m = spline();
+                m.clear("OutUnit");
+                m.clear("InvNiter");
+                m.clear("InvTol");
                 return m;
             }
             case "sphmap_default":
@@ -176,9 +193,6 @@ class AttrTestClearOracleTest {
         int run = 0;
         for (JsonNode c : ProbeData.load("attr_test_clear").get("CASES")) {
             String name = c.get(0).asText();
-            if (OUT_OF_SCOPE.contains(name)) {
-                continue;
-            }
             run++;
             Mapping obj = build(name);
             for (JsonNode t : c.get(1)) {
@@ -193,7 +207,7 @@ class AttrTestClearOracleTest {
                 failures.add(name + ": dump\n" + written + "C:\n" + c.get(2).asText());
             }
         }
-        assertEquals(18, run, "the in-scope cases the C probe recorded");
+        assertEquals(20, run, "the cases the C probe recorded");
         assertTrue(failures.isEmpty(), String.join("\n", failures));
     }
 
@@ -202,9 +216,6 @@ class AttrTestClearOracleTest {
     void cDumpsReadBackAsInC() {
         for (JsonNode c : ProbeData.load("attr_test_clear").get("CASES")) {
             String name = c.get(0).asText();
-            if (OUT_OF_SCOPE.contains(name)) {
-                continue;
-            }
             AstObject obj = ChannelText.read(c.get(2).asText());
             assertEquals(c.get(3).asText(), ChannelText.dump(obj), name);
         }

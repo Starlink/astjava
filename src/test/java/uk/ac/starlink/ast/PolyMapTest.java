@@ -646,20 +646,24 @@ class PolyMapTest {
     }
 
     /**
-     * A PolyMap that cancels against its neighbour is left with the Invert attribute the list
-     * applied it with, as in C: polymap.c {@code MapMerge} sets the nominated PolyMap's Invert
-     * attribute to the list's value and sets it back only when the pair does not cancel. The
-     * inverted series CmpMap applies the copy, which is inverted, forward, so the copy is left with
-     * Invert 0 (docs/rust-c-differences.md, "Cancelling a PolyMap with its inverse"). The neighbour's
-     * Invert attribute is put back as it was, set or unset, where C's {@code astSetInvert} leaves it
-     * set, so the PolyMap compared with the copy is not set afterwards.
+     * Simplifying a series CmpMap of a PolyMap and an inverted copy of it, and the inverse of that
+     * CmpMap, leaves both PolyMaps, which the CmpMap shares and the caller holds, as they were: each
+     * Invert attribute is put back as it was, set or unset. C's polymap.c {@code MapMerge} at the
+     * pin leaves the cancelled PolyMap with the value the list applied it with (so the copy ends
+     * with Invert 0 in the inverted series), and every Invert attribute it compared set
+     * (docs/rust-c-differences.md, "Cancelling a PolyMap with its inverse"); the hardening PR
+     * (Starlink/ast #104) sets the cancelled PolyMap back.
      */
     @Test
-    void aCancelledPolymapIsLeftWithTheListsInvertValue() {
-        assertEquals(POLYMAP_CANCEL_PROBE.get("series"), cancel(false));
-        String want = POLYMAP_CANCEL_PROBE.get("inverted_series");
-        assertTrue(want.contains("after p 0 set 1 q 0 set 1\n"), want);
-        assertEquals(want.replace("after p 0 set 1", "after p 0 set 0"), cancel(true));
+    void simplifyingLeavesThePolymapsAsTheyWere() {
+        for (String name : new String[] {"series", "inverted_series"}) {
+            String c = POLYMAP_CANCEL_PROBE.get(name);
+            String before = c.substring(c.indexOf("before "), c.indexOf('\n', c.indexOf("before ")));
+            String after = c.substring(c.indexOf("after "), c.indexOf('\n', c.indexOf("after ")));
+            assertTrue(after.startsWith("after p 0 set 1 q "), c);
+            assertEquals(
+                    c.replace(after, before.replace("before", "after")), cancel(name.startsWith("inverted")), name);
+        }
     }
 
     @Test

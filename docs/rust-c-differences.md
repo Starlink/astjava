@@ -112,10 +112,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### Cancelling a PolyMap with its inverse
 
-- **C quirk**: when `MapMerge` cancels a nominated PolyMap with its inverse it annuls the PolyMap before restoring its Invert attribute (`polymap.c` `MapMerge`), so the PolyMap is left with the value the list applied it with, set: simplifying the inverse of a series CmpMap of a PolyMap and an inverted copy of it gives a UnitMap and leaves the copy, which the CmpMap shares, with Invert set to 0 (probe `src/test/resources/probes/polymap_cancel_probe.c`, case `inverted_series`).
+- **C bug**: when `MapMerge` cancels a nominated PolyMap with its inverse it annuls the PolyMap before restoring its Invert attribute (`polymap.c` `MapMerge`), so the PolyMap is left with the value the list applied it with, set: simplifying the inverse of a series CmpMap of a PolyMap and an inverted copy of it gives a UnitMap and leaves the copy, which the CmpMap shares, with Invert set to 0 (probe `src/test/resources/probes/polymap_cancel_probe.c`, case `inverted_series`).
 - Rust: not compared.
-- Java: as C.
-  Java sets back the neighbour's Invert attribute after the comparison as it was, set or unset, where C's `astSetInvert` leaves it set, so the two differ only in what `test("Invert")` gives afterwards.
+- Java: the simplified Mapping is C's, but Java sets back both PolyMaps' Invert attributes as they were, set or unset, so the copy keeps Invert 1 and neither attribute is left set where it was unset (`PolyMapTest.simplifyingLeavesThePolymapsAsTheyWere`).
+  The hardening PR (Starlink/ast #104, at `1d0714fb`) sets the cancelled PolyMap's attribute back (the probe built against it gives `after p 0 set 1 q 1 set 1` for `inverted_series`), leaving it set; the SplineMap and DssMap merges still do not (`docs/c-library-bugs.md`, "Simplifying a CmpMap changes the Invert attribute of a component it holds").
 
 ### Cancelling WcsMaps whose projection parameters differ
 
@@ -636,8 +636,8 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### A DssMap merge leaves the WinMap's Invert attribute changed
 
-- **C quirk**: `MapMerge` (`dssmap.c`) sets the WinMap's Invert attribute to the value the list applies it with, and restores it only when the two do not merge, since it annuls the WinMap's pointer before the restore when they do.
-  Simplifying the inverse of a series CmpMap of an inverted DssMap and an inverted WinMap merges the two and leaves the WinMap, which the CmpMap shares, with Invert 0 (probe case `invert_attr_both_inverted`).
+- **C bug**: `MapMerge` (`dssmap.c`) sets the WinMap's Invert attribute to the value the list applies it with, and restores it only when the two do not merge, since it annuls the WinMap's pointer before the restore when they do.
+  Simplifying the inverse of a series CmpMap of an inverted DssMap and an inverted WinMap merges the two and leaves the WinMap, which the CmpMap shares, with Invert 0 (probe case `invert_attr_both_inverted`; `docs/c-library-bugs.md`, "Simplifying a CmpMap changes the Invert attribute of a component it holds").
 - Rust: reads the terms of an owned WinMap, so nothing changes.
 - Java: the merged DssMap is C's, but Java sets back the WinMap's Invert attribute as it was, set or unset, whether or not the two merge, so the WinMap keeps Invert 1 (`DssMapTest.aMergeLeavesTheWinmapAsItWas`); after a failed merge the two differ only in what `test("Invert")` gives afterwards.
 
@@ -750,6 +750,60 @@ The entries are grouped by area, in the order the Java classes were ported.
 - C: `MapMerge` (`polymap.c`) replaces a ChebyMap whose terms are all of degree one or less by a MatrixMap and ShiftMap with its normalisation folded in, which transform points outside the ChebyMap's bounding box, where the ChebyMap gives bad values (probe case `simp_linear_win`: the WinMap and ChebyMap pair gives a bad value at 2, outside the box, and the WinMap it simplifies to, 8x - 3, gives 13 there).
 - Rust: as C.
 - Java: as C.
+
+### The SplineMap constructor
+
+- C: `astSplineMap` (`splinemap.c`, the public `astSplineMapId_` and the internal `astSplineMap_` alike) takes the coefficients with the Y index varying fastest, SciPy's order, and transposes them to CMLIB's, the X index varying fastest, in which they are held and dumped; only the Fortran interface takes CMLIB's order.
+  `astInitSplineMap` reports AST__ATTIN with its own messages for an order outside 1 to 6, fewer coefficients than the order and knots that decrease, and reads the arrays for as many elements as its arguments say.
+  `astSplineKnots` and `astSplineCoeffs` take any axis other than 1 as the second.
+- Rust: `SplineMap::new` takes CMLIB's order and `from_scipy` SciPy's; the errors are AST__ATTIN with its own messages, and an array of the wrong length is refused; `coeffs` refuses an axis other than 1 or 2 with AST__AXIIN.
+- Java: the constructor takes SciPy's order, as C's `astSplineMap` does, with C's statuses and messages; a null array is a `NullPointerException` and one shorter than the arguments say AST__DIMIN, as jniast checks its arrays, after C's checks of the orders and numbers of coefficients and before its checks of the knots; numbers of coefficients whose products overflow an `int` are AST__ATTIN with the message of the PR that hardens C (Starlink/ast #104, at `1d0714fb`); `splineKnots` and `splineCoeffs` take any axis other than 1 as the second, as C does (probe `src/test/resources/probes/splinemap_probe.c`, cases `ctor_errors` and `knots_coeffs`).
+
+### Loading a SplineMap whose orders, coefficients or knots do not fit
+
+- C: `astLoadSplineMap` (`splinemap.c`) stores the orders, numbers of coefficients and knots it reads, and the numbers of inputs and outputs the Mapping loader read, without checking them; with an order or number of coefficients the constructor refuses, knots that decrease, or other than two inputs and two outputs, `Transform` reads and writes beyond its arrays or reports AST__INTER from `Dbvalu`.
+  The hardening PR (Starlink/ast #104, at `1d0714fb`) refuses each when loading, with AST__LDERR for the numbers of inputs and outputs and AST__ATTIN, with the constructor's messages naming `astLoadSplineMap`, for the rest.
+- Rust: `SplineMap::from_node` stores what it reads without checking it.
+- Java: refuses each as the hardening PR does, with its statuses and messages.
+
+### A SplineMap position the spline does not cover
+
+- C: a spline of order k with n coefficients covers knots k to n + 1 (counting from one), which is the whole range of the knots only when the first k and the last k knots are equal; `Db2val` (`splinemap.c`) tests only the range of the knots.
+  Within it but outside the range covered along X, each column's `Dbvalu` is AST__BAD, and `Db2val` combines those values arithmetically, `(BAD*dm + BAD*dp)/(dm + dp)`, which gives AST__BAD only where the rounding happens to: for knots 0, 1, 2, 3, 4 along X and 0, 0, 1, 1 along Y, -1.7976931348623155e+308 at (0.5, 0.3) and (0.5, 0.7), but AST__BAD at (0.5, 0.1) and (0.5, 0.5), whatever OutUnit is.
+  Outside the range covered along Y, on its upper limit when the last knots along Y are not all equal, and for a NaN Y, `Db2val` reads coefficients and knots beyond its arrays (a heap-buffer-overflow under AddressSanitizer); for a NaN X, `Dbvalu` reads before the start of its arrays, into the header `astMalloc` places there, which the sanitiser does not report, and gives NaN.
+  The hardening PR (Starlink/ast #104, at `1d0714fb`) tests the range covered, so that each such position, and a NaN, gives the default value (bad, or with OutUnit set the input), and finds a position on the upper limit along Y among the knots up to that limit, giving the spline's value there; it also makes the result bad when a column's value along X is bad.
+- C: when the range covered along X has zero width (knots k to n + 1 equal), `Dbvalu` (`splinemap.c`) steps back from that single position to the first knot interval, of zero width, and evaluates it: for order 2 with knots 0, 1, 1, 2 it divides 0 by 0, so at x = 1 the transformation gives NaN and the rates infinity or NaN; for order 1 with knots 1, 1 it gives the first coefficient (probe case `tran_zero_width_x`).
+  The hardening PR's `Dbvalu` stops when it reaches the first interval and gives AST__BAD, as CMLIB's `DBVALU` does, so both splines are bad at x = 1, and so are their rates other than those of the order-1 spline with respect to x, which are zero without evaluating it.
+- Rust: `db2val` indexes the same elements as the pinned C, so it panics or reads other coefficients; its `dbvalu` steps back as the pinned C does.
+- Java: as the hardening PR (`SplineMap.db2val` and `SplineMap.dbvalu`; probe cases `tran_open_knots_x`, whose rows with OutUnit set outside the range covered are the PR's, and `tran_zero_width_x`, whose rows on the range of zero width are the PR's, and cases `pr_open_knots_x` and `pr_open_knots_y`, recorded only from the PR's library); a NaN or infinite input to `transform` or `rate` is bad, as for every Mapping.
+
+### A SplineMap on the upper limit of a single knot interval along Y
+
+- **C quirk**: `Db2val` (`splinemap.c`) steps back from the upper limit along Y to the last knot interval of non-zero width, but gives a bad value when that is the first interval, so a spline with a single interval along Y, such as the linear one over [0, 1] with knots 0, 0, 1, 1, is bad along y = 1, where `Dbvalu` gives the value along x = 1 (probe case `tran_linear_edges`).
+  The same holds along y = 1 of an order-1 SplineMap with knots 0, 1 (probe case `order1`, at (1, 1)).
+  The hardening PR (Starlink/ast #104, at `1d0714fb`) searches only the knots up to the upper limit of the range covered and gives bad only when no knot interval of non-zero width remains, so it gives the value in both cases.
+- Rust: as C.
+- Java: as the hardening PR, whose `Db2val` it ports as written (`SplineMap.db2val`; the rows of `tran_linear_edges` and `order1` that `SplineMapProbeTest.PR104_ROWS` names).
+
+### SplineMaps compared without their attributes
+
+- C: `Equal` (`splinemap.c`) compares the Invert attributes, orders, knots and coefficients, but not InvNiter, InvTol or OutUnit, so `MapMerge` cancels a SplineMap with the inverse of one that differs only in those, though OutUnit changes the transformation outside the knots and InvNiter and InvTol the inverse (probe cases `equal` and `simp_outunit_differs`).
+- Rust: as C.
+- Java: as C.
+
+### SplineMap merges change Invert attributes
+
+- **C bug**: `MapMerge` (`splinemap.c`) sets the nominated SplineMap's Invert attribute to the value the merge list applies it with, and the neighbour's to the same value while it compares them, setting each back with `astSetInvert`, so an attribute that was unset is left set; when the two cancel it annuls its pointer to the nominated SplineMap without setting it back.
+  The list holds the Mapping being simplified's own components, so simplifying an inverted CmpMap of a SplineMap and the inverse of an equal one leaves the second SplineMap, which the caller may hold, with its Invert attribute changed, and it then transforms in the other direction (`docs/c-library-bugs.md`, "Simplifying a CmpMap changes the Invert attribute of a component it holds"; probe cases `simp_inverted_cmpmap` and `simp_cmpmap_attrs`).
+- Rust: compares the SplineMaps in the list's orientations without changing them.
+- Java: the simplified Mapping is C's, but Java sets back both SplineMaps' Invert attributes as they were, set or unset, whether or not they cancel, so a SplineMap the caller holds is unchanged (`SplineMapProbeTest.simplifyingAnInvertedCmpMapLeavesTheSplineMapsAsTheyWere` and `simplifyingLeavesNoInvertAttributeSet`).
+
+### Multiply-adds contracted in a SplineMap's arithmetic
+
+- C: built with a compiler that contracts a multiply and an add into a fused multiply-add, as Apple clang does by default when it optimises, `splinemap.c` gives values a few units in the last place away from the unfused ones: `Dbvalu`'s step `work[jj+1]*dm + work[jj]*dp`, and `IterInverse`'s first guess `2*u - a` and convergence test `x*x + y*y` are fused (probe `src/test/resources/probes/splinemap_probe.c`, built against both a default and a `-ffp-contract=off` library; the rows that differ are listed in `src/test/resources/deferred/oracle-rows.txt`).
+  The Rust repository's `spline_inverse_oracle`, `src/test/resources/oracle/spline_inverse.json` here, holds the unfused values.
+- Rust: never contracts.
+- Java: never contracts, so it gives the unfused values.
 
 ## Units
 
