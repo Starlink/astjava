@@ -344,7 +344,7 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### A CmpMap comparison changes a shared component's Invert attribute
 
-- **C quirk**: `Equal` (`cmpmap.c`), without its expanded lists, saves the Invert attribute of the two components it compares, sets each to the value its list gives, compares, and restores them in the same order.
+- **C bug** (`docs/c-library-bugs.md`, "Comparing two CmpMaps that share a component gives a wrong answer and changes the component"): `Equal` (`cmpmap.c`), without its expanded lists, saves the Invert attribute of the two components it compares, sets each to the value its list gives, compares, and restores them in the same order.
   When the two components are the same object, the value it saves for the second is the one it has just set for the first, so the object is left with the first (`this`) list's value instead of its own.
   `Simplify` (`cmpmap.c`) compares CmpMaps this way, so simplifying `simplify/brad.map` changes the Invert attribute of its WcsMap, which the simplified CmpMap shares, from 1 to 0 (traced in the pinned library), and `brad.simp` records 0.
   A CmpMap applies each component with the Invert value it recorded when made (`cmpmap.c` `Transform`), so neither the original Mapping nor the simplified one transforms differently: brad.map and brad.simp give the same values in C and in Java.
@@ -352,7 +352,7 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: compares owned copies, so nothing changes.
 - Java: as C, and the recursion guard of the simplification compares Mappings with `astEqual` as C's does: simplifying `brad.map` gives `brad.simp` and leaves the Mapping read with the WcsMap not inverted (probe `src/test/resources/probes/simplify_input_probe.c`).
   The `brad` row of `simplify/cases.txt` matches C; its gate compares the input's dump after simplification with the one the probe records.
-  Java restores each component's Invert attribute as it was, set or unset, where C's `astSetInvert` leaves it set, so the two differ only in what `test("Invert")` gives afterwards.
+  Java restores each component's Invert attribute as it was, set or unset, where C's `astSetInvert` leaves it set, so for two different objects the two differ only in what `test("Invert")` gives afterwards; for one object shared by both lists Java, like C, leaves it set to the first list's value, and, like C, compares it equal to itself whatever the two lists' values (`astEqual` of one object).
 
 ### The status of a MathMap with no outputs
 

@@ -26,6 +26,7 @@ An entry is removed when an upstream commit fixes the bug; the commit that remov
 - [`astChebyDomain` of an inverted ChebyMap with different numbers of inputs and outputs](#astchebydomain-of-an-inverted-chebymap-with-different-numbers-of-inputs-and-outputs)
 - [A ChebyMap is written as SIP coefficients of powers](#a-chebymap-is-written-as-sip-coefficients-of-powers)
 - [Simplifying a CmpMap changes the Invert attribute of a component it holds](#simplifying-a-cmpmap-changes-the-invert-attribute-of-a-component-it-holds)
+- [Comparing two CmpMaps that share a component gives a wrong answer and changes the component](#comparing-two-cmpmaps-that-share-a-component-gives-a-wrong-answer-and-changes-the-component)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
 ## Open
@@ -188,6 +189,18 @@ An entry is removed when an upstream commit fixes the bug; the commit that remov
 - Java: sets each Invert attribute back as it was, set or unset, whether or not the Mappings merge, so a Mapping the caller holds is unchanged (`Mapping.cancelWithOppositeNeighbour`, used by `SplineMap.mapMerge` and `PolyMap.mapMerge`, and `DssMap.mapMerge`; `SplineMapProbeTest.simplifyingAnInvertedCmpMapLeavesTheSplineMapsAsTheyWere`, `DssMapTest.aMergeLeavesTheWinmapAsItWas`, `PolyMapTest.simplifyingLeavesThePolymapsAsTheyWere`); the simplified Mapping is C's; `docs/rust-c-differences.md`, "SplineMap merges change Invert attributes", "A DssMap merge leaves the WinMap's Invert attribute changed" and "Cancelling a PolyMap with its inverse".
 - Rust: compares or reads the Mappings in the list's orientations without changing them; not in its quirks file.
 - Reproducer: `merge_invert`: `before: b Invert 1, b forward (0.5, 0.6) -> (0.25, 0.2)`, `simplified class UnitMap`, `after: b Invert 0, b forward (0.5, 0.6) -> (1, 1.8)`, then `before: w Invert 1, w forward (1, 1) -> (0.75, 0.75)`, `simplified class DssMap`, `after: w Invert 0, w forward (1, 1) -> (1.5, 1.5)`.
+
+### Comparing two CmpMaps that share a component gives a wrong answer and changes the component
+
+- C location: `cmpmap.c` `Equal` (458; 489), whose comparison without its expanded lists sets each component's Invert attribute to the value its list gives at 590 to 593 (621 to 624), calls `astEqual`, and sets the attributes back at 599 and 600 (630 and 631); `object.c` `astEqual_` (6045; 6146), which returns 1 when the two pointers are equal before calling any class's `Equal` (6047; 6148).
+- What happens: when the two CmpMaps hold the same object at the same place, `astEqual` is given that object twice and returns 1, whatever Invert values the two lists apply it with.
+  The attribute is then set back first to the value saved for the first list and then to the value saved for the second, which is the one just set for the first, so the object is left with the first list's value, and set where it may have been unset.
+- Consequence: two CmpMaps that transform differently compare equal: a series CmpMap of a ZoomMap and a UnitMap equals the one made from the same ZoomMap while it was inverted, though one doubles and the other halves.
+  The shared component, which the caller may hold, is left with its Invert attribute set; when the lists apply it with different values, it is left with the first list's, so it then transforms in the other direction.
+  `Simplify` (`cmpmap.c`) compares CmpMaps this way, so simplifying `simplify/brad.map` changes the Invert attribute of its WcsMap from 1 to 0; the simplified Mapping transforms correctly, since a CmpMap applies each component with the Invert value it recorded.
+- Java: as C, in both effects (`CmpMap.equalTo`, `AstObject.equals`); `brad.simp` records C's changed attribute; `docs/rust-c-differences.md`, "A CmpMap comparison changes a shared component's Invert attribute".
+- Rust: compares owned copies in their list orientations, so nothing changes; not in its quirks file.
+- Reproducer: `cmpmap_equal_shared`: `before: c1(1) = 2, c2(1) = 0.5, a Invert 0, set 0`, `astEqual(c1, c2) = 1`, `after: a Invert 0, set 1`.
 
 ## C quirks recorded with the differences from Rust
 

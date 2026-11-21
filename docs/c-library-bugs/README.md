@@ -19,6 +19,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `chebymap_inverted_domain` | none | `astChebyDomain` of an inverted ChebyMap with different numbers of inputs and outputs |
 | `chebymap_sip` | none | A ChebyMap is written as SIP coefficients of powers |
 | `merge_invert` | none | Simplifying a CmpMap changes the Invert attribute of a component it holds |
+| `cmpmap_equal_shared` | none | Comparing two CmpMaps that share a component gives a wrong answer and changes the component |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 
