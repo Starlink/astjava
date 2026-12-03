@@ -235,10 +235,9 @@ final class NativeStream {
      * within one into a single quote.
      *
      * @param s the text
-     * @param unmatched receives, in its first element, whether a quoted string is not closed, which
-     *     C reports as an error; may be null
+     * @throws AstException with status {@code AST__UNMQT} if a quoted string is not closed
      */
-    static String unquote(String s, boolean[] unmatched) {
+    private String unquote(String s) {
         StringBuilder out = new StringBuilder(s.length());
         boolean quoted = false;
         int i = 0;
@@ -256,8 +255,8 @@ final class NativeStream {
             }
             i++;
         }
-        if (unmatched != null) {
-            unmatched[0] = quoted;
+        if (quoted) {
+            throw error(AstException.AST__UNMQT, "Unmatched quotes in input data: " + out + ".");
         }
         return out.toString();
     }
@@ -576,12 +575,7 @@ final class NativeStream {
                     if (value.isEmpty()) {
                         return new Datum(name, null, key, null, comment);
                     }
-                    boolean[] unmatched = new boolean[1];
-                    String text = unquote(value, unmatched);
-                    if (unmatched[0]) {
-                        // channel.c Unquote
-                        throw error(AstException.AST__UNMQT, "Unmatched quotes in input data: " + text + ".");
-                    }
+                    String text = unquote(value);
                     return new Datum(name, text, key, NativeReader.parseScalarValue(value), comment);
                 }
             }
