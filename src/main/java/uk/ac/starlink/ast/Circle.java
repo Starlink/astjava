@@ -408,8 +408,9 @@ public class Circle extends Region {
     /**
      * The centre of the Circle, or a move of it (C's {@code RegCentre}, circle.c). A move keeps the
      * radius, placing the point on the circumference where the moved circle crosses the first
-     * axis; a bad value in the new centre leaves that axis where it was. As C does, a move keeps
-     * the radius and the boundary the Region has worked out.
+     * axis; a bad value in the new centre leaves that axis where it was. A move discards what the
+     * Region keeps about the Circle at its old position, such as its boundary mesh, but not the
+     * centre and radius the Circle keeps, which it changes.
      */
     @Override
     // The loops replacing bad centre values copy only some elements.
@@ -462,6 +463,7 @@ public class Circle extends Region {
                 rptr[ic][1] = circum[ic];
             }
         }
+        resetRegionCache();
         return null;
     }
 

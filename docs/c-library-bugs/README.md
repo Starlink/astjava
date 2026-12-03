@@ -9,7 +9,8 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `resample_rebin` | `spreadkernel_I_overflow.txt` | Rebinning `int` data overflows `int` addition |
 | `resample_rebin` | `spreadnearest_I_conv.txt` | Nearest-neighbour rebinning of `int` data converts out-of-range doubles to `int` |
 | `pointlist_mapped_grid` | none | The grid of a Region with more base Frame axes than current Frame axes fails |
-| `sky_polygon_vertex` | none | A sky Polygon counts a crossing at a vertex twice |
+| `pointlist_subset_overlap` | none | The overlap of a PointList and a PointList holding some of its points fails |
+| `polygon_far_vertices` | none | A Polygon with vertices near 1e308 contains positions outside it |
 | `selectormap_merge` | none | Two equal 1-D SelectorMaps in series simplify to a UnitMap |
 | `tab_missing_table` | none, or `first` | Reading a `-TAB` header whose table is missing annuls a UnitMap twice |
 | `switchmap_selector` | none | SwitchMap converts selector values outside the `int` range to `int` |
@@ -53,4 +54,4 @@ ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 /path/to/out/tab_mi
 ```
 
 AST's error messages go to standard error, and each program prints its results and the final status to standard output.
-The sanitiser reports given in the entries come from clang on macOS AArch64; the result of `sky_polygon_vertex` depends on whether the library was compiled with floating-point contraction.
+The sanitiser reports given in the entries come from clang on macOS AArch64.

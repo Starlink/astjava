@@ -16,7 +16,6 @@ import static uk.ac.starlink.ast.RegionProbeText.unc;
 
 import java.util.Map;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.function.Executable;
 import uk.ac.starlink.ast.testsupport.ProbeOutput;
 
 /**
@@ -448,32 +447,20 @@ class PolygonTest {
     }
 
     /**
-     * Asserts that {@code e} reports a Polygon whose vertices are all one point as the bad input it
-     * is: C finds no point inside such a Polygon and reads an unset value (polygon.c {@code Cache}
-     * and {@code Transform}).
+     * A Polygon of one vertex, and one of three vertices at that point, take the vertex as their
+     * point inside (polygon.c {@code Cache}), as a Mapping, in a mask and in overlaps; in a
+     * SkyFrame the bounds of a Polygon of one vertex are that point.
      */
-    private static void assertNoInside(Executable e) {
-        AstException ex = assertThrows(AstException.class, e);
-        assertEquals(AstException.AST__BADIN, ex.getStatus());
-        assertEquals(
-                "astTransform(Polygon): The Polygon's vertices are all the same point, so it has no inside.",
-                ex.getMsgText());
-    }
-
     @Test
-    void polygonWhoseVerticesAreOnePointHasNoInside() {
-        double[][] pts = {{1.0, 5.0}, {2.0, 5.0}};
+    void coincidentVerticesMatchC() {
+        String[] names = {"one_point", "three_coincident"};
         Polygon[] polys = {poly(1.0, 2.0), poly(1.0, 2.0, 1.0, 2.0, 1.0, 2.0)};
-        for (Polygon p : polys) {
-            assertNoInside(() -> p.transform(pts, 2, true));
-            assertNoInside(() -> p.overlap(circle2(1.0, 2.0, 1.0)));
-            assertNoInside(() -> circle2(1.0, 2.0, 1.0).overlap(p));
-            double[] d = new double[4];
-            assertNoInside(() -> p.maskD(null, true, 2, new int[] {1, 1}, new int[] {2, 2}, d, 9.0));
+        for (int k = 0; k < 2; k++) {
+            Polygon p = polys[k];
+            checkCase(names[k], tran(p, 1.0, 2.0, 5.0, 5.0) + mask(p, true));
+            checkCase(names[k] + "_circle", error(() -> overlap(p, circle2(1.0, 2.0, 1.0))));
         }
-        // On the sky the bounds ask whether the Polygon holds a pole (skyframe.c NormBox).
-        Polygon sky = poly(new SkyFrame(), null, 1.0, 0.5);
-        assertNoInside(sky::getRegionBounds);
+        checkCase("sky_one", bounds(poly(new SkyFrame(), null, 1.0, 0.5)));
     }
 
     @Test

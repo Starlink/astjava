@@ -125,20 +125,31 @@ final class RegionMask {
         int npix = checkedGridSize(prefix(reg, method), in, ndim, lbnd, ubnd);
 
         // The bounding box in grid coordinates as pixel bounds, two pixels wider each way and kept
-        // within the grid. C converts each bound with (int)round and widens it in int arithmetic.
+        // within the grid. The Region may have no limit on an axis, so each widened bound is
+        // compared with the grid's as a double, and converted only if it falls within the grid; a
+        // box that does not reach the grid on an axis is null.
         double[][] bounds = used.getRegionBounds();
         int[] lbndg = new int[ndim];
         int[] ubndg = new int[ndim];
         long npixg = 1;
         for (int idim = 0; idim < ndim; idim++) {
+            lbndg[idim] = lbnd[idim];
+            ubndg[idim] = ubnd[idim];
             double lb = bounds[0][idim];
             double ub = bounds[1][idim];
             if (lb != AstObject.AST__BAD && ub != AstObject.AST__BAD) {
-                lbndg[idim] = Math.max(lbnd[idim], (int) CMath.roundHalfAway(lb) - 2);
-                ubndg[idim] = Math.min(ubnd[idim], (int) CMath.roundHalfAway(ub) + 2);
-            } else {
-                lbndg[idim] = lbnd[idim];
-                ubndg[idim] = ubnd[idim];
+                double dlo = CMath.roundHalfAway(lb) - 2.0;
+                double dhi = CMath.roundHalfAway(ub) + 2.0;
+                if (dlo > ubnd[idim] || dhi < lbnd[idim]) {
+                    npixg = -1;
+                } else {
+                    if (dlo > lbnd[idim]) {
+                        lbndg[idim] = (int) dlo;
+                    }
+                    if (dhi < ubnd[idim]) {
+                        ubndg[idim] = (int) dhi;
+                    }
+                }
             }
             if (npixg >= 0) {
                 npixg *= (long) ubndg[idim] - lbndg[idim] + 1;

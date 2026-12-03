@@ -98,22 +98,16 @@ public class NullRegion extends Region {
     }
 
     /**
-     * The bounds of {@link #regBaseBox} on each axis, whatever the Mapping to the current Frame
-     * (C's {@code GetRegionBounds}, nullregion.c). C writes a value for each base Frame axis.
-     *
-     * @throws AstException with status {@code AST__INTER} if the base Frame has more axes than the
-     *     current Frame, where C would write beyond the arrays
+     * A lower bound of 1 above an upper bound of -1 on each current Frame axis, whatever the
+     * Mapping to the current Frame (C's {@code GetRegionBounds}, nullregion.c).
      */
     @Override
     void regionBounds(double[] lbnd, double[] ubnd) {
-        int nc = getRegFS().getNin();
-        if (nc > lbnd.length) {
-            throw Ast.err(
-                    AstException.AST__INTER,
-                    "astGetRegionBounds(" + astClass() + "): The base Frame has more axes (" + nc
-                            + ") than the current Frame (" + lbnd.length + ") (internal AST programming error).");
+        int nc = getRegFS().getNout();
+        for (int i = 0; i < nc; i++) {
+            lbnd[i] = 1.0;
+            ubnd[i] = -1.0;
         }
-        regBaseBox(lbnd, ubnd);
     }
 
     /**

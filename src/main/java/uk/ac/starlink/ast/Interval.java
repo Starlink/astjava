@@ -430,9 +430,9 @@ public class Interval extends Region {
 
     /**
      * The centre of the equivalent Box, or a move of the Interval (C's {@code RegCentre},
-     * interval.c). A move moves the Box and takes the new limits from it. As in C, the limits
-     * kept for {@link #regBaseBox} are not worked out again, so the bounds of the moved Interval
-     * in its base Frame are those it had before the move.
+     * interval.c). A move moves the Box and takes the new limits from it, both those that define
+     * the Interval and those kept for {@link #regBaseBox}, and discards what the Region keeps about
+     * the Interval at its old position, such as its boundary mesh.
      *
      * @return the centre, or null if the Interval is not a Box or has been moved
      * @throws AstException with status {@code AST__REGCN} if asked to move an Interval that is
@@ -453,6 +453,11 @@ public class Interval extends Region {
                     bptr[i][0] = lb[i];
                     bptr[i][1] = ub[i];
                 }
+                if (lbnd != null && ubnd != null) {
+                    System.arraycopy(lb, 0, lbnd, 0, naxb);
+                    System.arraycopy(ub, 0, ubnd, 0, naxb);
+                }
+                resetRegionCache();
                 return null;
             }
             return b.regCentre(null, null, 0, ifrm);
@@ -680,6 +685,7 @@ public class Interval extends Region {
         double[][] ptrThat = smap.transform(ptrThato, 2, true);
         double[][] ptrThis = getPoints();
         int result = 0;
+        boolean prevnolim = true;
         for (int ic = 0; ic < nc; ic++) {
             double errThis = ubnduThis[ic] - lbnduThis[ic];
             double errThat = ubnduThat[ic] - lbnduThat[ic];
@@ -787,17 +793,29 @@ public class Interval extends Region {
             } else {
                 ov = 4;
             }
+            // Whether neither Interval puts any limit on this axis.
+            boolean nolim = incThis
+                    && incThat
+                    && lbThis == -Double.MAX_VALUE
+                    && ubThis == Double.MAX_VALUE
+                    && lbThat == -Double.MAX_VALUE
+                    && ubThat == Double.MAX_VALUE;
             if (ic == 0) {
                 result = ov;
-            } else if (result > NEW_RESULT.length || ov > NEW_RESULT.length) {
-                // C indexes its table beyond its end when an axis's limits are each other's
-                // negation (6) and there is more than one axis.
-                throw Ast.err(
-                        AstException.AST__INTER,
-                        "astOverlap(" + astClass() + "): Cannot combine the overlap codes " + result + " and " + ov
-                                + " of two axes (internal AST programming error).");
+            } else if (result == 6) {
+                // The ranges on an earlier axis are each other's negation, so the Intervals have
+                // no position in common; they are each other's negation only if no other axis
+                // has a limit.
+                if (!nolim) {
+                    result = 1;
+                }
+            } else if (ov == 6) {
+                result = prevnolim ? 6 : 1;
             } else {
                 result = NEW_RESULT[result - 1][ov - 1];
+            }
+            if (!nolim) {
+                prevnolim = false;
             }
             if (result == 1) {
                 break;

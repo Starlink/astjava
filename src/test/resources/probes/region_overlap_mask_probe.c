@@ -29,7 +29,7 @@
  * Each case starts with a line "== <name>". A "status" line gives the
  * status of a failed call. Values are written with %.17g.
  *
- * Built against the C library at 3d3f255f with its static libraries:
+ * Built against the C library at 51123135 with its static libraries:
  *   cc -std=c11 -ffp-contract=off -I<build> -o region_overlap_mask_probe
  *      region_overlap_mask_probe.c <build>/libast.a <build>/libast_pal.a
  *      <build>/libast_err.a <build>/libast_grf3d.a <build>/libast_grf_2.0.a

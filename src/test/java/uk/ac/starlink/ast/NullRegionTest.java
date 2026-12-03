@@ -230,14 +230,15 @@ class NullRegionTest {
     }
 
     @Test
-    void boundsWithMoreBaseThanCurrentFrameAxesAreAnError() {
-        // nullregion.c GetRegionBounds writes a bound for each of the two base Frame axes into
-        // arrays with one element; mapRegionInto, unlike the public mapRegion, does not simplify.
+    void boundsWithMoreBaseThanCurrentFrameAxesHaveOneForEachCurrentFrameAxis() {
+        // nullregion.c GetRegionBounds gives a lower bound above the upper bound on each current
+        // Frame axis; mapRegionInto, unlike the public mapRegion, does not simplify.
         Mapping pm = new PermMap(2, new int[] {1, -1}, 1, new int[] {1}, new double[] {0.0});
         Region r = null2().mapRegionInto(pm, new Frame(1));
         assertEquals(2, r.regionFrameSet().getNin());
-        AstException e = assertThrows(AstException.class, r::getRegionBounds);
-        assertEquals(AstException.AST__INTER, e.getStatus());
+        double[][] bounds = r.getRegionBounds();
+        assertArrayEquals(new double[] {1.0}, bounds[0]);
+        assertArrayEquals(new double[] {-1.0}, bounds[1]);
     }
 
     @Test

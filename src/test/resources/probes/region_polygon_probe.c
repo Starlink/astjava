@@ -34,10 +34,15 @@
  *
  * Dumps: astShow.
  *
+ * Coincident vertices: a Polygon of one vertex, and one of three vertices
+ * at that point, used as a Mapping, in overlaps and in a mask, take the
+ * vertex as the point inside them (832be0e3); "sky_one" gives the bounds
+ * of a Polygon of one vertex in a SkyFrame.
+ *
  * Each case starts with a line "== <name>". A "status" line gives the
  * status of a failed call. Values are written with %.17g.
  *
- * Built against the C library at 3d3f255f with its static libraries:
+ * Built against the C library at 51123135 with its static libraries:
  *   cc -std=c11 -ffp-contract=off -I<build> -o region_polygon_probe
  *      region_polygon_probe.c <build>/libast.a <build>/libast_pal.a
  *      <build>/libast_err.a <build>/libast_grf3d.a <build>/libast_grf_2.0.a
@@ -543,6 +548,28 @@ int main( void ) {
       negated( v );
       points( v );
       tran( v, 10, tritest );
+   }
+
+   {
+      double samept[ 6 ] = { 1.0, 2.0, 1.0, 2.0, 1.0, 2.0 };
+      double onetest[ 4 ] = { 1.0, 2.0, 5.0, 5.0 };
+      double skyone[ 2 ] = { 1.0, 0.5 };
+      const char *names[ 2 ] = { "one_point", "three_coincident" };
+      char name[ 40 ];
+      int k;
+      for( k = 0; k < 2; k++ ) {
+         title( names[ k ] );
+         u = poly( frame( 2, NULL ), k ? 3 : 1, samept, NULL );
+         if( !failed() ) {
+            tran( u, 2, onetest );
+            mask( u, 1 );
+            sprintf( name, "%s_circle", names[ k ] );
+            overlap( name, u, circle2( 1.0, 2.0, 1.0 ) );
+         }
+      }
+      title( "sky_one" );
+      u = poly( (AstFrame *) astSkyFrame( " " ), 1, skyone, NULL );
+      if( !failed() ) bounds( u );
    }
 
    astEnd;

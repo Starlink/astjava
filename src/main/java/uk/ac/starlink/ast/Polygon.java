@@ -279,7 +279,8 @@ public class Polygon extends Region {
      * {@code i}, edge 0 from the last vertex. The point inside is half way across the Polygon at
      * right angles to the edge across which it is widest ({@link #polywidth}). If no width is
      * found, the vertices go clockwise and the Polygon is the area outside them: the point is then
-     * the far end of the last line drawn across, outside the polygonal hole.
+     * the far end of the last line drawn across, outside the polygonal hole. If no edge has any
+     * length, the point is the first vertex.
      *
      * @throws AstException with status {@code AST__BADIN} if a vertex is bad, so that an edge
      *     cannot be described; nothing is kept
@@ -306,7 +307,7 @@ public class Polygon extends Region {
         }
         double maxwid = -1.0;
         double[] inside = {AST__BAD, AST__BAD};
-        double[] polcen = {AST__BAD, AST__BAD};
+        double[] polcen = {ptr[0][0], ptr[1][0]};
         for (int i = 0; i < nv; i++) {
             if (e[i].length > 0.0) {
                 double polwid = polywidth(frm, e, i, nv, polcen);
@@ -335,12 +336,10 @@ public class Polygon extends Region {
      * towards the inside, to the nearest other edge. The point half way across is put in {@code
      * cen}, or, if no width is found, the far end of the line drawn across.
      *
-     * <p>The line across starts ten times the half-length of the edge long, and is halved until
-     * its end is that distance from its start, as a line that goes round a great circle and back
-     * is not.
-     *
-     * @throws AstException with status {@code AST__INTER} if no line across the edge has its end
-     *     at the distance asked for, however short, where C does not stop
+     * <p>The line across starts ten times the half-length of the edge long, or the largest double
+     * if that is not finite, and is halved until its end is that distance from its start, as a
+     * line that goes round a great circle and back is not. If no length down to zero gives such a
+     * line, the width is undefined and the point is the middle of the edge.
      */
     private double polywidth(Frame frm, Frame.LineDef[] edges, int i, int nv, double[] cen) {
         double result = AST__BAD;
@@ -348,32 +347,32 @@ public class Polygon extends Region {
         double[] start = new double[2];
         frm.lineOffset(edges[i], l1, 0.0, start);
         double l2 = 10.0 * l1;
+        if (l2 > Double.MAX_VALUE) {
+            l2 = Double.MAX_VALUE;
+        }
         double[] end = new double[2];
-        while (true) {
+        boolean usable = false;
+        while (l2 > 0.0) {
             frm.lineOffset(edges[i], l1, l2, end);
             double d = frm.distance(start, end);
             if (d != AST__BAD && Math.abs(d - l2) < 1.0E-6 * l2) {
+                usable = true;
                 break;
-            }
-            if (l2 == 0.0) {
-                throw Ast.err(
-                        AstException.AST__INTER,
-                        "astPolygon(" + astClass() + "): No line across edge " + (i + 1)
-                                + " reaches the distance asked for (internal AST programming error).");
             }
             l2 *= 0.5;
         }
-        Frame.LineDef line = frm.lineDef(start, end);
-        if (line == null) {
-            throw Ast.err(
-                    AstException.AST__INTER,
-                    "astPolygon(" + astClass() + "): The line across edge " + (i + 1) + " has a bad end (internal AST"
-                            + " programming error).");
+        if (!usable) {
+            cen[0] = start[0];
+            cen[1] = start[1];
+            return result;
         }
-        line.infinite = true;
+        Frame.LineDef line = frm.lineDef(start, end);
+        if (line != null) {
+            line.infinite = true;
+        }
         double[] cross = new double[5];
         double[] d = new double[1];
-        for (int j = 0; j < nv; j++) {
+        for (int j = 0; line != null && j < nv; j++) {
             if (j != i
                     && frm.lineCrossing(line, edges[j], cross, d)
                     && d[0] != AST__BAD
@@ -483,8 +482,9 @@ public class Polygon extends Region {
      * contains it; it is in the un-negated Polygon if inside, and in the negated one if outside;
      * a point on the boundary is in either if Closed. A point with a bad value is in neither.
      *
-     * @throws AstException with status {@code AST__BADIN} if the vertices are all the same point,
-     *     so that no edge has any length and there is no point inside, where C reads an unset value
+     * @throws AstException with status {@code AST__INTER} if the point inside is undefined (not a number, as
+     *     when an edge's length overflows), so that no line can be drawn from it; C draws its
+     *     lines from such a point and finds every point inside
      */
     private boolean[] inside(double[][] base, int npoint, boolean neg, boolean closed) {
         Frame frm = baseFrame();
@@ -501,9 +501,9 @@ public class Polygon extends Region {
                 Frame.LineDef a = frm.lineDef(in, p);
                 if (a == null) {
                     throw Ast.err(
-                            AstException.AST__BADIN,
-                            "astTransform(" + astClass() + "): The " + astClass() + "'s vertices are all the same"
-                                    + " point, so it has no inside.");
+                            AstException.AST__INTER,
+                            "astTransform(" + astClass() + "): The point inside the " + astClass()
+                                    + " is undefined, so no line can be drawn from it.");
                 }
                 int ncross = 0;
                 Pos pos = null;

@@ -1180,18 +1180,17 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### Picking axes of a Region in `MapRegion`
 
-- C: region.c `MapRegion`, given a Mapping with fewer outputs than inputs, picks the Region's axes that the outputs need with `astPickAxes` and uses the result as a Region; `astPickAxes` gives a Frame rather than a Region when the Region cannot be split along those axes, and C then calls Region methods on that Frame. **C bug.**
-- Rust: keeps the whole Region and the whole Mapping when the axes picked are not a Region (`reg_map_region`).
-- Java: `AST__INTER` when the axes picked are not a Region (`Region.mapRegionInto`).
+- C: since `07517ca8`, region.c `MapRegion`, given a Mapping with fewer outputs than inputs, uses the Region's axes that the outputs need, picked with `astPickAxes`, only when they are a Region; when they are a Frame (one axis of a Circle), it uses the whole Region and the whole Mapping.
+  Before, it used the Frame as a Region.
+- Rust: as C (`reg_map_region`).
+- Java: as C (`Region.mapRegionInto`); `RegionMapRegionDropAxisTest.circleMatchesC` takes the mapped Circle and its masks from `src/test/resources/probes/region_mapregion_drop_axis_probe.c`, and `RegionHardeningCTest.fewerAxes` (`testregionhardening.c`) checks the masks of a Box, a Circle and a PointList.
 
 ### Releasing the split Mapping twice in `MapRegion`
 
-- C: region.c `MapRegion`, given a Mapping with fewer outputs than inputs whose inverse leaves the axes it drops bad, such as `PermMap(2, {1,0}, 1, {1})` or `PermMap(2, {0,1}, 1, {2})`, releases the Mapping `astMapSplit` gives in the branch that uses it unchanged (`region.c:5691`, at 3d3f255f) and again in the cleanup common to both branches (`region.c:5719`). **C bug.**
-  The second `astAnnul` of the null pointer fails with `AST__OBJIN`, so `astMapRegion`, and so `astMask<X>` of a Box, fails, and the final `astInvert` is skipped, leaving the caller's Mapping inverted.
-  PointList's `Mask<X>` then reads the points of the Region `astMapRegion` failed to make with no check of the status (`pointlist.c:902`) and crashes, as it does after any failure there.
-  With the second release guarded (`if( tmap )`), C maps the Box or PointList to the Region of the axis kept and masks pixels 1 to 6 with it; a Circle then meets the entry above, `astPickAxes` giving a Frame that C uses as a Region.
-- Rust: `reg_map_region` has no second release, so it takes the branch as C intends; for a Circle it keeps the whole Region (entry above).
-- Java: what C gives with the second release guarded (`Region.mapRegionInto`), and `AST__INTER` for a Circle (entry above); `RegionMapRegionDropAxisTest` pins the mapped Regions and the masks from `src/test/resources/probes/region_mapregion_drop_axis_probe.c`, which is built with that guard.
+- C: since `07517ca8`, region.c `MapRegion`, given a Mapping with fewer outputs than inputs whose inverse leaves the axes it drops bad, such as `PermMap(2, {1,0}, 1, {1})`, releases the Mapping `astMapSplit` gives once, inverts a copy of it rather than the Mapping itself (which `astMapSplit` may return), and puts the caller's Mapping's Invert attribute back even after an error.
+  Before, it released that Mapping twice, so `astMapRegion`, and so `astMask<X>` of a Box, failed with `AST__OBJIN` and left the caller's Mapping inverted, and PointList's `Mask<X>` went on to read the Region that was not made (fixed in `8b86f10a`).
+- Rust: `reg_map_region` has no second release, so it takes the branch as C does.
+- Java: as C (`Region.mapRegionInto`, which works on a copy of the Mapping); `RegionMapRegionDropAxisTest` pins the mapped Regions and the masks from `src/test/resources/probes/region_mapregion_drop_axis_probe.c`.
 
 ### Casting a Region into the class of another Region (`Cast`)
 
@@ -1235,9 +1234,10 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### A value holding `%` set on an Adaptive Region
 
-- C: region.c `SetAttrib` passes a setting of a Frame attribute on an Adaptive Region to `astSet( this->frameset, setting, status )`, so the caller's value is used as a `printf` format (object.c `VSet` hands it to `vsprintf` with no arguments): `Format(1)=%10.3f` stores `     0.000` and `Title=50%s done` stores `50 done`, while a Region that is not Adaptive keeps the value. **C bug.**
-- Rust: has no string route.
-- Java: keeps the value as given, Adaptive or not (`RegionAttributeValueTest`).
+- C: since `ba6a0a62` and `27beb5a0`, region.c `SetAttrib` passes a setting of a Frame attribute on an Adaptive Region to `astSet( this->frameset, "%s", setting )`, with each comma in the value made a carriage return and the value put in quotes, which `astSet` reverses, so the FrameSet is given the value as the Region was.
+  Before, the setting was the format of `astSet`, so `Format(1)=%10.3f` stored `     0.000`, and it was read as a list of settings, so a Title of `Sky, Domain=NEW` became `Sky` and changed the Domain.
+- Rust: has no string route for a Region (its attribute-strings layer has no Region classes).
+- Java: as C (`Region.setAttrib`; `RegionAttributeValueTest`, `RegionHardeningCTest.attributes`).
 
 ### Bad and non-finite coordinates of a Box
 
@@ -1264,19 +1264,18 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### Widening the box around a Region with no boundary mesh in `OverlapX`
 
-- C: when the first Region has no boundary mesh, region.c `OverlapX` doubles the bounds of the other Region's mesh in the first Region's base Frame and passes them to `BndBaseMesh` as bounds in its current Frame; it doubles as many as the Region has current Frame axes, in arrays with one element for each base Frame axis, so with more current than base Frame axes it writes beyond them. **C bug.**
-- Rust: doubles one bound for each base Frame axis.
-- Java: as C when the arrays are long enough, and `AST__INTER` otherwise.
+- C: since `3b775b35`, when the first Region has no boundary mesh, region.c `OverlapX` finds the bounds of the other Region's mesh in the first Region's current Frame, where `BndBaseMesh` needs them, and doubles them there.
+  Before, it found them in the first Region's base Frame, in arrays with an element for each base Frame axis, and doubled as many as the Region has current Frame axes, writing beyond them when it has more.
+- Rust: as C.
+- Java: as C (`RegionOverlap.overlap`; `RegionHardeningCTest.overlaps`, a half-line mapped into two dimensions and a Box).
 
 ### A grid box beyond the `int` range in `Mask<X>`
 
-- C: region.c `Mask<X>` turns each bound of the Region's bounding box in grid coordinates into a pixel index with `(int)round( bound ) + 2` in `int` arithmetic.
-  For a bound beyond the `int` range the conversion is undefined (AArch64 saturates, giving `INT_MAX` or `INT_MIN`; x86-64 gives `INT_MIN` for either), and the sum can then overflow, so any Region whose bounds in grid coordinates pass the `int` range can get an empty box, and every pixel is then taken to be on the side of the Region its outside is.
-  An Interval with no upper limit, whose bound is `DBL_MAX`, is one: masking the inside of the Interval x >= 3 on pixels 1 to 10 sets none, and masking its outside sets all ten.
-  A bounded Region taken there by the Mapping is another: the Box from (-1, -1) to (1, 1) through a ZoomMap of 1e12, masked outside on a 4 by 4 grid, sets all 16 pixels though every pixel is inside it. **C bug.**
-  pointlist.c has a `Mask<X>` of its own, which finds the pixel of each point and makes no grid box, so a PointList is not affected.
-- Rust: computes the index in 64-bit integers, which overflow likewise.
-- Java: as C (`RegionMask.mask`): the conversion saturates and the `int` sum wraps, giving the same empty box, and the same pixels on both platforms for these cases; `IntervalTest.masksMatchC` pins the Interval from `src/test/resources/probes/region_null_interval_pointlist_probe.c`, and `RegionOverlapMaskProbeTest.gridBoundsBeyondTheIntRangeMatchC` the Box from `src/test/resources/probes/region_overlap_mask_probe.c`.
+- C: since `64c4401a`, region.c `Mask<X>` compares each bound of the Region's bounding box in grid coordinates, rounded and widened by two pixels, with the bounds of the array as a `double`, and converts it to an integer only if it falls within the array; a box that does not reach the array on an axis is null.
+  Before, it converted each bound with `(int)round( bound ) + 2`, which for a bound beyond the `int` range is undefined and could overflow, giving an empty box: masking the inside of the Interval x >= 3 on pixels 1 to 10 set none, and the Box from (-1, -1) to (1, 1) through a ZoomMap of 1e12, masked outside, set all 16 pixels of a 4 by 4 grid.
+  pointlist.c has a `Mask<X>` of its own, which finds the pixel of each point and makes no grid box.
+- Rust: as C.
+- Java: as C (`RegionMask.mask`); `IntervalTest.masksMatchC` pins the Interval from `src/test/resources/probes/region_null_interval_pointlist_probe.c`, `RegionOverlapMaskProbeTest.gridBoundsBeyondTheIntRangeMatchC` the Box from `src/test/resources/probes/region_overlap_mask_probe.c`, and `RegionHardeningCTest.masks` the cases of `testregionhardening.c`.
 
 ### Non-finite limits of an Interval and coordinates of a PointList
 
@@ -1292,19 +1291,24 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### Whether a set of points is the boundary of a PointList (`RegPins`)
 
-- C: pointlist.c `RegPins` allocates one byte, not one `int`, for each element of the mask it returns, so for more than a few points it writes beyond the allocation; `astOverlap` of a PointList and a Box, which asks for the mask of the Box's 200 mesh points, corrupts the heap and usually crashes.
-  Its second test, which its comment says checks that each of the PointList's points is near one of the points given, looks at as many of the PointList's points as there are points given: fewer than it has are not all looked at, and with more it reads beyond its points (within PointSet's allocation for all but the last axis, beyond it for the last). **C bug.**
+- C: since `59aaa1be`, pointlist.c `RegPins` allocates an `int` for each element of the mask it returns, and its second test, which checks that each of the PointList's points is near one of the points given, looks at every point of the PointList.
+  Before, it allocated one byte for each element, so that `astOverlap` of a PointList and a Box wrote beyond the mask, and looked at as many of the PointList's points as there were points given, reading beyond its points when given more.
+  So a PointList of points of which the other PointList holds only some is not on its boundary, and `astOverlap` of the PointList (1, 2), (3, 4) and the PointList (1, 2) now fails (see "The overlap of a PointList and a PointList holding some of its points").
 - Rust: holds the mask correctly and looks at every point of the PointList.
-- Java: holds the mask correctly; looks at as many of the PointList's points as there are points given when there are no more of them than it has, as C does, and at every PointList point when given more, as C's comment intends, without C's undefined read; the PointList's current Frame and Negated are left as they were.
-  `src/test/resources/probes/region_null_interval_pointlist_probe.c` is linked with pointlist.c changed to allocate an `int` for each element of the mask (its header gives the recipe), so its overlaps of a PointList and a Box are C's without the overrun.
-  A CmpRegion or Prism with a PointList component asks it about the points of another Region's boundary mesh (cmpregion.c and prism.c `RegPins`), so an overlap of such a Region reaches both defects; `src/test/resources/probes/region_compound_probe.c` is linked with the same change, and `CmpRegionTest.pointListComponentGivenMorePointsThanItHasMatchesC` compares with C's answer for two CmpRegions whose PointList component is given more points than it has (C answers 5, the Regions being the same).
-  For the PointList (1, 2), (1, 2), (3, 4) and the PointList (1, 2), (3, 4), C answers 5 in both orders, the second through the read beyond its points, and so does Java (`PointListTest.overlapsMatchC`, probe case `pointlist_duplicated_point`).
+- Java: as C (`PointList.regPins`); the PointList's current Frame and Negated are left as they were.
+  `PointListTest.overlapsMatchC` and `CmpRegionTest.pointListComponentGivenMorePointsThanItHasMatchesC` compare with `src/test/resources/probes/region_null_interval_pointlist_probe.c` and `src/test/resources/probes/region_compound_probe.c`.
+
+### The overlap of a PointList and a PointList holding some of its points
+
+- C: region.c `OverlapX` makes a PointSet of the mesh points of the second Region that are not on the boundary of the first; when the second PointList holds only some of the first's points, all its points are on the first's boundary though the boundaries differ, so the PointSet has no points, and `astOverlap` fails with `AST__NPTIN`. **C bug** (`docs/c-library-bugs.md`).
+- Rust: makes an empty PointSet and goes on.
+- Java: as C (`RegionOverlap.subMesh`; `PointListTest.overlapsMatchC`, probe case `pointlist_subset`).
 
 ### The bounding box of a PointList (`RegBaseBox`)
 
-- C: pointlist.c `RegBaseBox` allocates its kept bounds, and copies them out, with one element for each axis of the current Frame, but finds one for each base Frame axis, so with more base than current Frame axes it writes beyond them. **C bug.**
+- C: since `9b5a63a6`, pointlist.c `RegBaseBox` keeps one bound for each base Frame axis; before, it allocated one for each current Frame axis and filled one for each base Frame axis, writing beyond them when there were more base Frame axes.
 - Rust: one element for each base Frame axis.
-- Java: one element for each base Frame axis, the arrays every caller gives.
+- Java: as C, as it already was (`RegionHardeningCTest.axes`).
 
 ### The overlap of a PointList and a Box that holds some of its points
 
@@ -1316,22 +1320,24 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### The bounds of a NullRegion with more base than current Frame axes
 
-- C: nullregion.c `GetRegionBounds` writes a bound for each base Frame axis into arrays the caller makes with one element for each current Frame axis, so with more base Frame axes it writes beyond them. **C bug.**
-- Rust: returns one bound for each base Frame axis.
-- Java: as C when there are no more base than current Frame axes, and `AST__INTER` otherwise (`NullRegionTest.boundsWithMoreBaseThanCurrentFrameAxesAreAnError`).
+- C: since `9b5a63a6`, nullregion.c `GetRegionBounds` writes a lower bound of 1 and an upper bound of -1 for each current Frame axis, the arrays the caller makes; before, it wrote one for each base Frame axis, beyond the arrays when there were more base Frame axes.
+- Rust: as C.
+- Java: as C (`NullRegion.regionBounds`; `NullRegionTest.boundsWithMoreBaseThanCurrentFrameAxesHaveOneForEachCurrentFrameAxis`, `RegionHardeningCTest.axes`).
 
-### Moving an Interval leaves the bounds it keeps
+### Moving an Interval (`RegCentre`)
 
-- C: interval.c `RegCentre` moves the equivalent Box and takes the new limits from it, but does not mark the limits the Interval keeps as stale, so `RegBaseBox`, and the bounds of an Interval uncertainty, which `astSetUnc` moves to the Region's first point, stay where they were: the uncertainty of the Box (0, 0) to (10, 10) set to the Interval (-0.1, -0.1) to (0.1, 0.1) still has those bounds. **C quirk.**
-- Rust: marks them stale.
-- Java: as C (`Interval.regCentre`); `IntervalTest.anIntervalUncertaintyKeepsTheBoundsItHadBeforeItWasMoved` takes its values from `src/test/resources/probes/region_null_interval_pointlist_probe.c`.
+- C: since `b222d947`, interval.c `RegCentre` moves the equivalent Box, takes the new limits from it and gives them to the limits the Interval keeps for `RegBaseBox`, and discards what the Region keeps about the old position; the bounds of an Interval uncertainty, which `astSetUnc` moves to the Region's first point, are then those at its new position.
+  Before, the kept limits stayed where they were: the uncertainty of the Box (0, 0) to (10, 10) set to the Interval (-0.1, -0.1) to (0.1, 0.1) still had those bounds.
+- Rust: as C.
+- Java: as C (`Interval.regCentre`); `IntervalTest.anIntervalUncertaintyIsMovedWithItsBounds` takes its values from `src/test/resources/probes/region_null_interval_pointlist_probe.c`, and `RegionLogicCTest.moves` checks `testregionlogic.c`'s.
 
 ### The overlap of two Intervals with an axis each other's negation
 
-- C: interval.c `Overlap` combines the codes of the axes through a 5 by 5 table, which an axis whose limits are each other's negation (code 6) indexes beyond its end when the Intervals have more than one axis. **C bug.**
-  For one axis C gives 6 (probe case `interval_excluded_negation`); for two Intervals whose limits are each other's negation on one axis and equal on the other, which are apart (1), the pinned build gives 6 in both orders, with that axis first or second (probe cases `interval_negation_on_first_of_two_axes` and `interval_negation_on_second_of_two_axes` of `src/test/resources/probes/region_null_interval_pointlist_probe.c`).
-- Rust: indexes the same table, which panics where C reads beyond it.
-- Java: as C for one axis (`IntervalTest.overlapsMatchC`), and `AST__INTER` for more (`IntervalTest.limitsEachOthersNegationOnOneOfTwoAxesAreAnError`).
+- C: since `bc374b82`, interval.c `Overlap`, combining the codes of the axes, takes an axis whose limits are each other's negation (code 6) to make the Intervals each other's negation if no other axis has a limit in either, and otherwise to make them apart (1).
+  Before, it indexed its 5 by 5 table of combined codes with 6, beyond its end, when the Intervals had more than one axis.
+  For one axis C gives 6, as before (probe case `interval_excluded_negation`); two Intervals whose limits are each other's negation on one axis and equal on the other give 1 in both orders (probe cases `interval_negation_on_first_of_two_axes` and `interval_negation_on_second_of_two_axes` of `src/test/resources/probes/region_null_interval_pointlist_probe.c`).
+- Rust: as C.
+- Java: as C (`Interval.overlapWith`; `IntervalTest.overlapsMatchC`, `IntervalTest.limitsEachOthersNegationOnOneOfTwoAxesMatchC`, `RegionHardeningCTest.overlaps`).
 
 ### The bounds of a mapped Interval with no limit on an axis
 
@@ -1341,19 +1347,22 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### Moving an Ellipse (`RegCentre`)
 
-- C: ellipse.c `RegCentre` moves the three defining points with `rptr[ ip ][ 0 ]` and `rptr[ ip ][ 1 ]` for `ip` from 0 to 2, taking the axis and point indices of its PointSet the wrong way round, so it reads and writes through the pointer beyond the two axis pointers: an Ellipse given as the uncertainty of a Region, which `astSetUnc` moves to the Region's first point, crashes. **C bug.**
+- C: since `3046b37e`, ellipse.c `RegCentre` moves each of the three defining points by the offset from the old centre to the new, indexing them by axis and then by point, and leaves them alone when the new centre is the old one, where the offset has no direction.
+  Before, it took the axis and point indices the wrong way round, reading and writing through the pointer beyond the two axis pointers, so an Ellipse given as the uncertainty of a Region crashed.
 - Rust: moves each defining point by the offset from the old centre to the new.
-- Java: as Rust, which is what C's comment describes (`Ellipse.regCentre`); `src/test/resources/probes/region_circle_ellipse_probe.c` is linked with ellipse.c changed to index the points correctly (its header gives the recipe), and `EllipseTest.anEllipseUncertaintyIsMovedToTheRegionMatchesC` takes its values from it.
+- Java: as C (`Ellipse.regCentre`); `EllipseTest.anEllipseUncertaintyIsMovedToTheRegionMatchesC` takes its values from `src/test/resources/probes/region_circle_ellipse_probe.c`, and `RegionHardeningCTest.ellipses` checks an Ellipse moved to its own centre.
 
 ### An Ellipse whose points do not determine an ellipse
 
-- C: `astInitEllipse` accepts such points; ellipse.c `Cache` reports `AST__BADIN` when the Ellipse is first used, but marks its values up to date all the same, so a second use reads values never set. **C bug.**
+- C: `astInitEllipse` accepts such points, and ellipse.c `Cache` reports `AST__BADIN` when the Ellipse is used; since `fbac9f50` it leaves its values out of date after the error, so every use reports it; before, the second use read values never set.
+  circle.c `Cache` is changed the same way.
 - Rust: reports the error on every use.
-- Java: as Rust: each use reports C's error (`Ellipse.cache`).
+- Java: as C (`Ellipse.cache`, `RegionHardeningCTest.ellipses`).
 
 ### Moving a Circle (`RegCentre`)
 
-- C: circle.c `RegCentre` moves the centre and the point on the circumference, keeping the radius, but does not reset what the Circle and the Region keep, so the bounds and boundary mesh of a Circle of more than two dimensions, which C keeps, stay where they were until something else resets them. **C quirk.**
+- C: since `b222d947`, circle.c `RegCentre` moves the centre and the point on the circumference, keeping the radius, and discards what the Region keeps about the Circle at its old position, such as its boundary mesh; the centre and radius the Circle keeps are changed, not discarded.
+  Before, the bounds and boundary mesh of a Circle of more than two dimensions stayed where they were.
 - Rust: discards them.
 - Java: as C (`Circle.regCentre`).
 
@@ -1372,9 +1381,9 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### The best fitting Ellipse through a mesh with no point away from its centre
 
-- C: `astBestEllipse` looks for the first mesh point that is good and away from the centre, and when there is none reads beyond its arrays. **C bug.**
+- C: since `3e7c4051`, `astBestEllipse` returns no Ellipse, and no error, when no mesh point is good and away from the centre; before, it read beyond its arrays.
 - Rust: returns no Ellipse.
-- Java: `AST__INTER` (`Ellipse.bestEllipse`), an error rather than a result C does not define.
+- Java: as C (`Ellipse.bestEllipse`; `RegionBestFitTest.aMeshWithNoPointAwayFromTheCentreFitsNoEllipse`, and `RegionHardeningCTest.ellipses`, a Circle mapped so that no point of its boundary is away from the new centre).
 
 ### Bad and non-finite coordinates of a Circle or an Ellipse
 
@@ -1390,10 +1399,18 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### A Polygon whose edges have no length
 
-- C: polygon.c `Cache` finds a point inside the Polygon from the edges of positive length; when none has any (a Polygon of one vertex, or of vertices that coincide) the point is never set, and `Transform` draws its lines from an uninitialised value. **C bug.**
-  `astPolygon` accepts such a Polygon, and its Bounded, bounds and defining points are defined; its boundary mesh is `AST__BADIN` ("undefined length").
+- C: polygon.c `Cache` finds a point inside the Polygon from the edges of positive length; since `832be0e3` that point starts as the first vertex, so a Polygon of one vertex, or of vertices that coincide, has its vertex as its point inside.
+  Before, the point was never set, and `Transform` drew its lines from an uninitialised value.
+  `astPolygon` accepts such a Polygon, and its Bounded, bounds and defining points are defined; its boundary mesh is `AST__BADIN` ("undefined length"), and an overlap with it cannot be determined.
 - Rust: the point is bad, and membership reports `AST__INTER`.
-- Java: the constructor, Bounded, bounds and points as C (`PolygonTest.fewerThanThreeVerticesMatchC`); membership, and so masking and overlap, report `AST__BADIN`, the vertices being all the same point so that the Polygon has no inside (`Polygon.inside`, `PolygonTest.polygonWhoseVerticesAreOnePointHasNoInside`), an error rather than a result C does not define.
+- Java: as C (`Polygon.cache`); `PolygonTest.fewerThanThreeVerticesMatchC` and `PolygonTest.coincidentVerticesMatchC` take their values from `src/test/resources/probes/region_polygon_probe.c`, and `RegionHardeningCTest.polygons` checks that two such Polygons agree.
+
+### A Polygon with vertices near 1e308
+
+- C: the length of an edge of the Polygon (0, 0), (1e308, 0), (0, 1e308) overflows, so the point polygon.c `Cache` keeps as inside the Polygon is NaN, which frame.c `LineDef` does not take as bad, and every position is taken to be inside the Polygon. **C bug** (`docs/c-library-bugs.md`).
+- Rust: as C, by its quirks file.
+- Java: not yet as C: `Frame.lineDef` takes a coordinate that is not a number as bad, so no line is drawn from the point inside, and using the Polygon is `AST__INTER` (`Polygon.inside`).
+  Whether Java's Frame geometry keeps that rule waits on Rust `0573fd06`, which has Rust's Frame geometry test only for `AST__BAD`, as C does; `RegionHardeningCTest` defers the case, with C's result as the one expected, and checks that it still gives the error.
 
 ### A Polygon with a bad vertex read from a dump
 
@@ -1404,9 +1421,10 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### The line across an edge that never reaches its length (`Polywidth`)
 
-- C: polygon.c `Polywidth` halves the length of the line it draws across an edge until the line's end is that distance from its start; if no length does, the loop does not end.
+- C: since `ec7d8586`, polygon.c `Polywidth` starts the line it draws across an edge at ten times half the edge's length or the largest double, whichever is smaller, and halves it until its end is that distance from its start or its length reaches zero; with no such length the width is undefined, and the middle of the edge is the point it gives.
+  Before, the loop did not end if no length qualified, as when the edge's length overflowed, so `astPolygon` with a vertex at 1e308 hung.
 - Rust: as C.
-- Java: `AST__INTER` once the length reaches zero (`Polygon.polywidth`); no Frame of this library reaches it.
+- Java: as C (`Polygon.polywidth`; `RegionHardeningCTest.polygons`).
 
 ### Points with a bad value in a Polygon's boundary test (`RegPins`)
 
@@ -1416,20 +1434,19 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### A line from a sky Polygon's point inside that passes through a vertex
 
-- C: polygon.c `Transform` counts the edges crossed by the line from the Polygon's point inside to the point tested; an edge includes its start and not its end, so a line through a vertex should cross one of the two edges there.
-  On the sky, skyframe.c `LineIncludes` takes a point up to `1e-10` radians behind the start of a line to be on it (its test of the cosine of the distance from the line's quarter point), so a crossing found within that distance before a vertex, as rounding may place one at the vertex, is on both the edge ending there and the edge starting there, and is counted twice. **C bug.**
-  The line across the edge between two vertices at the same latitude, from which `Cache` takes the point inside, is a meridian; for a triangle round the north pole with its vertices at one latitude, the line from the point inside to the south pole passes through a vertex, and C finds the south pole inside the triangle, so `astGetRegionBounds` gives -pi/2 as its lower latitude.
-- Rust: as C.
-- Java: as C, by the same arithmetic, which rounding decides; `RegionSkyTest` keeps its sky Polygons clear of such lines (`pointsAndPixelsAreClearOfTheBoundaries`).
-  `FrameLineTest` pins the quirk itself in the line functions, where rounding does not decide it: a point 5e-11 radians behind the start of a line is on it, and one 2e-10 radians behind is not (probe `src/test/resources/probes/frame_line_probe.c`).
+- C: polygon.c `Transform` counts the edges crossed by the line from the Polygon's point inside to the point tested; an edge includes its start and not its end, so a line through a vertex crosses one of the two edges there.
+  Since `746873e0`, skyframe.c `LineIncludes` takes a point within `1e-10` radians of the end of a line (of more than `2e-10` radians) to be at the end, and so off the line, as it takes a point up to that distance behind the start to be on it, and keeps the cosine of the distance from the start within -1 to 1, so a point at the join of two lines is on exactly one of them.
+  Before, a crossing at a vertex could be on both edges there, or neither, so a square about the north pole with its vertices at RA 0, 6, 12 and 18 hours contained positions on those meridians in the southern hemisphere.
+- Rust: as C since `3a666f42`.
+- Java: as C (`SkyFrame.lineIncludes`); `RegionsCTest.checkPolygonThroughVertex` (`testregions.c`) tests 72 positions on such lines, and `LineGeometryOracleTest` the line functions against `line_geometry_probe`'s values from C.
 
 ### A CmpRegion that ANDs two unbounded Regions, one inside the other
 
-- C: cmpregion.c `GetBounded` takes an AND of two unbounded Regions to be bounded unless `astOverlap` finds them apart (1), partly overlapping (4) or each other's negation (6); when one is inside the other (2, 3) or they are the same (5) the AND is the inner Region, which is unbounded, yet it is reported bounded, and its bounds then fail with `AST__INTER` ("No mesh can be produced ... neither of its component Regions has a mesh"), since `RegBaseBox` meshes a bounded CmpRegion.
-  Conversely an AND of Regions apart is empty but reported unbounded. **C quirk.**
-  A negated OR of two nested bounded Regions is such an AND, and is reported bounded too.
-- Rust: as C (`CmpRegion::get_bounded`).
-- Java: as C (`CmpRegion.isBoundedInner`); `CmpRegionTest.nestedUnboundedRegionsMatchC` and `orOfCirclesMatchesC` take their values from `src/test/resources/probes/region_compound_probe.c`.
+- C: since `3cce24ce`, cmpregion.c `GetBounded` takes an AND of two unbounded Regions to be unbounded, without asking `astOverlap`: when one is inside the other it is the inner Region, which is unbounded, and when they overlap partly or not at all it may be bounded or empty but has no boundary mesh.
+  Before, such an AND was reported bounded when `astOverlap` found one inside the other or found them the same, and its bounds then failed with `AST__INTER`.
+  A negated OR of two nested bounded Regions is such an AND.
+- Rust: as C since `dff6abc4`.
+- Java: as C (`CmpRegion.isBoundedInner`); `CmpRegionTest.nestedUnboundedRegionsMatchC` and `orOfCirclesMatchesC` take their values from `src/test/resources/probes/region_compound_probe.c`, and `RegionLogicCTest.cmpregions` checks `testregionlogic.c`'s.
 
 ### A point on the boundary of a negated closed CmpRegion
 
@@ -1440,28 +1457,29 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### The overlap of a Prism and a negated Region
 
-- C: prism.c `Overlap` picks from the other Region the axes of each component of the Prism; region.c `PickAxes` gives the Regions it picks the Negated value of the Region they come from (`astRegOverlay`), so each pair of components is compared with that negation already applied, and `Overlap` then adjusts the combined code for the other Region's negation again.
-  A Prism inside a Box and the Box's negation give 2 and 3 (one inside the other) rather than 1, and a Prism and its own negation give 5 one way round and 6 the other. **C bug.**
-- Rust: not examined.
-- Java: as C (`Prism.prismOverlap`); `PrismTest.overlapsMatchC` takes its codes from `src/test/resources/probes/region_compound_probe.c`.
+- C: prism.c `Overlap` picks from the other Region the axes of each component of the Prism; region.c `PickAxes` gives the Regions it picks the Negated value of the Region they come from (`astRegOverlay`), and since `cd1ca2b7` `Overlap` clears it on them, so that the other Region's negation is allowed for once, after the pairs of components are compared.
+  Before, it was allowed for twice: a Prism inside a Box and the Box's negation gave 2 and 3 (one inside the other) rather than 1, and a Prism and its own negation gave 5 one way round and 6 the other.
+- Rust: as C.
+- Java: as C (`Prism.prismOverlap`); `PrismTest.overlapsMatchC` takes its codes from `src/test/resources/probes/region_compound_probe.c`, and `RegionLogicCTest.prisms` checks `testregionlogic.c`'s.
 
 ### The boundary mesh of a Prism with other than its base Frame's number of axes
 
-- C: prism.c `RegBaseMesh` makes a PointSet with one coordinate for each axis of the Prism's current Frame and fills it from its components' meshes and grids, one coordinate for each base Frame axis, so a Prism mapped into a Frame of more or fewer axes is written or read beyond the arrays. **C bug.**
-- Rust: not examined.
-- Java: `AST__INTER` (`Prism.regBaseMesh`), an error rather than a result C does not define.
+- C: since `9b5a63a6`, prism.c `RegBaseMesh` gives its mesh, in the base Frame, one coordinate for each base Frame axis, and reports `AST__INTER` ("The mesh for the Prism would have more points than can be created.") when its components' meshes and grids would make more points than an `int` counts.
+  Before, it made a PointSet with one coordinate for each current Frame axis and filled it with one for each base Frame axis, so a Prism mapped into a Frame of more or fewer axes was written or read beyond the arrays.
+- Rust: as C.
+- Java: as C (`Prism.regBaseMesh`; `RegionHardeningCTest.axes`, a Prism mapped into four dimensions).
 
 ### Meshing a Region with no mesh inside a box (`BndBaseMesh`)
 
-- C: region.c `BndBaseMesh` meshes the part of a Region's boundary inside a box as the boundary mesh of the CmpRegion ANDing the Region and the box; when the Region has no mesh of its own (a Prism with an open end, such as the Interval x >= 0 extruded along the Box 0 <= y <= 1, or with a negated component), cmpregion.c `RegBaseMesh` meshes it inside the bounds of the box with `astBndMesh`, which calls `BndBaseMesh` with the same box again, so C recurses until the stack overflows (segfault).
-  `astOverlap` of such a Prism and a Circle, Ellipse, Polygon or AND CmpRegion, in either order, reaches it when the other Region is wholly inside or outside the Prism, and so does the mesh of the AND of such a Prism and a Region whose bounds cross its boundary. **C bug.**
-- Rust: not examined.
-- Java: `AST__INTER` with region.c `OverlapX`'s message that it cannot determine the overlap, from the CmpRegion that `BndBaseMesh` makes (`CmpRegion.baseMeshInsideBox`); the Regions are left as they were (`RegionOverlapTest`).
-  Where `OverlapX` asks for a mesh it can do without, it ignores the error, as C ignores any, and goes on, so an overlap that reaches the recursion there gives a code: the Circle of radius 3 about (0, 0.5) and the AND of the Prism above with the Circle of radius 3 about (5, 0.5) give 4 in either order; C gives 4 with the AND first and overflows its stack with the Circle first (`RegionOverlapTest.anAndHoldingAPrismWithNoMeshCanStillOverlap`).
+- C: region.c `BndBaseMesh` meshes the part of a Region's boundary inside a box as the boundary mesh of the CmpRegion ANDing the Region and the box.
+  Since `93432265` it first checks that the Region or its negation is bounded, negating it in place and back to find out, and if neither is reports `AST__INTER` ("The part of the boundary of the Prism that is within a box cannot be found, since neither the Prism nor its negation is bounded."); `OverlapX`, which ignores the error, then reports that it cannot determine the overlap.
+  Before, for a Region with no mesh of its own (a Prism with an open end, such as the Interval x >= 0 extruded along the Box 0 <= y <= 1, or with a negated component), cmpregion.c `RegBaseMesh` meshed it inside the bounds of the box with `astBndMesh`, which called `BndBaseMesh` with the same box again, so C recursed until the stack overflowed.
+- Rust: as C.
+- Java: as C (`RegionOverlap.bndBaseMesh`); `RegionOverlapTest` and `RegionHardeningCTest.overlaps` check the overlaps of such Prisms, and `RegionOverlapTest.anAndHoldingAPrismWithNoMeshCanStillOverlap` and `meshOfTheAndOfAPrismWithNoMeshIsAnError` take their values from `src/test/resources/probes/region_and_open_prism_probe.c`: the AND of the Prism above and the Circle of radius 3 about (5, 0.5) and the Circle of radius 3 about (0, 0.5) give 4 in either order.
 
 ### Moving a Prism (`RegCentre`)
 
-- C: prism.c `RegCentre` moves its components but does not reset what the Prism keeps, so its boundary mesh stays where it was until something else resets it. **C quirk.**
+- C: since `b222d947`, prism.c `RegCentre` moves its components and discards what the Prism keeps about its boundary; before, its boundary mesh stayed where it was until something else reset it.
 - Rust: discards it.
 - Java: as C (`Prism.regCentre`).
 
@@ -1485,9 +1503,9 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### A Box whose transformed corners make no Polygon with the Box's inside
 
-- C: box.c `Simplify` annuls each Polygon that does not qualify and then passes the annulled (null) pointer to `astRegPins`, which reports `AST__OBJIN`. **C bug.**
+- C: since `f19880b3`, box.c `Simplify` leaves the Box as it is when neither order of its transformed corners makes a Polygon whose inside is the Box's; before, it passed the annulled (null) pointer to `astRegPins`, which reported `AST__OBJIN`.
 - Rust: leaves the Box as it is.
-- Java: `AST__OBJIN`, as C, with a message of its own (`Box.polygonOf`).
+- Java: as C (`Box.polygonOf`).
 
 ### A Circle fitted in its current Frame
 

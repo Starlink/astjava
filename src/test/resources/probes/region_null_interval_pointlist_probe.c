@@ -22,8 +22,8 @@
  *
  * Overlap: each "overlap" line gives astOverlap( a, b ), then
  * astOverlap( b, a ); two cases of two-axis Intervals, one axis of each the
- * other's negation, give what the pinned build gives for an index beyond
- * interval.c Overlap's table. The "split" line gives the number of outputs
+ * other's negation and the other axis limited, do not overlap (bc374b82).
+ * The "split" line gives the number of outputs
  * astMapSplit finds fed by the first input of the PermMap one Interval is
  * mapped through, which interval.c OneToOne requires to be one.
  *
@@ -39,25 +39,13 @@
  * Each case starts with a line "== <name>". A "status" line gives the
  * status of a failed call. Values are written with %.17g.
  *
- * Built against the C library at 3d3f255f with its static libraries, and
- * with pointlist.c recompiled with one change, so that RegPins allocates an
- * int, not a byte, for each element of its mask (line 1998,
- * "*mask = astMalloc( np );" becoming "*mask = astMalloc( np*sizeof(int) );"):
- * without it, astOverlap of a PointList and a Box writes beyond the mask,
- * corrupting the heap. The changed pointlist.o is linked ahead of libast.a:
- *   sed 's/\*mask = astMalloc( np );/\*mask = astMalloc( np*sizeof(int) );/'
- *      <ast>/src/pointlist.c > pointlist.c
- *   cc -c -std=gnu99 -ffp-contract=off -DHAVE_CONFIG_H -DTHREAD_SAFE -DYAML
- *      '-DYAML_BACKEND="libyaml"' -I<build> -I<build>/src -I<ast> -I<ast>/src
- *      -I<ast>/wcslib pointlist.c
- *   cc -std=c11 -ffp-contract=off -I<build> -o region_null_interval_pointlist_probe
- *      region_null_interval_pointlist_probe.c pointlist.o <build>/libast.a
- *      <build>/libast_pal.a <build>/libast_err.a <build>/libast_grf3d.a
- *      <build>/libast_grf_2.0.a <build>/libast_grf_3.2.a
- *      <build>/libast_grf_5.6.a <build>/libast_cminpack.a -lyaml -lm
- * and run as ./region_null_interval_pointlist_probe >
- * region_null_interval_pointlist_probe.out 2>&1, with trailing white space
- * then removed from every line. */
+ * Built and run by tools/probes.sh against the C library at 51123135, with
+ * its static libraries, as the recipe at the end says. That library is
+ * unchanged: its pointlist.c allocates an int for each element of the
+ * RegPins mask (59aaa1be), which astOverlap of a PointList and a Box asks
+ * for. Standard error is merged into the output, which
+ * region_null_interval_pointlist_probe.out holds with trailing white space
+ * removed from every line. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -524,8 +512,7 @@ static void intervals( void ) {
             mapped( interval2( 0, BAD, BAD, BAD ), m, astFrame( 2, " " ) ) );
 
    /* Two Intervals of two axes whose limits on one axis are each other's
-      negation: interval.c Overlap indexes beyond its table of combined
-      codes, so the results are those of the pinned build. */
+      negation, and equal on the other axis: they do not overlap. */
    overlap( "interval_negation_on_first_of_two_axes", interval2( 2, 0, 1, 1 ),
             interval2( 1, 0, 2, 1 ) );
    overlap( "interval_negation_on_second_of_two_axes", interval2( 0, 2, 1, 1 ),

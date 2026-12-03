@@ -734,9 +734,9 @@ public class Box extends Region {
      *   <li>otherwise, unless the Mapping is a UnitMap, the Box that best fits the boundary mesh
      *       in the current Frame replaces it if each mesh is on the other's boundary; failing that,
      *       for two axes, the Polygon of the transformed corners (ordered so that its inside is
-     *       the Box's) replaces it if the mesh is on the Polygon's boundary; and failing that the
-     *       Box is split into a Prism of Regions of separate axes, if one of them simplifies
-     *       ({@link Prism#convertToPrism}).
+     *       the Box's, if either order gives that) replaces it if the mesh is on the Polygon's
+     *       boundary; and failing that the Box is split into a Prism of Regions of separate axes,
+     *       if one of them simplifies ({@link Prism#convertToPrism}).
      * </ul>
      *
      * <p>A new Region takes this Box's Negated, Closed, MeshSize, FillFactor and Adaptive values,
@@ -827,7 +827,7 @@ public class Box extends Region {
                 }
             } else if (nin == 2 && nout == 2) {
                 Polygon newpoly = polygonOf((Box) nw, map, frm, unc);
-                if (newpoly.regPins(mesh, null, null)) {
+                if (newpoly != null && newpoly.regPins(mesh, null, null)) {
                     nw = newpoly;
                     simpler = true;
                 }
@@ -853,8 +853,7 @@ public class Box extends Region {
      * does not have the Box's inside as its inside, anticlockwise. In a SkyFrame the inside is the
      * side holding the transformed centre of the Box; in any other Frame it is the bounded side.
      *
-     * @throws AstException with status {@code AST__OBJIN} if neither order has the Box's inside as
-     *     its inside, where C goes on to use the Polygon pointer it has annulled
+     * @return the Polygon, or null if neither order has the Box's inside as its inside
      */
     private static Polygon polygonOf(Box box, Mapping map, Frame frm, Region unc) {
         box.cache();
@@ -899,11 +898,7 @@ public class Box extends Region {
                 return newpoly;
             }
         }
-        throw Ast.err(
-                AstException.AST__OBJIN,
-                "astSimplify(" + box.astClass() + "): The corners of the " + box.astClass() + ", transformed into "
-                        + "its current Frame, make no Polygon whose inside is the " + box.astClass()
-                        + "'s inside, in either order.");
+        return null;
     }
 
     /**

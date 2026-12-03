@@ -2083,10 +2083,17 @@ public class SkyFrame extends Frame {
      * LineIncludes}). A line of zero length includes only its start, and an infinite line every
      * point.
      *
+     * <p>A point up to 1e-10 radians behind the start is taken to be at the start, and so on the
+     * line; a point within 1e-10 radians of the end is likewise taken to be at the end, and so off
+     * it, so that where lines join end to start, as the edges of a Polygon do, a point at the join
+     * is on exactly one of them however its distances were rounded. A line of 2e-10 radians or
+     * less is tested without that margin.
+     *
      * @param dist null, or an array in which to return that distance, in radians
      */
     private static boolean lineIncludes(LineDef l, double[] point, double[] dist) {
-        double t1 = Pal.dvdv(l.start, point);
+        // Rounding can put the cosine just outside -1 to 1 for a point at the start or opposite it.
+        double t1 = Math.max(-1.0, Math.min(1.0, Pal.dvdv(l.start, point)));
         double t2 = Math.acos(t1);
         // A point more than 90 degrees from the quarter point is on the half of the great circle
         // behind the start.
@@ -2100,7 +2107,8 @@ public class SkyFrame extends Frame {
         if (l.infinite) {
             return true;
         }
-        return l.length > 0 ? t2 < l.length : t2 == 0.0;
+        double tol = l.length > 2.0E-10 ? 1.0E-10 : 0.0;
+        return l.length > 0 ? t2 < l.length - tol : t2 == 0.0;
     }
 
     /**

@@ -204,9 +204,8 @@ public class Ellipse extends Region {
     /**
      * Works out the centre, the end of the primary axis, the half-lengths of the axes and the
      * angle of the primary axis in the base Frame, unless they are kept (C's {@code Cache},
-     * ellipse.c). The mesh bounds are made unbounded until the mesh is made. C marks its values
-     * up to date even when the points do not determine an ellipse; here they stay out of date, so
-     * that each use reports the error.
+     * ellipse.c). The mesh bounds are made unbounded until the mesh is made. When the points do
+     * not determine an ellipse the values stay out of date, so that each use reports the error.
      *
      * @throws AstException with status {@code AST__BADIN} if the points do not determine an
      *     ellipse
@@ -409,8 +408,8 @@ public class Ellipse extends Region {
      * point is moved by the distance from the old centre to the new, along a geodesic leaving it at
      * the angle the geodesic from the old centre to the new leaves the old centre ({@code
      * astAxAngle} from the second axis). A bad value in the new centre leaves that axis where it
-     * was. C's move takes the axis and point indices of its points the wrong way round, reading
-     * beyond its points; here each point is moved, as C's comment describes.
+     * was. A new centre equal to the old one gives the offset no direction, and leaves the points
+     * alone.
      */
     @Override
     // The loops replacing bad centre values copy only some elements.
@@ -452,16 +451,18 @@ public class Ellipse extends Region {
         Frame frm = baseFrame();
         double ang = frm.axAngle(centre, bc, 2);
         double dist = frm.distance(centre, bc);
-        double[] pa = new double[2];
-        double[] pb = new double[2];
-        for (int ip = 0; ip < 3; ip++) {
-            pa[0] = rptr[0][ip];
-            pa[1] = rptr[1][ip];
-            frm.offset2(pa, ang, dist, pb);
-            rptr[0][ip] = pb[0];
-            rptr[1][ip] = pb[1];
+        if (ang != AST__BAD && dist != AST__BAD && dist != 0.0) {
+            double[] pa = new double[2];
+            double[] pb = new double[2];
+            for (int ip = 0; ip < 3; ip++) {
+                pa[0] = rptr[0][ip];
+                pa[1] = rptr[1][ip];
+                frm.offset2(pa, ang, dist, pb);
+                rptr[0][ip] = pb[0];
+                rptr[1][ip] = pb[1];
+            }
+            resetCache();
         }
-        resetCache();
         return null;
     }
 
@@ -543,9 +544,8 @@ public class Ellipse extends Region {
      * @param mesh the points, {@code [2][npoint]}, in the Frame {@code unc} represents
      * @param cen the centre
      * @param unc the uncertainty of each point of the mesh
-     * @return the Ellipse, or null if the quadratic or the secondary axis cannot be found
-     * @throws AstException with status {@code AST__INTER} if every point of the mesh is bad or at
-     *     the centre, where C reads beyond its arrays
+     * @return the Ellipse, or null if no point of the mesh is good and away from the centre, or
+     *     the quadratic or the secondary axis cannot be found
      */
     static Ellipse bestEllipse(double[][] mesh, double[] cen, Region unc) {
         Frame frm = unc.regFrame();
@@ -582,9 +582,8 @@ public class Ellipse extends Region {
      * Frame#offset2} takes it, and its half-length. A separate method so that {@code
      * RegionStcOracleTest} can bound the rounding of the fit from the half-length it used.
      *
-     * @return {@code {direction, half-length}}, or null if the quadratic cannot be found
-     * @throws AstException with status {@code AST__INTER} if every point of the mesh is bad or at
-     *     the centre
+     * @return {@code {direction, half-length}}, or null if no point of the mesh is good and away
+     *     from the centre, or the quadratic cannot be found
      */
     static double[] bestPrimaryAxis(double[][] mesh, double[] cen, Frame frm) {
         int np = mesh[0].length;
@@ -603,10 +602,7 @@ public class Ellipse extends Region {
             dist[ip] = AST__BAD;
         }
         if (ip == np) {
-            throw Ast.err(
-                    AstException.AST__INTER,
-                    "astBestEllipse(Ellipse): No point of the mesh is good and away from the centre "
-                            + "(internal AST programming error).");
+            return null;
         }
         double[] aa = new double[2];
         frm.offset2(cen, 0.0, dist[ip], aa);

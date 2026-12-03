@@ -341,10 +341,11 @@ class PointListTest {
     }
 
     @Test
-    void regPinsLooksAtAsManyOfItsPointsAsAreGiven() {
+    void regPinsLooksAtEachOfItsPoints() {
         PointList pl = pointList(2, null, new double[] {1, 2}, new double[] {3, 4}, new double[] {5, 6});
-        assertTrue(pl.regPins(rows(new double[] {1, 2}, new double[] {3, 4}), pointUnc(1e-6), null));
-        assertFalse(pl.regPins(rows(new double[] {1, 2}, new double[] {5, 6}), pointUnc(1e-6), null));
+        assertFalse(pl.regPins(rows(new double[] {1, 2}, new double[] {3, 4}), pointUnc(1e-6), null));
+        assertTrue(
+                pl.regPins(rows(new double[] {1, 2}, new double[] {3, 4}, new double[] {5, 6}), pointUnc(1e-6), null));
     }
 
     @Test
@@ -450,20 +451,19 @@ class PointListTest {
     @Test
     void overlapsMatchC() {
         check("pointlist_same", overlap(pl12(), pl12()));
-        check("pointlist_subset", overlap(pl12(), pointList(2, null, new double[] {1.0, 2.0})));
+        // The mesh of the second PointList is all on the boundary of the first, which is not all
+        // on the second's, and the mesh points off the boundary make a PointSet of no points.
+        check("pointlist_subset", error(() -> overlap(pl12(), pointList(2, null, new double[] {1.0, 2.0}))));
         check("pointlist_null", overlap(pl12(), new NullRegion(new Frame(2), null)));
         check("pointlist_in_box", overlap(pl12(), box2(0, 0, 5, 5)));
         check("pointlist_across_box", overlap(pl12(), box2(0, 0, 2, 3)));
         check("pointlist_beside_box", overlap(pl12(), box2(10, 10, 11, 11)));
         PointList dup = pointList(2, null, new double[] {1.0, 2.0}, new double[] {1.0, 2.0}, new double[] {3.0, 4.0});
-        // C gives 5 in both orders, the second through pointlist.c RegPins reading beyond its points.
         check("pointlist_duplicated_point", overlap(dup, pl12()));
     }
 
     @Test
     void regPinsWithMorePointsThanThePointListHasChecksEachOfItsPoints() {
-        // pointlist.c RegPins reads as many of this PointList's points as there are points
-        // given, beyond its own when there are more; this library checks each of its own.
         PointList pl = pointList(2, null, new double[] {1.0, 2.0});
         assertTrue(pl.regPins(rows(new double[] {1, 2}, new double[] {1, 2}), pointUnc(1e-6), null));
     }

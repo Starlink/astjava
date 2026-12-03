@@ -477,9 +477,11 @@ public class Prism extends Region {
      * and half on the sides; each is set on the component for the while and its own value put
      * back.
      *
+     * <p>The mesh is in the base Frame, which has an axis for each axis of the two components, and
+     * need not have as many axes as the current Frame.
+     *
      * @throws AstException with status {@code AST__INTER} if a component is unbounded whether
-     *     negated or not, or if the Prism has a number of axes other than its base Frame's, where C
-     *     writes or reads beyond its arrays
+     *     negated or not, or the mesh would have more points than can be created
      */
     @Override
     double[][] regBaseMesh() {
@@ -487,11 +489,11 @@ public class Prism extends Region {
         if (kept != null) {
             return kept;
         }
-        if (!hasMesh(region1) || !hasMesh(region2)) {
+        if (!region1.hasMesh() || !region2.hasMesh()) {
             throw Ast.err(
                     AstException.AST__INTER,
                     "astRegBaseMesh(" + astClass() + "): No mesh can be produced for the " + astClass()
-                            + " bacause one of its component Regions is unbounded."); // codespell:ignore bacause
+                            + " because one of its component Regions is unbounded.");
         }
         int mszp = getMeshSize();
         // C's sizes are ints assigned from doubles, which truncates them.
@@ -522,19 +524,18 @@ public class Prism extends Region {
             restoreMeshSize(region1, msz);
         }
         int nax1 = mesh1.length;
-        int numAxes = getNaxes();
-        if (numAxes != nax1 + mesh2.length) {
-            throw Ast.err(
-                    AstException.AST__INTER,
-                    "astRegBaseMesh(" + astClass() + "): The " + astClass() + " has " + numAxes
-                            + " axes but its components " + "have " + (nax1 + mesh2.length)
-                            + " (internal AST programming error).");
-        }
         int nm1 = mesh1[0].length;
         int ng1 = grid1[0].length;
         int nm2 = mesh2[0].length;
         int ng2 = grid2[0].length;
+        if ((double) ng1 * nm2 + (double) nm1 * ng2 > Integer.MAX_VALUE) {
+            throw Ast.err(
+                    AstException.AST__INTER,
+                    "astRegBaseMesh(" + astClass() + "): The mesh for the " + astClass()
+                            + " would have more points than can be created.");
+        }
         int np = ng1 * nm2 + nm1 * ng2;
+        int numAxes = getRegFS().getNin();
         double[][] ptr = new double[numAxes][np];
         int ii = 0;
         for (int i = 0; i < nm2; i++) {
@@ -570,19 +571,6 @@ public class Prism extends Region {
         }
     }
 
-    /** Whether a component has a mesh: whether it is bounded, negated or not. */
-    private static boolean hasMesh(Region reg) {
-        if (reg.getBounded()) {
-            return true;
-        }
-        reg.negate();
-        try {
-            return reg.getBounded();
-        } finally {
-            reg.negate();
-        }
-    }
-
     /**
      * The default uncertainty (prism.c {@code GetDefUnc}): a Prism of the components'
      * uncertainties.
@@ -595,8 +583,8 @@ public class Prism extends Region {
     /**
      * The centre of the Prism, or a change of it (prism.c {@code RegCentre}): the components'
      * centres joined, if both have one, and in the current Frame if asked; or each component moved
-     * to its part of the new centre, given in the base or the current Frame. As in C, what the
-     * Prism keeps about its boundary is not discarded when it moves.
+     * to its part of the new centre, given in the base or the current Frame; a move discards what
+     * the Prism keeps about its boundary.
      */
     @Override
     double[] regCentre(double[] cen, double[][] ptr, int index, int ifrm) {
@@ -637,6 +625,7 @@ public class Prism extends Region {
         }
         region1.regCentre(Arrays.copyOf(bc, nax1), null, 0, FrameSet.AST__CURRENT);
         region2.regCentre(Arrays.copyOfRange(bc, nax1, nax1 + nax2), null, 0, FrameSet.AST__CURRENT);
+        resetCache();
         return null;
     }
 
@@ -794,7 +783,7 @@ public class Prism extends Region {
      * can be picked, each pair is compared and the two codes combined by {@link #RTABLE}, which
      * then allows for the negation of the Prism and of {@code that}; otherwise region.c's {@code
      * OverlapX}. The Regions picked from {@code that} have its Negated value (region.c {@code
-     * PickAxes}), so a negated {@code that} is allowed for twice, as in C.
+     * PickAxes}), so they are compared un-negated, the negation being allowed for afterwards.
      */
     private static int prismOverlap(Prism thisPrism, Region that) {
         Region thisReg1 = thisPrism.region1;
@@ -816,6 +805,10 @@ public class Prism extends Region {
                     if (bsplit != null && bsplit.map.getNout() == nbase) {
                         Frame thatBase = that.pickAxes(nbase, plusOne(bsplit.outputs, nbase), null);
                         if (thatBase instanceof Region) {
+                            if (that.getNegated()) {
+                                ((Region) thatExt).setNegated(false);
+                                ((Region) thatBase).setNegated(false);
+                            }
                             Mapping emap = esplit.map;
                             emap.invert();
                             Region thatExt2 = ((Region) thatExt).mapRegionInto(emap, thisReg2.regFrame());

@@ -10,6 +10,7 @@ import static uk.ac.starlink.ast.CompoundProbe.circle2;
 import static uk.ac.starlink.ast.CompoundProbe.negatedCopy;
 import static uk.ac.starlink.ast.CompoundProbe.overlap;
 
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.ProbeOutput;
 
@@ -255,30 +256,31 @@ class RegionOverlapTest {
         }
     }
 
+    /** C's results for an AND holding a Prism with no mesh, from {@code probes/region_and_open_prism_probe.c}. */
+    private static final Map<String, String> OPEN_PRISM = ProbeOutput.load("region_and_open_prism_probe");
+
     /**
      * region.c {@code OverlapX} ignores an error from a mesh it can do without, so an AND holding
-     * a Prism with no mesh can still be compared: with the AND first C gives 4, its code from
-     * {@code probes/region_and_open_prism_probe.c}; with the Circle first C recurses until its
-     * stack overflows, and this library gives 4 too.
+     * a Prism with no mesh can still be compared, in either order.
      */
     @Test
     void anAndHoldingAPrismWithNoMeshCanStillOverlap() {
         CmpRegion and = new CmpRegion(openEndedPrism(), circle2(5.0, 0.5, 3.0), CmpRegion.AST__AND);
-        String want = ProbeOutput.load("region_and_open_prism_probe").get("and_of_open_prism_and_circle");
-        assertEquals(want, "overlap " + and.overlap(circle2(0.0, 0.5, 3.0)) + "\n");
-        assertEquals(Region.OVERLAP_PARTIAL, circle2(0.0, 0.5, 3.0).overlap(and));
+        RegionProbeText.check(
+                OPEN_PRISM, "and_of_open_prism_and_circle", "overlap " + and.overlap(circle2(0.0, 0.5, 3.0)) + "\n");
+        RegionProbeText.check(
+                OPEN_PRISM,
+                "circle_and_of_open_prism",
+                "overlap " + circle2(0.0, 0.5, 3.0).overlap(and) + "\n");
     }
 
     @Test
     void meshOfTheAndOfAPrismWithNoMeshIsAnError() {
         // cmpregion.c RegBaseMesh meshes the Prism inside the bounds of the Circle, which cross the
-        // open end of the Prism, with region.c BndBaseMesh.
+        // open end of the Prism, with region.c BndBaseMesh, which cannot find that part of the
+        // boundary of a Region that is not bounded either way.
         CmpRegion c = new CmpRegion(openEndedPrism(), circle2(0.0, 0.5, 0.25), CmpRegion.AST__AND);
-        AstException ex = assertThrows(AstException.class, c::regMesh);
-        assertEquals(AstException.AST__INTER, ex.getStatus());
-        assertEquals(
-                "astOverlap(Prism): The current implementation of astOverlap cannot determine the overlap"
-                        + " between the supplied Regions (a Prism and a Box).",
-                ex.getMsgText());
+        RegionProbeText.check(
+                OPEN_PRISM, "mesh_of_and_of_open_prism_and_small_circle", RegionProbeText.error(c::regMesh));
     }
 }

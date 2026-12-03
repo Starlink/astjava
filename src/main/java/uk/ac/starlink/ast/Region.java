@@ -721,7 +721,10 @@ public abstract class Region extends Frame {
                             + ".\nThis is a read-only attribute.");
         } else if (!isFrameSetAttrib(attrib)) {
             if (getAdaptive()) {
-                frameset.set(attrib + "=" + value);
+                // The setting is passed on as the value of astSet's "%s", with each comma made a
+                // carriage return and the value quoted, as astSetC does, so that astSet reads it
+                // as one setting and gives the FrameSet the value as it is.
+                frameset.vset("", attrib + "=\"" + value.replace(',', '\r') + "\"");
             } else {
                 regSetAttrib(attrib, value);
             }
@@ -1306,17 +1309,15 @@ public abstract class Region extends Frame {
         resetRegionCache();
     }
 
-    /** region.c's own {@code ResetCache}. */
-    private void resetRegionCache() {
+    /**
+     * region.c's own {@code ResetCache}, which discards the boundary mesh, grid and negation the
+     * Region keeps; a class that moves its Region calls it as C calls its parent's {@code
+     * ResetCache}.
+     */
+    final void resetRegionCache() {
         keptMesh = null;
         keptGrid = null;
         negation = null;
-    }
-
-    /** Discards the kept boundary mesh and grid, as a class does when it moves the Region. */
-    final void discardMeshAndGrid() {
-        keptMesh = null;
-        keptGrid = null;
     }
 
     // ------------------------------------------------------------------
@@ -1844,7 +1845,8 @@ public abstract class Region extends Frame {
      * FrameSet gains {@code frame0}, reached by {@code map0} from the current Frame, as its new
      * current Frame in place of the old, without simplification. When {@code frame0} has fewer
      * axes than the Region, base Frame axes the Mapping's inverse does not need are dropped, unless
-     * the defining points give them good values.
+     * the defining points give them good values, if the axes kept make a Region; if they make only
+     * a Frame, the whole Region and Mapping are used. The caller's Mapping is not changed.
      */
     Region mapRegionInto(Mapping map0, Frame frame0) {
         Mapping map = map0 instanceof FrameSet
@@ -1937,15 +1939,23 @@ public abstract class Region extends Frame {
                         }
                     }
                 }
+                // The axes picked need not be a Region (one axis of a Circle is not), in which
+                // case the Region and the Mapping are used as they are.
                 if (ntotal == nkept) {
-                    usethis = pickedRegion(nkept, outax);
-                    usemap = split.map;
-                    usemap.invert();
+                    Frame picked = pickedAxes(nkept, outax);
+                    if (picked instanceof Region) {
+                        usethis = (Region) picked;
+                        usemap = split.map;
+                        usemap.invert();
+                    }
                 } else if (ntotal > nkept) {
                     MapSplit split2 = map.mapSplit(Arrays.copyOf(keep, ntotal));
                     if (split2 != null) {
-                        usethis = pickedRegion(ntotal, keep);
-                        usemap = split2.map;
+                        Frame picked = pickedAxes(ntotal, keep);
+                        if (picked instanceof Region) {
+                            usethis = (Region) picked;
+                            usemap = split2.map;
+                        }
                     }
                 }
             }
@@ -1960,26 +1970,13 @@ public abstract class Region extends Frame {
         return result;
     }
 
-    /**
-     * The Region of the first {@code n} of {@code axes}, numbered from 0, that {@link #pickAxes}
-     * makes.
-     *
-     * @throws AstException with status {@code AST__INTER} if it makes a Frame that is not a
-     *     Region, which C would go on to use as a Region
-     */
-    private Region pickedRegion(int n, int[] axes) {
+    /** What {@link #pickAxes} makes of the first {@code n} of {@code axes}, numbered from 0. */
+    private Frame pickedAxes(int n, int[] axes) {
         int[] axes1 = new int[n];
         for (int i = 0; i < n; i++) {
             axes1[i] = axes[i] + 1;
         }
-        Frame picked = pickAxes(n, axes1, null);
-        if (!(picked instanceof Region)) {
-            throw Ast.err(
-                    AstException.AST__INTER,
-                    "astMapRegion(" + astClass() + "): The axes of the " + astClass() + " picked are a "
-                            + picked.astClass() + ", not a Region (internal AST programming error).");
-        }
-        return (Region) picked;
+        return pickAxes(n, axes1, null);
     }
 
     // ------------------------------------------------------------------
@@ -2241,6 +2238,23 @@ public abstract class Region extends Frame {
      */
     double[][] bndBaseMesh(double[] lbnd, double[] ubnd) {
         return RegionOverlap.bndBaseMesh(this, lbnd, ubnd);
+    }
+
+    /**
+     * Whether this Region has a mesh: whether it or its negation is bounded. The Region is negated
+     * in place and back again to find out, as C does where it needs to know (region.c {@code
+     * BndBaseMesh}, cmpregion.c {@code RegBaseMesh}, prism.c {@code RegBaseMesh}).
+     */
+    final boolean hasMesh() {
+        if (getBounded()) {
+            return true;
+        }
+        negate();
+        try {
+            return getBounded();
+        } finally {
+            negate();
+        }
     }
 
     /**

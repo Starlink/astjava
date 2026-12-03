@@ -192,6 +192,51 @@ class RegionsCTest {
     }
 
     /**
+     * {@code checkPolygonThroughVertex}: a square about a pole with its vertices on the meridians
+     * at RA 0, 6, 12 and 18 hours has its point inside at the pole, so the line to each position on
+     * those meridians passes through a vertex and crosses the boundary once; such a position is
+     * inside the Polygon only if it is nearer the pole than the vertices are. Each of the 72
+     * positions, 9 on each meridian about each pole, must be on the right side.
+     */
+    @Test
+    void checkPolygonThroughVertex() {
+        double[] dec = {89.0, 80.0, 61.0, 59.0, 30.0, 0.0, -30.0, -60.0, -89.0};
+        double d2r = Math.PI / 180.0;
+        SkyFrame sky = sky("ICRS");
+        for (int ipole = 0; ipole < 2; ipole++) {
+            // The vertices are in the order that puts the pole inside the Polygon.
+            double[] xv = new double[4];
+            double[] yv = new double[4];
+            for (int i = 0; i < 4; i++) {
+                xv[i] = (ipole == 1 ? i : 3 - i) * 90.0 * d2r;
+                yv[i] = (ipole == 1 ? -60.0 : 60.0) * d2r;
+            }
+            Polygon poly = new Polygon(sky, 4, xv, yv, null);
+            int n = 4 * dec.length;
+            double[] x = new double[n];
+            double[] y = new double[n];
+            int k = 0;
+            for (int j = 0; j < 4; j++) {
+                for (double d : dec) {
+                    x[k] = j * 90.0 * d2r;
+                    y[k] = (ipole == 1 ? -d : d) * d2r;
+                    k++;
+                }
+            }
+            double[][] out = poly.tran2(n, x, y, true);
+            for (int i = 0; i < n; i++) {
+                boolean inside = out[0][i] != BAD;
+                boolean want = Math.abs(y[i]) > 60.5 * d2r && (y[i] < 0.0) == (ipole == 1);
+                assertEquals(
+                        want,
+                        inside,
+                        "(" + x[i] / d2r + "," + y[i] / d2r + ") is " + (inside ? "inside" : "outside")
+                                + " a square about the " + (ipole == 1 ? "south" : "north") + " pole");
+            }
+        }
+    }
+
+    /**
      * {@code checkNullRegion}: a NullRegion over a 4-axis CmpFrame and a Circle in it; their
      * overlaps before and after negation; simplifying through a change of sky system leaves no
      * FrameSet; and masking with a negated and a plain NullRegion.

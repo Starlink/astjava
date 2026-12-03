@@ -37,27 +37,14 @@
  * Each case starts with a line "== <name>". A "status" line gives the
  * status of a failed call. Values are written with %.17g.
  *
- * Built against the C library at 3d3f255f with its static libraries, and
- * with pointlist.c recompiled with one change, so that RegPins allocates an
- * int, not a byte, for each element of its mask (line 1998,
- * "*mask = astMalloc( np );" becoming "*mask = astMalloc( np*sizeof(int) );"):
- * the CmpRegions with a PointList component ask it for the mask of other
- * Regions' meshes, which without the change writes beyond the allocation.
- * The changed pointlist.o is linked ahead of libast.a:
- *   sed 's/\*mask = astMalloc( np );/\*mask = astMalloc( np*sizeof(int) );/'
- *      <ast>/src/pointlist.c > pointlist.c
- *   cc -c -std=gnu99 -ffp-contract=off -DHAVE_CONFIG_H -DTHREAD_SAFE -DYAML
- *      '-DYAML_BACKEND="libyaml"' -I<build> -I<build>/src -I<ast> -I<ast>/src
- *      -I<ast>/wcslib pointlist.c
- *   cc -std=c11 -ffp-contract=off -I<build> -o region_compound_probe
- *      region_compound_probe.c pointlist.o <build>/libast.a
- *      <build>/libast_pal.a <build>/libast_err.a <build>/libast_grf3d.a
- *      <build>/libast_grf_2.0.a <build>/libast_grf_3.2.a
- *      <build>/libast_grf_5.6.a <build>/libast_cminpack.a -lyaml -lm
- * and run as ./region_compound_probe > region_compound_probe.txt 2>&1; the
- * output, with trailing white space removed from every line, is stored as
- * the "output" string of region_compound_probe.json, since it holds C's item
- * names and messages, which the spelling check rejects. */
+ * Built and run by tools/probes.sh against the C library at 51123135, with
+ * its static libraries, as the recipe at the end says. That library is
+ * unchanged: its pointlist.c allocates an int for each element of the
+ * RegPins mask (59aaa1be), which the CmpRegions with a PointList component
+ * ask for other Regions' meshes. The output, with trailing white space
+ * removed from every line, is stored as the "output" string of
+ * region_compound_probe.json, since it holds C's item names and messages,
+ * which the spelling check rejects. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -17,7 +17,8 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [Rebinning `int` data overflows `int` addition](#rebinning-int-data-overflows-int-addition)
 - [Nearest-neighbour rebinning of `int` data converts out-of-range doubles to `int`](#nearest-neighbour-rebinning-of-int-data-converts-out-of-range-doubles-to-int)
 - [The grid of a Region with more base Frame axes than current Frame axes fails](#the-grid-of-a-region-with-more-base-frame-axes-than-current-frame-axes-fails)
-- [A sky Polygon counts a crossing at a vertex twice](#a-sky-polygon-counts-a-crossing-at-a-vertex-twice)
+- [The overlap of a PointList and a PointList holding some of its points fails](#the-overlap-of-a-pointlist-and-a-pointlist-holding-some-of-its-points-fails)
+- [A Polygon with vertices near 1e308 contains positions outside it](#a-polygon-with-vertices-near-1e308-contains-positions-outside-it)
 - [Two equal 1-D SelectorMaps in series simplify to a UnitMap](#two-equal-1-d-selectormaps-in-series-simplify-to-a-unitmap)
 - [Reading a `-TAB` header whose table is missing annuls a UnitMap twice](#reading-a--tab-header-whose-table-is-missing-annuls-a-unitmap-twice)
 - [SwitchMap converts selector values outside the `int` range to `int`](#switchmap-converts-selector-values-outside-the-int-range-to-int)
@@ -86,18 +87,26 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Rust: not in its quirks file.
 - Reproducer: `pointlist_mapped_grid`: `grid points 0 status 233933522` after the error at `1d0714fb`; a heap-buffer-overflow in `RegBaseBox pointlist.c:1645` at `3d3f255f`.
 
-### A sky Polygon counts a crossing at a vertex twice
+### The overlap of a PointList and a PointList holding some of its points fails
 
-- Fixed in the pin: `746873e0` ("skyframe: a point where two lines join is in exactly one of them") excludes the end of a line within 1e-10 radians, so that a crossing at a vertex is on exactly one of the edges there; at `51123135` `sky_polygon_vertex` gives `north 1 south 0` with the `-ffp-contract=off`, default and sanitiser builds alike, where `3d3f255f` gives `north 1 south 1` with the first.
-  The text below describes `3d3f255f`, which Java still follows.
-- C location: `skyframe.c` `LineIncludes` (5761; 5840), whose test `t3 < -1.0E-10` is at 5833 (5912), with `polygon.c` `Transform` (6240; 6292).
-- What happens: `Transform` counts the edges crossed by the line from the Polygon's point inside to the point tested, each edge including its start and not its end.
-  `LineIncludes` takes a point up to 1e-10 radians behind the start of a line to be on it, so a crossing that rounding puts just before a vertex is on both edges there and is counted twice.
-- Consequence: a point can be found on the wrong side of a sky Polygon.
-  For a triangle round the north pole with its vertices at one latitude, the line from the point inside to the south pole passes through a vertex, and the pinned library (built with `-ffp-contract=off`) finds the south pole inside the triangle, so `astGetRegionBounds` gives -pi/2 as its lower latitude; the same C compiled with floating-point contraction allowed rounds the other way.
-- Java: as C, by the same arithmetic (`SkyFrame.lineIncludes`, `Polygon`); `docs/rust-c-differences.md`, "A line from a sky Polygon's point inside that passes through a vertex", where `FrameLineTest` pins the tolerance itself.
-- Rust: as C; not in its quirks file.
-- Reproducer: `sky_polygon_vertex`: `north 1 south 1` with the pinned library, `north 1 south 0` with the sanitiser builds of `3d3f255f` and `1d0714fb`.
+- C location: `region.c` `OverlapX` (7165 at `51123135`), which at 7433 passes the mask `astRegPins` gives to `GetSubMesh` (3808), whose `astPointSet` at 3881 is asked for no points; `pointlist.c` `RegPins` (1902).
+- What happens: `OverlapX` meshes the second PointList (its points), finds with `astRegPins` which of them are on the boundary of the first, and makes a PointSet of those that are not.
+  Since `59aaa1be` `RegPins` checks every point of the first PointList against the points given, so when every point of the second is a point of the first, but not the other way round, `RegPins` finds the boundaries different while its mask marks every mesh point as on the boundary, and `GetSubMesh` asks for a PointSet of no points: `astOverlap` fails with AST__NPTIN, "astInitPointSet(PointSet): Number of points (0) is not valid."
+  Before `59aaa1be`, `RegPins` checked only as many points of the first PointList as it was given, and found the PointList (1, 2), (3, 4) the same as the PointList (1, 2).
+- Consequence: the overlap of two PointLists, one of which holds some of the other's points and nothing else, cannot be found.
+- Java: as C (`RegionOverlap.subMesh`); `PointListTest.overlapsMatchC`, probe case `pointlist_subset` of `src/test/resources/probes/region_null_interval_pointlist_probe.c`; `docs/rust-c-differences.md`, "The overlap of a PointList and a PointList holding some of its points".
+- Rust: makes an empty PointSet and goes on; not in its quirks file.
+- Reproducer: `pointlist_subset_overlap`: the error, then `overlap 0 status 233933586`.
+
+### A Polygon with vertices near 1e308 contains positions outside it
+
+- C location: `polygon.c` `Cache` (597 at `51123135`), which takes the point inside the Polygon from `Polywidth` (4087), whose start, half way along an edge (4159), is not a number when the edge's length is infinite; `frame.c` `LineDef` (6878) tests its points only for `AST__BAD`; `polygon.c` `Transform` draws its lines from that point (6445).
+- What happens: the length of an edge of the Polygon (0, 0), (1e308, 0), (0, 1e308) overflows to infinity, so the middle of that edge, and with it the point `Cache` keeps as inside the Polygon, is NaN.
+  `LineDef` makes the line from that point to each point tested, which crosses no edge, so every point is taken to be inside.
+- Consequence: such a Polygon contains every position: (1, 2), (50, 50), (0, 0), (-1, -1) and (0.1, 0.1) are all kept, though (-1, -1) is outside the triangle.
+- Java: not yet as C: `Frame.lineDef` takes a coordinate that is not a number as bad, so no line is drawn from the point inside, and using the Polygon is `AST__INTER` (`Polygon.inside`); whether Java keeps that rule waits on Rust `0573fd06`, and `RegionHardeningCTest` defers the case with C's result expected; `docs/rust-c-differences.md`, "A Polygon with vertices near 1e308".
+- Rust: its quirks file records it ("A Polygon with vertices near 1e308 contains positions outside it"), and the port mirrors it.
+- Reproducer: `polygon_far_vertices`: `kept 1 1 1 1 1 status 0`.
 
 ### Two equal 1-D SelectorMaps in series simplify to a UnitMap
 
