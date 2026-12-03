@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -1784,5 +1785,33 @@ class KeyMapTest {
         map2.mapRemove("Bert");
         map2.mapRemove("Fredc");
         checkDump(map2);
+    }
+
+    /**
+     * Rust {@code a_huge_size_guess_in_a_dump_sizes_nothing}: a SizeGuess of {@code INT_MAX} in a
+     * dump is kept but sizes no table, and the KeyMap reads and writes as usual; C's loader makes
+     * the table the size the dump's {@code MapSz} gives (keymap.c {@code astLoadKeyMap}).
+     */
+    @Test
+    void aHugeSizeGuessInADumpSizesNothing() {
+        KeyMap km = new KeyMap();
+        km.mapPut0I("a", 3, null);
+        String text = ChannelText.dump(km);
+        String begin = text.substring(0, text.indexOf('\n'));
+        String dump = text.replaceFirst(Pattern.quote(begin), begin + "\n SzGss = 2147483647");
+        KeyMap back = assertInstanceOf(KeyMap.class, ChannelText.read(dump));
+        assertEquals(2147483647, back.getI("SizeGuess"));
+        assertEquals(3, back.mapGet0I("a"));
+        assertTrue(ChannelText.dump(back).contains("MapSz = 16 "), ChannelText.dump(back));
+    }
+
+    /** A {@code MapSz} larger than any KeyMap a dump can hold needs makes a table of C's largest size. */
+    @Test
+    void aHugeTableSizeInADumpIsCapped() {
+        KeyMap km = new KeyMap();
+        km.mapPut0I("a", 3, null);
+        String dump = ChannelText.dump(km).replaceFirst("MapSz = 16 ", "MapSz = 2147483647 ");
+        KeyMap back = assertInstanceOf(KeyMap.class, ChannelText.read(dump));
+        assertTrue(ChannelText.dump(back).contains("MapSz = 131072 "), ChannelText.dump(back));
     }
 }

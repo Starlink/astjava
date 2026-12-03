@@ -92,21 +92,29 @@ public class Prism extends Region {
      * Region that holds it gives the components theirs.
      *
      * @throws AstException with status {@code AST__LDERR} if a component is missing or is not a
-     *     Region
+     *     Region, or the components do not have the axes the Prism needs
      */
     Prism(NativeNode node) {
         super(node);
         NativeNode part = node.section("Prism");
-        region1 = component(part, "RegionA");
-        region2 = component(part, "RegionB");
+        String name = node.className;
+        region1 = checkLoaded(part.loadObject("RegionA"), Region.class, true, name, "first component Region");
+        region2 = checkLoaded(part.loadObject("RegionB"), Region.class, true, name, "second component Region");
+        // The base Frame of a Prism joins the Frames of its components, so it has all their axes.
+        int nax1 = region1.getNaxes();
+        int nax2 = region2.getNaxes();
+        if (nax1 + nax2 != baseNaxes()) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoadPrism(" + name + "): The component Regions read for a " + name + " have " + nax1 + " and "
+                            + nax2 + " axes, but the " + name + " has " + baseNaxes() + ".");
+        }
         if (!regDummyFS()) {
             Frame f1 = baseFrame();
-            int nax1 = region1.getNaxes();
             if (region1.regDummyFS()) {
                 region1.setRegFS(f1.pickAxes(nax1, axisRange(0, nax1), null));
             }
             if (region2.regDummyFS()) {
-                int nax2 = region2.getNaxes();
                 region2.setRegFS(f1.pickAxes(nax2, axisRange(nax1, nax2), null));
             }
         }
@@ -128,21 +136,6 @@ public class Prism extends Region {
             idx[i] = first + i;
         }
         return idx;
-    }
-
-    /** A component Region read from a description. */
-    private static Region component(NativeNode part, String key) {
-        NativeNode desc = part.readObject(key);
-        if (desc == null) {
-            throw Ast.err(AstException.AST__LDERR, "astLoadPrism(Prism): The component Region " + key + " is missing.");
-        }
-        AstObject obj = ObjectRegistry.loadNested(desc, key);
-        if (!(obj instanceof Region)) {
-            throw Ast.err(
-                    AstException.AST__LDERR,
-                    "astLoadPrism(Prism): The component " + key + " is a " + obj.astClass() + ", not a Region.");
-        }
-        return (Region) obj;
     }
 
     @Override

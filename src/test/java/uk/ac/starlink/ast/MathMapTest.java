@@ -1378,11 +1378,15 @@ class MathMapTest {
         sb.append(name).append(' ').append(a.astEqual(b) ? 1 : 0).append('\n');
     }
 
-    /** A loaded description with fewer functions than outputs is refused. */
+    /** A loaded description with fewer functions than outputs is refused, with C's error. */
     @Test
     void loadingTooFewFunctionsIsRefused() {
         String text = " Begin MathMap\n    Nin = 1\n IsA Mapping\n    Nfwd = 0\n    Inv1 = \"x\"\n End MathMap\n";
         AstException e = assertThrows(AstException.class, () -> ChannelText.read(text));
-        assertEquals(AstException.AST__INNTF, e.getStatus());
+        assertEquals(AstException.AST__LDERR, e.getStatus());
+        assertEquals(
+                "astLoadMathMap(MathMap): Too few forward transformation functions (0) read for a MathMap - at least 1"
+                        + " are needed.\nError while reading a MathMap from a Channel.",
+                e.getMsgText());
     }
 }

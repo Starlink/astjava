@@ -144,9 +144,10 @@ public abstract class Region extends Frame {
      * ({@code FrmSet}) with RegFS. A description with neither gets a FrameSet of a plain Frame
      * marked as a stand-in, which the Region holding this one replaces.
      *
-     * @throws AstException with status {@code AST__REGIN} if the points are not a PointSet, the
-     *     uncertainty is not a Region, the Frame or FrameSet is not one, or the points do not have
-     *     a coordinate for each axis; or {@code AST__ATSER} for a FillFactor outside 0 to 1
+     * @throws AstException with status {@code AST__REGIN} if the points are not a PointSet or do
+     *     not have a coordinate for each axis; {@code AST__LDERR} if the uncertainty is not a Region
+     *     or does not have the axes of the base Frame, or the Frame or FrameSet is not one; or
+     *     {@code AST__ATSER} for a FillFactor outside 0 to 1
      */
     Region(NativeNode node) {
         super(node);
@@ -187,41 +188,17 @@ public abstract class Region extends Frame {
         } else {
             naxpt = part.readInt("RegAxes", 0);
         }
-        desc = part.readObject("Unc");
-        if (desc != null) {
-            AstObject obj = ObjectRegistry.loadNested(desc, "Unc");
-            if (!(obj instanceof Region)) {
-                throw Ast.err(
-                        AstException.AST__REGIN,
-                        "astLoadRegion(" + astClass() + "): Corrupt " + astClass()
-                                + " specifies its uncertainty using a " + obj.astClass() + " (should be a Region).");
-            }
-            unc = (Region) obj;
-        }
+        String name = node.className;
+        unc = checkLoaded(part.loadObject("Unc"), Region.class, false, name, "uncertainty Region");
         int numAxes;
-        desc = part.readObject("Frm");
-        if (desc != null) {
-            AstObject obj = ObjectRegistry.loadNested(desc, "Frm");
-            if (!(obj instanceof Frame)) {
-                throw Ast.err(
-                        AstException.AST__REGIN,
-                        "astLoadRegion(" + astClass() + "): Corrupt " + astClass() + " specifies its Frame using a "
-                                + obj.astClass() + " (should be a Frame).");
-            }
+        Frame f1 = checkLoaded(part.loadObject("Frm"), Frame.class, false, name, "Frame");
+        if (f1 != null) {
             regionFs = 1;
-            numAxes = ((Frame) obj).getNaxes();
-            storeRegFS((Frame) obj);
+            numAxes = f1.getNaxes();
+            storeRegFS(f1);
         } else {
-            desc = part.readObject("FrmSet");
-            if (desc != null) {
-                AstObject obj = ObjectRegistry.loadNested(desc, "FrmSet");
-                if (!(obj instanceof FrameSet)) {
-                    throw Ast.err(
-                            AstException.AST__REGIN,
-                            "astLoadRegion(" + astClass() + "): Corrupt " + astClass()
-                                    + " specifies its FrameSet using a " + obj.astClass() + " (should be a FrameSet).");
-                }
-                frameset = (FrameSet) obj;
+            frameset = checkLoaded(part.loadObject("FrmSet"), FrameSet.class, false, name, "FrameSet");
+            if (frameset != null) {
                 numAxes = frameset.getNin();
                 regionFs = part.readInt("RegFS", 1) != 0 ? 1 : 0;
                 if (unc != null && !unc.getRegionFS()) {
@@ -243,6 +220,47 @@ public abstract class Region extends Frame {
                     "astLoadRegion(" + astClass() + "): Corrupt " + astClass()
                             + " contains  incorrect number of coordinate values per point (" + naxpt + ").\nThe "
                             + astClass() + " requires " + numAxes + " coordinate value(s) for each point.");
+        }
+        if (unc != null && unc.getNaxes() != numAxes) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoadRegion(" + name + "): The uncertainty Region read for a " + name + " has " + unc.getNaxes()
+                            + " axes, but the " + name + " has " + numAxes + ".");
+        }
+    }
+
+    /**
+     * Checks the points that define a Region read from a description, as C's {@code
+     * astCheckLoadedPoints} (region.c) does: the loader of a class that needs a particular number
+     * of points or axes calls it before it uses them.
+     *
+     * @param name the class being loaded, for messages
+     * @param minpt the fewest points the class can have
+     * @param maxpt the most points the class can have, or a negative value for no limit
+     * @param naxes the number of axes the class must have, or 0 for any number
+     * @throws AstException with status {@code AST__LDERR} if the Region has the wrong number of
+     *     axes, or the points are missing or of a number the class cannot have
+     */
+    final void checkLoadedPoints(String name, int minpt, int maxpt, int naxes) {
+        int baseAxes = frameset.getNin();
+        if (naxes > 0 && baseAxes != naxes) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoad(" + name + "): The " + name + " read has " + baseAxes + " axes, but a " + name
+                            + " must have " + naxes + ".");
+        }
+        if (points == null) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoad(" + name + "): The points that define the " + name + " are missing from the " + name
+                            + " read.");
+        }
+        int np = points.length == 0 ? 0 : points[0].length;
+        if (np < minpt || (maxpt >= 0 && np > maxpt)) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoad(" + name + "): The " + name + " read is defined by " + np
+                            + " points, which is not a number that a " + name + " can have.");
         }
     }
 
@@ -969,6 +987,11 @@ public abstract class Region extends Frame {
         return frameset.getFrame(FrameSet.AST__BASE);
     }
 
+    /** The number of axes of the base Frame of the encapsulated FrameSet. */
+    final int baseNaxes() {
+        return frameset.getNin();
+    }
+
     /**
      * The simplified Mapping from the base Frame to the current Frame, or a UnitMap while the two
      * are taken to be the same (C's {@code astRegMapping}).
@@ -993,8 +1016,21 @@ public abstract class Region extends Frame {
         storeRegFS(frm);
     }
 
-    /** region.c's own {@code SetRegFS}, which the constructor and loader use. */
+    /**
+     * region.c's own {@code SetRegFS}, which the constructor and loader use.
+     *
+     * @throws AstException with status {@code AST__REGIN} if the Frame does not have an axis for
+     *     each coordinate of the points: a Region read without its Frame is given the Frame of the
+     *     Region that holds it, which a corrupt description can make the wrong one
+     */
     private void storeRegFS(Frame frm) {
+        if (points != null && points.length != frm.getNaxes()) {
+            throw Ast.err(
+                    AstException.AST__REGIN,
+                    "astSetRegFS(" + astClass() + "): The " + astClass() + " is defined by points with "
+                            + points.length + " coordinate value(s), so it cannot be given a " + frm.astClass()
+                            + " with " + frm.getNaxes() + " axes.");
+        }
         Frame f1 = (Frame) frm.copy();
         Frame f2 = (Frame) f1.copy();
         FrameSet fs = new FrameSet(f1);
@@ -2473,13 +2509,9 @@ public abstract class Region extends Frame {
     @Override
     public int getNaxes() {
         if (frameset == null) {
-            // Only while the Frame part of a description is loaded, before the FrameSet is read, when
-            // that part holds a value whose loading asks the current Frame. C's loader then reads
-            // the FrameSet before it exists; this check has no counterpart in C.
-            throw Ast.err(
-                    AstException.AST__BADIN,
-                    "astLoadRegion(" + astClass() + "): The Frame part of the description holds a value that needs "
-                            + "the current Frame, which has not yet been read.");
+            // A Region has no FrameSet only while the Frame part of its description is loaded, and
+            // nothing that part's loader does asks for the number of axes.
+            throw Ast.err(AstException.AST__INTER, "Region.getNaxes: the " + astClass() + " has no FrameSet.");
         }
         return frameset.getNaxes();
     }
@@ -2857,8 +2889,10 @@ public abstract class Region extends Frame {
 
     @Override
     int systemCode(String name) {
+        // A Region has no FrameSet only while the Frame part of its description is loaded, which
+        // holds no System value in a valid description, so one found there is not recognised.
         if (frameset == null) {
-            getNaxes();
+            return AST__BADSYSTEM;
         }
         return frameset.systemCode(name);
     }

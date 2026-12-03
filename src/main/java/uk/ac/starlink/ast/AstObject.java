@@ -74,9 +74,11 @@ public class AstObject implements Cloneable {
     /**
      * Constructs an Object from its description, reading the Object class's part of it as C's
      * {@code astLoadObject} (object.c) does: ID, Ident and UseDefs. The counts {@code RefCnt} and
-     * {@code Nobj} are read and discarded.
+     * {@code Nobj} are read and discarded, and an associated KeyMap is read, checked and
+     * discarded.
      *
      * @param node the description
+     * @throws AstException with status {@code AST__LDERR} if the associated KeyMap is not a KeyMap
      */
     AstObject(NativeNode node) {
         NativeNode part = node.section("Object");
@@ -86,6 +88,40 @@ public class AstObject implements Cloneable {
         useDefs = u == null ? UNSET_FLAG : (u != 0 ? 1 : 0);
         part.markRead("RefCnt");
         part.markRead("Nobj");
+        // C keeps an associated KeyMap, which this library does not have: it is read, checked and
+        // discarded.
+        checkLoaded(part.loadObject("KeyMap"), KeyMap.class, false, node.className, "associated KeyMap");
+    }
+
+    /**
+     * Checks the class of an Object a loader read as a component of the Object it is loading, as
+     * C's {@code astCheckLoaded} (object.c) does.
+     *
+     * @param obj the component read, or null if the description has none
+     * @param type the class it must be or be derived from, whose simple name is its AST class
+     * @param needed whether a missing component is an error
+     * @param name the class being loaded, for messages
+     * @param item a description of the component, for messages
+     * @return the component, or null if it is missing and not needed
+     * @throws AstException with status {@code AST__LDERR} if the component is of another class, or
+     *     is missing and needed
+     */
+    static <T extends AstObject> T checkLoaded(AstObject obj, Class<T> type, boolean needed, String name, String item) {
+        if (obj == null) {
+            if (needed) {
+                throw Ast.err(
+                        AstException.AST__LDERR,
+                        "astLoad(" + name + "): The " + item + " is missing from the " + name + " read.");
+            }
+            return null;
+        }
+        if (!type.isInstance(obj)) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoad(" + name + "): The " + item + " read for a " + name + " is a " + obj.astClass()
+                            + ", which is not a " + type.getSimpleName() + ".");
+        }
+        return type.cast(obj);
     }
 
     /**

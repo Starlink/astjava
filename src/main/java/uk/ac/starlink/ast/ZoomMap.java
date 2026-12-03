@@ -41,6 +41,9 @@ public class ZoomMap extends Mapping {
      * Loads a ZoomMap from its description, as C's {@code astLoadZoomMap} does: a non-zero {@code
      * Zoom} item is set through the setter, which, given the value just read, keeps the record of
      * simplification the Mapping part set up.
+     *
+     * @throws AstException with status {@code AST__LDERR} if it does not have as many outputs as
+     *     inputs
      */
     ZoomMap(NativeNode node) {
         super(node);
@@ -49,6 +52,7 @@ public class ZoomMap extends Mapping {
         if (zoom != 0.0) {
             storeZoom(zoom);
         }
+        checkLoadedCoords(node.className, loadedNin(), loadedNin());
     }
 
     @Override

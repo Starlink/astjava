@@ -159,29 +159,38 @@ public class PolyMap extends Mapping {
      * coefficient is read from {@code CF<n>}, numbered through all the outputs, or, if that is
      * absent, from the older {@code CF<i>_<j>}, and is bad if neither is present; each power from
      * {@code PF<n>} or, if that is zero, {@code PF<i>_<j>_<k>}; likewise {@code CI} and {@code PI}
-     * for the inverse. A negative count or power is taken as zero. The iterative inverse
-     * attributes are read raw and, when set, applied again through their setters.
+     * for the inverse. The iterative inverse attributes are read raw and, when set, applied again
+     * through their setters.
+     *
+     * @throws AstException with status {@code AST__LDERR} if a maximum power or number of
+     *     coefficients is negative, or {@code AST__BADPW} if a power is negative or above its
+     *     axis's maximum
      */
     PolyMap(NativeNode node) {
         super(node);
         NativeNode part = node.section("PolyMap");
         int nin = createdNin();
         int nout = createdNout();
+        String name = node.className;
         int[] mx = readCounts(part, "MPF", nin);
         int[] nc = mx == null ? null : readCounts(part, "NCF", nout);
         if (nc != null) {
+            checkLoadedCounts(name, "forward", nc, mx);
             mxpowF = mx;
             ncoeffF = nc;
             coeffF = readCoeffs(part, "CF", nc);
             powerF = readPowers(part, "PF", nc, nin);
+            checkLoadedPowers(name, nc, powerF, mx);
         }
         mx = readCounts(part, "MPI", nout);
         nc = mx == null ? null : readCounts(part, "NCI", nin);
         if (nc != null) {
+            checkLoadedCounts(name, "inverse", nc, mx);
             mxpowI = mx;
             ncoeffI = nc;
             coeffI = readCoeffs(part, "CI", nc);
             powerI = readPowers(part, "PI", nc, nout);
+            checkLoadedPowers(name, nc, powerI, mx);
         }
         iterInverse = part.readInt("IterInv", UNSET);
         if (iterInverse != UNSET) {
@@ -210,11 +219,59 @@ public class PolyMap extends Mapping {
         return v;
     }
 
+    /**
+     * Checks the maximum powers and numbers of coefficients of one direction of a PolyMap read from
+     * a description before they size any array, as C's {@code CheckLoadedCounts} (polymap.c) does.
+     *
+     * @throws AstException with status {@code AST__LDERR} if one is negative
+     */
+    private static void checkLoadedCounts(String name, String dir, int[] ncoeff, int[] mxpow) {
+        for (int iax = 0; iax < mxpow.length; iax++) {
+            if (mxpow[iax] < 0) {
+                throw Ast.err(
+                        AstException.AST__LDERR,
+                        "astLoadPolyMap(" + name + "): Illegal maximum power (" + mxpow[iax] + ") read for axis "
+                                + (iax + 1) + " of the " + dir + " transformation - it should not be negative.");
+            }
+        }
+        for (int ipoly = 0; ipoly < ncoeff.length; ipoly++) {
+            if (ncoeff[ipoly] < 0) {
+                throw Ast.err(
+                        AstException.AST__LDERR,
+                        "astLoadPolyMap(" + name + "): Illegal number of coefficients (" + ncoeff[ipoly]
+                                + ") read for polynomial " + (ipoly + 1) + " of the " + dir
+                                + " transformation - it should not be negative.");
+            }
+        }
+    }
+
+    /**
+     * Checks each power of a direction of a PolyMap read from a description against the maximum
+     * power of its axis, as C's {@code CheckLoadedPowers} (polymap.c) does.
+     *
+     * @throws AstException with status {@code AST__BADPW} if one is negative or above the maximum
+     */
+    private static void checkLoadedPowers(String name, int[] ncoeff, int[][][] power, int[] mxpow) {
+        for (int ipoly = 0; ipoly < ncoeff.length; ipoly++) {
+            for (int icoeff = 0; icoeff < ncoeff[ipoly]; icoeff++) {
+                for (int iax = 0; iax < mxpow.length; iax++) {
+                    int pow = power[ipoly][icoeff][iax];
+                    if (pow < 0 || pow > mxpow[iax]) {
+                        throw Ast.err(
+                                AstException.AST__BADPW,
+                                "astLoadPolyMap(" + name + "): Illegal power (" + pow + ") read for axis " + (iax + 1)
+                                        + " of coefficient " + (icoeff + 1) + " - it should be in the range 0 to "
+                                        + mxpow[iax] + ".");
+                    }
+                }
+            }
+        }
+    }
+
     private static double[][] readCoeffs(NativeNode part, String prefix, int[] ncoeff) {
         double[][] c = new double[ncoeff.length][];
         int iv = 0;
         for (int i = 0; i < ncoeff.length; i++) {
-            ncoeff[i] = Math.max(0, ncoeff[i]);
             c[i] = new double[ncoeff[i]];
             for (int j = 0; j < ncoeff[i]; j++) {
                 iv++;
@@ -240,7 +297,7 @@ public class PolyMap extends Mapping {
                     if (v == 0) {
                         v = part.readInt(prefix + (i + 1) + "_" + (j + 1) + "_" + (k + 1), 0);
                     }
-                    p[i][j][k] = Math.max(0, v);
+                    p[i][j][k] = v;
                 }
             }
         }

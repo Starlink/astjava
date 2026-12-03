@@ -303,7 +303,8 @@ class KeyMapSerialModuleTest {
         assertEquals(km.mapSzForDump(), node.readInt("MapSz", -1));
         assertEquals(16, node.readInt("MapSz", -1));
 
-        // The MapSz read is discarded: the size written is worked out from the keys.
+        // The MapSz read is the size of the table the keys are added to, as C's loader makes it, so
+        // a KeyMap read back writes it again.
         for (int i = 0; i < node.items.size(); i++) {
             NativeNode.Item item = node.items.get(i);
             if ("MapSz".equals(item.key)) {
@@ -311,7 +312,7 @@ class KeyMapSerialModuleTest {
             }
         }
         KeyMap back = new KeyMap(node);
-        assertEquals(16, NativeNode.of(back).readInt("MapSz", -1));
+        assertEquals(4096, NativeNode.of(back).readInt("MapSz", -1));
     }
 
     @Test

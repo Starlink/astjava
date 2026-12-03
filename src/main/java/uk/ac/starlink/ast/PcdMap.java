@@ -68,6 +68,8 @@ public class PcdMap extends Mapping {
      * Loads a PcdMap from its description, as C's {@code astLoadPcdMap} does: each attribute read
      * is set through its private setter, which, given the value just read, keeps the record of
      * simplification the Mapping part set up.
+     *
+     * @throws AstException with status {@code AST__LDERR} if it does not have two inputs and two outputs
      */
     PcdMap(NativeNode node) {
         super(node);
@@ -84,6 +86,7 @@ public class PcdMap extends Mapping {
         if (testDiscoValue()) {
             setDiscoValue(disco);
         }
+        checkLoadedCoords(node.className, 2, 2);
     }
 
     /** Gives the copy its own centre, as C's byte-by-byte copy does. */

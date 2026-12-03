@@ -142,12 +142,25 @@ public class SkyFrame extends Frame {
      * part by an old version, used only if the Frame's are not set.
      *
      * @param node the description
-     * @throws AstException with status {@code AST__INTER} if SRefIs is not a known value
+     * @throws AstException with status {@code AST__LDERR} if the SkyFrame does not have two axes,
+     *     or {@code AST__INTER} if SRefIs is not a known value
      */
     // C's loader passes some values through the class's own setters.
     @SuppressWarnings("PMD.ConstructorCallsOverridableMethod")
     SkyFrame(NativeNode node) {
         super(node);
+        // A SkyFrame always has two axes, each a SkyAxis. The Frame part supplies a plain Axis for
+        // an axis the description does not describe, which is replaced by a SkyAxis with the same
+        // attributes, as the constructor replaces the axes of the Frame it starts with.
+        checkLoadedNaxes(node.className, 2);
+        for (int axis = 1; axis <= 2; axis++) {
+            Axis ax = getAxis(axis);
+            if (!(ax instanceof SkyAxis)) {
+                SkyAxis skyax = new SkyAxis();
+                ax.axisOverlay(skyax);
+                setAxis(axis, skyax);
+            }
+        }
         NativeNode part = node.section("SkyFrame");
         Long ival = part.getIntIfSet("AlOff");
         if (ival != null) {
@@ -168,12 +181,6 @@ public class SkyFrame extends Frame {
                                 + ").");
             }
         }
-        // C's loader passes each SkyRef value to TestSkyRef for the axis its inverse permutation
-        // gives (skyframe.c astLoadSkyFrame), whose ValidateAxis rejects a second axis when the
-        // Frame part gave one; C forms that permutation from two elements of the axis permutation
-        // array whatever its length, which here are the axes 1 and 2 validated directly.
-        validateAxis(1, true, "astTestSkyRef");
-        validateAxis(2, true, "astTestSkyRef");
         skyRef[0] = part.readDouble("SRef1", AST__BAD);
         skyRef[1] = part.readDouble("SRef2", AST__BAD);
         skyRefP[0] = part.readDouble("SRefP1", AST__BAD);

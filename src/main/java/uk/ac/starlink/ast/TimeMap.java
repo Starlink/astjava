@@ -225,7 +225,7 @@ public class TimeMap extends Mapping {
      * included, as written, a missing value being {@link #AST__BAD}.
      *
      * @throws AstException with status {@code AST__BADIN} if a conversion's string is missing or
-     *     names no conversion
+     *     names no conversion, or {@code AST__LDERR} if the TimeMap does not have one input and one output
      */
     TimeMap(NativeNode node) {
         super(node);
@@ -254,6 +254,7 @@ public class TimeMap extends Mapping {
             }
             steps.add(new Step(cvt, args));
         }
+        checkLoadedCoords(node.className, 1, 1);
     }
 
     /** The letter that follows a conversion's key for argument {@code i}, C's {@code ALPHABET}. */

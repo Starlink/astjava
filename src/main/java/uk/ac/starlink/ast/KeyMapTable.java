@@ -19,6 +19,14 @@ final class KeyMapTable {
     /** C doubles the table when a single bucket holds more than this many entries. */
     static final int MAX_ENTRIES_PER_TABLE_ENTRY = 10;
 
+    /**
+     * The largest hash table C's loader makes at the request of a description (keymap.c {@code
+     * MAX_LOAD_TABLE_SIZE}). A description names its entries {@code Key1}, {@code Key2} and so on,
+     * and a name in one has no more than eight characters, so it holds fewer than 100000 entries;
+     * this is more than one table element for each.
+     */
+    static final int MAX_LOAD_TABLE_SIZE = 131072;
+
     /** {@code AST__MXKEYLEN}: the longest key accepted when KeyCase is 0. */
     static final int MXKEYLEN = 200;
 
@@ -159,7 +167,16 @@ final class KeyMapTable {
      * size, which also depends on keys added and removed before; this depends on the keys alone.
      */
     static int mapSz(List<String> keys, int sizeGuess) {
-        int mapsize = newTableSize(sizeGuess / MAX_ENTRIES_PER_TABLE_ENTRY);
+        return mapSzFrom(keys, newTableSize(sizeGuess / MAX_ENTRIES_PER_TABLE_ENTRY));
+    }
+
+    /**
+     * The {@code MapSz} value to dump for a KeyMap holding {@code keys}, in dump order, whose table
+     * started with {@code initialSize} elements: its size after the keys were added in that order,
+     * by {@code AddTableEntry}'s doubling rule.
+     */
+    static int mapSzFrom(List<String> keys, int initialSize) {
+        int mapsize = initialSize;
         int[] counts = new int[mapsize];
         for (int placed = 0; placed < keys.size(); placed++) {
             int itab = hashFun(keys.get(placed), mapsize - 1);

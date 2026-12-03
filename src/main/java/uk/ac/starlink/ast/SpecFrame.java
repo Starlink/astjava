@@ -150,13 +150,14 @@ public class SpecFrame extends Frame {
      * wrote, used as the ObsLat and ObsLon if those are not set.
      *
      * @param node the description
-     * @throws AstException with status {@code AST__ATTIN} if a standard of rest or spectral system
-     *     is not a known one
+     * @throws AstException with status {@code AST__LDERR} if the SpecFrame does not have one axis,
+     *     or {@code AST__ATTIN} if a standard of rest or spectral system is not a known one
      */
     // C's loader passes the observer's position through the Frame class's setters.
     @SuppressWarnings("PMD.ConstructorCallsOverridableMethod")
     SpecFrame(NativeNode node) {
         super(node);
+        checkLoadedNaxes(node.className, 1);
         NativeNode part = node.section("SpecFrame");
         String sval = part.getStringIfSet("SoR");
         if (sval != null) {

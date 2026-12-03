@@ -94,10 +94,16 @@ public class Interval extends Region {
         }
     }
 
-    /** Loads an Interval from its description, as C's {@code astLoadInterval} does: it has no items of its own. */
+    /**
+     * Loads an Interval from its description, as C's {@code astLoadInterval} does: it has no items of its own.
+     *
+     * @throws AstException with status {@code AST__LDERR} if the points that define it are missing
+     *     or are a number it cannot have
+     */
     Interval(NativeNode node) {
         super(node);
         node.section("Interval");
+        checkLoadedPoints(node.className, 2, 2, 0);
     }
 
     @Override

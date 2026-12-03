@@ -63,39 +63,26 @@ public class NormMap extends Mapping {
      * Loads a NormMap from its description, as C's {@code astLoadNormMap} does: the Frame is item
      * {@code Frame}.
      *
-     * <p>The pinned C stores what it reads (the PR that hardens it refuses these too). With no
-     * Frame, or an Object that is not a Frame, its transformation fails. With Nin equal to Nout but
-     * more than the Frame's axes it transforms, normalising only the Frame's axes, but its {@code
-     * MapMerge} replaces it with a Mapping of the Frame's axes and its {@code MapSplit} picks the
-     * Frame's axes by input number, an input beyond them being none of the Frame's axes (a plain
-     * Frame gives an axis of default attributes); with fewer, the Frame's {@code astNorm} reads and writes
-     * beyond the values of a point; and with Nin and Nout different, its transformation copies as
-     * many values as a point has to the outputs, so it writes beyond the outputs or leaves some
-     * unwritten, depending on the direction.
+     * <p>The transformation normalises a point with the Frame, so the NormMap has an input and an
+     * output for each of the Frame's axes; C's loader checks this, as it checks that the Frame is
+     * there and is a Frame.
      *
      * @throws AstException with status {@code AST__LDERR} if the Frame is missing or is not a
      *     Frame, or the NormMap does not have one input and one output for each of the Frame's axes
      */
     NormMap(NativeNode node) {
         super(node);
-        NativeNode desc = node.section("NormMap").readObject("Frame");
-        if (desc == null) {
-            throw Ast.err(AstException.AST__LDERR, "astLoadNormMap(NormMap): The NormMap has no Frame.");
-        }
-        AstObject obj = ObjectRegistry.loadNested(desc, "Frame");
+        AstObject obj = node.section("NormMap").loadObject("Frame");
+        // A NormMap has an input and an output for each axis of its Frame.
         if (!(obj instanceof Frame)) {
             throw Ast.err(
                     AstException.AST__LDERR,
-                    "astLoadNormMap(NormMap): The Frame item is a " + obj.astClass() + ", not a Frame.");
+                    "astLoad(" + node.className + "): The Frame is missing from the " + node.className
+                            + " read, or is not a Frame.");
         }
         frame = (Frame) obj;
         int naxes = frame.getNaxes();
-        if (createdNin() != naxes || createdNout() != naxes) {
-            throw Ast.err(
-                    AstException.AST__LDERR,
-                    "astLoadNormMap(NormMap): The NormMap read has " + createdNin() + " inputs and " + createdNout()
-                            + " outputs, but its Frame has " + naxes + " axes.");
-        }
+        checkLoadedCoords(node.className, naxes, naxes);
     }
 
     @Override

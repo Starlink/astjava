@@ -83,23 +83,15 @@ public class FluxFrame extends Frame {
      * absent.
      *
      * @param node the description
-     * @throws AstException with status {@code AST__LDERR} if SpcFr is not a SpecFrame
+     * @throws AstException with status {@code AST__LDERR} if the FluxFrame does not have one axis
+     *     or SpcFr is not a SpecFrame
      */
     FluxFrame(NativeNode node) {
         super(node);
+        checkLoadedNaxes(node.className, 1);
         NativeNode part = node.section("FluxFrame");
         defSpecVal = part.readDouble("DfSpc", AST__BAD);
-        NativeNode desc = part.readObject("SpcFr");
-        if (desc != null) {
-            AstObject obj = ObjectRegistry.loadNested(desc, "SpcFr");
-            // C stores whatever Object it reads; a FluxFrame here holds only a SpecFrame.
-            if (!(obj instanceof SpecFrame)) {
-                throw Ast.err(
-                        AstException.AST__LDERR,
-                        "astLoadFluxFrame(FluxFrame): The object SpcFr is a " + obj.astClass() + ", not a SpecFrame.");
-            }
-            specFrame = (SpecFrame) obj;
-        }
+        specFrame = checkLoaded(part.loadObject("SpcFr"), SpecFrame.class, false, node.className, "SpecFrame");
         specValue = part.readDouble("SpcVl", AST__BAD);
         for (int sys = FIRST_SYSTEM; sys <= LAST_SYSTEM; sys++) {
             String unit = part.getStringIfSet(usedUnitKey(sys));

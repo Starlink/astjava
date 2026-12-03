@@ -28,6 +28,9 @@ public class ShiftMap extends Mapping {
     /**
      * Loads a ShiftMap from its description, as C's {@code astLoadShiftMap} does: the shift for
      * axis {@code i} is item {@code Sft<i>}, zero if absent.
+     *
+     * @throws AstException with status {@code AST__LDERR} if it does not have as many outputs as
+     *     inputs
      */
     ShiftMap(NativeNode node) {
         super(node);
@@ -38,6 +41,7 @@ public class ShiftMap extends Mapping {
         for (int axis = 0; axis < ncoord; axis++) {
             shift[axis] = part.readDouble("Sft" + (axis + 1), 0.0);
         }
+        checkLoadedCoords(node.className, loadedNin(), loadedNin());
     }
 
     @Override

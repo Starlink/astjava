@@ -97,6 +97,9 @@ public class WinMap extends Mapping {
     /**
      * Loads a WinMap from its description, as C's {@code astLoadWinMap} does: the shift and scale
      * of axis {@code i} are the items {@code Sft<i>} and {@code Scl<i>}, zero and one if absent.
+     *
+     * @throws AstException with status {@code AST__LDERR} if it does not have as many outputs as
+     *     inputs
      */
     WinMap(NativeNode node) {
         super(node);
@@ -109,6 +112,7 @@ public class WinMap extends Mapping {
             shifts[axis] = part.readDouble("Sft" + (axis + 1), 0.0);
             scales[axis] = part.readDouble("Scl" + (axis + 1), 1.0);
         }
+        checkLoadedCoords(node.className, loadedNin(), loadedNin());
     }
 
     @Override

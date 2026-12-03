@@ -340,6 +340,81 @@ public abstract class Mapping extends AstObject {
         return nout;
     }
 
+    /**
+     * Checks the numbers of inputs and outputs a Mapping was loaded with, which describe it before
+     * any inversion, as C's {@code astCheckLoadedCoords} (mapping.c) does: the loader of a class
+     * that can only have particular numbers calls it once the rest of the Object is loaded.
+     *
+     * @param name the class being loaded, for the message
+     * @param wantNin the number of inputs the Mapping must have
+     * @param wantNout the number of outputs the Mapping must have
+     * @throws AstException with status {@code AST__LDERR} if either differs
+     */
+    final void checkLoadedCoords(String name, int wantNin, int wantNout) {
+        if (nin != wantNin || nout != wantNout) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoad(" + name + "): Invalid numbers of inputs (" + nin + ") and outputs (" + nout
+                            + ") read for a " + name + " - there should be " + wantNin + " and " + wantNout + ".");
+        }
+    }
+
+    /**
+     * The number of inputs of a Mapping as its loader reads it with C's {@code astGetNin}: the
+     * number it was created with, or its number of outputs if its description inverts it. A
+     * subclass's loader runs before the subclass can change what {@link #getNin} reports.
+     */
+    final int loadedNin() {
+        return invertValue == 1 ? nout : nin;
+    }
+
+    /** The number of outputs of a Mapping as its loader reads it with C's {@code astGetNout}. */
+    final int loadedNout() {
+        return invertValue == 1 ? nin : nout;
+    }
+
+    /**
+     * Records that the inverse transformation of a Mapping being loaded is not defined, as a
+     * loader that finds it cannot be evaluated does to the flag the Mapping part read (C's {@code
+     * tran_inverse}).
+     */
+    final void clearLoadedTranInverse() {
+        tranInverse = false;
+    }
+
+    /**
+     * Checks a component Mapping an Object read from a description, as C's {@code
+     * astCheckLoadedMap} (mapping.c) does: it must be there and be a Mapping. Its numbers of inputs
+     * and outputs when used with an Invert value are {@link #loadedComponentNin} and {@link
+     * #loadedComponentNout}.
+     *
+     * @param obj the component read, or null if the description has none
+     * @param name the class being loaded, for messages
+     * @param item a description of the component, for messages
+     * @return the component
+     * @throws AstException with status {@code AST__LDERR} if it is missing or not a Mapping
+     */
+    static Mapping checkLoadedMap(AstObject obj, String name, String item) {
+        return checkLoaded(obj, Mapping.class, true, name, item);
+    }
+
+    /**
+     * The number of inputs a component Mapping read from a description has when it is used with
+     * the Invert value {@code invert}, as C's {@code astCheckLoadedMap} gives it: its own number
+     * of inputs if its Invert attribute is {@code invert}, and otherwise its number of outputs.
+     */
+    static int loadedComponentNin(Mapping map, boolean invert) {
+        return map.getInvert() == invert ? map.getNin() : map.getNout();
+    }
+
+    /**
+     * The number of outputs a component Mapping read from a description has when it is used with
+     * the Invert value {@code invert}, as C's {@code astCheckLoadedMap} gives it.
+     */
+    static int loadedComponentNout(Mapping map, boolean invert) {
+        return map.getInvert() == invert ? map.getNout() : map.getNin();
+    }
+
     /** Whether the Invert attribute has been set, even to false. */
     boolean testInvert() {
         return invertValue != UNSET_FLAG;

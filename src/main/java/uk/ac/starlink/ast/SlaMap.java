@@ -215,7 +215,7 @@ public class SlaMap extends Mapping {
      * #AST__BAD}.
      *
      * @throws AstException with status {@code AST__BADIN} if a conversion's string is missing or
-     *     names no conversion
+     *     names no conversion, or {@code AST__LDERR} if the SlaMap does not have two inputs and two outputs
      */
     SlaMap(NativeNode node) {
         super(node);
@@ -242,6 +242,7 @@ public class SlaMap extends Mapping {
             }
             steps.add(new Step(cvt, args));
         }
+        checkLoadedCoords(node.className, 2, 2);
     }
 
     /** The letter that follows a conversion's key for argument {@code i}, C's {@code ALPHABET}. */

@@ -180,14 +180,31 @@ public class CmpRegion extends Region {
      * holds it gives the components theirs.
      *
      * @throws AstException with status {@code AST__LDERR} if a component is missing or is not a
-     *     Region
+     *     Region, the operator is not AND, OR or XOR, or the components do not have the axes of the
+     *     CmpRegion
      */
     CmpRegion(NativeNode node) {
         super(node);
         NativeNode part = node.section("CmpRegion");
+        String name = node.className;
         int op = part.readInt("Operator", AST__AND);
-        Region reg1 = component(part, "RegionA");
-        Region reg2 = component(part, "RegionB");
+        Region reg1 = checkLoaded(part.loadObject("RegionA"), Region.class, true, name, "first component Region");
+        Region reg2 = checkLoaded(part.loadObject("RegionB"), Region.class, true, name, "second component Region");
+        // Both components are defined in the base Frame of the CmpRegion, so have its axes.
+        int regAxes = baseNaxes();
+        if (op != AST__AND && op != AST__OR && op != AST__XOR) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoadCmpRegion(" + name + "): Illegal boolean operator value (" + op + ") read for a " + name
+                            + ".");
+        }
+        if (reg1.getNaxes() != regAxes || reg2.getNaxes() != regAxes) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoadCmpRegion(" + name + "): The component Regions read for a " + name + " have "
+                            + reg1.getNaxes() + " and " + reg2.getNaxes() + " axes, but the " + name + " has " + regAxes
+                            + ".");
+        }
         if (op == AST__XOR) {
             region1 = andOf(reg1, true, reg2, false);
             region2 = andOf(reg1, false, reg2, true);
@@ -208,24 +225,6 @@ public class CmpRegion extends Region {
                 region2.setRegFS(f1);
             }
         }
-    }
-
-    /** A component Region read from a description. */
-    private static Region component(NativeNode part, String key) {
-        NativeNode desc = part.readObject(key);
-        if (desc == null) {
-            throw Ast.err(
-                    AstException.AST__LDERR,
-                    "astLoadCmpRegion(CmpRegion): The component Region " + key + " is missing.");
-        }
-        AstObject obj = ObjectRegistry.loadNested(desc, key);
-        if (!(obj instanceof Region)) {
-            throw Ast.err(
-                    AstException.AST__LDERR,
-                    "astLoadCmpRegion(CmpRegion): The component " + key + " is a " + obj.astClass()
-                            + ", not a Region.");
-        }
-        return (Region) obj;
     }
 
     @Override

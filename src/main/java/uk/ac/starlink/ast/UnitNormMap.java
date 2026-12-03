@@ -98,17 +98,12 @@ public class UnitNormMap extends Mapping {
      * has one value for each input of the UnitNormMap as created, the value for axis {@code i}
      * being item {@code Ctr<i>}, zero if absent.
      *
-     * <p>The pinned C checks only that there is an input, and stores the numbers of inputs and
-     * outputs it reads (the PR that hardens it refuses other numbers too). With Nout less than Nin
-     * its forward transformation writes beyond the last output and its inverse reads beyond the
-     * last input; with Nout equal to Nin the forward transformation's norm overwrites the last
-     * component of the unit vector, and the inverse takes that component as the norm; with Nout
-     * more than Nin + 1 the forward transformation leaves the outputs between the unit vector and
-     * the norm unwritten, and the inverse ignores those inputs.
+     * <p>The forward transformation gives the unit vector, one output for each input, then the
+     * norm, so the UnitNormMap has one more output than inputs; C's loader checks this, as it
+     * checks that there is an input.
      *
      * @throws AstException with status {@code AST__LDERR} if the UnitNormMap as created has no
-     *     inputs, with C's message, which gives no function name, or does not have one more output
-     *     than inputs
+     *     inputs, or does not have one more output than inputs
      */
     UnitNormMap(NativeNode node) {
         super(node);
@@ -116,19 +111,16 @@ public class UnitNormMap extends Mapping {
         int ncoord = createdNin();
         if (ncoord <= 0) {
             throw Ast.err(
-                    AstException.AST__LDERR, "The UnitNormMap has " + ncoord + " axes - it must have at least one.");
+                    AstException.AST__LDERR,
+                    "astLoadUnitNormMap(" + node.className + "): The UnitNormMap read has " + ncoord
+                            + " axes - it must have at least one.");
         }
         NativeNode part = node.section("UnitNormMap");
         centre = new double[ncoord];
         for (int axis = 0; axis < ncoord; axis++) {
             centre[axis] = part.readDouble("Ctr" + (axis + 1), 0.0);
         }
-        if (createdNout() != ncoord + 1) {
-            throw Ast.err(
-                    AstException.AST__LDERR,
-                    "astLoadUnitNormMap(UnitNormMap): The UnitNormMap read has " + ncoord + " inputs and "
-                            + createdNout() + " outputs; it must have one more output than inputs.");
-        }
+        checkLoadedCoords(node.className, ncoord, ncoord + 1);
     }
 
     /** A copy of the centre, one value per input of the UnitNormMap as created. */

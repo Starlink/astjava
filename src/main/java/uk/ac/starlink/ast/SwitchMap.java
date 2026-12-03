@@ -225,46 +225,84 @@ public class SwitchMap extends Mapping {
      * {@code RInv1}, {@code RMap2} and so on until a route Mapping is missing. As in C, an absent
      * {@code ISInv} takes the value of {@code FSInv}, and an absent {@code RInv<n>} is false.
      *
-     * @throws AstException with status {@code AST__LDERR} if a component is not a Mapping
+     * @throws AstException with status {@code AST__LDERR} if a component is not a Mapping, there
+     *     is no route or selector Mapping, or the numbers of inputs and outputs of the components
+     *     and the SwitchMap do not fit
      */
     SwitchMap(NativeNode node) {
         super(node);
         NativeNode part = node.section("SwitchMap");
-        fsmap = component(part, "FSMap");
+        AstObject fs = part.loadObject("FSMap");
         fsinv = part.readInt("FSInv", 0) != 0;
-        ismap = component(part, "ISMap");
+        AstObject is = part.loadObject("ISMap");
         isinv = part.readInt("ISInv", fsinv ? 1 : 0) != 0;
-        List<Mapping> maps = new ArrayList<>();
+        List<AstObject> maps = new ArrayList<>();
         List<Boolean> invs = new ArrayList<>();
         while (true) {
-            Mapping rmap = component(part, "RMap" + (maps.size() + 1));
+            AstObject rmap = part.loadObject("RMap" + (maps.size() + 1));
             if (rmap == null) {
                 break;
             }
             invs.add(part.readInt("RInv" + (maps.size() + 1), 0) != 0);
             maps.add(rmap);
         }
-        routemap = maps.toArray(new Mapping[0]);
+        String name = node.className;
+        // The route Mappings all have the same numbers of inputs and outputs when applied, as when
+        // a SwitchMap is constructed.
+        routemap = new Mapping[maps.size()];
         routeinv = new boolean[invs.size()];
-        for (int i = 0; i < routeinv.length; i++) {
+        int nin = 0;
+        int nout = 0;
+        for (int i = 0; i < routemap.length; i++) {
+            routemap[i] = checkLoadedMap(maps.get(i), name, "route Mapping");
             routeinv[i] = invs.get(i);
+            int cnin = loadedComponentNin(routemap[i], routeinv[i]);
+            int cnout = loadedComponentNout(routemap[i], routeinv[i]);
+            if (i == 0) {
+                nin = cnin;
+                nout = cnout;
+            } else if (cnin != nin || cnout != nout) {
+                throw Ast.err(
+                        AstException.AST__LDERR,
+                        "astLoad(" + name + "): Route Mapping number " + (i + 1) + " read for a " + name + " has "
+                                + cnin + " input(s) and " + cnout + " output(s) but the first route Mapping has "
+                                + nin + " and " + nout + ".");
+            }
         }
-    }
-
-    /** The Mapping {@code key} describes, or null if there is none. */
-    private static Mapping component(NativeNode part, String key) {
-        NativeNode desc = part.readObject(key);
-        if (desc == null) {
-            return null;
+        if (routemap.length < 1) {
+            throw Ast.err(
+                    AstException.AST__LDERR, "astLoad(" + name + "): No route Mappings were read for a " + name + ".");
         }
-        AstObject obj = ObjectRegistry.loadNested(desc, key);
-        if (!(obj instanceof Mapping)) {
+        // A forward selector Mapping takes the inputs of the SwitchMap and gives one output; an
+        // inverse selector Mapping gives its outputs from one input.
+        if (fs != null) {
+            fsmap = checkLoadedMap(fs, name, "forward selector Mapping");
+            int cnin = loadedComponentNin(fsmap, fsinv);
+            int cnout = loadedComponentNout(fsmap, fsinv);
+            if (cnin != nin || cnout != 1) {
+                throw Ast.err(
+                        AstException.AST__LDERR,
+                        "astLoad(" + name + "): The forward selector Mapping read for a " + name + " has " + cnin
+                                + " input(s) and " + cnout + " output(s) but should have " + nin + " and 1.");
+            }
+        }
+        if (is != null) {
+            ismap = checkLoadedMap(is, name, "inverse selector Mapping");
+            int cnin = loadedComponentNin(ismap, isinv);
+            int cnout = loadedComponentNout(ismap, isinv);
+            if (cnin != 1 || cnout != nout) {
+                throw Ast.err(
+                        AstException.AST__LDERR,
+                        "astLoad(" + name + "): The inverse selector Mapping read for a " + name + " has " + cnin
+                                + " input(s) and " + cnout + " output(s) but should have 1 and " + nout + ".");
+            }
+        }
+        if (fsmap == null && ismap == null) {
             throw Ast.err(
                     AstException.AST__LDERR,
-                    "astLoadSwitchMap(SwitchMap): The component " + key + " is a " + obj.astClass()
-                            + ", not a Mapping.");
+                    "astLoad(" + name + "): No selector Mappings were read for a " + name + ".");
         }
-        return (Mapping) obj;
+        checkLoadedCoords(name, nin, nout);
     }
 
     @Override

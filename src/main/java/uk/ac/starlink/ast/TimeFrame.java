@@ -129,12 +129,14 @@ public class TimeFrame extends Frame {
      * the ObsLat and ObsLon if those are not set.
      *
      * @param node the description
-     * @throws AstException with status {@code AST__ATTIN} if a time scale is not a known one
+     * @throws AstException with status {@code AST__LDERR} if the TimeFrame does not have one axis,
+     *     or {@code AST__ATTIN} if a time scale is not a known one
      */
     // C's loader passes the observer's position through the Frame class's setters.
     @SuppressWarnings("PMD.ConstructorCallsOverridableMethod")
     TimeFrame(NativeNode node) {
         super(node);
+        checkLoadedNaxes(node.className, 1);
         NativeNode part = node.section("TimeFrame");
         String sval = part.getStringIfSet("TmScl");
         if (sval != null) {

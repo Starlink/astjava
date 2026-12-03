@@ -20,9 +20,16 @@ public class UnitMap extends Mapping {
         super(ncoord, ncoord, true, true);
     }
 
-    /** Loads a UnitMap from its description, as C's {@code astLoadUnitMap} does. */
+    /**
+     * Loads a UnitMap from its description, as C's {@code astLoadUnitMap} does.
+     *
+     * @throws AstException with status {@code AST__LDERR} if it does not have as many outputs as
+     *     inputs
+     */
     UnitMap(NativeNode node) {
         super(node);
+        node.section("UnitMap");
+        checkLoadedCoords(node.className, loadedNin(), loadedNin());
     }
 
     /**

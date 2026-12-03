@@ -158,10 +158,9 @@ public class SplineMap extends Mapping {
      * {@code CV<i>} (each {@link #AST__BAD} if absent), then InvNiter, OutUnit and InvTol, each
      * re-applied through its setter when set.
      *
-     * <p>The pinned C stores what it reads without checking it, and then transforms beyond its
-     * arrays for orders or numbers of coefficients its constructor refuses, for knots that
-     * decrease, and for numbers of inputs or outputs other than 2. The loader refuses each, with
-     * the checks and messages of the PR that hardens C (Starlink/ast #104).
+     * <p>The transformation indexes the knots and coefficients by the orders and numbers of
+     * coefficients, relies on knots that do not decrease, and reads two inputs and writes two
+     * outputs, so the loader refuses anything else, with C's checks and messages.
      *
      * @throws AstException with status {@code AST__LDERR} if the SplineMap does not have two inputs
      *     and two outputs, or {@code AST__ATTIN} if its orders, numbers of coefficients or knots are
@@ -213,9 +212,10 @@ public class SplineMap extends Mapping {
     }
 
     /**
-     * C's checks of the orders and numbers of coefficients, those of {@code astInitSplineMap}, with
-     * the check that the numbers of knots and coefficients can be represented by an {@code int}
-     * that the PR hardening C (Starlink/ast #104) adds; {@code method} begins each message.
+     * C's checks of the orders and numbers of coefficients ({@code CheckSizes}, splinemap.c), which
+     * the constructor and the loader make: the orders, the numbers of coefficients against the
+     * orders, and that the numbers of knots and coefficients can be represented by an {@code int};
+     * {@code method} begins each message.
      */
     private static void checkSizes(String method, int kx, int ky, int nx, int ny) {
         if (kx < 1 || kx > MAX_K) {

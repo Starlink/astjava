@@ -144,6 +144,9 @@ public class PermMap extends Mapping {
      * the permutations from {@code In<i>} and {@code Out<i>} (zero, the bad value, if absent)
      * unless {@code InCpy} or {@code OutCpy} says a permutation is null, and {@code Nconst}
      * constants from {@code Con<i>}, bad if absent.
+     *
+     * @throws AstException with status {@code AST__LDERR} if a permutation refers to a constant
+     *     that is not read, when any are, or holds {@link Integer#MIN_VALUE}
      */
     PermMap(NativeNode node) {
         super(node);
@@ -163,6 +166,23 @@ public class PermMap extends Mapping {
             outperm = readPerm(part, "Out", nout, nin);
         }
         int nconst = Math.max(0, part.readInt("Nconst", 0));
+        // A value of -n in either permutation refers to the n'th constant. A PermMap with no
+        // constants can refer to them, and uses AST__BAD for each; otherwise every constant
+        // referred to must be among those read. No constant has the number Integer.MIN_VALUE
+        // would refer to.
+        int neg = Math.min(mostNegative(inperm, nin), mostNegative(outperm, nout));
+        if (neg < -Integer.MAX_VALUE) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoadPermMap(" + node.className + "): The PermMap read has an invalid coordinate permutation"
+                            + " index (" + neg + ").");
+        }
+        if (nconst > 0 && neg < -nconst) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoadPermMap(" + node.className + "): The PermMap read refers to constant number " + -neg
+                            + ", but the number of constants is " + nconst + ".");
+        }
         if (nconst > 0) {
             constant = new double[nconst];
             for (int iconst = 0; iconst < nconst; iconst++) {

@@ -428,9 +428,7 @@ final class NativeNode {
     /**
      * C's {@code astReadInt} of an item (channel.c:3165-3180): its text read with {@code sscanf}'s
      * {@code " %d %n"}, which must take all of it, or AST__BADIN. A number beyond the range of an
-     * {@code int} is AST__BADIN too: {@code sscanf}'s result for it is undefined in C, and the
-     * pinned library on macOS keeps its low 32 bits, which can make a valid-looking count or
-     * index; this check has no counterpart in C.
+     * {@code int} is AST__BADIN too, as C's {@code astChanStr2Int} (channel.c) makes it.
      */
     private int cInt(Item item) {
         Value v = item.value;
@@ -461,8 +459,8 @@ final class NativeNode {
     /**
      * C's {@code astReadInt64} of an item (channel.c {@code ReadInt64}): its text read with {@code
      * sscanf}'s {@code " %" SCNd64 " %n"}, which must take all of it, or AST__BADIN. A number
-     * beyond the range of a {@code long}, for which {@code sscanf}'s result is undefined in C, is
-     * AST__BADIN too; this check has no counterpart in C.
+     * beyond the range of a {@code long} is AST__BADIN too, as C's {@code astChanStr2Int64}
+     * (channel.c) makes it.
      */
     private long cInt64(Item item) {
         Value v = item.value;
@@ -604,10 +602,36 @@ final class NativeNode {
         return v != null && v.kind == Kind.STRING ? v.stringValue : null;
     }
 
-    /** The nested Object description of {@code key}, or null. */
+    /**
+     * The nested Object description of {@code key}, or null if there is none, as C's {@code
+     * astReadObject} finds it (channel.c {@code ReadObject}).
+     *
+     * @throws AstException with status AST__BADIN if the item holds a value that is not an Object
+     */
     NativeNode readObject(String key) {
-        Value v = get(key);
-        return v != null && v.kind == Kind.OBJECT ? v.object : null;
+        Item item = setItem(key);
+        if (item == null) {
+            return null;
+        }
+        if (item.value.kind != Kind.OBJECT) {
+            throw Ast.err(
+                    AstException.AST__BADIN,
+                    "astRead(" + channelClass + "): The value \"" + item.key.toLowerCase(Locale.ROOT) + " = "
+                            + cText(item) + "\" cannot be read as an Object.");
+        }
+        return item.value.object;
+    }
+
+    /**
+     * The Object item {@code key} holds, loaded as C's {@code astReadObject} gives it, or null if
+     * there is none.
+     *
+     * @throws AstException with status AST__BADIN if the item holds a value that is not an Object,
+     *     or the error of loading it
+     */
+    AstObject loadObject(String key) {
+        NativeNode desc = readObject(key);
+        return desc == null ? null : ObjectRegistry.loadNested(desc, key);
     }
 
     /**

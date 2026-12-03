@@ -31,12 +31,8 @@ package uk.ac.starlink.ast;
  */
 public class StcObsDataLocation extends Stc {
 
-    /**
-     * The observatory position, or null if there is none (C's {@code obs}). It is a PointList when
-     * set through {@link #setObs}; a description may hold an Object of any class here, which is
-     * read as it is, as C reads it.
-     */
-    private AstObject obs;
+    /** The observatory position, or null if there is none (C's {@code obs}). */
+    private PointList obs;
 
     /**
      * Constructs a new StcObsDataLocation.
@@ -65,16 +61,15 @@ public class StcObsDataLocation extends Stc {
 
     /**
      * Loads an StcObsDataLocation from its description (C's {@code astLoadStcObsDataLocation}):
-     * the Stc part, then the observatory position {@code ObsLoc}, if present, an Object of any
-     * class.
+     * the Stc part, then the observatory position {@code ObsLoc}, if present.
+     *
+     * @throws AstException with status {@code AST__LDERR} if the observatory position is not a
+     *     PointList
      */
     StcObsDataLocation(NativeNode node) {
         super(node);
         NativeNode part = node.section("StcObsDataLocation");
-        NativeNode desc = part.readObject("ObsLoc");
-        if (desc != null) {
-            obs = ObjectRegistry.loadNested(desc, "ObsLoc");
-        }
+        obs = checkLoaded(part.loadObject("ObsLoc"), PointList.class, false, node.className, "observatory position");
     }
 
     /**
@@ -113,7 +108,7 @@ public class StcObsDataLocation extends Stc {
     void deepCopy() {
         super.deepCopy();
         if (obs != null) {
-            obs = obs.copy();
+            obs = (PointList) obs.copy();
         }
     }
 }

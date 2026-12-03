@@ -91,34 +91,29 @@ public class CmpFrame extends Frame {
      * permutation {@code Axp<n>}.
      *
      * @param node the description
-     * @throws AstException with status {@code AST__LDERR} if a component is not a Frame
+     * @throws AstException with status {@code AST__LDERR} if a component is not a Frame, or {@code
+     *     AST__PRMIN} if the permutation is not one of the axes
      */
     CmpFrame(NativeNode node) {
         super(node);
         NativeNode part = node.section("CmpFrame");
-        frame1 = loadComponent(part, "FrameA");
-        frame2 = loadComponent(part, "FrameB");
+        frame1 = loadComponent(part, "FrameA", node.className, "first component Frame");
+        frame2 = loadComponent(part, "FrameB", node.className, "second component Frame");
         int naxes = frame1.getNaxes() + frame2.getNaxes();
         perm = new int[naxes];
         for (int axis = 0; axis < naxes; axis++) {
-            perm[axis] = part.readInt("Axp" + (axis + 1), axis + 1) - 1;
+            perm[axis] = loadedIndex(part.readInt("Axp" + (axis + 1), axis + 1));
         }
-        checkLoadedPerm(perm, "astLoadCmpFrame(CmpFrame)");
+        checkPermArray(perm, naxes, "astLoadCmpFrame");
     }
 
-    /** The Frame item {@code key} of a CmpFrame's description holds, or a one-axis Frame if it is missing. */
-    private static Frame loadComponent(NativeNode part, String key) {
-        NativeNode desc = part.readObject(key);
-        if (desc == null) {
-            return new Frame(1);
-        }
-        AstObject obj = ObjectRegistry.loadNested(desc, key);
-        if (!(obj instanceof Frame)) {
-            throw Ast.err(
-                    AstException.AST__LDERR,
-                    "astLoadCmpFrame(CmpFrame): The object " + key + " is a " + obj.astClass() + ", not a Frame.");
-        }
-        return (Frame) obj;
+    /**
+     * The Frame item {@code key} of a CmpFrame's description holds, or a one-axis Frame if it is
+     * missing.
+     */
+    private static Frame loadComponent(NativeNode part, String key, String name, String item) {
+        Frame f = checkLoaded(part.loadObject(key), Frame.class, false, name, item);
+        return f != null ? f : new Frame(1);
     }
 
     @Override

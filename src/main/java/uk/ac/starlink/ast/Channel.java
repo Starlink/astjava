@@ -331,10 +331,19 @@ public class Channel extends AstObject {
         }
         if (fdIn != null) {
             String line = fileReturned.pollFirst();
-            return line != null ? line : readFileLine(fdIn);
+            return line != null ? line : endAtNul(readFileLine(fdIn));
         }
         String line = input.returned.pollFirst();
-        return line != null ? line : source();
+        return line != null ? line : endAtNul(source());
+    }
+
+    /** {@code line} up to its first NUL, or null if it is null: C reads each line as a C string, which ends there. */
+    private static String endAtNul(String line) {
+        if (line == null) {
+            return null;
+        }
+        int end = line.indexOf('\0');
+        return end < 0 ? line : line.substring(0, end);
     }
 
     /** Hands {@code lines} back to the text being read, to be read again, in order, first. */

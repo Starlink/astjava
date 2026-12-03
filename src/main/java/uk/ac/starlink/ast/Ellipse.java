@@ -157,10 +157,14 @@ public class Ellipse extends Region {
     /**
      * Loads an Ellipse from its description, as C's {@code astLoadEllipse} does: an Ellipse has no
      * items of its own.
+     *
+     * @throws AstException with status {@code AST__LDERR} if it does not have two axes, or the
+     *     points that define it are missing or are not three
      */
     Ellipse(NativeNode node) {
         super(node);
         node.section("Ellipse");
+        checkLoadedPoints(node.className, 3, 3, 2);
     }
 
     @Override

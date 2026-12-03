@@ -121,12 +121,27 @@ public class Polygon extends Region {
      * ({@code SimpVT}) and the convention of the vertex order ({@code Order}). A description
      * without {@code Order}, written before AST took the inside to be to the left of the boundary
      * as seen from inside the celestial sphere, is negated. The vertices are then put in order.
+     *
+     * @throws AstException with status {@code AST__LDERR} if the Polygon does not have two axes, or
+     *     its vertices are missing or one has a bad value
      */
     // C's astLoadPolygon puts the vertices in order once the Region is read.
     @SuppressWarnings({"this-escape", "PMD.ConstructorCallsOverridableMethod"})
     Polygon(NativeNode node) {
         super(node);
         NativeNode part = node.section("Polygon");
+        checkLoadedPoints(node.className, 1, -1, 2);
+        double[][] ptr = getPoints();
+        for (int i = 0; i < 2; i++) {
+            for (int j = 0; j < ptr[i].length; j++) {
+                if (ptr[i][j] == AST__BAD) {
+                    throw Ast.err(
+                            AstException.AST__LDERR,
+                            "astLoad(" + node.className + "): Vertex number " + (j + 1) + " of the " + node.className
+                                    + " read has an undefined value on axis " + (i + 1) + ".");
+                }
+            }
+        }
         int sv = part.readInt("SimpVT", UNSET);
         if (sv != UNSET) {
             simpVertices = sv != 0 ? 1 : 0;
@@ -266,8 +281,8 @@ public class Polygon extends Region {
      * found, the vertices go clockwise and the Polygon is the area outside them: the point is then
      * the far end of the last line drawn across, outside the polygonal hole.
      *
-     * @throws AstException with status {@code AST__INTER} if a vertex is bad, which C's {@code
-     *     astLineDef} cannot describe and C then reads through a null pointer
+     * @throws AstException with status {@code AST__BADIN} if a vertex is bad, so that an edge
+     *     cannot be described; nothing is kept
      */
     private void cache() {
         if (!stale) {
@@ -283,10 +298,9 @@ public class Polygon extends Region {
             e[i] = frm.lineDef(start, end);
             if (e[i] == null) {
                 throw Ast.err(
-                        AstException.AST__INTER,
-                        "astPolygon(" + astClass() + "): Vertex " + (i + 1) + " or the one before it has a bad"
-                                + " value, so the edge between them cannot be described (internal AST programming"
-                                + " error).");
+                        AstException.AST__BADIN,
+                        "astPolygon(" + astClass() + "): Vertex number " + (i + 1)
+                                + " or its neighbour has an undefined axis value.");
             }
             start = end;
         }

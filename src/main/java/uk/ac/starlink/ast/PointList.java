@@ -85,10 +85,16 @@ public class PointList extends Region {
         super(frame, points, unc);
     }
 
-    /** Loads a PointList from its description, as C's {@code astLoadPointList} does: it has no items of its own. */
+    /**
+     * Loads a PointList from its description, as C's {@code astLoadPointList} does: it has no items of its own.
+     *
+     * @throws AstException with status {@code AST__LDERR} if the points that define it are missing
+     *     or are a number it cannot have
+     */
     PointList(NativeNode node) {
         super(node);
         node.section("PointList");
+        checkLoadedPoints(node.className, 1, -1, 0);
     }
 
     @Override

@@ -119,6 +119,9 @@ public class Frame extends Mapping {
      * Besselian before 1984 and Julian from then on.
      *
      * @param node the description
+     * @throws AstException with status {@code AST__LDERR} if an Axis object is not an Axis or the
+     *     variant Mappings are not a FrameSet, {@code AST__PRMIN} if the permutation is not one of
+     *     the axes, or {@code AST__ATTIN} if a System or AlignSystem is not a known one
      */
     // C's loader reads the System names through the vtab (astSystemCode), so a subclass reads its own.
     @SuppressWarnings("PMD.ConstructorCallsOverridableMethod")
@@ -130,19 +133,9 @@ public class Frame extends Mapping {
         perm = new int[naxes];
         for (int axis = 0; axis < naxes; axis++) {
             int n = axis + 1;
-            NativeNode desc = part.readObject("Ax" + n);
-            Axis ax;
-            if (desc == null) {
+            Axis ax = checkLoaded(part.loadObject("Ax" + n), Axis.class, false, node.className, "Axis");
+            if (ax == null) {
                 ax = new Axis();
-            } else {
-                AstObject obj = ObjectRegistry.loadNested(desc, "Ax" + n);
-                if (!(obj instanceof Axis)) {
-                    throw Ast.err(
-                            AstException.AST__LDERR,
-                            "astLoadFrame(" + astClass() + "): Axis " + n + " is a " + obj.astClass()
-                                    + ", not an Axis.");
-                }
-                ax = (Axis) obj;
             }
             axes[axis] = ax;
             String sval = part.getStringIfSet("Lbl" + n);
@@ -177,9 +170,9 @@ public class Frame extends Mapping {
             if (ival != null) {
                 ax.setAxisDigits((int) (long) ival);
             }
-            perm[axis] = part.readInt("Prm" + n, n) - 1;
+            perm[axis] = loadedIndex(part.readInt("Prm" + n, n));
         }
-        checkLoadedPerm(perm, "astLoadFrame(" + astClass() + ")");
+        checkPermArray(perm, naxes, "astLoadFrame");
         // C's loader passes each value read through the Frame class's own setter.
         title = part.getStringIfSet("Title");
         domain = part.getStringIfSet("Domain");
@@ -214,31 +207,14 @@ public class Frame extends Mapping {
         activeUnit = flagValue(part.getIntIfSet("ActUnt"));
         String sval = part.getStringIfSet("System");
         if (sval != null) {
-            system = systemCode(sval);
-            if (system == AST__BADSYSTEM) {
-                throw Ast.err(
-                        AstException.AST__ATTIN, "astRead(Channel): Invalid System description \"" + sval + "\".");
-            }
+            system = loadedSystemCode(sval, "System");
         }
         sval = part.getStringIfSet("AlSys");
         if (sval != null) {
-            alignSystem = systemCode(sval);
-            if (alignSystem == AST__BADSYSTEM) {
-                throw Ast.err(
-                        AstException.AST__ATTIN, "astRead(Channel): Invalid AlignSystem description \"" + sval + "\".");
-            }
+            alignSystem = loadedSystemCode(sval, "AlignSystem");
         }
-        NativeNode vdesc = part.readObject("Vrnts");
-        if (vdesc != null) {
-            AstObject obj = ObjectRegistry.loadNested(vdesc, "Vrnts");
-            if (!(obj instanceof FrameSet)) {
-                throw Ast.err(
-                        AstException.AST__LDERR,
-                        "astLoadFrame(" + astClass() + "): The variant Frames are held in a " + obj.astClass()
-                                + ", not a FrameSet.");
-            }
-            variants = (FrameSet) obj;
-        }
+        variants = checkLoaded(
+                part.loadObject("Vrnts"), FrameSet.class, false, node.className, "FrameSet of variant Mappings");
     }
 
     /** A flag read from a description: 0 or 1, or unset if absent. */
@@ -250,25 +226,57 @@ public class Frame extends Mapping {
     }
 
     /**
-     * Checks that an axis permutation read by a loader holds each axis once. C's loaders (frame.c
-     * {@code astLoadFrame}, cmpframe.c {@code astLoadCmpFrame}) do not check, and a Frame with
-     * another permutation makes C index its axes out of range; this check has no counterpart in C.
+     * The System code of a value the loader read, as {@code astLoadFrame} finds it with {@code
+     * astSystemCode}: a value not recognised is an error, which follows any error the class
+     * reported while looking it up, as C's error status lets it.
      *
-     * @param perm the permutation, numbered from 0
-     * @param loader the loader, for the error message
-     * @throws AstException with status {@code AST__BADIN} if it is not a permutation
+     * @param sval the value read
+     * @param what the attribute, System or AlignSystem, for the message
+     * @throws AstException with status {@code AST__ATTIN} if the value is not recognised
      */
-    static void checkLoadedPerm(int[] perm, String loader) {
-        boolean[] seen = new boolean[perm.length];
-        for (int axis = 0; axis < perm.length; axis++) {
-            int p = perm[axis];
-            if (p < 0 || p >= perm.length || seen[p]) {
-                throw Ast.err(
-                        AstException.AST__BADIN,
-                        loader + ": The axis permutation is invalid - axis " + (axis + 1) + " is given axis " + (p + 1)
-                                + ", where each axis from 1 to " + perm.length + " should be given once.");
-            }
-            seen[p] = true;
+    private int loadedSystemCode(String sval, String what) {
+        int code;
+        String earlier = null;
+        try {
+            code = systemCode(sval);
+        } catch (AstException e) {
+            code = AST__BADSYSTEM;
+            earlier = e.getMsgText();
+        }
+        if (code == AST__BADSYSTEM) {
+            String msg = "astRead(Channel): Invalid " + what + " description \"" + sval + "\".";
+            throw Ast.err(AstException.AST__ATTIN, earlier == null ? msg : earlier + "\n" + msg);
+        }
+        return code;
+    }
+
+    /**
+     * An index read by a loader, numbered from 1, numbered from 0 as the loaded Object holds it:
+     * an axis of a Frame's or CmpFrame's permutation, or a FrameSet's node or link. Anything not a
+     * valid index numbered from 1 becomes -1, which the loader's own check ({@link
+     * #checkPermArray}, or the FrameSet's check of its nodes and links) rejects, so that the
+     * subtraction cannot overflow (frame.c {@code astLoadFrame}, cmpframe.c {@code
+     * astLoadCmpFrame}, frameset.c {@code astLoadFrameSet}).
+     */
+    static int loadedIndex(int ival) {
+        return ival > 0 ? ival - 1 : -1;
+    }
+
+    /**
+     * Checks that a loaded Frame of a class that always has {@code want} axes was read with that
+     * many, as C's {@code astCheckLoadedNaxes} (frame.c) does.
+     *
+     * @param name the class being loaded, for the message
+     * @param want the number of axes the class has
+     * @throws AstException with status {@code AST__LDERR} if it has another number
+     */
+    final void checkLoadedNaxes(String name, int want) {
+        int n = getNaxes();
+        if (n != want) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoad(" + name + "): The " + name + " read has " + n + " axes, but a " + name + " must have "
+                            + want + ".");
         }
     }
 
@@ -1010,7 +1018,17 @@ public class Frame extends Mapping {
      * @throws AstException with status {@code AST__PRMIN} if it does not
      */
     void checkPerm(int[] p, String method) {
-        int numAxes = getNaxes();
+        checkPermArray(p, getNaxes(), method);
+    }
+
+    /**
+     * Checks that a permutation of {@code numAxes} axes, numbered from 0, holds each axis once (C's
+     * {@code astCheckPermArray}, which takes the number of axes from its caller so that a loader can
+     * check a permutation before the Frame can report its number of axes).
+     *
+     * @throws AstException with status {@code AST__PRMIN} if it does not
+     */
+    final void checkPermArray(int[] p, int numAxes, String method) {
         int[] there = new int[numAxes];
         boolean valid = true;
         for (int axis = 0; axis < numAxes; axis++) {

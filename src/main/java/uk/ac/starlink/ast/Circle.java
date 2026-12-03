@@ -145,12 +145,18 @@ public class Circle extends Region {
         return frm.offset(Arrays.copyOf(centre, naxes), work, radius);
     }
 
-    /** Loads a Circle from its description, as C's {@code astLoadCircle} does: a Circle has no items of its own. */
+    /**
+     * Loads a Circle from its description, as C's {@code astLoadCircle} does: a Circle has no items of its own.
+     *
+     * @throws AstException with status {@code AST__LDERR} if the points that define it are missing
+     *     or are a number it cannot have
+     */
     // C's astLoadCircle works out the kept values once the Region is read.
     @SuppressWarnings({"this-escape", "PMD.ConstructorCallsOverridableMethod"})
     Circle(NativeNode node) {
         super(node);
         node.section("Circle");
+        checkLoadedPoints(node.className, 2, 2, 0);
         cache();
     }
 

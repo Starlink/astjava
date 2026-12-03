@@ -104,10 +104,16 @@ public class Box extends Region {
         }
     }
 
-    /** Loads a Box from its description, as C's {@code astLoadBox} does: a Box has no items of its own. */
+    /**
+     * Loads a Box from its description, as C's {@code astLoadBox} does: a Box has no items of its own.
+     *
+     * @throws AstException with status {@code AST__LDERR} if the points that define it are missing
+     *     or are a number it cannot have
+     */
     Box(NativeNode node) {
         super(node);
         node.section("Box");
+        checkLoadedPoints(node.className, 2, 2, 0);
     }
 
     @Override

@@ -100,9 +100,8 @@ final class XphMap extends Mapping {
      * {@code Order}, 19 if absent, and the projection type is item {@code Type}, matched to the
      * type names ignoring case and trailing white space, HPX12 if absent.
      *
-     * <p>The pinned C stores whatever order and numbers of inputs and outputs it reads; its
-     * transformation shifts by the order, reads two inputs and writes two outputs. The hardened C
-     * library refuses the others when loading, with the messages used here.
+     * <p>The transformation shifts by the order, reads two inputs and writes two outputs, so other
+     * orders and numbers of inputs and outputs are refused when loading, with C's messages.
      *
      * @throws AstException with status {@code AST__OPT} if the type is no projection name, or
      *     {@code AST__LDERR} if the order is outside the range the constructor accepts or the
@@ -128,12 +127,7 @@ final class XphMap extends Mapping {
                     "astLoad(XphMap): The HEALPix order read for a XphMap (" + ord + ") is not in the range 0 to "
                             + AST__MXORDHPX + ".");
         }
-        if (createdNin() != 2 || createdNout() != 2) {
-            throw Ast.err(
-                    AstException.AST__LDERR,
-                    "astLoad(XphMap): Invalid numbers of inputs (" + createdNin() + ") and outputs (" + createdNout()
-                            + ") read for a XphMap - there should be 2 and 2.");
-        }
+        checkLoadedCoords(node.className, 2, 2);
         this.order = ord;
         this.type = t;
     }

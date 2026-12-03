@@ -297,7 +297,8 @@ class IntervalTest {
     @Test
     void parsedCFormatPointSetPreservesBounds() {
         String s = " Begin Interval\n    Naxes = 2\n IsA Frame\n    Frm =\n       Begin Frame\n          Naxes = 2\n"
-                + "          Ax1 = Begin Axis End Axis\n          Ax2 = Begin Axis End Axis\n       End Frame\n"
+                + "          Ax1 =\n             Begin Axis\n             End Axis\n"
+                + "          Ax2 =\n             Begin Axis\n             End Axis\n       End Frame\n"
                 + "    Points =\n       Begin PointSet\n          Npoint = 2\n          Ncoord = 2\n"
                 + "          X1 = 3\n          X2 = 4\n          X3 = 7\n          X4 = 8\n       End PointSet\n"
                 + " IsA Region\n End Interval\n";

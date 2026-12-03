@@ -130,7 +130,7 @@ public class CmpMap extends Mapping {
      * MapA} and {@code MapB}.
      *
      * @throws AstException with status {@code AST__LDERR} if a component is missing or is not a
-     *     Mapping
+     *     Mapping, or the numbers of inputs and outputs are not those the components imply
      */
     CmpMap(NativeNode node) {
         super(node);
@@ -138,24 +138,29 @@ public class CmpMap extends Mapping {
         series = part.readInt("Series", 1) != 0;
         invert1 = part.readInt("InvA", 0) != 0;
         invert2 = part.readInt("InvB", 0) != 0;
-        map1 = component(part, "MapA");
-        map2 = component(part, "MapB");
-    }
-
-    /** The component Mapping {@code key} describes. */
-    private static Mapping component(NativeNode part, String key) {
-        NativeNode desc = part.readObject(key);
-        if (desc == null) {
-            throw Ast.err(
-                    AstException.AST__LDERR, "astLoadCmpMap(CmpMap): The component Mapping " + key + " is missing.");
+        AstObject a = part.loadObject("MapA");
+        AstObject b = part.loadObject("MapB");
+        String name = node.className;
+        map1 = checkLoadedMap(a, name, "first component Mapping");
+        map2 = checkLoadedMap(b, name, "second component Mapping");
+        // The CmpMap passes coordinates to its components on the basis of the numbers they imply,
+        // as when it is constructed.
+        int nin1 = loadedComponentNin(map1, invert1);
+        int nout1 = loadedComponentNout(map1, invert1);
+        int nin2 = loadedComponentNin(map2, invert2);
+        int nout2 = loadedComponentNout(map2, invert2);
+        if (series) {
+            if (nout1 != nin2) {
+                throw Ast.err(
+                        AstException.AST__LDERR,
+                        "astLoad(" + name + "): The number of outputs (" + nout1 + ") of the first component Mapping"
+                                + " read for a " + name + " does not match the number of inputs (" + nin2
+                                + ") of the second.");
+            }
+            checkLoadedCoords(name, nin1, nout2);
+        } else {
+            checkLoadedCoords(name, nin1 + nin2, nout1 + nout2);
         }
-        AstObject obj = ObjectRegistry.loadNested(desc, key);
-        if (!(obj instanceof Mapping)) {
-            throw Ast.err(
-                    AstException.AST__LDERR,
-                    "astLoadCmpMap(CmpMap): The component " + key + " is a " + obj.astClass() + ", not a Mapping.");
-        }
-        return (Mapping) obj;
     }
 
     @Override

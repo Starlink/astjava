@@ -29,8 +29,9 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### KeyMap iteration order with `SortBy` unset
 
 - C: `astMapKey` returns keys in hash-table order, and the dumped `MapSz` depends on the history of insertions.
+  The loader makes the table the size the dump's `MapSz` gives, no larger since `8c542c65` than 131072 (`MAX_LOAD_TABLE_SIZE`), and adds the keys to it; it does not size the table from SizeGuess.
 - Rust: keys come back in `KeyCmp` order and `MapSz` is computed from the key set.
-- Java: as Rust; dumps still match C.
+- Java: as Rust, except that the `MapSz` of a KeyMap read from a dump is worked out from the size its table started with, as C's loader makes it, rather than from SizeGuess; dumps still match C.
 
 ### `astWarnings` stores each warning with comment `" "`
 
@@ -47,7 +48,7 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### A failed load at the top level loses C's context message
 
 - C: adds "Error while reading a X from a Channel." to the error.
-- Rust: omits it.
+- Rust: omitted it before `6ccd412a`; adds it now, as C does.
 - Java: as C.
 
 ### Full dumps omit `RefCnt` and `Nobj`
@@ -58,18 +59,44 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### A string where a dump expects a number
 
-- C: `ReadDouble`, `ReadInt` and `ReadInt64` scan the text of the value with `sscanf`, which must read all of it, and raise AST__BADIN when it cannot; `ReadDouble` also raises it for a value that is not finite (`channel.c:3049-3063`, `channel.c:3168-3173`).
+- C: `ReadDouble`, `ReadInt` and `ReadInt64` scan the text of the value with `sscanf`, which must read all of it, and raise AST__BADIN when it cannot; `ReadDouble` also raises it for a value that is not finite (`channel.c` `ReadDouble`, `ReadInt`).
+  An integer beyond the range of an `int` (or of a 64-bit integer, for `ReadInt64`) is AST__BADIN too since `57a16d1a` (`astChanStr2Int`, `astChanStr2Int64`), where at `3d3f255f` the result of `sscanf` was undefined (the library on macOS kept the low 32 bits).
   The loader fails with the stream read only to the end of its class's part, so the next read starts there.
-- Rust: `serial/node.rs` `get_double` and `get_int` give the default for a string and read a NaN or an infinity as it is (`test_channel_read_oracle.rs` excludes `string_for_double` and `string_for_int`).
+- Rust: gave the default for a string and read a NaN or an infinity as it is until `6ccd412a`; as C now.
 - Java: as C.
-  An integer beyond the range of an `int` (or of a `long`, for `ReadInt64`) is AST__BADIN too, where the result of C's `sscanf` is undefined (the pinned library on macOS keeps the low 32 bits).
 
 ### PointSet accuracies and empty PointSets
 
-- **C bug**: `astLoadPointSet` (pointset.c), when the first accuracy item it reads (`AccN`) is for an axis after the first, sets the accuracies of the axes before it to bad only up to the one before last (`i < coord - 1`), leaving that one uninitialised; `Dump` writes it and `Equal` uses it.
-  A PointSet read with `Empty` set holds no values, and `astGetPoints` gives it values it allocates without initialising, which `Equal` compares.
+- C: `astLoadPointSet` (pointset.c), when the first accuracy item it reads (`AccN`) is for an axis after the first, sets the accuracies of the axes before it to bad; at `3d3f255f` it stopped one short (`i < coord - 1`), leaving the one before it uninitialised, which `Dump` wrote and `Equal` used. **C bug**, fixed in `63c9f42f`.
+  A PointSet read with `Empty` set holds no values, and `astGetPoints` gives it values it allocates without initialising, which `Equal` compares. **C bug.**
 - Rust: `read_pointset_node` (`serial/mod.rs`) reads neither the accuracies nor `Empty`, so an empty PointSet reads its `X` items, all bad when there are none, and `write_pointset_node` writes no accuracies.
-- Java: an axis without an accuracy item has none; an empty PointSet is read and written as C writes it, and asking for its values, as `Equal` does, raises AST__INTER (`PointSetTest`).
+- Java: an axis without an accuracy item has none, as in C since `63c9f42f`; an empty PointSet is read and written as C writes it, and asking for its values, as `Equal` does, raises AST__INTER (`PointSetTest`).
+
+### A dump value with unmatched quotes
+
+- C: `Unquote` (channel.c) fails with AST__UNMQT, "Unmatched quotes in input data: <value>.", when a value's quoted string is not closed.
+- Rust: ignored it until `8bec7bfb`; as C now.
+- Java: as C (`NativeStream.unquote`).
+
+### A NUL in a line of a dump
+
+- C: reads each line of a Channel's source as a C string, which ends at its first NUL.
+- Rust: kept the NULs until `29bac25a`; as C now.
+- Java: as C (`Channel.readLine`), so an item whose name is all NULs is a blank line.
+
+### An Object read without its End
+
+- C: `Read` (channel.c) checks that the End of an Object was found only after the class loaders have run, so an error a loader raises from what was read comes before "Unexpected end of input (missing end of X)."
+- Rust: reported the missing End first until `29bac25a`; as C now.
+- Java: as C: the reader reads the whole Object before loading it, so it loads what it read before it reports the missing End (`NativeStream`).
+
+### The class of an Object a loader reads as a component
+
+- C: at `3d3f255f` a loader used whatever Object a dump gave for a component without checking its class: an Object's associated KeyMap, a Frame's Axis objects and FrameSet of variant Mappings, a CmpFrame's components, and the components of the Mappings, Regions and Frames listed in their own entries.
+  Since `a247426e` and `1e1ae0fe` each is checked with `astCheckLoaded` (object.c), AST__LDERR, "astLoad(<class>): The <item> read for a <class> is a <class found>, which is not a <class needed>.", or, for a component the class needs, "The <item> is missing from the <class> read."
+  A component of another class is loaded first, so an error loading it comes first.
+- Rust: as C.
+- Java: as C (`AstObject.checkLoaded`); the associated KeyMap, which this library does not keep, is read, checked and discarded.
 
 ## Mappings
 
@@ -77,6 +104,35 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 - C: `astLoadMapping` keeps it as 0.
 - Rust: reads it as Nin.
+- Java: as C.
+
+### Numbers of inputs and outputs a Mapping's class cannot have
+
+- C: at `3d3f255f` the loaders of UnitMap, ZoomMap, ShiftMap, WinMap, LutMap, TimeMap, GrismMap, PcdMap, SlaMap, DssMap, XphMap, SphMap, SpecMap and UnitNormMap kept the numbers of inputs and outputs the Mapping loader read, which their transformations do not check.
+  Since `4abd31f2` and `6d87f732` each refuses numbers its class cannot have with AST__LDERR (`astCheckLoadedCoords`, mapping.c, "Invalid numbers of inputs (2) and outputs (3) read for a UnitMap - there should be 2 and 2."); a WcsMap must have as many outputs as inputs (`639232d1`) and a SplineMap two of each.
+- Rust: as C.
+- Java: as C; an SphMap's own check, AST__BADIN, which C did not have, is replaced by C's.
+
+### The axes of a WcsMap read from a dump
+
+- C: at `3d3f255f` `astLoadWcsMap` stored the `WcsAx<n>` values without checking them.
+  Since `639232d1` the axes of a WcsMap with a projection are checked as the constructor checks them (`CheckAxes`, wcsmap.c, AST__WCSAX, naming `astLoadWcsMap`), after the numbers of inputs and outputs are checked to be the same (AST__LDERR); a value that is not a valid axis numbered from 1 becomes -1, so that the subtraction cannot overflow.
+  The axes of a WcsMap with no projection are not checked, and are written back as read.
+- Rust: as C.
+- Java: as C; before, it checked them as the constructor does, naming `astInitWcsMap`, and gave a WcsMap with no projection the axes 1 and 2.
+
+### The powers and counts of a PolyMap read from a dump
+
+- C: at `3d3f255f` `astLoadPolyMap` sized arrays from the maximum powers and numbers of coefficients it read, and stored each coefficient's powers, without checking them.
+  Since `2ae11f85` a negative maximum power or number of coefficients is AST__LDERR, and a power outside 0 to its axis's maximum AST__BADPW, before the transformation can index beyond its arrays; a ChebyMap is loaded by the same code.
+- Rust: as C.
+- Java: as C; before, it took a negative count or power as zero.
+
+### The constants a PermMap read from a dump refers to
+
+- C: at `3d3f255f` `astLoadPermMap` stored the permutations without checking the constants they refer to.
+  Since `c6932471` a reference to a constant beyond those read, when any are, is AST__LDERR ("The PermMap read refers to constant number 2, but the number of constants is 1."), as is a reference of `INT_MIN`, whose number cannot be found by negating it; a PermMap with no constants can still refer to them, each being AST__BAD.
+- Rust: as C.
 - Java: as C.
 
 ### Argument-length errors from the transform functions
@@ -211,9 +267,11 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### A CmpMap, TranMap or RateMap dump with a missing or non-Mapping component
 
-- C: leaves a NULL component.
-- Rust: raises AST__LDERR.
-- Java: as Rust.
+- C: at `3d3f255f` left a NULL component.
+  Since `d5fee31d` each component must be there and be a Mapping, AST__LDERR otherwise (`astCheckLoadedMap`, mapping.c), and the numbers of inputs and outputs must be those the components imply: a CmpMap's in series or in parallel, with the outputs of the first in series matching the inputs of the second; a TranMap's the same for both components; a RateMap's those of its Mapping and one output, with axis indices that select an input and an output of it.
+  A SwitchMap's route and selector Mappings are checked in the same way.
+- Rust: as C.
+- Java: as C (`CmpMap`, `TranMap`, `RateMap`, `SwitchMap` loaders; `LoaderHardeningTest`).
 
 ### `astMapBox` when no good point is found
 
@@ -283,8 +341,8 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### SlaMap load errors
 
-- C: AST__BADIN with C's messages.
-- Rust: AST__SLAIN.
+- C: AST__BADIN with C's messages; since `744ddab4` the conversion steps are read one at a time, so a missing one is reported before any memory is sized from the count.
+- Rust: as C.
 - Java: as C.
 
 ### SlaMap `J2000H` and `HJ2000` with a bad coordinate
@@ -307,8 +365,8 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### SpecMap load errors
 
-- C: a missing or unknown conversion is AST__BADIN with C's messages (`astLoadSpecMap`).
-- Rust: AST__SPCIN.
+- C: a missing or unknown conversion is AST__BADIN with C's messages (`astLoadSpecMap`); since `744ddab4` the steps are read one at a time, as for an SlaMap and a TimeMap.
+- Rust: as C.
 - Java: as C.
 
 ### The SpecMap axis-count message
@@ -339,7 +397,8 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### The number of entries of a loaded LutMap
 
 - C: `astLoadLutMap` takes 2 entries when the dump has no `Nlut` item.
-- Rust: takes 0.
+  Since `cda35a7b` it refuses fewer than two entries (AST__LUTIN) and an increment of zero (AST__LUTII), as the constructor does, and a table with fewer than two good entries has no inverse whatever the dump says.
+- Rust: as C.
 - Java: as C.
 
 ### A CmpMap comparison changes a shared component's Invert attribute
@@ -400,9 +459,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### A MathMap dump with fewer functions than its outputs or inputs
 
-- C: `astLoadMathMap` reads the counts `Nfwd` and `Ninv` (defaults the numbers of outputs and inputs) and compiles with them; a smaller count reads before the start of the function arrays.
-- Rust: takes a count that is not positive as the default, and refuses a smaller one with AST__INNTF.
-- Java: refuses a count smaller than the number of outputs or inputs with AST__INNTF and the message of `astInitMathMap`, naming `astLoadMathMap`.
+- C: at `3d3f255f` `astLoadMathMap` compiled with the counts `Nfwd` and `Ninv` it read (defaults the numbers of outputs and inputs), and a smaller count read before the start of the function arrays.
+  Since `aa915bed` a count smaller than the number of outputs or inputs is AST__LDERR ("Too few forward transformation functions (n) read for a MathMap - at least m are needed."), and the functions are read one at a time, a missing one being AST__LDERR too.
+- Rust: as C.
+- Java: as C.
 
 ### The precedence of unary operators and `**` in a MathMap
 
@@ -569,10 +629,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### Loading a SelectorMap
 
-- **C bug**: `astLoadSelectorMap` annuls the first Region's FrameSet pointer after reading the Regions, so a description without `Reg1` fails with AST__OBJIN from `astAnnul` of a null pointer (probe case `load_no_regions`).
+- C: at `3d3f255f` `astLoadSelectorMap` annulled the first Region's FrameSet pointer after reading the Regions, so a description without `Reg1` failed with AST__OBJIN from `astAnnul` of a null pointer. **C bug**, fixed in `d5fee31d`, after which it is AST__LDERR, "No Regions were read for a SelectorMap.", an Object that is not a Region is AST__LDERR, and the numbers of inputs and outputs must be the Regions' axes and one (probe case `load_no_regions`).
   The Regions' Frames are not compared, and a later Region written without its Frame is given the first Region's FrameSet with `astSetRegFS`, which makes a FrameSet of copies of all its Frames, joining a copy of its base Frame, as the Region's base Frame, to a copy of its current Frame, as the Region's current Frame, with a UnitMap; a first Region whose FrameSet holds another Mapping therefore leaves the later Region as it was written (probe case `load_first_region_mapped`, whose first Region's FrameSet holds a MathMap).
-- Rust: gives a later Region two copies of the first Region's current Frame, joined by a UnitMap, so only the base Frame differs from C's; it rebuilds the SelectorMap through its builder, so Regions in different Frames are AST__LDERR, and it refuses a description without Regions with AST__LDERR.
-- Java: as C, except that a description without Regions is AST__LDERR, and a component that is not a Region is AST__LDERR.
+- Rust: gives a later Region two copies of the first Region's current Frame, joined by a UnitMap, so only the base Frame differs from C's; it rebuilds the SelectorMap through its builder, so Regions in different Frames are AST__LDERR.
+- Java: as C.
 
 ### The messages of SelectorMap's constructor
 
@@ -649,11 +709,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### Loading a NormMap or UnitNormMap whose numbers of inputs and outputs do not fit
 
-- C: `astLoadNormMap` stores the Frame item and the Nin and Nout the Mapping loader read, with no check (`normmap.c`); without a Frame, or with an Object that is not a Frame, the transformation fails; with Nin equal to Nout but more than the Frame's axes it transforms, `astNorm` normalising only the Frame's axes, but `MapMerge` replaces a NormMap of a plain Frame, or of a Frame that simplifies, with a Mapping of the Frame's axes, and `MapSplit` picks the Frame's axes by input number; with fewer, `astNorm` reads and writes beyond the values of a point; and with Nin and Nout different, `Transform` copies as many values as a point has (Nin forward, Nout in the inverse) into the outputs, writing beyond them or leaving some unwritten.
-  `astLoadUnitNormMap` refuses only a UnitNormMap of no inputs (AST__LDERR) and stores the Nout it read (`unitnormmap.c`): with Nout less than Nin the forward transformation writes beyond the last output and the inverse reads beyond the last input; with Nout equal to Nin the forward transformation's norm overwrites the last component of the unit vector and the inverse takes that component as the norm; with Nout more than Nin + 1 the forward transformation leaves the outputs between the unit vector and the norm unwritten and the inverse ignores those inputs.
-  The hardening PR (Starlink/ast #104, at `1d0714fb`) refuses all of these when loading.
-- Rust: `NormMap::from_node` refuses a missing Frame and takes its numbers of inputs and outputs from the Frame, ignoring Nin and Nout; `UnitNormMap::from_node` makes the UnitNormMap of Nin centre values, so Nout is ignored, and no inputs is AST__BADSM from its constructor.
-- Java: refuses each with AST__LDERR (no inputs with C's message), so that no NormMap or UnitNormMap whose counts do not fit is made, rather than ignoring the numbers the description gives, as Rust does.
+- C: at `3d3f255f` `astLoadNormMap` stored the Frame item and the Nin and Nout the Mapping loader read, with no check, and `astLoadUnitNormMap` refused only a UnitNormMap of no inputs, so a corrupt dump made Mappings that read and wrote beyond their points.
+  Since `d5fee31d` and `4abd31f2` (as the hardening PR, Starlink/ast #104, did at `1d0714fb`) a NormMap must have a Frame ("The Frame is missing from the NormMap read, or is not a Frame.") and an input and an output for each of its axes, and a UnitNormMap one more output than inputs, each AST__LDERR otherwise, with `astCheckLoadedCoords`'s message.
+- Rust: as C.
+- Java: as C.
 
 ### The tolerance of UnitNormMap's merges
 
@@ -685,10 +744,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### Loading an XphMap whose order or numbers of inputs and outputs do not fit
 
-- C: `astLoadXphMap` (`xphmap.c`) stores the Order item and the Nin and Nout the Mapping loader read, with no check, where `astInitXphMap` refuses an order outside 0 to `AST__MXORDHPX` (27); `Transform` shifts 1 by the order, which is undefined for a negative order or one of 31 or more, and multiplies the result by up to 9 in an `int`, which overflows from order 28; it reads two inputs and writes two outputs, reading beyond the inputs of an XphMap of one input and leaving the third output of one of three unwritten.
-  The hardening PR (Starlink/ast #104, at `1d0714fb`) refuses all of these when loading, with AST__LDERR.
+- C: at `3d3f255f` `astLoadXphMap` (`xphmap.c`) stored the Order item and the Nin and Nout the Mapping loader read, with no check, where `astInitXphMap` refuses an order outside 0 to `AST__MXORDHPX` (27); `Transform` shifts 1 by the order, which is undefined for a negative order or one of 31 or more, and multiplies the result by up to 9 in an `int`, which overflows from order 28; it reads two inputs and writes two outputs, reading beyond the inputs of an XphMap of one input and leaving the third output of one of three unwritten.
+  Since `7f917006` and `4abd31f2`, as the hardening PR (Starlink/ast #104, at `1d0714fb`) did, it refuses such an order, and numbers of inputs and outputs other than two, with AST__LDERR, checking the order before it reads the Type item.
 - Rust: `XphMap::from_node` takes the order as a `u32`, so a negative order becomes a large one and the shift overflows, and ignores Nin and Nout, making an XphMap of two inputs and two outputs.
-- Java: refuses each with AST__LDERR, with the hardening PR's messages, after the pinned C's check of the Type item (AST__OPT for an unknown name), where the hardening PR checks the order before reading the Type (`XphMapTest`).
+- Java: refuses each with AST__LDERR, with C's messages, but checks the Type item (AST__OPT for an unknown name) before the order (`XphMapTest`).
 
 ### XphMap positions far from the grid
 
@@ -761,10 +820,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### Loading a SplineMap whose orders, coefficients or knots do not fit
 
-- C: `astLoadSplineMap` (`splinemap.c`) stores the orders, numbers of coefficients and knots it reads, and the numbers of inputs and outputs the Mapping loader read, without checking them; with an order or number of coefficients the constructor refuses, knots that decrease, or other than two inputs and two outputs, `Transform` reads and writes beyond its arrays or reports AST__INTER from `Dbvalu`.
-  The hardening PR (Starlink/ast #104, at `1d0714fb`) refuses each when loading, with AST__LDERR for the numbers of inputs and outputs and AST__ATTIN, with the constructor's messages naming `astLoadSplineMap`, for the rest.
-- Rust: `SplineMap::from_node` stores what it reads without checking it.
-- Java: refuses each as the hardening PR does, with its statuses and messages.
+- C: at `3d3f255f` `astLoadSplineMap` (`splinemap.c`) stored the orders, numbers of coefficients and knots it read, and the numbers of inputs and outputs the Mapping loader read, without checking them; with an order or number of coefficients the constructor refuses, knots that decrease, or other than two inputs and two outputs, `Transform` read and wrote beyond its arrays or reported AST__INTER from `Dbvalu`.
+  Since `ca7c350e`, as the hardening PR (Starlink/ast #104, at `1d0714fb`) did, it refuses each when loading, with AST__LDERR for the numbers of inputs and outputs and AST__ATTIN, with the constructor's messages naming `astLoadSplineMap`, for the rest.
+- Rust: as C.
+- Java: as C.
 
 ### A SplineMap position the spline does not cover
 
@@ -859,9 +918,25 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### A SkyFrame dump whose Frame part gives one axis
 
-- C: `astLoadSkyFrame` passes each SkyRef value to `TestSkyRef` for the axis its inverse permutation gives, so a SkyFrame whose Frame part gave `Naxes = 1` fails with AST__AXIIN, "Axis index (2) invalid" (`skyframe.c` `astLoadSkyFrame`).
-- Rust: `frames/skyframe.rs` `from_node` makes a two-axis SkyFrame whatever the Frame part gives.
+- C: at `3d3f255f` `astLoadSkyFrame` passed each SkyRef value to `TestSkyRef` for the axis its inverse permutation gives, so a SkyFrame whose Frame part gave `Naxes = 1` failed with AST__AXIIN, "Axis index (2) invalid", one with none dereferenced a null pointer, and one with three loaded.
+  Since `2572667b` a SkyFrame must have two axes, and a SpecFrame, TimeFrame or FluxFrame (and so a DSBSpecFrame) one, AST__LDERR otherwise (`astCheckLoadedNaxes`, frame.c: "The SkyFrame read has 1 axes, but a SkyFrame must have 2.").
+  A SkyFrame's axis that the dump does not describe, for which `astLoadFrame` supplies a plain Axis, is replaced by a SkyAxis with the same attributes, as the constructor replaces the axes of the Frame it starts with, so it formats as a sky axis.
+- Rust: as C.
 - Java: as C.
+
+### An axis permutation read from a dump
+
+- C: at `3d3f255f` `astLoadFrame` and `astLoadCmpFrame` stored the `Prm<n>` and `Axp<n>` values without checking them, so a value out of range or repeated made the Frame read or write beyond its arrays.
+  Since `80e779ba`, `afd8c283` and `7e48793d` each is checked with `astCheckPermArray` (frame.c), which `CheckPerm` shares, AST__PRMIN, "Invalid axis permutation array." and "Each axis index should lie in the range 1 to 2 and should occur only once."; a value that is not a valid index numbered from 1, `INT_MIN` among them, becomes -1 before the check, so that the subtraction cannot overflow.
+- Rust: as C.
+- Java: as C (`Frame.checkPermArray`); its own check, AST__BADIN, which C did not have, is replaced by C's.
+
+### A FrameSet read from a dump whose Frames, nodes or Mappings do not fit
+
+- C: at `3d3f255f` `astLoadFrameSet` allocated its arrays at the sizes the counts gave and stored the node, link, variants, Base and Current indices without checking them.
+  Since `6716f499` and `14ffe4a9` it reads the Frames and Mappings one at a time, to the first that is missing (AST__LDERR, "The Frame is missing from the FrameSet read."), checks their classes, and refuses with AST__FRSIN an index out of range ("a Frame, node, variants or Base/Current index is out of range."), links that form a loop, and Mappings that disagree with each other or with the Frames on the number of coordinates at a node; `GetVarFrm` refuses a chain of mirrored Frames that loops, with AST__FRSIN, and `ValidateFrameIndex` a Base or Current index outside the Frames, with AST__FRMIN.
+- Rust: as C.
+- Java: as C (`FrameSet(NativeNode)`, `FrameSet.getVarFrm`, `FrameSet.validateFrameIndex`); its own checks, AST__BADIN, which C did not have, are replaced by C's.
 
 ### TimeFrame date formatting with a Unit that is not a time
 
@@ -933,9 +1008,9 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### A FluxFrame dump whose `SpcFr` is not a SpecFrame
 
-- C: `astLoadFluxFrame` keeps whatever Object `SpcFr` holds.
-- Rust: keeps it only if it is a SpecFrame, and ignores any other.
-- Java: refuses it with AST__LDERR, since a FluxFrame here holds only a SpecFrame.
+- C: at `3d3f255f` `astLoadFluxFrame` kept whatever Object `SpcFr` held; since `1e1ae0fe` it refuses one that is not a SpecFrame with AST__LDERR (`astCheckLoaded`, object.c).
+- Rust: as C.
+- Java: as C.
 
 ### The comment of a FluxFrame's SFCBRW units in a dump
 
@@ -945,9 +1020,10 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### A SpecFluxFrame dump whose components are not a SpecFrame and a FluxFrame
 
-- C: `astLoadSpecFluxFrame` loads the CmpFrame and keeps whatever Frames `FrameA` and `FrameB` hold, which `GetSpecFrame` and `GetFluxFrame` (specfluxframe.c) later cast to a SpecFrame and a FluxFrame.
-- Rust: refuses them with AST__LDERR.
-- Java: as Rust.
+- C: at `3d3f255f` `astLoadSpecFluxFrame` loaded the CmpFrame and kept whatever Frames `FrameA` and `FrameB` held, which `GetSpecFrame` and `GetFluxFrame` (specfluxframe.c) later cast to a SpecFrame and a FluxFrame.
+  Since `2572667b` it refuses others with AST__LDERR (`astCheckLoaded`, "The first component Frame read for a SpecFluxFrame is a Frame, which is not a SpecFrame.").
+- Rust: as C.
+- Java: as C.
 
 ### The default Title of a SpecFluxFrame
 
@@ -1011,15 +1087,18 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### A Region read from a dump with an uncertainty or Frame of another class
 
-- C: region.c `astLoadRegion` reads the `Unc`, `Frm` and `FrmSet` items with `astReadObject` and uses them as a Region, a Frame and a FrameSet without checking their classes, so a corrupt dump holding an Object of another class there is used as one of those. **C bug.**
-- Rust: reads each with the reader of its class (`serial/mod.rs`).
-- Java: `AST__REGIN`, naming the class found and the class needed, in the words of the loader's other errors (`Region` loader).
+- C: at `3d3f255f` region.c `astLoadRegion` read the `Unc`, `Frm` and `FrmSet` items with `astReadObject` and used them as a Region, a Frame and a FrameSet without checking their classes, so a corrupt dump holding an Object of another class there was used as one of those. **C bug**, fixed in `8078ddd8`.
+  Since then each is checked with `astCheckLoaded` (AST__LDERR, "The Frame read for a Circle is a UnitMap, which is not a Frame."), the uncertainty must have the axes of the base Frame, `astSetRegFS` refuses a Frame without an axis for each coordinate of the points (AST__REGIN), and each class checks the points it needs (`astCheckLoadedPoints`: Box, Circle and Interval two, Ellipse three on two axes, Polygon at least one on two axes, PointList at least one), and Prism, CmpRegion and Stc their component Regions and their axes, and CmpRegion its operator.
+- Rust: as C.
+- Java: as C.
 
 ### A value in the Frame part of a Region's dump that needs the current Frame
 
-- C: region.c `astLoadRegion` loads the Frame part of the description, which describes the current Frame, before it reads the FrameSet, so a value in that part whose loading asks for the number of axes (region.c `GetNaxes`, which asks the FrameSet) reads the FrameSet before it exists. **C bug.**
+- C: region.c `astLoadRegion` loads the Frame part of the description, which describes the current Frame, before it reads the FrameSet.
+  At `3d3f255f` a System value in that part was looked up in the FrameSet before it existed. **C bug**, fixed in `8078ddd8`: `SystemCode` (region.c) recognises no System while there is no FrameSet, so the load fails with AST__ATTIN, "Invalid System description".
+  frameset.c is unchanged: a FrameSet's System value there is looked up in a current Frame that does not exist, which `ValidateFrameIndex` reports as AST__FRMIN ("Invalid or corrupt FrameSet - the Current Frame index (0) is outside the range 1 to 0.") before the AST__ATTIN.
 - Rust: not examined.
-- Java: `AST__BADIN`, saying that the current Frame has not yet been read (`Region.getNaxes`); a dump that C writes holds no such value.
+- Java: as C for a System or AlignSystem value (`Region.systemCode`, `FrameSet.validateFrameIndex`); any other value that asks a Region for its axes before its FrameSet is read is AST__BADIN, saying that the current Frame has not yet been read (`Region.getNaxes`), which no dump C writes holds.
 
 ### The grid over an unbounded Region (`RegGrid`)
 
@@ -1065,9 +1144,10 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### An Stc dump without its Region or an AstroCoords element
 
-- C: stc.c `astLoadStc` stores a null pointer for a missing `Region` or `Coord<n>` item and reports no error; with no `Region`, the load then dereferences it (`astRegDummyFS`) and crashes unless the Stc was itself written without its Frame, and with a missing `Coord<n>`, the load succeeds and `astGetStcCoord` crashes copying the null KeyMap (probed: SIGSEGV in each). **C bug.**
-- Rust: `AST__LDERR` for either.
-- Java: `AST__LDERR` for either (`Stc(NativeNode)`; `StcProbeTest`).
+- C: at `3d3f255f` stc.c `astLoadStc` stored a null pointer for a missing `Region` or `Coord<n>` item and reported no error; the load or a later `astGetStcCoord` then crashed. **C bug**, fixed in `8078ddd8`.
+  Since then each must be there and be of its class (AST__LDERR, "The encapsulated Region is missing from the StcSearchLocation read."), the Region must have the Stc's axes, the AstroCoords elements are read one at a time, and a Region in one must be a Region; an StcObsDataLocation's observatory position must be a PointList (`1e1ae0fe`).
+- Rust: as C.
+- Java: as C (`Stc(NativeNode)`, `StcObsDataLocation(NativeNode)`; `StcProbeTest`).
 
 ### An Stc of the abstract class Stc
 
@@ -1246,9 +1326,10 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### A Polygon with a bad vertex read from a dump
 
-- C: `astInitPolygon` rejects a bad vertex, but `astLoadPolygon` does not check, and `Cache` then reads the length of the edge `astLineDef` could not describe, through a null pointer. **C bug.**
-- Rust: reports `AST__INTER` when the edges are described.
-- Java: as Rust (`Polygon.cache`).
+- C: `astInitPolygon` rejects a bad vertex; at `3d3f255f` `astLoadPolygon` did not check, and `Cache` then read the length of the edge `astLineDef` could not describe, through a null pointer. **C bug**, fixed in `aa29054e`.
+  Since then the loader refuses a bad vertex (AST__LDERR, "Vertex number 1 of the Polygon read has an undefined value on axis 2."), and `Cache` reports AST__BADIN ("Vertex number 1 or its neighbour has an undefined axis value.") rather than use an edge it cannot describe.
+- Rust: as C.
+- Java: as C (`Polygon(NativeNode)`, `Polygon.cache`).
 
 ### The line across an edge that never reaches its length (`Polywidth`)
 

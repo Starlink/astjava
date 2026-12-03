@@ -51,25 +51,8 @@ public class SpecFluxFrame extends CmpFrame {
     SpecFluxFrame(NativeNode node) {
         super(node);
         node.section("SpecFluxFrame");
-        checkLoadedComponents(this);
-    }
-
-    /**
-     * Checks that a loaded SpecFluxFrame holds a SpecFrame and a FluxFrame. C keeps components of
-     * any class; here they must be the classes this class reads them as.
-     *
-     * @throws AstException with status {@code AST__LDERR} if they are not
-     */
-    private static void checkLoadedComponents(SpecFluxFrame sff) {
-        Frame frame1 = sff.firstFrame();
-        Frame frame2 = sff.secondFrame();
-        if (!(frame1 instanceof SpecFrame) || !(frame2 instanceof FluxFrame)) {
-            throw Ast.err(
-                    AstException.AST__LDERR,
-                    "astLoadSpecFluxFrame(SpecFluxFrame): The components of a SpecFluxFrame are a "
-                            + frame1.astClass() + " and a " + frame2.astClass()
-                            + ", not a SpecFrame and a FluxFrame.");
-        }
+        checkLoaded(firstFrame(), SpecFrame.class, true, node.className, "first component Frame");
+        checkLoaded(secondFrame(), FluxFrame.class, true, node.className, "second component Frame");
     }
 
     @Override

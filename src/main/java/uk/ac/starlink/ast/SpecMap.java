@@ -272,7 +272,7 @@ public class SpecMap extends Mapping {
      * correction factor included, as written, a missing value being {@link #AST__BAD}.
      *
      * @throws AstException with status {@code AST__BADIN} if a conversion's string is missing or
-     *     names no conversion
+     *     names no conversion, or {@code AST__LDERR} if the SpecMap does not have one input and one output, or three of each
      */
     SpecMap(NativeNode node) {
         super(node);
@@ -299,6 +299,9 @@ public class SpecMap extends Mapping {
             }
             steps.add(new Step(cvt, args));
         }
+        // A SpecMap has one input and one output, or three of each.
+        int ncoord = loadedNin() == 3 ? 3 : 1;
+        checkLoadedCoords(node.className, ncoord, ncoord);
     }
 
     /** The letter that follows a conversion's key for argument {@code i}, C's {@code ALPHABET}. */

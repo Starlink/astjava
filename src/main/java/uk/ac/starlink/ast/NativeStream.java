@@ -230,8 +230,12 @@ final class NativeStream {
     /**
      * C's {@code Unquote}: removes the quotes of each quoted string, turning a doubled quote
      * within one into a single quote.
+     *
+     * @param s the text
+     * @param unmatched receives, in its first element, whether a quoted string is not closed, which
+     *     C reports as an error; may be null
      */
-    static String unquote(String s) {
+    static String unquote(String s, boolean[] unmatched) {
         StringBuilder out = new StringBuilder(s.length());
         boolean quoted = false;
         int i = 0;
@@ -248,6 +252,9 @@ final class NativeStream {
                 quoted = false;
             }
             i++;
+        }
+        if (unmatched != null) {
+            unmatched[0] = quoted;
         }
         return out.toString();
     }
@@ -562,9 +569,16 @@ final class NativeStream {
                     String key = line.substring(0, m[0]);
                     String name = key.toLowerCase(Locale.ROOT);
                     String value = line.substring(m[1]);
-                    return value.isEmpty()
-                            ? new Datum(name, null, key, null, comment)
-                            : new Datum(name, unquote(value), key, NativeReader.parseScalarValue(value), comment);
+                    if (value.isEmpty()) {
+                        return new Datum(name, null, key, null, comment);
+                    }
+                    boolean[] unmatched = new boolean[1];
+                    String text = unquote(value, unmatched);
+                    if (unmatched[0]) {
+                        // channel.c Unquote
+                        throw error(AstException.AST__UNMQT, "Unmatched quotes in input data: " + text + ".");
+                    }
+                    return new Datum(name, text, key, NativeReader.parseScalarValue(value), comment);
                 }
             }
             String begin = matchKeyword(line, "begin");
@@ -721,7 +735,12 @@ final class NativeStream {
             events.add(Event.clear(values, data.mark()));
         }
         if (!endOfObject) {
-            // channel.c:2663
+            // C's Read checks for the End once the class loaders have run (channel.c:2663), so an
+            // error a loader raises from what was read comes first. A class this library cannot
+            // load raises none here.
+            if (ObjectRegistry.isRegistered(objClass)) {
+                ObjectRegistry.load(node);
+            }
             throw error(AstException.AST__BADIN, "Unexpected end of input (missing end of " + objClass + ").");
         }
         return events;

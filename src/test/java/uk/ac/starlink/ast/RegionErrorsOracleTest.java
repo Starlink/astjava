@@ -108,7 +108,8 @@ class RegionErrorsOracleTest {
                 () -> ChannelText.read(value("LOAD_NCOORD_DUMP").textValue()));
         assertEquals(value("LOAD_NCOORD").intValue(), e.getStatus());
         assertEquals(
-                "astLoadRegion(Box): Corrupt Box contains  incorrect number of coordinate values per point (3).",
+                "astSetRegFS(Box): The Box is defined by points with 3 coordinate value(s), so it cannot be given a"
+                        + " Frame with 2 axes.",
                 e.getMsgText().split("\n", -1)[0]);
         checks++;
 

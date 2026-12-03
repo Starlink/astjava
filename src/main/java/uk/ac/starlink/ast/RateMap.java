@@ -101,7 +101,8 @@ public class RateMap extends Mapping {
      * {@code IIn} and {@code IOut} (zero if absent) and the encapsulated Mapping {@code Map}.
      *
      * @throws AstException with status {@code AST__LDERR} if the Mapping is missing or is not a
-     *     Mapping
+     *     Mapping, an axis index selects no input or output of it, or the RateMap does not have its
+     *     inputs and one output
      */
     RateMap(NativeNode node) {
         super(node);
@@ -109,17 +110,25 @@ public class RateMap extends Mapping {
         invert = part.readInt("Inv", 0) != 0;
         iin = part.readInt("IIn", 0);
         iout = part.readInt("IOut", 0);
-        NativeNode desc = part.readObject("Map");
-        if (desc == null) {
-            throw Ast.err(AstException.AST__LDERR, "astLoadRateMap(RateMap): The Mapping Map is missing.");
-        }
-        AstObject obj = ObjectRegistry.loadNested(desc, "Map");
-        if (!(obj instanceof Mapping)) {
+        String name = node.className;
+        map = checkLoadedMap(part.loadObject("Map"), name, "encapsulated Mapping");
+        // The axis indices select an input and an output of the Mapping, as when a RateMap is
+        // constructed, and the RateMap has the Mapping's inputs and one output.
+        int nin = loadedComponentNin(map, invert);
+        int nout = loadedComponentNout(map, invert);
+        if (iin < 0 || iin >= nin) {
             throw Ast.err(
                     AstException.AST__LDERR,
-                    "astLoadRateMap(RateMap): The component Map is a " + obj.astClass() + ", not a Mapping.");
+                    "astLoad(" + name + "): The input axis (" + (iin + 1) + ") read for a " + name
+                            + " is out of range - it should be in the range 1 to " + nin + ".");
         }
-        map = (Mapping) obj;
+        if (iout < 0 || iout >= nout) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoad(" + name + "): The output axis (" + (iout + 1) + ") read for a " + name
+                            + " is out of range - it should be in the range 1 to " + nout + ".");
+        }
+        checkLoadedCoords(name, nin, 1);
     }
 
     @Override

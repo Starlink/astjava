@@ -92,12 +92,12 @@ class FrameLoadTest {
      */
     @Test
     void legacyObserverKeysAreRead() {
-        String spec = "Begin SpecFrame\n Naxes = 1\n Domain = \"SPECTRUM\"\n System = \"FREQ\"\n "
+        String spec = "Begin SpecFrame\n Naxes = 1\n Domain = \"SPECTRUM\"\n System = \"FREQ\"\n IsA Frame\n "
                 + "GeoLat = 0.3\n GeoLon = 1.2\nEnd SpecFrame\n";
         Frame s = (Frame) ChannelText.read(spec);
         assertEquals(0.3, s.getObsLatValue());
         assertEquals(1.2, s.getObsLonValue());
-        String time = "Begin TimeFrame\n Naxes = 1\n Domain = \"TIME\"\n System = \"MJD\"\n "
+        String time = "Begin TimeFrame\n Naxes = 1\n Domain = \"TIME\"\n System = \"MJD\"\n IsA Frame\n "
                 + "ClLat = -0.4\n ClLon = 2.5\nEnd TimeFrame\n";
         Frame t = (Frame) ChannelText.read(time);
         assertEquals(-0.4, t.getObsLatValue());

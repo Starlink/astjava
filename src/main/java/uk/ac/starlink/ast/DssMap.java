@@ -102,7 +102,8 @@ public class DssMap extends Mapping {
      * parameters, PPO3, PPO6 and the first 13 plate solution coefficients on each axis must be
      * present; the other coefficients default to zero.
      *
-     * @throws AstException with status {@code AST__RDERR} if a required item is missing
+     * @throws AstException with status {@code AST__RDERR} if a required item is missing, or {@code
+     *     AST__LDERR} if the DssMap does not have two inputs and two outputs
      */
     DssMap(NativeNode node) {
         super(node);
@@ -124,6 +125,7 @@ public class DssMap extends Mapping {
         }
         readCoefficients(part, "AMDX", "X", amdXCoeff);
         readCoefficients(part, "AMDY", "Y", amdYCoeff);
+        checkLoadedCoords(node.className, 2, 2);
     }
 
     /**

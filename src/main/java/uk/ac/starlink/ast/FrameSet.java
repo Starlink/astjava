@@ -170,8 +170,8 @@ public class FrameSet extends Frame {
      *
      * @param node the description
      * @throws AstException with status {@code AST__LDERR} if a Frame or Mapping is missing or of
-     *     the wrong class, or {@code AST__BADIN} if the Frame and node indices do not describe a
-     *     FrameSet
+     *     the wrong class, or {@code AST__FRSIN} if the Frames, nodes and Mappings do not describe
+     *     a FrameSet
      */
     FrameSet(NativeNode node) {
         super(node);
@@ -184,24 +184,25 @@ public class FrameSet extends Frame {
         if (nnode < 1) {
             nnode = 1;
         }
-        // The arrays grow as the Frames and Mappings are read, rather than being made at the size
-        // the counts give, so that a count larger than the description supports ends at the first
-        // missing Object instead of in an allocation of that size.
+        // A description holds every Frame and Mapping, so each is read in turn, to the first that
+        // is missing, and the arrays grow as they are read, so that they are never larger than the
+        // description justifies.
+        String name = node.className;
         List<Frame> frameList = new ArrayList<>();
         List<Integer> nodeList = new ArrayList<>();
         List<Integer> varfrmList = new ArrayList<>();
         for (int ifr = 1; ifr <= nframe; ifr++) {
-            frameList.add((Frame) loadPart(part, "Frm" + ifr, Frame.class));
-            nodeList.add(part.readInt("Nod" + ifr, ifr) - 1);
+            frameList.add(checkLoaded(part.loadObject("Frm" + ifr), Frame.class, true, name, "Frame"));
+            nodeList.add(loadedIndex(part.readInt("Nod" + ifr, ifr)));
             varfrmList.add(part.readInt("VFr" + ifr, 0));
         }
         List<Integer> linkList = new ArrayList<>();
         List<Integer> invertList = new ArrayList<>();
         List<Mapping> mapList = new ArrayList<>();
         for (int inode = 1; inode < nnode; inode++) {
-            linkList.add(part.readInt("Lnk" + (inode + 1), 0) - 1);
-            invertList.add(part.readInt("Inv" + (inode + 1), 0));
-            mapList.add((Mapping) loadPart(part, "Map" + (inode + 1), Mapping.class));
+            mapList.add(checkLoadedMap(part.loadObject("Map" + (inode + 1)), name, "Mapping"));
+            linkList.add(loadedIndex(part.readInt("Lnk" + (inode + 1), 0)));
+            invertList.add(part.readInt("Inv" + (inode + 1), 0) != 0 ? 1 : 0);
         }
         frames = frameList.toArray(new Frame[0]);
         nodes = toIntArray(nodeList);
@@ -217,7 +218,7 @@ public class FrameSet extends Frame {
         if (current < 1) {
             current = UNSET;
         }
-        checkLoaded();
+        checkLoadedGraph(name);
     }
 
     private static int[] toIntArray(List<Integer> list) {
@@ -229,66 +230,87 @@ public class FrameSet extends Frame {
     }
 
     /**
-     * Checks that the Frame and node indices a FrameSet's description gives describe a FrameSet:
-     * at least one Frame, Base and Current Frame indices within the Frames, each Frame on a node,
-     * each variants Frame index naming a Frame or none, and the nodes linked in a tree whose root is
-     * the first node. C's loader (frameset.c {@code astLoadFrameSet}) makes none of these checks,
-     * and a FrameSet that fails one makes C read or write beyond its arrays or recurse without end;
-     * this check has no counterpart in C.
+     * Checks the graph of a FrameSet read from a description before any of it is used as an index,
+     * as C's {@code astLoadFrameSet} does: there is a Frame; each Frame is at a node and mirrors the
+     * variants of no Frame or of one that exists; each node but the first is derived from a node;
+     * Base and Current are unset or a Frame; the nodes form a tree with the first at its root, so
+     * that following the links from any node leads to it; and the Mappings agree with each other,
+     * and with the Frames at each node, on the number of coordinates there.
      *
-     * @throws AstException with status {@code AST__BADIN} if a check fails
+     * @param name the class being loaded, for messages
+     * @throws AstException with status {@code AST__FRSIN} if they do not
      */
-    private void checkLoaded() {
-        if (nframe < 1) {
-            throw Ast.err(AstException.AST__BADIN, "astLoadFrameSet(FrameSet): The FrameSet holds no Frames.");
-        }
-        checkIndex(base, 1, nframe, "The base Frame index");
-        checkIndex(current, 1, nframe, "The current Frame index");
-        for (int ifr = 1; ifr <= nframe; ifr++) {
-            checkIndex(nodes[ifr - 1] + 1, 1, nnode, "The node index of Frame " + ifr);
-            checkIndex(varfrms[ifr - 1], 0, nframe, "The variants Frame index of Frame " + ifr);
-        }
-        for (int inode = 1; inode < nnode; inode++) {
-            checkIndex(
-                    links[inode - 1] + 1,
-                    1,
-                    nnode,
-                    "The index of the node from which node " + (inode + 1) + " is derived");
-            int steps = 0;
-            for (int n = inode; n != 0; n = links[n - 1]) {
-                if (++steps > nnode) {
-                    throw Ast.err(
-                            AstException.AST__BADIN,
-                            "astLoadFrameSet(FrameSet): Node " + (inode + 1) + " is not derived from node 1.");
-                }
+    private void checkLoadedGraph(String name) {
+        String pre = "astLoadFrameSet(" + astClass() + "): Invalid or corrupt FrameSet read from the dump - ";
+        boolean ok = nframe >= 1;
+        for (int ifr = 0; ok && ifr < nframe; ifr++) {
+            if (nodes[ifr] < 0 || nodes[ifr] >= nnode || varfrms[ifr] < 0 || varfrms[ifr] > nframe) {
+                ok = false;
             }
         }
-    }
-
-    /** Checks an index read by the loader, {@link #UNSET} being allowed. */
-    private static void checkIndex(int index, int lo, int hi, String what) {
-        if (index != UNSET && (index < lo || index > hi)) {
+        for (int inode = 1; ok && inode < nnode; inode++) {
+            if (links[inode - 1] < 0 || links[inode - 1] >= nnode) {
+                ok = false;
+            }
+        }
+        if (ok && base != UNSET && (base < 1 || base > nframe)) {
+            ok = false;
+        }
+        if (ok && current != UNSET && (current < 1 || current > nframe)) {
+            ok = false;
+        }
+        if (!ok) {
             throw Ast.err(
-                    AstException.AST__BADIN,
-                    "astLoadFrameSet(FrameSet): " + what + " (" + index + ") is invalid - it should be in the range "
-                            + lo + " to " + hi + ".");
+                    AstException.AST__FRSIN, pre + "a Frame, node, variants or Base/Current index is out of range.");
         }
-    }
-
-    /** The Object of class {@code cls} that item {@code key} of a FrameSet's description holds. */
-    private static AstObject loadPart(NativeNode part, String key, Class<?> cls) {
-        NativeNode desc = part.readObject(key);
-        if (desc == null) {
-            throw Ast.err(AstException.AST__LDERR, "astLoadFrameSet(FrameSet): The object " + key + " is missing.");
+        // Following the links from a node that does not reach the first node takes more steps than
+        // there are nodes.
+        boolean[] reaches = new boolean[nnode];
+        reaches[0] = true;
+        for (int inode = 1; inode < nnode; inode++) {
+            int jnode = inode;
+            for (int nstep = 0; !reaches[jnode] && nstep < nnode; nstep++) {
+                jnode = links[jnode - 1];
+            }
+            if (!reaches[jnode]) {
+                throw Ast.err(AstException.AST__FRSIN, pre + "the links between its nodes form a loop.");
+            }
+            for (jnode = inode; !reaches[jnode]; jnode = links[jnode - 1]) {
+                reaches[jnode] = true;
+            }
         }
-        AstObject obj = ObjectRegistry.loadNested(desc, key);
-        if (!cls.isInstance(obj)) {
-            throw Ast.err(
-                    AstException.AST__LDERR,
-                    "astLoadFrameSet(FrameSet): The object " + key + " is a " + obj.astClass() + ", not a "
-                            + cls.getSimpleName() + ".");
+        // The number of coordinates at each node, which the Mapping to or from it fixes, or -1.
+        int[] ncoord = new int[nnode];
+        Arrays.fill(ncoord, -1);
+        for (int inode = 1; inode < nnode; inode++) {
+            Mapping map = checkLoadedMap(maps[inode - 1], name, "Mapping");
+            int nin = loadedComponentNin(map, inverts[inode - 1] != 0);
+            int nout = loadedComponentNout(map, inverts[inode - 1] != 0);
+            int jnode = links[inode - 1];
+            if (ncoord[jnode] == -1) {
+                ncoord[jnode] = nin;
+            }
+            if (ncoord[inode] == -1) {
+                ncoord[inode] = nout;
+            }
+            if (ncoord[jnode] != nin || ncoord[inode] != nout) {
+                throw Ast.err(
+                        AstException.AST__FRSIN,
+                        pre + "the Mapping for node " + (inode + 1) + " has " + nin + " inputs and " + nout
+                                + " outputs, which the other Mappings do not allow.");
+            }
         }
-        return obj;
+        for (int ifr = 0; ifr < nframe; ifr++) {
+            int nin = ncoord[nodes[ifr]];
+            int nout = frames[ifr].getNaxes();
+            if (nin != -1 && nin != nout) {
+                throw Ast.err(
+                        AstException.AST__FRSIN,
+                        pre + "Frame " + (ifr + 1) + " has " + nout
+                                + " axes but the Mappings that connect it to the other Frames need it to have " + nin
+                                + ".");
+            }
+        }
     }
 
     @Override
@@ -519,15 +541,22 @@ public class FrameSet extends Frame {
 
     /**
      * Checks a Frame index and turns {@link #AST__BASE} and {@link #AST__CURRENT} into the index
-     * they select (C's {@code astValidateFrameIndex}).
+     * they select (C's {@code astValidateFrameIndex}). The index the Base or Current attribute
+     * gives is checked too, which guards against a FrameSet whose Frames have not yet been read.
      *
      * @throws AstException with status {@code AST__FRMIN} if the index is not that of a Frame
      */
     int validateFrameIndex(int iframe, String method) {
-        if (iframe == AST__BASE) {
-            return getBase();
-        } else if (iframe == AST__CURRENT) {
-            return getCurrent();
+        if (iframe == AST__BASE || iframe == AST__CURRENT) {
+            int result = iframe == AST__BASE ? getBase() : getCurrent();
+            if (result < 1 || result > nframe) {
+                throw Ast.err(
+                        AstException.AST__FRMIN,
+                        method + "(" + astClass() + "): Invalid or corrupt FrameSet - the "
+                                + (iframe == AST__BASE ? "Base" : "Current") + " Frame index (" + result
+                                + ") is outside the range 1 to " + nframe + ".");
+            }
+            return result;
         }
         if (iframe < 1 || iframe > nframe) {
             throw Ast.err(
@@ -540,17 +569,7 @@ public class FrameSet extends Frame {
 
     /** The current Frame, not marked as shared. */
     private Frame currentFrame() {
-        if (frames == null) {
-            // Only while the Frame part of a description is loaded, before the Frames are read,
-            // when that part holds a value whose loading asks the current Frame (such as System).
-            // C's loader then reads the Frame array before it exists and crashes; this check has
-            // no counterpart in C.
-            throw Ast.err(
-                    AstException.AST__BADIN,
-                    "astLoadFrameSet(FrameSet): The Frame part of the description holds a value that needs the "
-                            + "current Frame, which has not yet been read.");
-        }
-        return frames[getCurrent() - 1];
+        return frames[validateFrameIndex(AST__CURRENT, "astGetFrame") - 1];
     }
 
     /**
@@ -1431,17 +1450,24 @@ public class FrameSet extends Frame {
      * The Frame, numbered from 1, whose variant Mappings Frame {@code iframe} uses, following the
      * chain of Frames that mirror others (C's {@code GetVarFrm}).
      *
-     * @throws AstException with status {@code AST__INTER} if a Frame mirrors itself
+     * <p>A valid chain visits each Frame at most once, so a step to no Frame, or more steps than
+     * there are Frames, which only a cycle in a FrameSet read from a corrupt description can give,
+     * is an error.
+     *
+     * @throws AstException with status {@code AST__FRSIN} if the chain is not valid
      */
     private int getVarFrm(int iframe) {
         int result = iframe;
+        int nstep = 0;
         while (varfrms[result - 1] > 0) {
-            if (varfrms[result - 1] == result) {
+            int next = varfrms[result - 1];
+            if (next == result || next < 1 || next > nframe || ++nstep > nframe) {
                 throw Ast.err(
-                        AstException.AST__INTER,
-                        "GetVarFrm(FrameSet): FrameSet is corrupt (internal programming error).");
+                        AstException.AST__FRSIN,
+                        "astGetVarFrm(" + astClass() + "): Invalid or corrupt FrameSet - the chain of mirrored"
+                                + " Frames is not valid.");
             }
-            result = varfrms[result - 1];
+            result = next;
         }
         return result;
     }

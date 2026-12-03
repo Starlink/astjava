@@ -1,5 +1,7 @@
 package uk.ac.starlink.ast;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -229,75 +231,48 @@ public abstract class Stc extends Region {
      * Frame.
      *
      * @throws AstException with status {@code AST__LDERR} if the encapsulated Region or an
-     *     AstroCoords element is missing or of the wrong class, or an AstroCoords element holds
-     *     something other than a Region under a key that may hold one; C stores a null for a
-     *     missing item, and its load or later use then fails
+     *     AstroCoords element is missing or of the wrong class, the encapsulated Region does not
+     *     have the axes of the Stc, or an AstroCoords element holds something other than a Region
+     *     under a key that may hold one
      */
     Stc(NativeNode node) {
         super(node);
         NativeNode part = node.section("Stc");
-        String pre = "astLoadStc(" + astClass() + "): ";
-        NativeNode desc = part.readObject("Region");
-        if (desc == null) {
-            throw Ast.err(AstException.AST__LDERR, pre + "The encapsulated Region is missing.");
-        }
-        AstObject obj = ObjectRegistry.loadNested(desc, "Region");
-        if (!(obj instanceof Region)) {
+        String name = node.className;
+        region = checkLoaded(part.loadObject("Region"), Region.class, true, name, "encapsulated Region");
+        // The encapsulated Region is defined in the base Frame of the Stc.
+        if (region.getNaxes() != baseNaxes()) {
             throw Ast.err(
                     AstException.AST__LDERR,
-                    pre + "The encapsulated Region is a " + obj.astClass() + ", not a Region.");
+                    "astLoadStc(" + name + "): The Region encapsulated by the " + name + " read has "
+                            + region.getNaxes() + " axes, but the " + name + " has " + baseNaxes() + ".");
         }
-        region = (Region) obj;
         Frame f1 = baseFrame();
         boolean dummy = regDummyFS();
         if (!dummy && region.regDummyFS()) {
             region.setRegFS(f1);
         }
+        // The description holds every AstroCoords element, so they are read until the first that
+        // is missing, and the array holds only those read.
         int ncoord = Math.max(part.readInt("Ncoord", 0), 0);
-        coords = new KeyMap[ncoord];
+        List<KeyMap> read = new ArrayList<>();
         for (int ico = 1; ico <= ncoord; ico++) {
-            String key = "Coord" + ico;
-            desc = part.readObject(key);
-            if (desc == null) {
-                throw Ast.err(AstException.AST__LDERR, pre + "The AstroCoords element " + key + " is missing.");
-            }
-            obj = ObjectRegistry.loadNested(desc, key);
-            if (!(obj instanceof KeyMap)) {
-                throw Ast.err(
-                        AstException.AST__LDERR,
-                        pre + "The AstroCoords element " + key + " is a " + obj.astClass() + ", not a KeyMap.");
-            }
-            KeyMap km = (KeyMap) obj;
-            coords[ico - 1] = km;
+            KeyMap km = checkLoaded(part.loadObject("Coord" + ico), KeyMap.class, true, name, "AstroCoords KeyMap");
+            read.add(km);
             if (!dummy) {
                 for (int ikey = 0; ikey < REG_KEYS.length; ikey++) {
-                    Region creg = coordRegion(km, REG_KEYS[ikey]);
-                    if (creg != null && creg.regDummyFS()) {
-                        creg.setRegFS(f1);
-                        km.mapPut0A(REG_KEYS[ikey], creg, REG_COMMENTS[ikey]);
+                    AstObject[] out = new AstObject[1];
+                    if (km.mapGet0A(REG_KEYS[ikey], out)) {
+                        Region creg = checkLoaded(out[0], Region.class, true, name, "Region in an AstroCoords KeyMap");
+                        if (creg.regDummyFS()) {
+                            creg.setRegFS(f1);
+                            km.mapPut0A(REG_KEYS[ikey], creg, REG_COMMENTS[ikey]);
+                        }
                     }
                 }
             }
         }
-    }
-
-    /**
-     * The Region {@code km} holds under {@code key}, the KeyMap's own, or null if it holds none.
-     *
-     * @throws AstException with status {@code AST__LDERR} if it holds an Object that is not a
-     *     Region, which C would go on to use as one
-     */
-    private static Region coordRegion(KeyMap km, String key) {
-        AstObject[] out = new AstObject[1];
-        if (!km.mapGet0A(key, out) || out[0] == null) {
-            return null;
-        }
-        if (!(out[0] instanceof Region)) {
-            throw Ast.err(
-                    AstException.AST__LDERR,
-                    "astLoadStc: The AstroCoords \"" + key + "\" value is a " + out[0].astClass() + ", not a Region.");
-        }
-        return (Region) out[0];
+        coords = read.toArray(new KeyMap[0]);
     }
 
     /**

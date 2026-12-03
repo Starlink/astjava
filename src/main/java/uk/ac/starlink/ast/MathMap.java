@@ -1,6 +1,8 @@
 package uk.ac.starlink.ast;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Java interface to the AST MathMap class - transform coordinates using mathematical expressions.
@@ -272,27 +274,38 @@ public class MathMap extends Mapping {
     /**
      * Loads a MathMap from its description, as C's {@code astLoadMathMap} does: the numbers of
      * forward and inverse functions (defaults the numbers of outputs and inputs of the MathMap as
-     * created), each function (default empty), SimpFI and SimpIF, each re-applied through its
-     * setter when set, and the Seed when the {@code Seeded} item says it was set, an unpredictable
-     * default otherwise. The functions are then compiled. A description with fewer functions than
-     * the MathMap's outputs or inputs is refused as the constructor refuses it.
+     * created), each function, SimpFI and SimpIF, each re-applied through its setter when set, and
+     * the Seed when the {@code Seeded} item says it was set, an unpredictable default otherwise.
+     * The functions are then compiled.
+     *
+     * @throws AstException with status {@code AST__LDERR} if there are fewer forward functions than
+     *     outputs or fewer inverse functions than inputs, or a function is missing, or the error of
+     *     compiling a function
      */
     MathMap(NativeNode node) {
         super(node);
         NativeNode part = node.section("MathMap");
         int nin = createdNin();
         int nout = createdNout();
+        String name = node.className;
         int nfwd = part.readInt("Nfwd", nout);
         int ninv = part.readInt("Ninv", nin);
-        checkCounts("astLoadMathMap", "MathMap", nin, nout, nfwd, ninv);
-        fwdfun = new String[nfwd];
-        for (int ifun = 0; ifun < nfwd; ifun++) {
-            fwdfun[ifun] = part.readString("Fwd" + (ifun + 1), "");
+        // There is a forward function for each output and an inverse function for each input, as
+        // the constructor requires.
+        if (nfwd < nout) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoadMathMap(" + name + "): Too few forward transformation functions (" + nfwd + ") read for a "
+                            + name + " - at least " + nout + " are needed.");
         }
-        invfun = new String[ninv];
-        for (int ifun = 0; ifun < ninv; ifun++) {
-            invfun[ifun] = part.readString("Inv" + (ifun + 1), "");
+        if (ninv < nin) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoadMathMap(" + name + "): Too few inverse transformation functions (" + ninv + ") read for a "
+                            + name + " - at least " + nin + " are needed.");
         }
+        fwdfun = loadFunctions(part, name, "Fwd", "forward", nfwd);
+        invfun = loadFunctions(part, name, "Inv", "inverse", ninv);
         simpFiFlag = part.readInt("SimpFI", UNSET);
         if (simpFiFlag != UNSET) {
             storeSimpFI(simpFiFlag);
@@ -308,7 +321,30 @@ public class MathMap extends Mapping {
         } else {
             rcontext = new MathMapRandom();
         }
-        compiled = MathMapParser.compileMapping("astLoadMathMap", "MathMap", nin, nout, fwdfun, invfun);
+        compiled = MathMapParser.compileMapping("astLoadMathMap", name, nin, nout, fwdfun, invfun);
+    }
+
+    /**
+     * The transformation functions {@code <prefix>1} to {@code <prefix><nfun>} of a MathMap's
+     * description, as C's {@code LoadFunctions} (mathmap.c) reads them: one at a time, the array
+     * growing as each is read, so that it is never larger than the description justifies.
+     *
+     * @throws AstException with status {@code AST__LDERR} if one is missing, since a MathMap's
+     *     description holds every function
+     */
+    private static String[] loadFunctions(NativeNode part, String name, String prefix, String dir, int nfun) {
+        List<String> read = new ArrayList<>();
+        for (int ifun = 0; ifun < nfun; ifun++) {
+            String fun = part.getStringIfSet(prefix + (ifun + 1));
+            if (fun == null) {
+                throw Ast.err(
+                        AstException.AST__LDERR,
+                        "astLoadMathMap(" + name + "): The " + dir + " transformation function number " + (ifun + 1)
+                                + " of the " + nfun + " expected was not found.");
+            }
+            read.add(fun);
+        }
+        return read.toArray(new String[0]);
     }
 
     @Override

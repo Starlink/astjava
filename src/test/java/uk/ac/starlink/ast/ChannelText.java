@@ -26,6 +26,22 @@ final class ChannelText {
     }
 
     /**
+     * The text C's {@code astToString} (object.c) gives for {@code obj}: what a Channel with
+     * Comment=0, Full=-1 and Indent=0 writes, each line ending with a newline.
+     */
+    static String toCString(AstObject obj) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try {
+            Channel ch = new Channel(null, out);
+            ch.set("Comment=0,Full=-1,Indent=0");
+            ch.write(obj);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    /**
      * A Channel reading {@code text}, with the transformation functions the C test programs
      * register for the IntraMap fixtures ({@link FixtureIntraTransformers}).
      */
