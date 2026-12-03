@@ -1,0 +1,3 @@
+# Native fixtures whose Full = 1 dump differs from C's:
+# <path relative to ast_tester/fixtures> | <reason>
+# Rewritten by FixtureFullDumpOracleTest with -Dast.writeDeferred=true.

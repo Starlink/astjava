@@ -1,0 +1,5 @@
+# Native fixtures whose reads through a Channel differ from C's:
+# ./<path relative to ast_tester/fixtures> | <reason>
+# Rewritten by FixtureReadWarningsOracleTest with -Dast.writeDeferred=true.
+./programs/testmocchan/backcompat_json.ast | needs MocChan
+./programs/testmocchan/backcompat_string.ast | needs MocChan

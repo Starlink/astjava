@@ -1,0 +1,3 @@
+# Rows of fixtures/simplify/cases.txt whose simplification does not match C:
+# <row name> | <reason>
+# Rewritten by SimplifyRegressionTest with -Dast.writeDeferred=true.

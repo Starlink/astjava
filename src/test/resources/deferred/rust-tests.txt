@@ -1,0 +1,226 @@
+# Rust tests that are not translated, one per line:
+# <rust test file>::<test name> | <reason>
+# Valid reasons: a named out-of-scope class or method; needs simplification;
+# hardware SIMD; Rust-only API; no C value.
+tests/error_model.rs::with_context_appends | Rust-only API (AstError context)
+tests/error_model.rs::display_includes_context | Rust-only API (AstError context)
+tests/error_model.rs::new_tracked_captures_location | Rust-only API (AstError source location)
+tests/error_model.rs::new_has_no_location | Rust-only API (AstError source location)
+src/keymap/serial.rs::a_non_ascii_key_does_not_panic_the_presize_filter | Rust-only API (HashMap presizing)
+tests/points.rs::a_view_over_columns_reads_points_and_axes | Rust-only API (Points)
+tests/points.rs::no_axes_is_ncoin | Rust-only API (Points)
+tests/points.rs::one_short_axis_is_ncpin | Rust-only API (Points)
+tests/points.rs::the_trann_layout_reads_axes_at_a_stride | Rust-only API (Points)
+tests/points.rs::a_stride_below_npoint_is_dimin | Rust-only API (Points)
+tests/points.rs::a_stride_whose_extent_overflows_is_dimin | Rust-only API (Points)
+tests/points.rs::a_buffer_too_short_for_its_stride_is_dimin | Rust-only API (Points)
+tests/points.rs::writable_strided_views_write_only_their_points | Rust-only API (Points)
+tests/points.rs::point_and_axis_ranges_are_views_of_the_same_data | Rust-only API (Points)
+tests/points.rs::splitting_writable_axes_gives_disjoint_views | Rust-only API (Points)
+tests/points.rs::zero_points_is_a_valid_view | Rust-only API (Points)
+tests/points.rs::nine_axes_spill_to_the_heap_with_the_same_results | Rust-only API (Points)
+tests/points.rs::point_bufs_compare_with_slices_arrays_and_vectors | Rust-only API (Points)
+tests/points.rs::a_transform_can_write_into_a_callers_trann_buffers | Rust-only API (Points)
+tests/points.rs::tran2_matches_transform | Rust-only API (Points)
+tests/points.rs::a_transform_of_no_points_still_checks_the_axes | Rust-only API (Points)
+tests/points.rs::writable_axes_are_reborrowed_and_counted | Rust-only API (Points)
+tests/pointset.rs::zeros_creates_correct_shape | Rust-only API (PointSet)
+tests/pointset.rs::from_rows_basic | Rust-only API (PointSet)
+tests/pointset.rs::from_columns_basic | Rust-only API (PointSet)
+tests/pointset.rs::from_columns_mismatched_lengths | Rust-only API (PointSet)
+tests/pointset.rs::from_columns_empty | Rust-only API (PointSet)
+tests/pointset.rs::set_point_modifies_in_place | Rust-only API (PointSet)
+tests/pointset.rs::each_axis_is_one_contiguous_slice | Rust-only API (PointSet)
+tests/pointset.rs::a_point_set_and_its_views_agree | Rust-only API (PointSet)
+tests/pointset.rs::a_point_set_of_no_points_has_empty_axes | Rust-only API (PointSet)
+tests/pointset.rs::axis_iter_returns_column | Rust-only API (PointSet)
+tests/pointset.rs::view_and_into_ndarray | Rust-only API (PointSet)
+tests/test_tran_grid_oracle.rs::quadratic_fits_match_c | astQuadApprox (out-of-scope method)
+tests/test_tran_grid_oracle.rs::quadratic_fit_needs_two_inputs | astQuadApprox (out-of-scope method)
+src/mappings/linear_approx.rs::returns_correct_type | Rust-only API (LinearFit)
+tests/test_transform_oracle.rs::fma_substitutions_replace_rows_that_really_differ | Rust-only API (FMA_SUBSTITUTIONS_LICENSED is empty; a row that differs for that cause goes on the deferred lists)
+tests/test_transform_oracle.rs::transform_oracle_report | Rust-only API (ignored investigative JSON report; the gates list every failure)
+tests/test_transform_memory.rs::from_rows_needs_only_the_point_set | Rust-only API (allocation counting by a global allocator)
+tests/test_transform_memory.rs::splitting_a_view_allocates_nothing | Rust-only API (allocation counting by a global allocator)
+src/erfa/c2s.rs::c2s_kernel_is_within_one_ulp_of_c2s | hardware SIMD
+src/erfa/s2c.rs::s2c_kernel_is_within_its_derived_bound_of_the_exact_value | hardware SIMD
+src/erfa/fk45z.rs::fk45z_kernel_is_within_bound_of_fk45z | hardware SIMD
+src/erfa/fk54z.rs::fk54z_kernel_is_within_bound_of_fk54z | hardware SIMD
+src/pal/mod.rs::every_build_of_the_slice_loops_gives_the_same_bits | hardware SIMD
+src/pal/mod.rs::every_build_of_the_fk_slice_loops_gives_the_same_bits | hardware SIMD
+src/pal/mod.rs::eqgal_counts_by_symbol | Rust-only API (call counts)
+src/wcslib/trig.rs::kernel_trig_is_within_two_ulp_of_libm_where_it_covers | hardware SIMD
+src/wcslib/trig.rs::sincosd_covers_is_the_remainder_test_within_the_domain | hardware SIMD
+src/wcslib/trig.rs::sincosd_covers_is_the_rounding_test_for_every_input | hardware SIMD
+src/wcslib/trig.rs::atand_builds_agree_at_extreme_arguments | hardware SIMD
+src/wcslib/trig.rs::covers_rejects_wcstrig_exact_arguments | hardware SIMD
+src/wcslib/prj.rs::tan_slices_are_within_kernel_drift_of_the_per_value_body | hardware SIMD
+src/wcslib/prj.rs::tan_slice_builds_agree | hardware SIMD
+src/wcslib/prj.rs::sin_slices_are_within_kernel_drift_of_the_per_value_body | hardware SIMD
+src/wcslib/prj.rs::sin_slice_builds_agree | hardware SIMD
+src/wcslib/prj.rs::zpn_slices_are_within_kernel_drift_of_the_per_value_body | hardware SIMD
+src/wcslib/prj.rs::zpn_slice_builds_agree | hardware SIMD
+src/wcslib/prj.rs::tpn_slices_are_within_kernel_drift_of_the_per_value_body | hardware SIMD
+src/wcslib/prj.rs::tpn_slice_builds_agree | hardware SIMD
+src/wcslib/prj.rs::arc_zea_and_air_slices_are_within_kernel_drift_of_the_per_value_body | hardware SIMD
+src/wcslib/prj.rs::stg_slices_are_within_kernel_drift_of_the_per_value_body | hardware SIMD
+src/wcslib/prj.rs::azp_slices_are_within_kernel_drift_of_the_per_value_body | hardware SIMD
+src/wcslib/prj.rs::szp_slices_are_within_kernel_drift_of_the_per_value_body | hardware SIMD
+src/wcslib/prj.rs::stg_margin_covers_the_kernels_drift_and_a_zero_margin_does_not | hardware SIMD
+src/wcslib/prj.rs::azp_margin_covers_the_kernels_drift_and_a_zero_margin_does_not | hardware SIMD
+src/wcslib/prj.rs::szp_margin_covers_the_kernels_drift_and_a_zero_margin_does_not | hardware SIMD
+src/wcslib/prj.rs::zenithal_slice_builds_agree | hardware SIMD
+src/wcslib/prj.rs::cyp_slices_are_within_kernel_drift_of_the_per_value_body | hardware SIMD
+src/wcslib/prj.rs::cyp_margin_covers_the_kernels_drift_and_a_zero_margin_does_not | hardware SIMD
+src/wcslib/prj.rs::cyp_slice_builds_agree | hardware SIMD
+src/wcslib/prj.rs::ait_slices_are_within_kernel_drift_of_the_per_value_body | hardware SIMD
+src/wcslib/prj.rs::ait_margin_covers_the_kernels_drift_and_a_zero_margin_does_not | hardware SIMD
+src/wcslib/prj.rs::ait_slice_builds_agree | hardware SIMD
+src/wcslib/prj.rs::conic_slices_are_within_kernel_drift_of_the_per_value_body | hardware SIMD
+src/wcslib/prj.rs::cop_margins_cover_the_kernels_drift_and_a_zero_margin_does_not | hardware SIMD
+src/wcslib/prj.rs::coe_margin_covers_the_kernels_drift_and_a_zero_margin_does_not | hardware SIMD
+src/wcslib/prj.rs::conic_slice_builds_agree | hardware SIMD
+src/wcslib/prj.rs::polyconic_slices_are_within_kernel_drift_of_the_per_value_body | hardware SIMD
+src/wcslib/prj.rs::polyconic_slice_builds_agree | hardware SIMD
+src/wcslib/prj.rs::quadcube_slices_are_within_kernel_drift_of_the_per_value_body | hardware SIMD
+src/wcslib/prj.rs::cube_face_margin_covers_the_kernels_drift_and_a_zero_margin_does_not | hardware SIMD
+src/wcslib/prj.rs::csc_margin_covers_the_kernels_drift_and_a_zero_margin_does_not | hardware SIMD
+src/wcslib/prj.rs::quadcube_slice_builds_agree | hardware SIMD
+src/mappings/wcsmap.rs::inverse_longitudes_near_a_limit_are_decided_as_per_value | hardware SIMD
+src/mappings/sphmap.rs::counts_only_the_calls_c_makes | Rust-only API (call counts)
+tests/test_polymap.rs::polymap_bad_powers_len_rejected | Rust-only API (PolyTerm power vectors; C's coefficient array has none)
+tests/test_polymap_simd.rs::simd_falls_back_below_threshold | hardware SIMD
+tests/test_polymap_simd.rs::simd_inverse_falls_back_below_threshold | hardware SIMD
+tests/test_slamap.rs::cvt_from_int | Rust-only API (SlaCvtType integer codes)
+tests/test_dsbspecframe.rs::observed_sideband_usb | Rust-only API (DSBSpecFrame::observed_freq)
+tests/test_dsbspecframe.rs::observed_sideband_lsb | Rust-only API (DSBSpecFrame::observed_freq)
+tests/test_dsbspecframe.rs::observed_sideband_lo | Rust-only API (DSBSpecFrame::observed_freq)
+tests/test_timemap.rs::cvt_type_codes_match_c | Rust-only API (TimeCvtType integer codes)
+tests/test_timemap.rs::cvt_type_from_int | Rust-only API (TimeCvtType integer codes)
+tests/test_timemap.rs::cvt_type_inverse | Rust-only API (TimeCvtType::inverse)
+tests/test_basicframe.rs::map_from_returns_unit | Rust-only API (Frame::map_from)
+tests/test_frameset.rs::debug_formatting | Rust-only API (Debug)
+src/frames/skyframe.rs::skyframe_is_send | Rust-only API (Send trait bound)
+tests/test_skyframe.rs::skyframe_is_send | Rust-only API (Send)
+tests/test_skyframe.rs::debug_formatting | Rust-only API (Debug formatting)
+tests/test_skyframe.rs::serialise_skyframe_not_a_mapping | Rust-only API (AnyObject::as_mapping; in AST every Frame is a Mapping)
+tests/test_sky_convert.rs::fk_licences_name_existing_cases | hardware SIMD
+tests/test_timeframe.rs::test_map_from_timescale_change | Rust-only API (Frame::map_from)
+tests/test_show_tostring_oracle.rs::a_concrete_class_writes_what_its_anyobject_writes | Rust-only API (AnyObject)
+tests/test_show_tostring_oracle.rs::try_from_returns_the_class_and_rejects_another | Rust-only API (AnyObject)
+tests/test_show_tostring_oracle.rs::try_from_unboxes_boxed_variants | Rust-only API (AnyObject)
+tests/test_channel_dump_oracle.rs::a_clone_shares_the_sink | MocChan (not in jniast)
+tests/test_channel_dump_oracle.rs::a_channel_read_from_a_dump_has_no_source | MocChan (not in jniast)
+tests/test_fixture_full_dump_oracle.rs::write_full_dumps | Rust-only API (ignored test writing the port's text for comparison by hand; the gate lists every difference)
+tests/test_serialisation.rs::any_object_as_mapping_returns_none_for_basic_frame | Rust-only API (AnyObject::as_mapping; in AST every Frame is a Mapping)
+tests/test_serialisation.rs::any_object_as_frame_returns_none_for_zoom_map | Rust-only API (AnyObject)
+tests/test_serialisation.rs::any_object_into_mapping | Rust-only API (AnyObject)
+tests/test_serialisation.rs::any_object_into_frame | Rust-only API (AnyObject)
+tests/test_serialisation.rs::any_object_frameset_is_both | Rust-only API (AnyObject)
+tests/test_serialisation.rs::any_object_debug | Rust-only API (Debug formatting)
+tests/test_serialisation.rs::round_trip_skyframe_into_frame | Rust-only API (AnyObject)
+tests/test_serialisation.rs::any_object_skyframe_not_a_mapping | Rust-only API (AnyObject::as_mapping; in AST every Frame is a Mapping)
+tests/test_serialisation.rs::a_keymap_is_neither_a_mapping_nor_a_frame_nor_a_region | Rust-only API (AnyObject)
+tests/test_fitschan_read.rs::unset_system_still_leaves_system_unset | Rust-only API (SkyFrame::unset_system)
+tests/test_fitschan_c_inline.rs::show_fits_succeeds | astShowFits (out-of-scope method; jniast has no showFits)
+tests/test_fitschan_tab.rs::tab_spectrum | needs FitsTable
+tests/test_fitschan_tab.rs::check_tab | needs FitsTable
+tests/test_fitschan_tab.rs::check_tab_sparse | needs FitsTable
+tests/test_fitschan_tab.rs::check_tab2 | needs FitsTable
+tests/test_fitschan_tab.rs::strict_sweep_error_asks_no_table_source | needs FitsTable
+tests/test_resample_oracle.rs::too_few_params_is_an_error | Rust-only API (a params slice of any length; jniast's Interpolator factories fix the parameters)
+tests/test_resample.rs::user_flags_reach_the_callers_interpolator_and_kernel | Rust-only API (the user flags AST__URESAMP1-4, which jniast's ResampleFlags lacks)
+tests/test_rebin_oracle.rs::too_few_params_is_an_error | Rust-only API (a params slice of any length; jniast's Spreader factories fix the parameters)
+tests/test_rebinseq.rs::test1_unitmap_f32 | astRebinSeq (not in jniast)
+tests/test_rebinseq.rs::test2_unitmap_f64_three_calls | astRebinSeq (not in jniast)
+tests/test_rebinseq.rs::test3_unitmap_i32_unnormalised | astRebinSeq (not in jniast)
+tests/test_rebinseq.rs::test4_winmap_conserve_flux | astRebinSeq (not in jniast)
+tests/test_rebinseq.rs::test5_winmap_passes_unnormalised | astRebinSeq (not in jniast)
+tests/test_rebinseq.rs::test6_winmap_passes_conserve_flux | astRebinSeq (not in jniast)
+tests/test_rebinseq.rs::test7_zoommap | astRebinSeq (not in jniast)
+tests/test_rebinseq.rs::test8_zoom_shift_unnormalised | astRebinSeq (not in jniast)
+tests/test_rebinseq.rs::test9_variance_unnormalised | astRebinSeq (not in jniast)
+tests/test_rebinseq.rs::test10_variance_conserve_flux | astRebinSeq (not in jniast)
+tests/test_rebinseq.rs::test11_generated_variance | astRebinSeq (not in jniast)
+tests/test_rebinseq.rs::test12_generated_variance_weighted | astRebinSeq (not in jniast)
+tests/test_rebinseq_oracle.rs::sequences_match_c | astRebinSeq (not in jniast)
+tests/test_rebinseq_oracle.rs::errors_match_c | astRebinSeq (not in jniast)
+tests/test_huge.rs::huge | astOutline and Moc (not in jniast)
+tests/test_interval.rs::centre_of_bounded_interval | astGetRegionDisc (not in jniast)
+tests/test_interval.rs::mesh_of_an_unbounded_interval_names_the_class | astGetRegionMesh (not in jniast)
+tests/test_circle.rs::construct_with_radius | astCirclePars (not in jniast)
+tests/test_circle.rs::construct_with_edge_point | astCirclePars (not in jniast)
+tests/test_circle.rs::radius_round_trips_exactly_on_a_sky_frame | astCirclePars (not in jniast)
+tests/test_circle.rs::with_integrity_callable_multiple_times | astCirclePars (not in jniast)
+tests/test_circle.rs::with_integrity_identity_change_preserves_points | astGetRegionDisc (not in jniast)
+tests/test_circle.rs::with_integrity_non_adaptive_preserves_points | astGetRegionDisc (not in jniast)
+tests/test_region_disc_oracle.rs::discs_match_the_c_library | astGetRegionDisc (not in jniast)
+tests/test_region_ellipsepars_oracle.rs::ellipse_pars_match_the_c_library | astEllipsePars (not in jniast)
+tests/test_ellipse.rs::point_on_boundary_rotated | no C value (points on the boundary to within rounding, whose membership the last bit of sin and cos decides)
+tests/test_polygon.rs::centroid_of_square | astGetRegionDisc (not in jniast)
+tests/test_region_convex_oracle.rs::convex_matches_the_c_library | astConvex (not in jniast)
+tests/test_region_convex_oracle.rs::convex_rejects_an_array_smaller_than_its_bounds | astConvex (not in jniast)
+tests/test_region_outline_oracle.rs::downsize_matches_the_c_library | astDownsize (not in jniast)
+tests/test_region_outline_oracle.rs::outline_matches_the_c_library | astOutline (not in jniast)
+tests/test_region_outline_oracle.rs::outline_reports_no_selected_pixel_as_c_does | astOutline (not in jniast)
+tests/test_regions_c.rs::region_gaps_still_differ | Rust-only API (checks that Rust's gap from C in checkEllipse Errors 15 to 17 remains; RegionsCTest.checkEllipse gives C's result)
+tests/test_regions.rs::sky_circle_disc | astGetRegionDisc (not in jniast)
+tests/test_regions.rs::sky_polygon_disc | astGetRegionDisc (not in jniast)
+tests/test_regions.rs::convex_hull_basic | astConvex (not in jniast)
+tests/test_moc.rs::small_circle | Moc (not in jniast)
+tests/test_moc.rs::larger_circle | Moc (not in jniast)
+tests/test_moc.rs::annulus | Moc (not in jniast)
+tests/test_moc.rs::pixel_mask | Moc (not in jniast)
+tests/test_moc.rs::mocs_of_mocs_and_cells | Moc (not in jniast)
+tests/test_moc.rs::string_round_trip | Moc (not in jniast)
+tests/test_moc.rs::json_round_trip | Moc (not in jniast)
+tests/test_moc.rs::normalisation_at_each_maxorder | Moc (not in jniast)
+tests/test_moc.rs::check_empty_bounds | Moc (not in jniast)
+tests/test_moc.rs::check_pins_mask | Moc (not in jniast)
+tests/test_moc.rs::check_mesh_tie_break | Moc (not in jniast)
+tests/test_moc.rs::check_empty_transform | Moc (not in jniast)
+tests/test_moc.rs::check_add_region_order_zero | Moc (not in jniast)
+tests/test_moc.rs::check_oversample_negate | Moc (not in jniast)
+tests/test_moc.rs::check_moc_string_errors | Moc (not in jniast)
+tests/test_moc.rs::check_empty_json | Moc (not in jniast)
+tests/test_moc.rs::check_parse_error_leaves_moc | Moc (not in jniast)
+tests/test_moc.rs::check_bad_nuniq | Moc (not in jniast)
+tests/test_mocchan.rs::cells_round_trip | MocChan (not in jniast)
+tests/test_mocchan.rs::circle_round_trip | MocChan (not in jniast)
+tests/test_mocchan.rs::zero_line_len_is_too_small | MocChan (not in jniast)
+tests/test_mocchan.rs::dump_names_the_format_the_historical_way_round | MocChan (not in jniast)
+tests/test_mocchan.rs::master_dumps_load_with_their_original_format | MocChan (not in jniast)
+tests/test_mocchan.rs::negative_line_len_loads_as_zero | MocChan (not in jniast)
+tests/test_mocchan.rs::dump_format_ignores_trailing_white_space | MocChan (not in jniast)
+tests/test_mocchan.rs::source_file_replaces_source_and_clear_restores_it | MocChan (not in jniast)
+tests/test_mocchan.rs::sink_file_replaces_sink_and_clear_restores_it | MocChan (not in jniast)
+tests/test_mocchan.rs::source_and_sink_file_open_failures | MocChan (not in jniast)
+tests/test_mocchan.rs::clone_does_not_inherit_source_file_or_sink_file | MocChan (not in jniast)
+tests/test_mocchan.rs::mocchan_without_source_reads_standard_input | MocChan (not in jniast)
+tests/test_mocchan.rs::mocchan_without_sink_writes_standard_output | MocChan (not in jniast)
+tests/test_mocchan_oracle.rs::writes_match_c | MocChan (not in jniast)
+tests/test_mocchan_oracle.rs::reads_match_c | MocChan (not in jniast)
+tests/test_mocchan_oracle.rs::read_after_a_failed_read_continues_with_the_next_line | MocChan (not in jniast)
+tests/test_mocchan_oracle.rs::attributes_match_c | MocChan (not in jniast)
+tests/test_region_moc_add_oracle.rs::added_mocs_match_c | Moc (not in jniast)
+tests/test_region_moc_add_oracle.rs::errors_match_c | Moc (not in jniast)
+tests/test_region_moc_oracle.rs::mocs_match_c | Moc (not in jniast)
+tests/test_region_moc_oracle.rs::full_dumps_match_c | Moc (not in jniast)
+tests/test_region_moc_oracle.rs::c_dumps_read_back_as_c_reads_them | Moc (not in jniast)
+tests/test_region_moc_oracle.rs::test_cell_matches_c | Moc (not in jniast)
+tests/test_region_moc_oracle.rs::overlap_with_a_circle_matches_c | Moc (not in jniast)
+tests/test_region_moc_oracle.rs::reg_pins_flags_each_point_in_place | Moc (not in jniast)
+tests/test_region_moc_oracle.rs::errors_match_c | Moc (not in jniast)
+tests/test_region_moc_text_oracle.rs::text_and_data_forms_match_c | Moc (not in jniast)
+tests/test_region_moc_text_oracle.rs::reading_reports_json | Moc (not in jniast)
+tests/test_region_moc_text_oracle.rs::empty_forms_match_c | Moc (not in jniast)
+tests/test_region_moc_text_oracle.rs::pieces_match_c | Moc (not in jniast)
+tests/test_region_moc_text_oracle.rs::small_buffer_error_names_get_moc_string | Moc (not in jniast)
+tests/test_region_moc_text_oracle.rs::headers_match_c | Moc (not in jniast)
+tests/test_region_moc_text_oracle.rs::malformed_text_is_reported_and_leaves_the_moc | Moc (not in jniast)
+tests/test_region_moc_text_oracle.rs::malformed_data_is_reported_and_leaves_the_moc | Moc (not in jniast)
+src/regions/moc.rs::bounds_beyond_any_grid_index_are_an_error | Moc (not in jniast)
+tests/test_region_stc_oracle.rs::error_ellipse_licence_is_still_needed | Rust-only API (checks that the Rust port's ERROR_ELLIPSE_LICENSED is still needed off macOS)
+tests/traits_compile.rs::dummy_region_implements_all_traits | Rust-only API (Region trait)
+tests/traits_compile.rs::region_is_object_safe | Rust-only API (Region trait)
+tests/traits_compile.rs::dyn_types_are_send | Rust-only API (Send trait bound)

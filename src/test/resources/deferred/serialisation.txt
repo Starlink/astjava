@@ -1,0 +1,5 @@
+# Native fixtures that do not round-trip through a Channel:
+# <path relative to ast_tester/fixtures> | <reason>
+# Rewritten by SerialisationCorpusTest with -Dast.writeDeferred=true.
+programs/testmocchan/backcompat_json.ast | needs MocChan
+programs/testmocchan/backcompat_string.ast | needs MocChan
