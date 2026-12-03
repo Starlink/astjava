@@ -120,8 +120,9 @@ public class LutMap extends Mapping {
      * table's monotonicity, unless the table has fewer than two good entries, when it is not.
      *
      * @throws AstException with status {@code AST__LUTIN} for fewer than two entries, {@code
-     *     AST__LUTII} for an increment of zero, or {@code AST__LDERR} if the LutMap does not have
-     *     one input and one output
+     *     AST__LUTII} for an increment of zero, or {@code AST__LDERR} for more entries than a dump
+     *     can name ({@link NativeNode#MXLOADEL}) or if the LutMap does not have one input and one
+     *     output
      */
     LutMap(NativeNode node) {
         super(node);
@@ -142,6 +143,12 @@ public class LutMap extends Mapping {
                     AstException.AST__LUTII,
                     "astLoadLutMap(" + node.className
                             + "): An input value increment of zero between lookup table elements is not allowed.");
+        }
+        // The elements are named L1 onward, so no dump can supply more than MXLOADEL of them. A
+        // limit C does not have.
+        if (nlut > NativeNode.MXLOADEL) {
+            throw NativeNode.tooManyValues(
+                    "astLoadLutMap", node.className, "The LutMap read has " + nlut + " lookup table elements");
         }
         lutInterp = part.readInt("LutInt", LINEAR);
         if (testLutInterp()) {

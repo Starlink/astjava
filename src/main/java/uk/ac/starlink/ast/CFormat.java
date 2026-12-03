@@ -22,6 +22,13 @@ import java.math.RoundingMode;
  */
 final class CFormat {
 
+    /**
+     * The most significant digits {@code %g} without the {@code #} flag can give: the exact decimal
+     * value of a {@code double} has at most 767, so a greater precision gives the same result, with
+     * its trailing zeros removed.
+     */
+    private static final int G_MAX_PRECISION = 800;
+
     private CFormat() {}
 
     /** A parsed conversion specification (C99 7.19.6.1). */
@@ -43,7 +50,19 @@ final class CFormat {
      *     {@code double}
      */
     static String format(String fmt, double value) {
-        return sprintf(fmt, false, 0, value);
+        return sprintf(fmt, false, 0, value, Long.MAX_VALUE);
+    }
+
+    /**
+     * C's {@code sprintf} of a {@code double} with {@code fmt}, or null, before any of the result
+     * is made, if the field width or precision of the conversion makes the result longer than
+     * {@code maxLen} characters.
+     *
+     * @throws AstException with status {@code AST__FMTER} if the format is not valid for one
+     *     {@code double}
+     */
+    static String format(String fmt, double value, int maxLen) {
+        return sprintf(fmt, false, 0, value, maxLen);
     }
 
     /**
@@ -53,7 +72,19 @@ final class CFormat {
      *     {@code int}
      */
     static String format(String fmt, int value) {
-        return sprintf(fmt, true, value, 0.0);
+        return sprintf(fmt, true, value, 0.0, Long.MAX_VALUE);
+    }
+
+    /**
+     * C's {@code sprintf} of an {@code int} with {@code fmt}, or null, before any of the result is
+     * made, if the field width or precision of the conversion makes the result longer than {@code
+     * maxLen} characters.
+     *
+     * @throws AstException with status {@code AST__FMTER} if the format is not valid for one
+     *     {@code int}
+     */
+    static String format(String fmt, int value, int maxLen) {
+        return sprintf(fmt, true, value, 0.0, maxLen);
     }
 
     private static AstException bad(String fmt, String reason) {
@@ -68,12 +99,20 @@ final class CFormat {
         return c >= '0' && c <= '9';
     }
 
-    private static int saturatingDigit(int n, char d) {
-        long v = (long) n * 10 + (d - '0');
-        return v > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) v;
+    /**
+     * {@code n} with the digit {@code d} appended, held at one more than the largest {@code int},
+     * which is too large for C's {@code snprintf}.
+     */
+    private static long saturatingDigit(long n, char d) {
+        long v = n * 10 + (d - '0');
+        return Math.min(v, (long) Integer.MAX_VALUE + 1);
     }
 
-    private static String sprintf(String fmt, boolean isInt, int iv, double dv) {
+    /**
+     * C's {@code snprintf}, or null if the conversion's width or precision makes the result longer
+     * than {@code maxLen}.
+     */
+    private static String sprintf(String fmt, boolean isInt, int iv, double dv, long maxLen) {
         StringBuilder out = new StringBuilder();
         boolean used = false;
         int i = 0;
@@ -121,21 +160,22 @@ final class CFormat {
             if (at(fmt, i) == '*' && i < n) {
                 throw bad(fmt, "a * field width needs a second argument");
             }
+            long width = 0;
             while (i < n && isDigit(fmt.charAt(i))) {
-                spec.width = saturatingDigit(spec.width, fmt.charAt(i));
+                width = saturatingDigit(width, fmt.charAt(i));
                 i++;
             }
+            long prec = -1;
             if (i < n && fmt.charAt(i) == '.') {
                 i++;
                 if (i < n && fmt.charAt(i) == '*') {
                     throw bad(fmt, "a * precision needs a second argument");
                 }
-                int p = 0;
+                prec = 0;
                 while (i < n && isDigit(fmt.charAt(i))) {
-                    p = saturatingDigit(p, fmt.charAt(i));
+                    prec = saturatingDigit(prec, fmt.charAt(i));
                     i++;
                 }
-                spec.prec = p;
             }
             // "l" has no effect on a floating conversion; any other length modifier changes the
             // argument type.
@@ -154,6 +194,22 @@ final class CFormat {
                 throw bad(fmt, "a second conversion has no argument");
             }
             used = true;
+            // C's snprintf fails for a width or precision an int cannot hold; below that, a
+            // conversion whose width or precision alone makes the result too long is refused
+            // before any of it is made.
+            if (width > Integer.MAX_VALUE || prec > Integer.MAX_VALUE) {
+                throw bad(fmt, "the field width or precision is too large for an int");
+            }
+            spec.width = (int) width;
+            spec.prec = (int) prec;
+            long precLen =
+                    "diuoxXeEfFaA".indexOf(conv) >= 0 || ("gG".indexOf(conv) >= 0 && spec.alt) ? Math.max(prec, 0) : 0;
+            if (out.length() + Math.max(width, precLen) > maxLen) {
+                return null;
+            }
+            if ((conv == 'g' || conv == 'G') && !spec.alt && spec.prec > G_MAX_PRECISION) {
+                spec.prec = G_MAX_PRECISION;
+            }
             if (isInt && !isLong && "diuoxX".indexOf(conv) >= 0) {
                 out.append(formatInt(spec, conv, iv));
             } else if (isInt && !isLong && conv == 'c') {

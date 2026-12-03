@@ -22,6 +22,14 @@ import uk.ac.starlink.ast.UnitsTree.Oper;
  */
 final class UnitsParser {
 
+    /**
+     * The deepest a units string may nest, counting each parenthesis, function and operator that
+     * splits it (Rust's {@code MAX_UNIT_NESTING}): a units string nested deeper fails with {@code
+     * AST__BADUN} wherever it is used, rather than overflowing the stack of the recursive {@link
+     * #makeTree}. C has no such limit.
+     */
+    static final int MAX_UNIT_NESTING = 100;
+
     private UnitsParser() {}
 
     /** A unit name split into a multiplier prefix and a unit (C {@code SplitUnit}). */
@@ -104,7 +112,7 @@ final class UnitsParser {
         if (cleanex.isEmpty()) {
             return null;
         }
-        Node result = makeTree(cleanex, 0, cleanex.length(), units);
+        Node result = makeTree(cleanex, 0, cleanex.length(), 0, units);
         UnitsSimplify.fixConstants(result, false);
         UnitsSimplify.invertConstants(result);
         if (basic) {
@@ -318,9 +326,16 @@ final class UnitsParser {
      * whose units refer to the symbols in the expression rather than to their definitions; null
      * if {@code nc} is not positive (C {@code MakeTree}).
      *
-     * @throws AstException with status {@code AST__BADUN} if the expression cannot be parsed
+     * @param level how many calls of this method enclose this one
+     * @throws AstException with status {@code AST__BADUN} if the expression cannot be parsed or is
+     *     nested more than {@link #MAX_UNIT_NESTING} deep
      */
-    static Node makeTree(String s, int off, int nc, List<KnownUnit> units) {
+    static Node makeTree(String s, int off, int nc, int level, List<KnownUnit> units) {
+        if (level > MAX_UNIT_NESTING) {
+            // A limit C does not have.
+            throw Ast.err(
+                    AstException.AST__BADUN, "The units string is nested more than " + MAX_UNIT_NESTING + " deep.");
+        }
         if (nc <= 0) {
             return null;
         }
@@ -406,11 +421,11 @@ final class UnitsParser {
 
         if (op != Oper.NULL) {
             Node result = UnitsTree.newNode(op);
-            result.arg[0] = makeTree(s, off, i, units);
+            result.arg[0] = makeTree(s, off, i, level + 1, units);
             if (result.arg[0] == null) {
                 throw Ast.err(AstException.AST__BADUN, "Missing operand before '" + opText(s, c, oplen) + "'.");
             }
-            result.arg[1] = makeTree(s, c + oplen, nc - i - oplen, units);
+            result.arg[1] = makeTree(s, c + oplen, nc - i - oplen, level + 1, units);
             if (result.arg[1] == null) {
                 throw Ast.err(AstException.AST__BADUN, "Missing operand after '" + opText(s, c, oplen) + "'.");
             }
@@ -450,11 +465,11 @@ final class UnitsParser {
         }
         if (op != Oper.NULL) {
             Node result = UnitsTree.newNode(op);
-            result.arg[0] = makeTree(s, off, i, units);
+            result.arg[0] = makeTree(s, off, i, level + 1, units);
             if (result.arg[0] == null) {
                 throw Ast.err(AstException.AST__BADUN, "Missing operand before '" + opText(s, c, oplen) + "'.");
             }
-            result.arg[1] = makeTree(s, c + oplen, nc - i - oplen, units);
+            result.arg[1] = makeTree(s, c + oplen, nc - i - oplen, level + 1, units);
             if (result.arg[1] == null) {
                 throw Ast.err(AstException.AST__BADUN, "Missing operand after '" + opText(s, c, oplen) + "'.");
             }
@@ -477,7 +492,7 @@ final class UnitsParser {
         }
         if (op != Oper.NULL) {
             Node result = UnitsTree.newNode(op);
-            result.arg[0] = makeTree(s, off + oplen, nc - oplen, units);
+            result.arg[0] = makeTree(s, off + oplen, nc - oplen, level + 1, units);
             if (result.arg[0] == null) {
                 throw Ast.err(AstException.AST__BADUN, "Missing argument for '" + opText(s, c, oplen) + "'.");
             }
@@ -486,7 +501,7 @@ final class UnitsParser {
 
         // An expression enclosed in parentheses.
         if (ch(s, off) == '(' && ch(s, off + nc - 1) == ')') {
-            return makeTree(s, off + 1, nc - 2, units);
+            return makeTree(s, off + 1, nc - 2, level + 1, units);
         }
 
         // A numerical constant, which must be the whole expression.

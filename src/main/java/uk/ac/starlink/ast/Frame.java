@@ -84,7 +84,8 @@ public class Frame extends Mapping {
      * Creates a Frame with the given number of axes, each with default attributes.
      *
      * @param naxes the number of axes, which may be zero
-     * @throws AstException with status {@code AST__NAXIN} if {@code naxes} is negative
+     * @throws AstException with status {@code AST__NAXIN} if {@code naxes} is negative or more
+     *     than 65536
      */
     // The error names the class with astClass, which is final and reads only the class.
     @SuppressWarnings("this-escape")
@@ -95,6 +96,11 @@ public class Frame extends Mapping {
                     AstException.AST__NAXIN,
                     "astInitFrame(" + astClass() + "): Number of axes (" + naxes
                             + ") is invalid - this number should not be negative.");
+        } else if (naxes > MXAXES) {
+            throw Ast.err(
+                    AstException.AST__NAXIN,
+                    "astInitFrame(" + astClass() + "): Number of axes (" + naxes
+                            + ") is invalid - this number should not exceed " + MXAXES + ".");
         }
         this.naxes = naxes;
         axes = new Axis[naxes];
@@ -121,7 +127,8 @@ public class Frame extends Mapping {
      * @param node the description
      * @throws AstException with status {@code AST__LDERR} if an Axis object is not an Axis or the
      *     variant Mappings are not a FrameSet, {@code AST__PRMIN} if the permutation is not one of
-     *     the axes, or {@code AST__ATTIN} if a System or AlignSystem is not a known one
+     *     the axes, {@code AST__ATTIN} if a System or AlignSystem is not a known one, or {@code
+     *     AST__NAXIN} if Naxes is more than {@link #MXAXES}
      */
     // C's loader reads the System names through the vtab (astSystemCode), so a subclass reads its own.
     @SuppressWarnings("PMD.ConstructorCallsOverridableMethod")
@@ -129,6 +136,12 @@ public class Frame extends Mapping {
         super(node);
         NativeNode part = node.section("Frame");
         naxes = Math.max(0, part.readInt("Naxes", 0));
+        if (naxes > MXAXES) {
+            throw Ast.err(
+                    AstException.AST__NAXIN,
+                    "astLoadFrame(" + node.className + "): Number of axes (" + naxes
+                            + ") read from the dump is invalid - this number should not exceed " + MXAXES + ".");
+        }
         axes = new Axis[naxes];
         perm = new int[naxes];
         for (int axis = 0; axis < naxes; axis++) {

@@ -162,7 +162,8 @@ final class AxisFormat {
      *
      * @param cls the class of the Axis, for error messages
      * @throws AstException with status {@code AST__FMTER} if the Format cannot format one value,
-     *     or the result is longer than C's buffer
+     *     or the result is longer than C's buffer, which a field width or precision that alone makes
+     *     it so gives before the result is made
      */
     static String formatValue(String cls, String fmt, int digits, double value) {
         Parsed p = parseAxisFormat(fmt, digits);
@@ -192,8 +193,9 @@ final class AxisFormat {
         }
 
         String text;
+        int maxLen = Math.max(BUFF_LEN - buf.length(), 0);
         try {
-            text = p.integ ? CFormat.format(p.fmt, cInt(x)) : CFormat.format(p.fmt, x);
+            text = p.integ ? CFormat.format(p.fmt, cInt(x), maxLen) : CFormat.format(p.fmt, x, maxLen);
         } catch (AstException e) {
             AstException err = Ast.err(
                     AstException.AST__FMTER,
@@ -203,11 +205,15 @@ final class AxisFormat {
             err.initCause(e);
             throw err;
         }
-        buf.append(text);
-        if (log) {
-            buf.append(LOG_END);
+        // A conversion whose field width or precision makes the result too long gives no text,
+        // so that a huge width is refused without the result being made.
+        if (text != null) {
+            buf.append(text);
+            if (log) {
+                buf.append(LOG_END);
+            }
         }
-        if (buf.length() > BUFF_LEN) {
+        if (text == null || buf.length() > BUFF_LEN) {
             throw Ast.err(
                     AstException.AST__FMTER,
                     "astAxisFormat(" + cls + "): Internal buffer overflow while formatting a coordinate value of "

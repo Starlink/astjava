@@ -60,8 +60,10 @@ public class MatrixMap extends Mapping {
      * @param nin the number of input coordinates, which is the number of columns in the matrix
      * @param nout the number of output coordinates, which is the number of rows in the matrix
      * @throws AstException with status {@code AST__BADNI} or {@code AST__BADNO} if a count is
-     *     negative
+     *     negative or more than 65536
      */
+    // An error names the class with astClass, which is final and reads only the class.
+    @SuppressWarnings("this-escape")
     public MatrixMap(int nin, int nout) {
         this(nin, nout, UNIT, null);
     }
@@ -75,8 +77,10 @@ public class MatrixMap extends Mapping {
      * @param diag the {@code min(nin, nout)} diagonal elements
      * @throws AstException with status {@code AST__MTRMT} if {@code diag} is null or holds only
      *     bad values, {@code AST__DIMIN} if it is too short, or {@code AST__BADNI} or {@code
-     *     AST__BADNO} if a count is negative
+     *     AST__BADNO} if a count is negative or more than 65536
      */
+    // An error names the class with astClass, which is final and reads only the class.
+    @SuppressWarnings("this-escape")
     public MatrixMap(int nin, int nout, double[] diag) {
         this(nin, nout, DIAGONAL, checkedDiagonal(nin, nout, diag));
     }
@@ -88,9 +92,12 @@ public class MatrixMap extends Mapping {
      * @param nout the number of output coordinates, which is the number of rows in the matrix
      * @param fullmatrix the matrix: {@code nout} rows, each of {@code nin} elements
      * @throws AstException with status {@code AST__MTRMT} if {@code fullmatrix} is null or holds
-     *     only bad values, {@code AST__DIMIN} if it is not {@code nout} by {@code nin}, or {@code
-     *     AST__BADNI} or {@code AST__BADNO} if a count is negative
+     *     only bad values, {@code AST__DIMIN} if it is not {@code nout} by {@code nin}, {@code
+     *     AST__BADNI} or {@code AST__BADNO} if a count is negative or more than 65536, or {@code
+     *     AST__TOOBG} if the matrix has more elements than an int can count
      */
+    // An error names the class with astClass, which is final and reads only the class.
+    @SuppressWarnings("this-escape")
     public MatrixMap(int nin, int nout, double[][] fullmatrix) {
         this(nin, nout, FULL, flattened(nin, nout, fullmatrix));
     }
@@ -115,6 +122,14 @@ public class MatrixMap extends Mapping {
             nel = Math.min(nin, nout);
         } else {
             usedForm = FULL;
+            // The elements are counted and indexed with ints, so a full matrix cannot have more
+            // than an int can hold.
+            if ((long) nin * nout > Integer.MAX_VALUE) {
+                throw Ast.err(
+                        AstException.AST__TOOBG,
+                        "astInitMatrixMap(" + astClass() + "): A full matrix with " + nout + " rows and " + nin
+                                + " columns has too many elements.");
+            }
             nel = nin * nout;
         }
         double[] fmat = nel > 0 ? Arrays.copyOf(matrix, nel) : null;
@@ -170,7 +185,6 @@ public class MatrixMap extends Mapping {
                     "astMatrixMap(MatrixMap): The matrix has " + fullmatrix.length + " rows.\nThis should be " + nout
                             + ", the number of output coordinates.");
         }
-        double[] flat = new double[nin * nout];
         for (int row = 0; row < nout; row++) {
             if (fullmatrix[row].length != nin) {
                 throw Ast.err(
@@ -178,6 +192,13 @@ public class MatrixMap extends Mapping {
                         "astMatrixMap(MatrixMap): Row " + (row + 1) + " of the matrix holds " + fullmatrix[row].length
                                 + " values.\nThis should be " + nin + ", the number of input coordinates.");
             }
+        }
+        if ((long) nin * nout > Integer.MAX_VALUE) {
+            // Too many elements to hold in one array, which the constructor refuses.
+            return new double[0];
+        }
+        double[] flat = new double[nin * nout];
+        for (int row = 0; row < nout; row++) {
             System.arraycopy(fullmatrix[row], 0, flat, row * nin, nin);
         }
         return flat;
@@ -189,11 +210,24 @@ public class MatrixMap extends Mapping {
      * and {@code IM<i>}, bad if absent. A matrix with no element given is undefined, except that
      * an inverse with no element given is found from the forward matrix. The matrix is not
      * compressed.
+     *
+     * @throws AstException with status {@code AST__LDERR} if a full matrix has more elements than a
+     *     dump can name ({@link NativeNode#MXLOADEL})
      */
     MatrixMap(NativeNode node) {
         super(node);
         NativeNode part = node.section("MatrixMap");
         form = findForm(part.readString("Form", FORM_NAMES[FULL]));
+        // A dump names the elements of the matrix M0, M1 and so on, so no dump can supply more
+        // than MXLOADEL of them. C's message counts the rows and columns of the MatrixMap as it is
+        // used (astGetNout and astGetNin).
+        if (form == FULL && (long) createdNin() * createdNout() > NativeNode.MXLOADEL) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoadMatrixMap(" + node.className + "): The full matrix read has " + loadedNout() + " rows and "
+                            + loadedNin() + " columns, but a dump cannot hold more than " + NativeNode.MXLOADEL
+                            + " elements.");
+        }
         // C reads astGetNin and astGetNout, which an Invert item may have exchanged; neither the
         // element count nor the inverse depends on which is which.
         int nin = createdNin();

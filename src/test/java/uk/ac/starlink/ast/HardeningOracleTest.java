@@ -67,20 +67,6 @@ class HardeningOracleTest {
 
     private static Map<String, String> deferredCases() {
         Map<String, String> m = new LinkedHashMap<>();
-        String mxaxes = "pin 51123135: Task 3 (AST__MXAXES, b3a1143b: more than 65536 axes are refused)";
-        for (int i : new int[] {9, 10, 11, 12, 13, 14, 60}) {
-            m.put("testcorruptinput#" + i, mxaxes);
-        }
-        String mxloadval = "pin 51123135: Task 3 (PointSet MXLOADVAL, 63c9f42f: more than 9999999 values are refused)";
-        for (int i : new int[] {31, 72, 73, 74}) {
-            m.put("testcorruptinput#" + i, mxloadval);
-        }
-        m.put(
-                "testcorruptinput#102",
-                "pin 51123135: Task 3 (PermMap MXLOADCON, c6932471: more than 99999 constants are refused)");
-        String mxloadel = "pin 51123135: Task 3 (MatrixMap MXLOADEL, da7d3330: more than 9999999 elements are refused)";
-        m.put("testcorruptinput#110", mxloadel);
-        m.put("testcorruptinput#111", mxloadel);
         for (int i = 6; i <= 9; i++) {
             m.put(
                     "testdssmap#" + i,

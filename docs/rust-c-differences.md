@@ -18,6 +18,13 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: the code does the same as C, but the doc comment of `fitschan/format.rs` `encode_float` says it returns `None` for an infinity or a NaN.
 - Java: as C; `FitsFormat.encodeFloat` documents it.
 
+### A Format whose field width or precision makes the result too long
+
+- C: `AxisFormat` (axis.c) formats a value into a 128-character buffer with `snprintf`, which works out the length of the whole result however long it is, and then reports AST__FMTER, "Internal buffer overflow while formatting a coordinate value of 0.5 - result exceeds 127 characters." and "The format string was ...".
+  A field width or precision an `int` cannot hold makes `snprintf` fail, and C reports AST__FMTER with the reason `strerror` gives.
+- Rust: refuses a conversion whose field width or precision alone makes the result too long before making any of it, with C's message, and gives its own reason, "the field width or precision is too large for an int", for a width or precision past `INT_MAX`; a `%g` precision above 800, more digits than any `double` has, is taken as 800, which gives the same result (`000419ef`).
+- Java: as Rust (`CFormat`, `AxisFormat.formatValue`; `SizeLimitsTest`).
+
 ## Channel and native serialisation
 
 ### KeyMap entries are dumped in signed rather than unsigned key order
@@ -116,12 +123,42 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: as C.
 - Java: as C (`AstObject.checkLoaded`); the associated KeyMap, which this library does not keep, is read, checked and discarded.
 
+### Objects nested deeply in a dump
+
+- C: `Read` (channel.c) reads a nested Object by calling itself, with no limit on the depth, so a dump nested deeply enough overflows the stack; so does a FitsChan's Native encoding, which the same code reads.
+- Rust: refuses an Object nested more than `MAX_NATIVE_NESTING` (130) deep, AST__LDERR, "astRead(<Channel class>): Objects nested more than 130 deep cannot be read." (`7d6c843a`, `23ccdecb`; a FitsChan's Native encoding is read by the same reader since `734d7461`).
+  A port-only limit: C has none.
+- Java: as Rust (`NativeStream.MAX_NATIVE_NESTING`); 130 levels of CmpMap, CmpFrame, CmpRegion, KeyMap, TranMap, SwitchMap and a Region's uncertainty each load on a thread with a 512 KiB stack (`NestingLimitsTest`).
+  A FrameSet nests only through its Frames and Mappings, and a SelectorMap only through its Regions; nested Prisms are not tested, as their Frame is CmpFrames nested as deep, whose dump takes time that grows as about the fourth power of the depth, in C as in Java.
+
+### Counts in a dump that need more values than a dump can name
+
+- C: a name in a dump has at most eight characters, so no dump can name more than 9999999 values (`MXLOADEL`).
+  `astLoadMatrixMap` refuses a full matrix (since `da7d3330`) and `astLoadPointSet` a PointSet (since `63c9f42f`) that claims more, AST__LDERR, but its other loaders size arrays, or loop, as far as a count read from the dump says: a LutMap's `Nlut`, a PolyMap's or ChebyMap's maximum powers and numbers of coefficients, a SplineMap's `NX` and `NY`, a KeyMap entry's `Nel` and a Region's `MeshSz`.
+- Rust: refuses each of those counts that needs more than 9999999 values, AST__LDERR, "<loader>(<class>): <claim>, but a dump cannot hold more than 9999999 values." (`000419ef`).
+  A port-only limit: C has none beyond its own.
+- Java: as Rust (`NativeNode.MXLOADEL`; `SizeLimitsTest`).
+  It finds the items of a large Object through an index, as C's hash table and Rust's `KeyIndex` do, so that the Object loads in time proportional to its size.
+
 ## Mappings
 
 ### An explicit `Nout = 0` in a Mapping dump
 
 - C: `astLoadMapping` keeps it as 0.
 - Rust: reads it as Nin.
+- Java: as C.
+
+### The number of axes of a Mapping or Frame
+
+- C: since `b3a1143b` a Mapping cannot have more than `AST__MXAXES` (65536) inputs or outputs, nor a Frame more axes: `astInitMapping` raises AST__BADNI or AST__BADNO ("This number should not exceed 65536."), `astInitFrame` and `astInitCmpFrame` AST__NAXIN, and `astLoadMapping`, `astLoadFrame` and `astLoadCmpFrame` refuse a dump that describes more ("... read from the dump is invalid - this number should not exceed 65536.").
+  At `3d3f255f` a dump could make a loader allocate for, or loop over, as many as `INT_MAX`.
+- Rust: as C (`9c1ae4a0`).
+- Java: as C (`Mapping.MXAXES`).
+
+### A full MatrixMap of more elements than can be counted or named
+
+- C: since `da7d3330` `astInitMatrixMap` refuses a full matrix of more elements than an `int` can count (AST__TOOBG), and `astLoadMatrixMap` one of more than a dump can name, 9999999, AST__LDERR, with the rows and columns of the MatrixMap as it is used.
+- Rust: as C (`01addba2`); its own limit on the elements of a unit or diagonal MatrixMap was removed in `6752984e`.
 - Java: as C.
 
 ### Numbers of inputs and outputs a Mapping's class cannot have
@@ -149,7 +186,7 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### The constants a PermMap read from a dump refers to
 
 - C: at `3d3f255f` `astLoadPermMap` stored the permutations without checking the constants they refer to.
-  Since `c6932471` a reference to a constant beyond those read, when any are, is AST__LDERR ("The PermMap read refers to constant number 2, but the number of constants is 1."), as is a reference of `INT_MIN`, whose number cannot be found by negating it; a PermMap with no constants can still refer to them, each being AST__BAD.
+  Since `c6932471` a reference to a constant beyond those read, when any are, is AST__LDERR ("The PermMap read refers to constant number 2, but the number of constants is 1."), as is a reference of `INT_MIN`, whose number cannot be found by negating it, and a count of more than 99999 constants, more than a dump can name (`MXLOADCON`); a PermMap with no constants can still refer to them, each being AST__BAD.
 - Rust: as C.
 - Java: as C.
 
@@ -488,6 +525,13 @@ The entries are grouped by area, in the order the Java classes were ported.
   The difference is in the documentation only.
 - Rust: the parser follows the code, and its documentation lists `**` above the unary operators.
 - Java: as Rust; MathMap's Javadoc lists `**` above the unary operators, as the code binds them.
+
+### A MathMap expression nested deeply
+
+- C: `EvaluationSort` (mathmap.c) sorts an expression's symbols with a stack of its own and does not recurse, so it compiles an expression nested to any depth.
+- Rust: its parser recurses, and refuses an expression nested more than `MAX_EXPRESSION_NESTING` (100) deep, counting parentheses, function arguments, unary operators and the operands of binary operators that bind more tightly than the one before them, such as the right operands of `**`: AST__MIOPA, "astInitMathMap(MathMap): The expression is nested more than 100 deep." (`7d6c843a`).
+  A port-only limit: C has none.
+- Java: as Rust (`MathMapParser.MAX_EXPRESSION_NESTING`), although its parser, like C's, does not recurse: the nesting Rust counts is the number of symbols other than commas on C's sort stack when a symbol that starts an operand is pushed (`NestingLimitsTest`, for parentheses, `**`, unary minus and nested calls of `sin` and `max`).
 
 ### Comparing two MathMaps
 
@@ -895,6 +939,10 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 - Complicating the tree: C does it at every level of formatting; Rust does it once.
 - Equal cleaned strings: Rust returns a UnitMap at once; C has no such shortcut.
 - Unparsable units: C's `astUnitMapper` raises AST__BADUN with a message; Rust returns `None`.
+
+One departure Java follows: C's `MakeTree` recurses with no limit, so a units string nested deeply enough overflows the stack, where Rust refuses one nested more than `MAX_UNIT_NESTING` (100) deep, counting each parenthesis, function and operator that splits it, with AST__BADUN, "The units string is nested more than 100 deep." (`7d6c843a`).
+A port-only limit: C has none.
+Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ## Frames
 

@@ -20,6 +20,15 @@ import java.util.Arrays;
  */
 final class MathMapParser {
 
+    /**
+     * The deepest an expression may nest parentheses, function arguments, unary operators and the
+     * operands of binary operators that bind more tightly than the one before them, such as the
+     * right operands of {@code **} (Rust's {@code MAX_EXPRESSION_NESTING}): an expression nested
+     * deeper fails with {@code AST__MIOPA}, as it does in the Rust port, whose parser recurses. C
+     * has no such limit, as its parser does not recurse, and nor does this one.
+     */
+    static final int MAX_EXPRESSION_NESTING = 100;
+
     private MathMapParser() {}
 
     /**
@@ -435,7 +444,7 @@ final class MathMapParser {
         }
         double[] con = Arrays.copyOf(ctx.con, ctx.ncon);
         int[] stacksize = new int[1];
-        int[] code = evaluationSort(con, nsym, symlist, stacksize);
+        int[] code = evaluationSort(method, cls, con, nsym, symlist, stacksize);
         return new Expression(code, con, stacksize[0]);
     }
 
@@ -635,18 +644,29 @@ final class MathMapParser {
      * sent to the output; a closing parenthesis cancels the opening parenthesis or function call
      * it meets on the stack. The sort stack occupies the part of {@code symlist} already read.
      *
+     * <p>A symbol that starts an operand (a constant, a variable, a function, an opening
+     * parenthesis or a unary operator) is always pushed on to a sort stack that holds, besides
+     * commas, exactly the operators, parentheses and functions whose operands enclose it: the
+     * nesting the Rust port's recursive parser counts, which {@link #MAX_EXPRESSION_NESTING}
+     * limits.
+     *
      * @param con the constants, which give the argument count of each function taking a variable
      *     number of arguments
      * @param stacksize receives in its first element the evaluation stack size the opcodes need
      * @return the opcodes, the first element being the number that follow
+     * @throws AstException with status {@code AST__MIOPA} if the expression is nested more than
+     *     {@link #MAX_EXPRESSION_NESTING} deep
      */
-    private static int[] evaluationSort(double[] con, int nsym, int[] symlist, int[] stacksize) {
+    private static int[] evaluationSort(
+            String method, String cls, double[] con, int nsym, int[] symlist, int[] stacksize) {
         boolean flush = false;
         int icon = 0;
         int isym = 0;
         int ncode = 0;
         int nstack = 0;
         int tos = -1;
+        // The commas on the sort stack, which separate a function's arguments and enclose none.
+        int ncomma = 0;
         int[] code = new int[nsym + 1];
         stacksize[0] = 0;
         while (tos > -1 || isym < nsym) {
@@ -664,13 +684,27 @@ final class MathMapParser {
             }
             if (push) {
                 int sym = symlist[isym++];
-                if (MathMapToken.symbol(sym).parincrement < 0) {
+                MathMapToken.Symbol s = MathMapToken.symbol(sym);
+                if (!s.operleft && tos + 1 - ncomma > MAX_EXPRESSION_NESTING) {
+                    // A limit C does not have.
+                    throw Ast.err(
+                            AstException.AST__MIOPA,
+                            method + "(" + cls + "): The expression is nested more than " + MAX_EXPRESSION_NESTING
+                                    + " deep.");
+                }
+                if (s.parincrement < 0) {
                     flush = true;
                 } else {
                     symlist[++tos] = sym;
+                    if (",".equals(s.text)) {
+                        ncomma++;
+                    }
                 }
             } else {
                 int sym = symlist[tos--];
+                if (",".equals(MathMapToken.symbol(sym).text)) {
+                    ncomma--;
+                }
                 if (sym == MathMapToken.SYMBOL_LDVAR || sym == MathMapToken.SYMBOL_LDCON) {
                     icon++;
                 }

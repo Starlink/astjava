@@ -21,6 +21,12 @@ import java.util.Arrays;
 public class PermMap extends Mapping {
 
     /**
+     * The most constants a dump can name (C's {@code MXLOADCON}, permmap.c): a dump names them
+     * {@code Con1}, {@code Con2} and so on, and a name has at most eight characters.
+     */
+    static final int MXLOADCON = 99_999;
+
+    /**
      * For each input coordinate, the output coordinate it takes in the inverse transformation (C's
      * {@code inperm}), or null for the null permutation.
      */
@@ -56,8 +62,9 @@ public class PermMap extends Mapping {
      *     the first, -2 the second, and so on; or null, which acts as an array of bad values. An
      *     entry selecting an element beyond the array gives the bad value.
      * @throws AstException with status {@code AST__BADNI} if {@code inperm} has fewer than {@code
-     *     nin} elements or {@code nin} is negative, or {@code AST__BADNO} if {@code outperm} has
-     *     fewer than {@code nout} elements or {@code nout} is negative
+     *     nin} elements or {@code nin} is negative or more than 65536, or {@code AST__BADNO} if
+     *     {@code outperm} has fewer than {@code nout} elements or {@code nout} is negative or more
+     *     than 65536
      */
     public PermMap(int nin, int[] inperm, int nout, int[] outperm, double[] constant) {
         super(checkedNin(nin, inperm, nout, outperm), nout, true, true);
@@ -146,7 +153,8 @@ public class PermMap extends Mapping {
      * constants from {@code Con<i>}, bad if absent.
      *
      * @throws AstException with status {@code AST__LDERR} if a permutation refers to a constant
-     *     that is not read, when any are, or holds {@link Integer#MIN_VALUE}
+     *     that is not read, when any are, or holds {@link Integer#MIN_VALUE}, or Nconst is more than
+     *     a dump can name ({@code MXLOADCON})
      */
     PermMap(NativeNode node) {
         super(node);
@@ -176,6 +184,12 @@ public class PermMap extends Mapping {
                     AstException.AST__LDERR,
                     "astLoadPermMap(" + node.className + "): The PermMap read has an invalid coordinate permutation"
                             + " index (" + neg + ").");
+        }
+        if (nconst > MXLOADCON) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoadPermMap(" + node.className + "): The PermMap read has " + nconst
+                            + " constants, but a dump cannot hold more than " + MXLOADCON + ".");
         }
         if (nconst > 0 && neg < -nconst) {
             throw Ast.err(

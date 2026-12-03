@@ -411,7 +411,8 @@ public class Channel extends AstObject {
      *     Skip is not set, an Object does not start with a {@code Begin} line, its classes are out
      *     of order, its {@code End} line is missing, or Strict is set and an item is not
      *     recognised; {@code AST__EOCHN} if the text ends within an Object; {@code AST__LDERR} if
-     *     an Object's {@code End} line comes before the data of all of its classes; {@code
+     *     an Object's {@code End} line comes before the data of all of its classes or Objects are
+     *     nested more than 130 deep; {@code
      *     AST__OCLUK} if an Object's class is unknown; {@code AST__RDERR} if the SourceFile cannot
      *     be opened; or the error of making the Object from its description
      */

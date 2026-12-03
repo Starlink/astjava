@@ -14,7 +14,8 @@ public class UnitMap extends Mapping {
      * Creates a UnitMap.
      *
      * @param ncoord the number of input and output coordinates
-     * @throws AstException with status {@code AST__BADNI} if {@code ncoord} is negative
+     * @throws AstException with status {@code AST__BADNI} if {@code ncoord} is negative or more
+     *     than 65536
      */
     public UnitMap(int ncoord) {
         super(ncoord, ncoord, true, true);

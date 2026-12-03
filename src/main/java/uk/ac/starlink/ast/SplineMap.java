@@ -163,8 +163,9 @@ public class SplineMap extends Mapping {
      * outputs, so the loader refuses anything else, with C's checks and messages.
      *
      * @throws AstException with status {@code AST__LDERR} if the SplineMap does not have two inputs
-     *     and two outputs, or {@code AST__ATTIN} if its orders, numbers of coefficients or knots are
-     *     ones the constructor refuses
+     *     and two outputs or has more coefficients than a dump can name ({@link
+     *     NativeNode#MXLOADEL}), or {@code AST__ATTIN} if its orders, numbers of coefficients or
+     *     knots are ones the constructor refuses
      */
     // C's astGetNin and astGetNout of the Mapping as loaded, which SplineMap does not override.
     @SuppressWarnings("PMD.ConstructorCallsOverridableMethod")
@@ -182,6 +183,12 @@ public class SplineMap extends Mapping {
         nx = part.readInt("NX", 0);
         ny = part.readInt("NY", 0);
         checkSizes("astLoadSplineMap", kx, ky, nx, ny);
+        // The coefficients are named CU1 onward, so no dump can supply more than MXLOADEL of them.
+        // A limit C does not have.
+        if ((long) nx * ny > NativeNode.MXLOADEL) {
+            throw NativeNode.tooManyValues(
+                    "astLoadSplineMap", node.className, "The spline read has " + nx + " by " + ny + " coefficients");
+        }
         tx = readValues(part, "TX", nx + kx);
         ty = readValues(part, "TY", ny + ky);
         cu = readValues(part, "CU", nx * ny);

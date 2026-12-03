@@ -56,7 +56,11 @@ public class CmpFrame extends Frame {
      *
      * @param frame1 the first component Frame
      * @param frame2 the second component Frame
+     * @throws AstException with status {@code AST__NAXIN} if the two Frames have more than 65536
+     *     axes between them
      */
+    // The error names the class with astClass, which is final and reads only the class.
+    @SuppressWarnings("this-escape")
     public CmpFrame(Frame frame1, Frame frame2) {
         this(frame1, frame2, true);
     }
@@ -66,11 +70,18 @@ public class CmpFrame extends Frame {
         super();
         this.frame1 = Objects.requireNonNull(frame1, "frame1");
         this.frame2 = Objects.requireNonNull(frame2, "frame2");
+        // Neither component can have more than MXAXES axes, so the sum cannot overflow.
+        int naxes = frame1.getNaxes() + frame2.getNaxes();
+        if (naxes > MXAXES) {
+            throw Ast.err(
+                    AstException.AST__NAXIN,
+                    "astInitCmpFrame(" + astClass() + "): Number of axes (" + naxes
+                            + ") is invalid - this number should not exceed " + MXAXES + ".");
+        }
         if (share) {
             frame1.markShared();
             frame2.markShared();
         }
-        int naxes = frame1.getNaxes() + frame2.getNaxes();
         perm = new int[naxes];
         for (int axis = 0; axis < naxes; axis++) {
             perm[axis] = axis;
@@ -91,7 +102,8 @@ public class CmpFrame extends Frame {
      * permutation {@code Axp<n>}.
      *
      * @param node the description
-     * @throws AstException with status {@code AST__LDERR} if a component is not a Frame, or {@code
+     * @throws AstException with status {@code AST__LDERR} if a component is not a Frame, {@code
+     *     AST__NAXIN} if the components have more than {@code MXAXES} axes between them, or {@code
      *     AST__PRMIN} if the permutation is not one of the axes
      */
     CmpFrame(NativeNode node) {
@@ -99,7 +111,14 @@ public class CmpFrame extends Frame {
         NativeNode part = node.section("CmpFrame");
         frame1 = loadComponent(part, "FrameA", node.className, "first component Frame");
         frame2 = loadComponent(part, "FrameB", node.className, "second component Frame");
+        // Neither component can have more than MXAXES axes, but the two together can.
         int naxes = frame1.getNaxes() + frame2.getNaxes();
+        if (naxes > MXAXES) {
+            throw Ast.err(
+                    AstException.AST__NAXIN,
+                    "astLoadCmpFrame(" + node.className + "): Number of axes (" + naxes
+                            + ") read from the dump is invalid - this number should not exceed " + MXAXES + ".");
+        }
         perm = new int[naxes];
         for (int axis = 0; axis < naxes; axis++) {
             perm[axis] = loadedIndex(part.readInt("Axp" + (axis + 1), axis + 1));

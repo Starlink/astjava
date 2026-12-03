@@ -22,7 +22,7 @@ public class ZoomMap extends Mapping {
      * @param zoom the scale factor, by which the forward transformation multiplies each
      *     coordinate; positive or negative, but not zero
      * @throws AstException with status {@code AST__ZOOMI} if {@code zoom} is zero, or {@code
-     *     AST__BADNI} if {@code ncoord} is negative
+     *     AST__BADNI} if {@code ncoord} is negative or more than 65536
      */
     public ZoomMap(int ncoord, double zoom) {
         super(checkedNcoord(ncoord, zoom), ncoord, true, true);

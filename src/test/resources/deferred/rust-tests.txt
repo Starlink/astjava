@@ -224,3 +224,5 @@ tests/test_region_stc_oracle.rs::error_ellipse_licence_is_still_needed | Rust-on
 tests/traits_compile.rs::dummy_region_implements_all_traits | Rust-only API (Region trait)
 tests/traits_compile.rs::region_is_object_safe | Rust-only API (Region trait)
 tests/traits_compile.rs::dyn_types_are_send | Rust-only API (Send trait bound)
+tests/test_size_limits.rs::a_table_of_too_many_rows_is_refused | needs Table
+tests/test_size_limits.rs::a_plot_of_too_many_tick_marks_is_refused | needs Plot

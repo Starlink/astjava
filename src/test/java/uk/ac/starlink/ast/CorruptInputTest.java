@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -62,6 +63,107 @@ class CorruptInputTest {
                 t, 94, " Begin SkyFrame\n Naxes = 2\n IsA Frame\n End SkyFrame\n", "SkyFrame");
         String text = sky.format(1, 1.0);
         assertTrue(text.indexOf(':') >= 0, text);
+    }
+
+    /** The two messages C's {@code astInitMapping} gives for {@code n} inputs, more than it allows. */
+    private static void assertTooManyInputs(Runnable make, String cls, int n) {
+        assertC(
+                assertThrows(AstException.class, make::run),
+                AstException.AST__BADNI,
+                "astInitMapping(" + cls + "): Bad number of input coordinates (" + n + ").",
+                "This number should not exceed 65536.");
+    }
+
+    /**
+     * C's {@code test_axis_limit}: a Mapping cannot have more than {@code AST__MXAXES} (65536)
+     * inputs or outputs, nor a Frame more axes, whether made or read; two Frames each within the
+     * limit cannot make a CmpFrame beyond it. With Rust {@code axis_limit}'s messages, and its
+     * further constructors.
+     */
+    @Test
+    void axisLimit() {
+        assertEquals(65536, Mapping.MXAXES);
+        assertEquals(65536, new UnitMap(Mapping.MXAXES).getNin());
+        assertTooManyInputs(() -> new UnitMap(Mapping.MXAXES + 1), "UnitMap", 65537);
+        assertTooManyInputs(() -> new UnitMap(Integer.MAX_VALUE), "UnitMap", Integer.MAX_VALUE);
+        int n = Mapping.MXAXES + 1;
+        assertTooManyInputs(() -> new ShiftMap(new double[n]), "ShiftMap", n);
+        assertTooManyInputs(() -> new ZoomMap(n, 2.0), "ZoomMap", n);
+        double[] zeros = new double[n];
+        double[] ones = new double[n];
+        Arrays.fill(ones, 1.0);
+        assertTooManyInputs(() -> new WinMap(n, zeros, ones, zeros, ones), "WinMap", n);
+        assertTooManyInputs(() -> new UnitNormMap(n, zeros), "UnitNormMap", n);
+        int[] perm = new int[n];
+        for (int i = 0; i < n; i++) {
+            perm[i] = i + 1;
+        }
+        assertTooManyInputs(() -> new PermMap(n, perm, 0, null, null), "PermMap", n);
+        assertC(
+                assertThrows(AstException.class, () -> new PermMap(0, null, n, perm, null)),
+                AstException.AST__BADNO,
+                "astInitMapping(PermMap): Bad number of output coordinates (65537).",
+                "This number should not exceed 65536.");
+        assertTooManyInputs(
+                () -> new CmpMap(new UnitMap(Mapping.MXAXES), new UnitMap(Mapping.MXAXES / 2), false),
+                "CmpMap",
+                Mapping.MXAXES + Mapping.MXAXES / 2);
+
+        assertC(
+                assertThrows(AstException.class, () -> new Frame(Mapping.MXAXES + 1)),
+                AstException.AST__NAXIN,
+                "astInitFrame(Frame): Number of axes (65537) is invalid - this number should not exceed 65536.");
+        assertC(
+                assertThrows(AstException.class, () -> new Frame(Integer.MAX_VALUE)),
+                AstException.AST__NAXIN,
+                "astInitFrame(Frame): Number of axes (2147483647) is invalid - this number should not exceed 65536.");
+
+        // Two Frames that are each within the limit cannot be combined into a CmpFrame that is
+        // beyond it.
+        Frame big = new Frame(Mapping.MXAXES);
+        Frame half = new Frame(Mapping.MXAXES / 2);
+        assertEquals(Mapping.MXAXES, new CmpFrame(half, half).getNaxes());
+        assertC(
+                assertThrows(AstException.class, () -> new CmpFrame(big, half)),
+                AstException.AST__NAXIN,
+                "astInitCmpFrame(CmpFrame): Number of axes (98304) is invalid - this number should not exceed 65536.");
+
+        // Loaders do the same.
+        String t = "testcorruptinput";
+        CHardening.assertAccepted(t, 8, " Begin UnitMap\n Nin = 65536\n IsA Mapping\n End UnitMap\n", "UnitMap");
+        CHardening.assertRejected(
+                t, 9, " Begin UnitMap\n Nin = 65537\n IsA Mapping\n End UnitMap\n", AstException.AST__BADNI);
+        CHardening.assertRejected(
+                t,
+                10,
+                " Begin PermMap\n Nin = 1\n Nout = 65537\n IsA Mapping\n End PermMap\n",
+                AstException.AST__BADNO);
+        CHardening.assertRejected(
+                t, 11, " Begin ShiftMap\n Nin = 2147483647\n IsA Mapping\n End ShiftMap\n", AstException.AST__BADNI);
+        CHardening.assertRejected(t, 12, " Begin Frame\n Naxes = 65537\n End Frame\n", AstException.AST__NAXIN);
+        CHardening.assertRejected(t, 13, " Begin Frame\n Naxes = 2147483647\n End Frame\n", AstException.AST__NAXIN);
+        CHardening.assertRejected(
+                t, 14, " Begin TimeFrame\n Naxes = 2147483647\n IsA Frame\n End TimeFrame\n", AstException.AST__NAXIN);
+    }
+
+    /**
+     * A CmpFrame read whose components are each within the limit, but whose axes together are
+     * beyond it, is refused, as C's {@code astLoadCmpFrame} refuses it (cmpframe.c, the test of
+     * {@code naxes > AST__MXAXES} after the components are read). The messages are those C at
+     * {@code 51123135} gives when its own dump of this CmpFrame is read with the first {@code
+     * Naxes = 32768} changed in the same way.
+     */
+    @Test
+    void aCmpFrameReadBeyondTheAxisLimitIsRefused() {
+        String dump = ChannelText.toCString(new CmpFrame(new Frame(Mapping.MXAXES / 2), new Frame(Mapping.MXAXES / 2)));
+        String big = dump.replaceFirst("Naxes = 32768", "Naxes = 65536");
+        AstException e = readError(big);
+        assertC(
+                e,
+                AstException.AST__NAXIN,
+                "astLoadCmpFrame(CmpFrame): Number of axes (98304) read from the dump is invalid - this number should"
+                        + " not exceed 65536.",
+                "Error while reading a CmpFrame from a Channel.");
     }
 
     /** Rust {@code invalid_permutations}: a permutation that is not one gives C's two messages, naming the class. */

@@ -146,8 +146,9 @@ public abstract class Region extends Frame {
      *
      * @throws AstException with status {@code AST__REGIN} if the points are not a PointSet or do
      *     not have a coordinate for each axis; {@code AST__LDERR} if the uncertainty is not a Region
-     *     or does not have the axes of the base Frame, or the Frame or FrameSet is not one; or
-     *     {@code AST__ATSER} for a FillFactor outside 0 to 1
+     *     or does not have the axes of the base Frame, or the Frame or FrameSet is not one, or for a
+     *     MeshSize of more points than a dump can name ({@link NativeNode#MXLOADEL}); or {@code
+     *     AST__ATSER} for a FillFactor outside 0 to 1
      */
     Region(NativeNode node) {
         super(node);
@@ -163,6 +164,11 @@ public abstract class Region extends Frame {
         ival = part.readInt("MeshSz", UNSET);
         if (ival != UNSET) {
             meshSize = ival > 5 ? ival : 5;
+            // A mesh of more points than a dump can name is refused rather than sized. A limit C
+            // does not have.
+            if (meshSize > NativeNode.MXLOADEL) {
+                throw NativeNode.tooManyValues("astLoadRegion", node.className, "The MeshSize read is " + meshSize);
+            }
         }
         ival = part.readInt("Closed", UNSET);
         if (ival != UNSET) {

@@ -328,6 +328,11 @@ public class KeyMap extends AstObject {
         }
         // C's read loop runs no times for a negative length, and reads no elements.
         int nel = Math.max(part.readInt("Nel" + n, 0), 0);
+        // The elements are named V<n>_1 onward, so no dump can supply more than MXLOADEL of them.
+        // A limit C does not have.
+        if (nel > NativeNode.MXLOADEL) {
+            throw NativeNode.tooManyValues("astLoadKeyMap", "KeyMap", "Entry " + n + " read has " + nel + " elements");
+        }
         List<String> names = new ArrayList<>();
         if (nel == 0) {
             names.add("Val" + n);

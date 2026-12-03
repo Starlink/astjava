@@ -19,6 +19,8 @@ public class ShiftMap extends Mapping {
      *
      * @param shift the value to add to each input coordinate; its length is the number of input
      *     and output coordinates
+     * @throws AstException with status {@code AST__BADNI} if {@code shift} has more than 65536
+     *     elements
      */
     public ShiftMap(double[] shift) {
         super(shift.length, shift.length, true, true);

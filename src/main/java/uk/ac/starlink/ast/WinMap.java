@@ -32,7 +32,7 @@ public class WinMap extends Mapping {
      * @param outa the coordinates of corner A of the window in the output coordinate system
      * @param outb the coordinates of corner B of the window in the output coordinate system
      * @throws AstException with status {@code AST__DIMIN} if an array holds fewer than {@code
-     *     ncoord} values, or {@code AST__BADNI} if {@code ncoord} is negative
+     *     ncoord} values, or {@code AST__BADNI} if {@code ncoord} is negative or more than 65536
      */
     public WinMap(int ncoord, double[] ina, double[] inb, double[] outa, double[] outb) {
         super(checkedNcoord(ncoord, ina, inb, outa, outb), ncoord, true, true);

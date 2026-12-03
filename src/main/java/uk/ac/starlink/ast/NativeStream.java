@@ -44,6 +44,13 @@ import java.util.Locale;
  */
 final class NativeStream {
 
+    /**
+     * The deepest an Object may be nested inside others in the data read (Rust's {@code
+     * MAX_NATIVE_NESTING}): an Object nested deeper fails to read with {@code AST__LDERR}, rather
+     * than overflowing the stack of this recursive reader and of the loaders. C has no such limit.
+     */
+    static final int MAX_NATIVE_NESTING = 130;
+
     /** Gives the lines a Channel reads. */
     @FunctionalInterface
     interface LineSource {
@@ -438,6 +445,9 @@ final class NativeStream {
     /** How far C has read while the Object being read, and those nested in it, are loaded. */
     private NativeNode.Progress progress;
 
+    /** How many Objects enclose the one being read. */
+    private int depth;
+
     /** A reader of the data items {@code data} gives, for the Channel class {@code cls}. */
     NativeStream(DataSource data, String cls, boolean strict, int reportLevel) {
         this.data = data;
@@ -598,7 +608,8 @@ final class NativeStream {
 
     /**
      * C's {@code Read}: the next Object, or null at the end of the data. {@code top} is whether it
-     * is a top-level Object, before which other data are skipped when {@code skip} is set.
+     * is a top-level Object, before which other data are skipped when {@code skip} is set. An
+     * Object nested more than {@link #MAX_NATIVE_NESTING} deep is refused with {@code AST__LDERR}.
      */
     ReadObject read(boolean top, boolean skip) throws IOException {
         Datum datum = data.next(top && skip, new ArrayList<>());
@@ -621,6 +632,12 @@ final class NativeStream {
                     AstException.AST__OCLUK,
                     "astGetLoader: Object of unknown class \"" + objClass + "\" cannot be loaded.");
         }
+        if (depth >= MAX_NATIVE_NESTING) {
+            // A limit C's reader does not have.
+            throw error(
+                    AstException.AST__LDERR,
+                    "Objects nested more than " + MAX_NATIVE_NESTING + " deep cannot be read.");
+        }
         NativeNode node = new NativeNode(objClass, datum.comment);
         node.channelClass = cls;
         node.partEnds = new HashMap<>();
@@ -628,6 +645,7 @@ final class NativeStream {
             progress = new NativeNode.Progress();
         }
         node.progress = progress;
+        depth++;
         try {
             return new ReadObject(node, readClasses(node, objClass, chain));
         } catch (AstException e) {
@@ -636,6 +654,8 @@ final class NativeStream {
                 throw Ast.withContext(e, "Error while reading a " + objClass + " from a " + cls + ".");
             }
             throw e;
+        } finally {
+            depth--;
         }
     }
 

@@ -68,6 +68,13 @@ public abstract class Mapping extends AstObject {
     static final int AST__SOMB = 12;
     static final int AST__SOMBCOS = 13;
 
+    /**
+     * The most inputs or outputs a Mapping, or axes a Frame, may have (C's {@code AST__MXAXES},
+     * mapping.h). A constructor given more, or a dump that describes more, fails with {@code
+     * AST__BADNI}, {@code AST__BADNO} or {@code AST__NAXIN}.
+     */
+    static final int MXAXES = 65536;
+
     /** The number of input coordinates of the Mapping as created (C's {@code nin}). */
     private int nin;
 
@@ -118,7 +125,7 @@ public abstract class Mapping extends AstObject {
      * @param tranForward whether the forward transformation is defined
      * @param tranInverse whether the inverse transformation is defined
      * @throws AstException with status {@code AST__BADNI} or {@code AST__BADNO} if a count is
-     *     negative
+     *     negative or more than {@link #MXAXES}
      */
     Mapping(int nin, int nout, boolean tranForward, boolean tranInverse) {
         if (nin < 0) {
@@ -131,6 +138,16 @@ public abstract class Mapping extends AstObject {
                     AstException.AST__BADNO,
                     "astInitMapping(" + astClass() + "): Bad number of output coordinates (" + nout
                             + ").\nThis number should be zero or more.");
+        } else if (nin > MXAXES) {
+            throw Ast.err(
+                    AstException.AST__BADNI,
+                    "astInitMapping(" + astClass() + "): Bad number of input coordinates (" + nin
+                            + ").\nThis number should not exceed " + MXAXES + ".");
+        } else if (nout > MXAXES) {
+            throw Ast.err(
+                    AstException.AST__BADNO,
+                    "astInitMapping(" + astClass() + "): Bad number of output coordinates (" + nout
+                            + ").\nThis number should not exceed " + MXAXES + ".");
         }
         this.nin = nin;
         this.nout = nout;
@@ -145,12 +162,25 @@ public abstract class Mapping extends AstObject {
      * its Invert item sets up.
      *
      * @param node the description
+     * @throws AstException with status {@code AST__BADNI} or {@code AST__BADNO} if Nin or Nout is
+     *     more than {@link #MXAXES}
      */
     Mapping(NativeNode node) {
         super(node);
         NativeNode part = node.section("Mapping");
         nin = Math.max(0, part.readInt("Nin", 0));
         nout = Math.max(0, part.readInt("Nout", nin));
+        if (nin > MXAXES) {
+            throw Ast.err(
+                    AstException.AST__BADNI,
+                    "astLoadMapping(" + node.className + "): Bad number of input coordinates (" + nin
+                            + ") read from the dump - this number should not exceed " + MXAXES + ".");
+        } else if (nout > MXAXES) {
+            throw Ast.err(
+                    AstException.AST__BADNO,
+                    "astLoadMapping(" + node.className + "): Bad number of output coordinates (" + nout
+                            + ") read from the dump - this number should not exceed " + MXAXES + ".");
+        }
         Long inv = part.getIntIfSet("Invert");
         invertValue = inv == null ? UNSET_FLAG : (inv != 0 ? 1 : 0);
         if (part.readInt("IsSimp", 0) != 0) {

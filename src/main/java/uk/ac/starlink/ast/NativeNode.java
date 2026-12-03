@@ -2,6 +2,7 @@ package uk.ac.starlink.ast;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -23,6 +24,19 @@ final class NativeNode {
 
     /** The key of an {@code IsA} marker. */
     static final String ISA = "IsA";
+
+    /**
+     * The most values a dump can name (C's {@code MXLOADEL}, matrixmap.c). A name in a dump has at
+     * most eight characters ({@code MAX_NAME}, channel.c), and the names that number a class's
+     * values, such as a MatrixMap's {@code M0} to {@code M9999998}, start with at least one letter,
+     * so no dump can supply more values than this. C's MatrixMap and PointSet loaders refuse a dump
+     * claiming more; the loaders here refuse any count read from a dump that would make them size
+     * or read more, so that a few bytes of input cannot make them allocate or loop without bound.
+     */
+    static final int MXLOADEL = 9_999_999;
+
+    /** The most items a description searches one by one rather than through its {@link #index}. */
+    private static final int UNINDEXED_ITEMS = 32;
 
     /** The kinds of value an item holds. */
     enum Kind {
@@ -193,8 +207,19 @@ final class NativeNode {
     /** The comment on the {@code Begin} line, or null. */
     String classComment;
 
-    /** The items, in order. */
+    /** The items, in order. Items are only ever added. */
     final List<Item> items = new ArrayList<>();
+
+    /**
+     * The positions in {@link #items} of the items with each key, in lower case, made when a large
+     * description is first searched and remade when items have been added; null until then. C's
+     * loaders find each value in a hash table, so an Object of n items loads in time proportional
+     * to n; searching the items for each key would take time proportional to n squared.
+     */
+    private Map<String, List<Integer>> index;
+
+    /** The number of items when {@link #index} was made. */
+    private int indexedItems;
 
     /**
      * Whether the class writing this Object as part of its own sets the Channel's Full to -1
@@ -314,10 +339,48 @@ final class NativeNode {
         return item == null ? null : item.value;
     }
 
+    /**
+     * The items called {@code key}, ignoring ASCII case, in order: the items themselves for a small
+     * description, which the caller tests with {@link #keyMatches}, or those the index finds for a
+     * large one.
+     */
+    private List<Item> candidates(String key) {
+        if (items.size() <= UNINDEXED_ITEMS) {
+            return items;
+        }
+        if (index == null || indexedItems != items.size()) {
+            Map<String, List<Integer>> map = new HashMap<>();
+            for (int i = 0; i < items.size(); i++) {
+                map.computeIfAbsent(lowerKey(items.get(i).key), k -> new ArrayList<>(1))
+                        .add(i);
+            }
+            index = map;
+            indexedItems = items.size();
+        }
+        List<Integer> positions = index.get(lowerKey(key));
+        if (positions == null) {
+            return new ArrayList<>(0);
+        }
+        List<Item> found = new ArrayList<>(positions.size());
+        for (int i : positions) {
+            found.add(items.get(i));
+        }
+        return found;
+    }
+
+    /** {@code key} with its ASCII letters in lower case, as {@link #keyMatches} compares them. */
+    private static String lowerKey(String key) {
+        StringBuilder b = new StringBuilder(key.length());
+        for (int i = 0; i < key.length(); i++) {
+            b.append(CScan.toLower(key.charAt(i)));
+        }
+        return b.toString();
+    }
+
     /** The value of the first item called {@code key}, set or not, or null. Records the read. */
     Value getAny(String key) {
         accessed.set();
-        for (Item item : items) {
+        for (Item item : candidates(key)) {
             if (keyMatches(item.key, key)) {
                 item.read.set();
                 return item.value;
@@ -328,7 +391,7 @@ final class NativeNode {
 
     /** The first item called {@code key}, or null, without recording a read. */
     Item item(String key) {
-        for (Item item : items) {
+        for (Item item : candidates(key)) {
             if (keyMatches(item.key, key)) {
                 return item;
             }
@@ -365,7 +428,7 @@ final class NativeNode {
      */
     private Item setItem(String key) {
         accessed.set();
-        for (Item item : items) {
+        for (Item item : candidates(key)) {
             if (item.set && keyMatches(item.key, key)) {
                 item.read.set();
                 return item;
@@ -635,12 +698,24 @@ final class NativeNode {
     }
 
     /**
+     * The error for a description read by {@code loader} (such as {@code astLoadLutMap}) of an
+     * Object of class {@code cls} whose count {@code claim}, such as "The LutMap read has 10000000
+     * lookup table elements", needs more than {@link #MXLOADEL} values. A limit C has only for a
+     * MatrixMap's and a PointSet's counts.
+     */
+    static AstException tooManyValues(String loader, String cls, String claim) {
+        return Ast.err(
+                AstException.AST__LDERR,
+                loader + "(" + cls + "): " + claim + ", but a dump cannot hold more than " + MXLOADEL + " values.");
+    }
+
+    /**
      * Records that the loader has read the items called {@code key}, which C's loader reads but
      * whose values come from elsewhere, so that a Channel does not report them as unrecognised.
      */
     void markRead(String key) {
         accessed.set();
-        for (Item item : items) {
+        for (Item item : candidates(key)) {
             if (keyMatches(item.key, key)) {
                 item.read.set();
             }

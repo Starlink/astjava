@@ -126,6 +126,7 @@ public class PolyMap extends Mapping {
      * @throws AstException with status {@code AST__BADCI} if a coefficient names an output that
      *     does not exist, {@code AST__BADPW} if it has a negative power, {@code AST__DIMIN} if an
      *     array is too short, or {@code AST__BADNI} or {@code AST__BADNO} if a count is negative
+     *     or more than 65536
      */
     public PolyMap(int nin, int nout, int ncoeffF, double[] coeffF, int ncoeffI, double[] coeffI) {
         this("PolyMap", nin, nout, ncoeffF, coeffF, ncoeffI, coeffI);
@@ -163,8 +164,8 @@ public class PolyMap extends Mapping {
      * through their setters.
      *
      * @throws AstException with status {@code AST__LDERR} if a maximum power or number of
-     *     coefficients is negative, or {@code AST__BADPW} if a power is negative or above its
-     *     axis's maximum
+     *     coefficients is negative or needs more values than a dump can name, or {@code
+     *     AST__BADPW} if a power is negative or above its axis's maximum
      */
     PolyMap(NativeNode node) {
         super(node);
@@ -221,9 +222,11 @@ public class PolyMap extends Mapping {
 
     /**
      * Checks the maximum powers and numbers of coefficients of one direction of a PolyMap read from
-     * a description before they size any array, as C's {@code CheckLoadedCounts} (polymap.c) does.
+     * a description before they size any array, as C's {@code CheckLoadedCounts} (polymap.c) does,
+     * and that they need no more values than a dump can name ({@link NativeNode#MXLOADEL}).
      *
-     * @throws AstException with status {@code AST__LDERR} if one is negative
+     * @throws AstException with status {@code AST__LDERR} if one is negative or needs too many
+     *     values
      */
     private static void checkLoadedCounts(String name, String dir, int[] ncoeff, int[] mxpow) {
         for (int iax = 0; iax < mxpow.length; iax++) {
@@ -242,6 +245,29 @@ public class PolyMap extends Mapping {
                                 + ") read for polynomial " + (ipoly + 1) + " of the " + dir
                                 + " transformation - it should not be negative.");
             }
+        }
+        // The coefficients are named C<dir><n> and their powers P<dir><n>, and a power sizes a
+        // table of that many values, so none of them can be more than a dump can name. A limit C
+        // does not have.
+        for (int iax = 0; iax < mxpow.length; iax++) {
+            if (mxpow[iax] > NativeNode.MXLOADEL) {
+                throw NativeNode.tooManyValues(
+                        "astLoadPolyMap",
+                        name,
+                        "The maximum power read for axis " + (iax + 1) + " of the " + dir + " transformation is "
+                                + mxpow[iax]);
+            }
+        }
+        long total = 0;
+        for (int n : ncoeff) {
+            total += n;
+        }
+        int nvar = mxpow.length;
+        if (nvar > 0 && total > NativeNode.MXLOADEL / nvar) {
+            throw NativeNode.tooManyValues(
+                    "astLoadPolyMap",
+                    name,
+                    "The " + dir + " transformation read has " + total + " coefficients of " + nvar + " powers each");
         }
     }
 
