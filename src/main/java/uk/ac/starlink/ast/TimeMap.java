@@ -705,6 +705,7 @@ public class TimeMap extends Mapping {
         if (pair(c1, c2, Cvt.TAITOTT, Cvt.TTTOTAI)
                 || pair(c1, c2, Cvt.UTTOGMST, Cvt.GMSTTOUT)
                 || pair(c1, c2, Cvt.TTTOTCG, Cvt.TCGTOTT)
+                || pair(c1, c2, Cvt.TDBTOTCB, Cvt.TCBTOTDB)
                 || pair(c1, c2, Cvt.UTTOUTC, Cvt.UTCTOUT)
                 || pair(c1, c2, Cvt.LTTOUTC, Cvt.UTCTOLT)) {
             return MappingHelpers.astEqual(a1[0], a2[0]);
@@ -714,13 +715,6 @@ public class TimeMap extends Mapping {
                 || pair(c1, c2, Cvt.MJDTOJEP, Cvt.JEPTOMJD)) {
             return MappingHelpers.astEqual(a1[0], a2[1]) && MappingHelpers.astEqual(a1[1], a2[0]);
         } else if (pair(c1, c2, Cvt.TAITOUTC, Cvt.UTCTOTAI)) {
-            return equalArgs(a1, a2, 2);
-        } else if (pair(c1, c2, Cvt.TDBTOTCB, Cvt.TCBTOTDB)) {
-            // C compares three values here as for the LMST conversions (timemap.c:2327-2335), but
-            // these conversions store two (timemap.c:1202-1219), so its third comparison reads an
-            // element its gather loop (timemap.c:2180-2182) does not set for them: uninitialised
-            // memory, or a value left in the row by another conversion. The two values stored are
-            // compared.
             return equalArgs(a1, a2, 2);
         } else if (pair(c1, c2, Cvt.GMSTTOLMST, Cvt.LMSTTOGMST) || pair(c1, c2, Cvt.LASTTOLMST, Cvt.LMSTTOLAST)) {
             return equalArgs(a1, a2, 3);

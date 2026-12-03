@@ -564,11 +564,11 @@ CmpMap 2 2
 same_object 1
 same_functions 1
 different_constant 0
-last_opcode_differs 1
+last_opcode_differs 0
 inverted_copy 0
 both_inverted 1
 renamed_variables 1
-max_min 1
+max_min 0
 max_constant 0
 max_argument_count 0
 no_forward_both 1

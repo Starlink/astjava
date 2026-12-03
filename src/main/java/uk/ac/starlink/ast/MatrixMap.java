@@ -385,19 +385,6 @@ public class MatrixMap extends Mapping {
         return MatrixMapMerge.matrixMapMerge(list, where, series);
     }
 
-    /**
-     * The simpler Mapping this MatrixMap, applied with the Invert value {@code invert}, can be
-     * replaced by without reference to its neighbours, as the first step of matrixmap.c {@code
-     * MapMerge} finds it, or null if there is none. The replacement is applied forward.
-     *
-     * @see MatrixMapMerge#replaceWithSimpler
-     */
-    Mapping replaceWithSimpler(boolean invert) {
-        int nin = invert ? createdNout() : createdNin();
-        int nout = invert ? createdNin() : createdNout();
-        return MatrixMapMerge.replaceWithSimpler(this, invert, nin, nout);
-    }
-
     /** The storage form (C's {@code this->form}): {@link #FULL}, {@link #DIAGONAL} or {@link #UNIT}. */
     int storageForm() {
         return form;
@@ -731,6 +718,33 @@ public class MatrixMap extends Mapping {
      *     transformation, or the number of columns of {@code a} is not the number of rows of this
      */
     MatrixMap mtrMult(MatrixMap a) {
+        return multiply(a, false);
+    }
+
+    /**
+     * The product of {@code a} and this MatrixMap, as C's {@code astMtrProduct} forms it: the
+     * MatrixMap {@link #mtrMult} gives, but only if it is a faithful replacement for the two, for
+     * use when simplifying, where a product that cannot be formed means only that the two are left
+     * as they are.
+     *
+     * @return the product, or null if either MatrixMap has no matrix in its current orientation,
+     *     either matrix holds a bad value ({@link #fwdUsable}), or an element of the product is
+     *     not finite
+     * @throws AstException with status {@code AST__MTRML} if the number of columns of {@code a} is
+     *     not the number of rows of this
+     */
+    MatrixMap mtrProduct(MatrixMap a) {
+        return multiply(a, true);
+    }
+
+    /**
+     * C's {@code Multiply} (matrixmap.c), the work of {@link #mtrMult} and, if {@code strict}, of
+     * {@link #mtrProduct}.
+     */
+    private MatrixMap multiply(MatrixMap a, boolean strict) {
+        if (strict && !(fwdUsable(getInvert()) && a.fwdUsable(a.getInvert()))) {
+            return null;
+        }
         if (!getTranForward()) {
             throw Ast.err(
                     AstException.AST__MTRML,
@@ -789,10 +803,123 @@ public class MatrixMap extends Mapping {
                 }
             }
         }
-        MatrixMap product = new MatrixMap(ncolThis, nrowA, FULL, newMatrix);
-        product.compressMatrix();
+        boolean usable = true;
+        if (strict) {
+            for (double v : newMatrix) {
+                if (!Double.isFinite(v) || v == AST__BAD) {
+                    usable = false;
+                    break;
+                }
+            }
+        }
+        MatrixMap product = null;
+        if (usable) {
+            product = new MatrixMap(ncolThis, nrowA, FULL, newMatrix);
+            product.compressMatrix();
+        }
         compressMatrix();
         return product;
+    }
+
+    /**
+     * C's {@code astMtrSplitInputs} (matrixmap.c): the smallest set of inputs for which this
+     * MatrixMap's split ({@link #splitOff}), in its current orientation, gives exactly the outputs
+     * {@code out}. The split fails if an output depends on both a chosen and an unchosen input,
+     * and otherwise gives every output that depends on a chosen input, an output depending on an
+     * input whose matrix element is neither zero nor bad. So the inputs are every input one of the
+     * outputs depends on, provided each output depends on one and no other output depends on any
+     * of them. The split can still fail for these inputs, which it does if an output has a bad
+     * element for one of them. As in C, the matrix is expanded to full form and compressed again.
+     *
+     * @return the indices of the inputs in ascending order, or null if there are none: the matrix
+     *     is undefined, {@code out} is empty, holds an index that is not an output or holds one
+     *     twice, or no set of inputs gives exactly those outputs
+     */
+    int[] mtrSplitInputs(int[] out) {
+        int ncol = getNin();
+        int nrow = getNout();
+        expandMatrix();
+        try {
+            double[] mat = getInvert() ? iMatrix : fMatrix;
+            if (mat == null) {
+                return null;
+            }
+            boolean[] wanted = new boolean[nrow];
+            boolean[] used = new boolean[ncol];
+            boolean ok = out.length > 0;
+            for (int i = 0; i < out.length && ok; i++) {
+                if (out[i] < 0 || out[i] >= nrow || wanted[out[i]]) {
+                    ok = false;
+                } else {
+                    wanted[out[i]] = true;
+                }
+            }
+            for (int irow = 0; irow < nrow && ok; irow++) {
+                if (wanted[irow]) {
+                    boolean any = false;
+                    for (int icol = 0; icol < ncol; icol++) {
+                        double el = mat[irow * ncol + icol];
+                        if (el != 0.0 && el != AST__BAD) {
+                            used[icol] = true;
+                            any = true;
+                        }
+                    }
+                    if (!any) {
+                        ok = false;
+                    }
+                }
+            }
+            for (int irow = 0; irow < nrow && ok; irow++) {
+                if (!wanted[irow]) {
+                    for (int icol = 0; icol < ncol; icol++) {
+                        double el = mat[irow * ncol + icol];
+                        if (used[icol] && el != 0.0 && el != AST__BAD) {
+                            ok = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!ok) {
+                return null;
+            }
+            int nin = 0;
+            int[] result = new int[ncol];
+            for (int icol = 0; icol < ncol; icol++) {
+                if (used[icol]) {
+                    result[nin++] = icol;
+                }
+            }
+            return Arrays.copyOf(result, nin);
+        } finally {
+            compressMatrix();
+        }
+    }
+
+    /**
+     * C's {@code astMtrUsable} ({@code FwdUsable}, matrixmap.c): whether the matrix the forward
+     * transformation applies when the Invert attribute is {@code invert}, whatever it now is, is
+     * defined and every element it stores is finite and not bad. A unit matrix always is. The
+     * inverse of a matrix is undefined if the matrix is singular or not square, unless it is
+     * stored in diagonal form, whose inverse has a bad element for each zero on the diagonal.
+     */
+    boolean fwdUsable(boolean invert) {
+        if (form == UNIT) {
+            return true;
+        }
+        double[] matrix = invert ? iMatrix : fMatrix;
+        if (matrix == null) {
+            return false;
+        }
+        int nin = createdNin();
+        int nout = createdNout();
+        int nel = form == DIAGONAL ? Math.min(nin, nout) : nin * nout;
+        for (int i = 0; i < nel; i++) {
+            if (!Double.isFinite(matrix[i]) || matrix[i] == AST__BAD) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

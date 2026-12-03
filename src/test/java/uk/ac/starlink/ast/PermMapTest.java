@@ -11,6 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static uk.ac.starlink.ast.MappingTestData.point;
 import static uk.ac.starlink.ast.MappingTestData.transformRows;
 
+import java.util.Arrays;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -364,14 +366,15 @@ class PermMapTest {
     }
 
     /**
-     * A null forward permutation with more outputs than inputs gives the surplus outputs the
-     * first constant, when there are constants: C's {@code PERMVAL} (permmap.c) gives -1 for them,
-     * which {@code Transform} reads as constant 1.
+     * A null forward permutation with more outputs than inputs gives the surplus outputs the bad
+     * value, constants or not: since {@code e7cb7d95}, C's {@code PERMVAL} (permmap.c) gives the
+     * number of inputs for them, which is not an input, and not the -1 that selects the first
+     * constant.
      */
     @Test
-    void aNullForwardPermutationGivesSurplusOutputsTheFirstConstant() {
+    void aNullForwardPermutationGivesSurplusOutputsTheBadValue() {
         PermMap pm = new PermMap(1, new int[] {-1}, 2, null, new double[] {9.0});
-        assertArrayEquals(new double[] {5.0, 9.0}, point(transformRows(pm, true, new double[] {5.0}), 0));
+        assertArrayEquals(new double[] {5.0, BAD}, point(transformRows(pm, true, new double[] {5.0}), 0));
         PermMap noConstants = new PermMap(1, null, 2, null, null);
         assertArrayEquals(new double[] {5.0, BAD}, point(transformRows(noConstants, true, new double[] {5.0}), 0));
     }
@@ -418,5 +421,91 @@ class PermMapTest {
     @Test
     void permEqualIgnoresUnreferencedSurplusConstants() {
         assertTrue(perm(new int[] {1}, new int[] {1}, 1.0).astEqual(perm(new int[] {1}, new int[] {1}, 2.0)));
+    }
+
+    /**
+     * With PermSplit set, an input fed by a bad value, or by an output the PermMap does not have,
+     * cannot be split off, as in C since {@code e7cb7d95}. Translation of Rust {@code
+     * perm_split_refuses_an_input_with_no_output}.
+     */
+    @Test
+    void permSplitRefusesAnInputWithNoOutput() {
+        for (int[] inperm : new int[][] {{1, 0}, {1, 5}}) {
+            PermMap pm = new PermMap(2, inperm, 2, new int[] {1, 2}, null);
+            pm.setPermSplit(true);
+            assertNull(pm.mapSplit(new int[] {1}), Arrays.toString(inperm));
+            MapSplit split = pm.mapSplit(new int[] {0});
+            assertArrayEquals(new int[] {0}, split.outputs, Arrays.toString(inperm));
+        }
+    }
+
+    /**
+     * A negative entry with no constant to name is a bad value, as in C, when the PermMap is
+     * simplified with its neighbours in series, in parallel, or with a WinMap whose scaling folds
+     * into the constants. Translation of Rust {@code
+     * a_constant_the_perm_map_does_not_have_simplifies_to_bad}.
+     */
+    @Test
+    void aConstantThePermMapDoesNotHaveSimplifiesToBad() {
+        Supplier<PermMap> lone = () -> new PermMap(1, new int[] {2}, 2, new int[] {-1, 1}, null);
+        Supplier<PermMap> swap = () -> new PermMap(2, new int[] {2, 1}, 2, new int[] {2, 1}, null);
+        Object[][] cases = {
+            {"first in series", new CmpMap(lone.get(), swap.get(), true)},
+            {
+                "second in series",
+                new CmpMap(swap.get(), new PermMap(2, new int[] {1, 2}, 2, new int[] {-1, 2}, null), true)
+            },
+            {"first in parallel", new CmpMap(lone.get(), swap.get(), false)},
+            {"second in parallel", new CmpMap(swap.get(), lone.get(), false)},
+            {
+                "before a WinMap",
+                new CmpMap(lone.get(), new WinMap(new double[] {1.0, 2.0}, new double[] {3.0, 4.0}), true)
+            }
+        };
+        for (Object[] c : cases) {
+            String what = (String) c[0];
+            CmpMap map = (CmpMap) c[1];
+            double[] in = new double[map.getNin()];
+            Arrays.fill(in, 5.0);
+            double[] want = point(transformRows(map, true, in), 0);
+            double[] got = point(transformRows(map.simplify(), true, in), 0);
+            assertArrayEquals(want, got, what);
+            assertTrue(Arrays.stream(got).anyMatch(v -> v == BAD), what);
+        }
+    }
+
+    /**
+     * The PermMap from picking no axes, or an axis the Frame does not have, dumps as C's does: an
+     * empty array is not stored, and an axis with no partner is -1. Translation of Rust {@code
+     * picked_axes_dump_as_the_c_library_does}, whose text is a probe of the C library.
+     */
+    @Test
+    void pickedAxesDumpAsTheCLibraryDoes() {
+        Frame f = new Frame(2);
+        Mapping[] map = new Mapping[1];
+        f.pickAxes(0, new int[0], map);
+        assertEquals(
+                ChannelText.text(
+                        " Begin PermMap \t# Coordinate permutation",
+                        "    Nin = 2 \t# Number of input coordinates",
+                        "    Nout = 0 \t# Number of output coordinates",
+                        " IsA Mapping \t# Mapping between coordinate systems",
+                        "    OutCpy = 1 \t# Output coordinates = input coordinates",
+                        "    In1 = -1 \t# Input coordinate 1 is \"bad\"",
+                        "    In2 = -1 \t# Input coordinate 2 is \"bad\"",
+                        " End PermMap"),
+                ChannelText.dump(map[0]));
+        f.pickAxes(1, new int[] {0}, map);
+        assertEquals(
+                ChannelText.text(
+                        " Begin PermMap \t# Coordinate permutation",
+                        "    Nin = 2 \t# Number of input coordinates",
+                        "    Nout = 1 \t# Number of output coordinates",
+                        " IsA Mapping \t# Mapping between coordinate systems",
+                        "    Out1 = -1 \t# Output coordinate 1 is \"bad\"",
+                        "    In1 = -1 \t# Input coordinate 1 is \"bad\"",
+                        "    In2 = -1 \t# Input coordinate 2 is \"bad\"",
+                        " End PermMap"),
+                ChannelText.dump(map[0]));
     }
 }

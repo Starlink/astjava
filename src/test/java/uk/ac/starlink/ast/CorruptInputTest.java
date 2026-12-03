@@ -1,17 +1,22 @@
 package uk.ac.starlink.ast;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
 /**
  * Corrupt dumps must give the C library's error: a translation of C {@code
- * ast_tester/testcorruptinput.c}'s {@code test_frames}, and of the tests of Rust {@code
- * tests/test_corruptinput.rs} that read native dumps.
+ * ast_tester/testcorruptinput.c}'s {@code test_frames} and {@code test_split}, and of the tests of
+ * Rust {@code tests/test_corruptinput.rs} that read native dumps or split Mappings.
  *
  * <p>Divergences from the C and the Rust:
  *
@@ -387,6 +392,41 @@ class CorruptInputTest {
                     "astRead(Channel): Missing \"Begin\" when expecting an Object.",
                     "Failed to read the \"" + item.toLowerCase(java.util.Locale.ROOT) + "\" Object value.",
                     "Error while reading a UnitMap from a Channel.");
+        }
+    }
+
+    /**
+     * C's {@code test_split}, and Rust's {@code split}: in a series CmpMap of a 12-axis MatrixMap
+     * that rotates its second and third axes, or a 12-axis WcsMap whose longitude and latitude are
+     * those axes, and a PermMap that keeps just those two, neither coupled axis can be split off
+     * alone, and the two together can, feeding both outputs. The split of one axis tries only the
+     * one subset of the component's outputs that can work, where the full search of every
+     * arrangement of every subset would not finish; it must finish within the limit set here.
+     */
+    @Test
+    void twoCoupledAxesOfManySplitOffTogetherOnly() {
+        int naxes = 12;
+        double[][] matrix = new double[naxes][naxes];
+        for (int i = 0; i < naxes; i++) {
+            matrix[i][i] = 1.0;
+        }
+        matrix[1][2] = 0.5;
+        matrix[2][1] = -0.5;
+        Mapping[] maps = {new MatrixMap(naxes, naxes, matrix), new WcsMap(naxes, WcsMap.AST__TAN, 2, 3)};
+        for (Mapping map : maps) {
+            String what = map.astClass();
+            int[] inperm = new int[naxes];
+            inperm[1] = 1;
+            inperm[2] = 2;
+            CmpMap cmp = new CmpMap(map, new PermMap(naxes, inperm, 2, new int[] {2, 3}, null), true);
+            assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+                int[] out = new int[naxes];
+                assertNull(cmp.mapSplit(new int[] {2}, out), "split one of two coupled axes from a " + what);
+                Mapping part = cmp.mapSplit(new int[] {2, 3}, out);
+                assertNotNull(part, "no split of two coupled axes from a " + what);
+                assertEquals(2, part.getNout(), what);
+                assertArrayEquals(new int[] {1, 2}, Arrays.copyOf(out, 2), what);
+            });
         }
     }
 }

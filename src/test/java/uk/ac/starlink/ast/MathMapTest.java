@@ -18,6 +18,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.function.BiFunction;
+import java.util.function.BiPredicate;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.Fixtures;
 import uk.ac.starlink.ast.testsupport.ProbeOutput;
@@ -1388,5 +1390,22 @@ class MathMapTest {
                 "astLoadMathMap(MathMap): Too few forward transformation functions (0) read for a MathMap - at least 1"
                         + " are needed.\nError while reading a MathMap from a Channel.",
                 e.getMsgText());
+    }
+
+    /**
+     * MathMaps are equal when their functions compile to the same operations and constants in the
+     * directions they are used, whatever the names of their variables; the values are C's.
+     * Translation of Rust {@code equality_compares_compiled_operations}.
+     */
+    @Test
+    void equalityComparesCompiledOperations() {
+        BiFunction<String, String, MathMap> mm = (f, i) -> new MathMap(1, 1, new String[] {f}, new String[] {i});
+        BiPredicate<MathMap, MathMap> eq = (a, b) -> a.astEqual(b) && b.astEqual(a);
+        assertTrue(eq.test(mm.apply("b=a+1", "a=b-1"), mm.apply("y=x+1", "x=y-1")));
+        assertTrue(eq.test(mm.apply("y=x+1", "x=y-1"), mm.apply("y=x+1.0000000000001", "x=y-1")));
+        assertFalse(eq.test(mm.apply("y=x+1", "x=y-1"), mm.apply("y=x+1.000001", "x=y-1")));
+        MathMap inverted = mm.apply("y=x+1", "x=y-1");
+        inverted.invert();
+        assertFalse(eq.test(mm.apply("y=x+1", "x=y-1"), inverted));
     }
 }

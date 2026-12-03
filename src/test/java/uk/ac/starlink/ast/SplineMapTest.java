@@ -243,9 +243,8 @@ class SplineMapTest {
 
     /**
      * The lower edge and a point just inside the upper edge give good values; on the upper edge in
-     * Y, (1, 1), the pinned C gives bad values for this spline, which has a single knot interval
-     * along Y, and the PR that hardens it, which Java follows, the spline's value ({@code
-     * SplineMapProbeTest}, case {@code tran_linear_edges}).
+     * Y, (1, 1), C gives the spline's value for this spline, which has a single knot interval along
+     * Y ({@code SplineMapProbeTest}, case {@code tran_linear_edges}).
      */
     @Test
     void edgeOfDomain() {
@@ -258,8 +257,7 @@ class SplineMapTest {
 
     /**
      * A NaN input is bad, in both directions and for the rate, with OutUnit set or not, as for
-     * every Mapping; the pinned C reads beyond its arrays for a NaN, and the PR that hardens it gives
-     * the default value, the NaN itself with OutUnit set.
+     * every Mapping; C gives the default value, the NaN itself with OutUnit set.
      */
     @Test
     void nanInputIsBad() {

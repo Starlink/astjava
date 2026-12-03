@@ -431,7 +431,7 @@ public class PermMap extends Mapping {
         int[] result = new int[nin];
         for (int i = 0; i < nin; i++) {
             result[i] = permVal(inp, in[i], npout);
-            if (result[i] < 0) {
+            if (result[i] < 0 || result[i] >= npout) {
                 return null;
             }
             for (int j = 0; j < i; j++) {
@@ -453,7 +453,7 @@ public class PermMap extends Mapping {
      * transformation and every output in the forward one from the same coordinate, or, where both
      * feed it a constant, from constants of the same value (two bad values being the same), whatever
      * their indices. A null permutation feeds each coordinate from the one with the same number, if
-     * there is one, and otherwise from the first constant (C's {@code SAFE_PERMVAL}).
+     * there is one, and otherwise from the first constant ({@link #safePermVal}).
      */
     @Override
     boolean equalTo(AstObject that) {
@@ -479,8 +479,8 @@ public class PermMap extends Mapping {
      */
     private boolean samePerm(int[] perm1, PermMap that, int[] perm2, int n, int valmax) {
         for (int i = 0; i < n; i++) {
-            int p1 = permVal(perm1, i, valmax);
-            int p2 = permVal(perm2, i, valmax);
+            int p1 = safePermVal(perm1, i, valmax);
+            int p2 = safePermVal(perm2, i, valmax);
             if (p1 >= 0 || p2 >= 0) {
                 if (p1 != p2) {
                     return false;
@@ -504,13 +504,9 @@ public class PermMap extends Mapping {
      * null. That is done if it removes a Mapping, gives a UnitMap or turns this PermMap, applied
      * inverted, forward; and, for this PermMap alone, if a permutation it holds and {@link
      * #nullPerm} does not find null becomes null, or a permutation it still needs differs from the
-     * one it holds.
-     *
-     * <p>As in C, a null permutation of a Mapping in the run is read with {@link #permVal} bounded
-     * by the Mapping's number of outputs in its own orientation (permmap.c:1030, 1222), whichever
-     * permutation is read; for a null forward permutation of a PermMap with more outputs than
-     * inputs and some constants, that gives the surplus outputs the bad value where {@link
-     * #transformInto} gives them the first constant.
+     * one it holds. A null permutation of a Mapping in the run is read with {@link #permVal}
+     * bounded by the number of coordinates the permutation's values refer to in the direction the
+     * run applies it.
      */
     @Override
     int mapMerge(MergeList list, int where, boolean series) {
@@ -530,15 +526,6 @@ public class PermMap extends Mapping {
             while (imap2 + 1 < nmap && isPermOrUnit(list.map(imap2 + 1))) {
                 imap2++;
             }
-            // C assumes each Mapping of the run has as many inputs as the one before has outputs; a
-            // list a C defect elsewhere has left with Mappings that do not fit would make it read
-            // past their permutations, so such a run is not merged.
-            for (int imap = imap1; imap < imap2; imap++) {
-                if (appliedNout(list.map(imap), list.invert(imap))
-                        != appliedNin(list.map(imap + 1), list.invert(imap + 1))) {
-                    return -1;
-                }
-            }
             nin = appliedNin(list.map(imap1), list.invert(imap1));
             nout = appliedNout(list.map(imap2), list.invert(imap2));
             inperm = new int[nin];
@@ -557,12 +544,12 @@ public class PermMap extends Mapping {
                     Mapping map = list.map(imap);
                     boolean invert = list.invert(imap) ^ (back != 0);
                     int[] perm = null;
-                    int maxperm = map.getNout();
                     if (map.getClass() == PermMap.class) {
                         permmap = (PermMap) map;
                         perm = invert ? permmap.outperm : permmap.inperm;
                     }
                     int ncoordOut = appliedNout(map, invert);
+                    int maxperm = ncoordOut;
                     for (int coord = 0; coord < nperm; coord++) {
                         int p = newperm[coord];
                         if (p >= 0) {
@@ -603,13 +590,13 @@ public class PermMap extends Mapping {
                     Mapping map = list.map(imap);
                     boolean invert = list.invert(imap) ^ (back != 0);
                     int[] perm = null;
-                    int maxperm = map.getNout();
                     if (map.getClass() == PermMap.class) {
                         permmap = (PermMap) map;
                         perm = invert ? permmap.outperm : permmap.inperm;
                     }
                     int ncoordIn = appliedNin(map, invert);
                     int ncoordOut = appliedNout(map, invert);
+                    int maxperm = ncoordOut;
                     for (int coord = 0; coord < ncoordIn; coord++) {
                         int p = permVal(perm, coord, maxperm);
                         if (p >= 0 && p < ncoordOut) {
@@ -654,22 +641,17 @@ public class PermMap extends Mapping {
         if (!simpler) {
             simpler = (!storeIn && !permmap.nullPerm(false)) || (!storeOut && !permmap.nullPerm(true));
         }
-        // C indexes the held arrays directly, and dereferences a null one when a constant fills a
-        // coordinate the null permutation leaves without a partner (PERMVAL gives -1, read as the
-        // first constant); a held array is read here through permVal with the maxperm MapMerge
-        // uses for the PermMap, which gives C's values wherever C has an array.
-        int heldMax = permmap.getNout();
-        if (!simpler && storeIn) {
+        if (!simpler && storeIn && permmap.inperm != null) {
             for (int coord = 0; coord < nin; coord++) {
-                simpler = inperm[coord] != permVal(permmap.inperm, coord, heldMax);
+                simpler = inperm[coord] != permmap.inperm[coord];
                 if (simpler) {
                     break;
                 }
             }
         }
-        if (!simpler && storeOut) {
+        if (!simpler && storeOut && permmap.outperm != null) {
             for (int coord = 0; coord < nout; coord++) {
-                simpler = outperm[coord] != permVal(permmap.outperm, coord, heldMax);
+                simpler = outperm[coord] != permmap.outperm[coord];
                 if (simpler) {
                     break;
                 }
@@ -739,20 +721,16 @@ public class PermMap extends Mapping {
     /**
      * permmap.c {@code NullPerm}: whether the forward permutation, if {@code forward}, or the
      * inverse one otherwise, is null: not held, or taking each coordinate from the one with the
-     * same number. As in C, the permutation held is checked over as many elements as the PermMap
-     * has outputs, or inputs, in its current orientation; an element beyond those held, which C
-     * would read past the end of its array when the PermMap is inverted, is taken as C's {@code
-     * SAFE_PERMVAL} (permmap.c) takes it, as -1, the bad value, which is not null.
+     * same number. The permutation held is checked over all its elements, one for each output, or
+     * input, of the PermMap as created, whatever its Invert attribute.
      */
     boolean nullPerm(boolean forward) {
         int[] perm = forward ? outperm : inperm;
         if (perm == null) {
             return true;
         }
-        int n = forward ? getNout() : getNin();
-        for (int i = 0; i < n; i++) {
-            int value = i < perm.length ? perm[i] : -1;
-            if (value != i) {
+        for (int i = 0; i < perm.length; i++) {
+            if (perm[i] != i) {
                 return false;
             }
         }
@@ -772,15 +750,25 @@ public class PermMap extends Mapping {
     }
 
     /**
-     * The coordinate (or, if negative, constant) that output {@code coord} of the transformation
-     * in direction {@code forward} takes, as C's {@code PERMVAL} macro (permmap.c) finds it. A
-     * null permutation gives {@code coord} itself if it is below {@code maxperm}, and otherwise
-     * -1, which selects the first constant: {@code maxperm} is the number of outputs of the
-     * transformation when it applies the inverse permutation, so this arises only for a null
-     * forward permutation with more outputs than inputs, whose surplus outputs C gives the first
-     * constant, or the bad value if there are no constants.
+     * The coordinate (or, if negative, constant) that element {@code coord} of the permutation
+     * {@code perm} selects, as C's {@code PERMVAL} macro (permmap.c) finds it, {@code maxperm}
+     * being the number of coordinates its values refer to. A null permutation gives {@code coord}
+     * itself if it is below {@code maxperm}, and otherwise {@code maxperm}, which, like any other
+     * value that is neither a coordinate nor negative, selects the bad value.
      */
     private static int permVal(int[] perm, int coord, int maxperm) {
+        if (perm != null) {
+            return perm[coord];
+        }
+        return coord < maxperm ? coord : maxperm;
+    }
+
+    /**
+     * C's {@code SAFE_PERMVAL} macro (permmap.c), with which {@code Equal} reads a permutation: as
+     * {@link #permVal}, except that a null permutation gives -1, the first constant, for an element
+     * beyond the {@code maxperm} coordinates.
+     */
+    private static int safePermVal(int[] perm, int coord, int maxperm) {
         if (perm != null) {
             return perm[coord];
         }

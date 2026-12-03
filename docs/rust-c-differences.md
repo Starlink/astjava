@@ -210,67 +210,60 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### PermMap with a null forward permutation and more outputs than inputs
 
-- C: `PERMVAL` gives the surplus outputs the first constant when there are constants.
+- C: since `e7cb7d95`, `PERMVAL` gives the number of inputs for the surplus outputs, which is neither an input nor a constant, so they are bad, constants or not; before, it gave -1, the first constant.
 - Rust: gives them AST__BAD.
 - Java: as C.
 
 ### Cancelling TDBTOTCB with TCBTOTDB in a TimeMap
 
-- **C quirk** (found by reading, not observed): `MapMerge` compares three arguments for TDBTOTCB and TCBTOTDB (`timemap.c:2327-2335`), which store two (`timemap.c:1202-1219`) and have only two copied into rows from `astMalloc` (`timemap.c:2180-2182`), so the third comparison reads uninitialised memory or a value another conversion left in the row.
-  The pinned library still cancels the pair in the cases tried, adjacent or made adjacent by earlier removals, since `astSimplify` calls `MapMerge` again with fresh arrays.
+- C: since `8cad1a4f`, `MapMerge` (`timemap.c`) compares the one argument the user supplies; before, it compared three, of which TDBTOTCB and TCBTOTDB store two, so the third comparison read an element its rows did not set.
 - Rust: not compared.
-- Java: compares the two stored arguments.
+- Java: as C.
 
 ### Cancelling a PolyMap with its inverse
 
-- **C bug**: when `MapMerge` cancels a nominated PolyMap with its inverse it annuls the PolyMap before restoring its Invert attribute (`polymap.c` `MapMerge`), so the PolyMap is left with the value the list applied it with, set: simplifying the inverse of a series CmpMap of a PolyMap and an inverted copy of it gives a UnitMap and leaves the copy, which the CmpMap shares, with Invert set to 0 (probe `src/test/resources/probes/polymap_cancel_probe.c`, case `inverted_series`).
+- C: since `78c0f559`, when `MapMerge` (`polymap.c`) cancels a nominated PolyMap with its inverse it sets the PolyMap's Invert attribute back to the value it had before annulling its pointer, as it does for the neighbour; before, the PolyMap was left with the value the list applied it with (probe `src/test/resources/probes/polymap_cancel_probe.c`, case `inverted_series`, now `after p 0 set 1 q 1 set 1`).
+  It sets them back with `astSetInvert`, so an attribute that was unset is left set.
 - Rust: not compared.
-- Java: the simplified Mapping is C's, but Java sets back both PolyMaps' Invert attributes as they were, set or unset, so the copy keeps Invert 1 and neither attribute is left set where it was unset (`PolyMapTest.simplifyingLeavesThePolymapsAsTheyWere`).
-  The hardening PR (Starlink/ast #104, at `1d0714fb`) sets the cancelled PolyMap's attribute back (the probe built against it gives `after p 0 set 1 q 1 set 1` for `inverted_series`), leaving it set; the SplineMap and DssMap merges still do not (`docs/c-library-bugs.md`, "Simplifying a CmpMap changes the Invert attribute of a component it holds").
+- Java: as C for the simplified Mapping and the values, but Java sets back both PolyMaps' Invert attributes as they were, set or unset, so neither attribute is left set where it was unset (`PolyMapTest.simplifyingLeavesThePolymapsAsTheyWere`); the two differ only in what `test("Invert")` gives afterwards.
 
 ### Cancelling WcsMaps whose projection parameters differ
 
-- **C quirk**: `CanMerge` compares the first WcsMap's number of parameters with itself (`wcsmap.c:914`), so only the parameters the first WcsMap holds are compared: an AZP WcsMap with no parameters followed by the inverse of an AZP WcsMap with `PV2_1 = 0.5` simplifies to a UnitMap, although the pair maps (0.1, 1.2) to (0.1, 1.1914111091742374); the other order does not merge.
-  Confirmed with the pinned library.
-- Rust: not compared.
-- Java: as C.
+- C: since `f0230815`, `CanMerge` (`wcsmap.c`) requires the two WcsMaps to hold the same number of parameters on each axis, as well as equal parameters; before, it compared the first WcsMap's count with itself, so an AZP WcsMap with no parameters followed by the inverse of one with `PV2_1 = 0.5` simplified to a UnitMap.
+  A parameter set and then cleared leaves the count as it was, so such a WcsMap does not cancel with one that never had the parameter until it is written and read back.
+- Rust: as C since `34bc473f`.
+- Java: as C (`WcsMapTest.aWcsMapDoesNotCancelWithAnInverseHavingParametersItLacks`, `wcsmapsWithDifferentParameterCountsDoNotMerge`).
 
 ### Swapping a PermMap past a WcsMap
 
-- **C quirk**: `WcsPerm` keeps the PermMap through `astClone` but stores its own Invert attribute rather than the value the list applies it with (`wcsmap.c:4726` and `4744`): the inverse of a series CmpMap of a PermMap from 2 to 3 axes (with a constant 5) and `WcsMap(3, TAN, 1, 2)`, which has 3 inputs and 2 outputs, simplifies to a series CmpMap of the inverted WcsMap and the PermMap from 2 to 3 axes, which has 2 inputs and 3 outputs.
-  Confirmed with the pinned library.
+- C: since `f0230815`, `WcsPerm` (`wcsmap.c`) applies a PermMap it keeps with the Invert value the list applied it with; before, it gave it its own Invert attribute, so the inverse of a series CmpMap of a PermMap from 2 to 3 axes and `WcsMap(3, TAN, 1, 2)` simplified to a Mapping of 2 inputs and 3 outputs where the CmpMap has 3 and 2.
 - Rust: not compared.
-- Java: as C.
+- Java: as C (`WcsMapTest.aPermMapSwappedPastAWcsMapKeepsTheListsInvert`).
 
 ### Swapping a parallel CmpMap with a PermMap whose blocks are constant
 
-- **C quirk**: when CmpMap's `MapMerge` swaps a parallel CmpMap with the PermMap before it and both of the PermMap's blocks give constants, three things go wrong (all confirmed with the pinned library; PR #104 fixes them in `f8c7723e`, which leaves such a PermMap where it is):
-  - It writes past the end of the constants array (`cmpmap.c:2243`, allocated at `2176`): a series of `PermMap(3, inperm = [-1, -2, -3], 3, outperm = [-4, -5, -6], 6 constants)` and a parallel CmpMap of a TAN WcsMap and `ZoomMap(1, 3)` gives a heap-buffer-overflow.
-  - With fewer unit axes than the second block's outputs, the overlapping writes at `cmpmap.c:2183-2201` and `2224-2236` leave entries of the new input permutation uninitialised, which `astStore` then reads (the same PermMap before a parallel CmpMap of `ZoomMap(1, 3)` and a TAN WcsMap).
-  - Only the first component is replaced by a UnitMap (`cmpmap.c:2255-2259`), so the second component's inverse is applied to the PermMap's inverse constants: with `PermMap(4, [-1 .. -4], 4, [-5 .. -8], constants 0.1 .. 0.8)` before a parallel CmpMap of TAN and SIN WcsMaps, the inverse of (0.01, 0.02, 0.03, 0.04) is (0.1, 0.2, 0.3, 0.4) before simplification and (2.677945044588987, 1.3452829208967654, 0.3, 0.4) after.
-- Rust: swaps by its own pairwise code; not compared.
-- Java: as C for the changed inverse; makes room for every constant where C overflows, and leaves the uninitialised entries 0.
+- C: since `f8c7723e`, `MapMerge` (`cmpmap.c`) swaps a parallel CmpMap with the PermMap before it only when the PermMap has as many inputs and outputs as the CmpMap has inputs, not both of its blocks are constant, and the inverse gives each input that would otherwise feed a constant block a constant or bad value; it reads the components' numbers of axes with the Invert values the CmpMap applies them with, reversed if the list applies the CmpMap inverted.
+  Before, a PermMap whose blocks were both constant was swapped, writing past the constants array, leaving permutation entries uninitialised and changing the inverse transformation, and an input copied from an output was an internal error.
+- Rust: as C since `6d57f0f7`.
+- Java: as C (`MapMergeCTest`, the cases of C's `test_permmap_parallel`; `SimplifierTest.aPermMapOfConstantsKeepsItsInverseBesideTwoWcsMaps`).
 
 ### Simplifying a PermMap with no forward permutation and constants
 
-- **C quirk**: `MapMerge` reads each PermMap's forward permutation with the number of outputs as its limit (`maxperm = astGetNout( map )`, `permmap.c:1030` and `1222`), where `Transform` uses the number of inputs, so simplifying can change the transformation.
-  A series CmpMap of `PermMap(nin = 1, inperm = [-1], nout = 2, outperm = NULL, constant = [9])` and a PermMap swapping two axes maps 5 to (9, 5); simplified, it is a PermMap with `Out1 = 0` mapping 5 to (bad, 5).
-  Confirmed with the pinned library; PR #104 fixes it in `e7cb7d95`, which also gives an output with no input a bad value rather than the first constant, so the CmpMap maps 5 to (bad, 5) before and after simplification.
+- C: since `e7cb7d95`, `MapMerge` (`permmap.c`) reads each Mapping's null permutation with the number of coordinates its values refer to in the direction the run applies it, and an output with no input is bad, so a series CmpMap of `PermMap(nin = 1, inperm = [-1], nout = 2, outperm = NULL, constant = [9])` and a PermMap swapping two axes maps 5 to (bad, 5) before and after simplification; before, it read with the number of outputs whatever the direction, and the CmpMap mapped 5 to (9, 5) before simplification and (bad, 5) after.
 - Rust: merges PermMaps pair by pair, not through C's `MapMerge`; not compared.
-- Java: as C.
+- Java: as C (`MapMergeCTest`, the cases of C's `test_permmap`).
 
 ### Simplifying a PermMap whose stored permutation is null
 
-- **C quirk**: `MapMerge` compares the permutations it rebuilds with `permmap->inperm` and `permmap->outperm` without checking for a null array (`permmap.c:1389` and `1398`), so simplifying `PermMap(nin = 2, inperm = NULL, nout = 1, outperm = [-1], constant = [9])` dereferences a null pointer (SEGV in the pinned library; PR #104 fixes it in `e7cb7d95`).
+- C: since `e7cb7d95`, `MapMerge` (`permmap.c`) compares a new permutation with the one the PermMap holds only if it holds one; before, it dereferenced a null array, so simplifying `PermMap(nin = 2, inperm = NULL, nout = 1, outperm = [-1], constant = [9])` crashed.
 - Rust: merges PermMaps pair by pair, not through C's `MapMerge`; not compared.
-- Java: reads a null array as `MapMerge` reads one elsewhere (through `PERMVAL`), so the PermMap is found already simple and returned as it is.
+- Java: as C.
 
 ### Simplifying an inverted PermMap with more inputs than outputs
 
-- **C quirk**: `NullPerm` loops to `astGetNout( this )` and `astGetNin( this )` in the PermMap's current orientation over the stored arrays (`permmap.c:1772-1774` and `1794`), so for an inverted PermMap whose stored inputs outnumber its outputs it reads past the end of `outperm`.
-  Simplifying an inverted series CmpMap of an inverted `PermMap(inperm = [1, 2, 0], outperm = [1, 2])` and a 3-axis ZoomMap gives a heap-buffer-overflow in the pinned library; PR #104 fixes it in `e7cb7d95`.
+- C: since `e7cb7d95`, `NullPerm` (`permmap.c`) checks each permutation over the length it was stored with, whatever the Invert attribute; before, it used the numbers of inputs and outputs the PermMap reports, so for an inverted PermMap with more inputs than outputs it read past the end of `outperm`.
 - Rust: merges PermMaps pair by pair, not through C's `MapMerge`; not compared.
-- Java: treats an element beyond the stored array as -1, as C's own `SAFE_PERMVAL` does, which gives a simplification that keeps the transformation.
+- Java: as C.
 
 ### MatrixMap rotation and multiplication
 
@@ -280,26 +273,35 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### A unit or non-square diagonal MatrixMap beside a WinMap
 
-- **C quirk**: `WinDiagMat` returns the WinMap itself for a unit MatrixMap, in series and in parallel alike (`winmap.c:2697-2699`), and treats a non-square diagonal MatrixMap as square, so simplifying changes the Mapping's numbers of axes or its transformation; confirmed with the pinned library:
-  - a parallel CmpMap of `ShiftMap([3])` and a 2-axis unit MatrixMap, with 3 inputs and outputs, simplifies to the 1-axis ShiftMap;
-  - the inverse of a series CmpMap of a 2-axis unit MatrixMap and a WinMap simplifies to the WinMap applied forward, so (1, 2) maps to (7, 7) instead of (-2, 0.333);
-  - a diagonal `MatrixMap(2, 3)` beside a WinMap of 3 axes gives a WinMap of 3 inputs for a Mapping of 2.
-  The Mappings left by these changes can make C's later merges read or write past their arrays (`winmap.c:1352`, `2721`, WinWin, WinPerm, `MatWin2`, `cmpmap.c:1895`, `permmap.c`).
-- Rust: not compared.
-- Java: as C for the changes themselves; where C's later merges would read or write past an array, because the Mappings of the list do not fit together as C's code assumes, Java does not make that merge, so the transformation is kept.
+- C: since `b9cf680b`, a WinMap merges with a neighbouring MatrixMap only if it is unit or diagonal, square, and the matrix it applies in the list has no bad element (`IsSquareDiagonal`, `winmap.c`), and `WinDiagMat` takes a unit matrix as a diagonal of ones, so the merged WinMap has the axes of both Mappings in parallel and the WinMap's direction in series; a MatrixMap merges with a WinMap only if it is diagonal and square (`matrixmap.c` `MapMerge`).
+  Before, `WinDiagMat` returned the WinMap itself for a unit MatrixMap and treated a non-square diagonal MatrixMap as square, changing the Mapping's numbers of axes or its transformation.
+- Rust: as C since `bedbbe25`.
+- Java: as C (`MapMergeCTest`, the cases of C's `test_winmap`).
 
-### A non-square diagonal MatrixMap merged with a WinMap by the MatrixMap
+### MatrixMap merges and swaps that need an undefined matrix
 
-- **C quirk**: `MatWin2` builds a WinMap of the MatrixMap's number of rows or columns to replace the pair and, with the WinMap first, reads the scale terms past that number (found by reading).
-- Rust: not compared.
-- Java: does not merge a MatrixMap with a WinMap unless the MatrixMap is square and as wide as the WinMap.
+- C: since `b9cf680b`, `MapMerge` (`matrixmap.c`) merges a MatrixMap with a neighbour only if the matrix it applies in the list, and a neighbouring MatrixMap's, is defined and has no bad element (`astMtrUsable`), and only if the product has no element that is not finite (`astMtrProduct`); the swaps `MatWin` and `WinMat` report whether they can be made, which needs the WinMap's terms finite and, with the MatrixMap first, a square matrix with an inverse, and, with the WinMap first, a zero shift and a non-zero scale on each axis a MatrixMap with an inverse discards.
+  Before, such a merge or swap reported `AST__MTRML` or `AST__MTRMT`, so a Mapping holding the inverse of a singular matrix could not be simplified, and a swap could change the inverse transformation.
+- Rust: as C since `bedbbe25`.
+- Java: as C (`MapMergeCTest`, the cases of C's `test_matrixmap` and `test_winmap`; `SimplifyTrnndOracleTest`).
 
 ### Simplifying a full MatrixMap whose off-diagonal elements are zero
 
-- **C quirk**: `MapMerge` replaces a full MatrixMap whose off-diagonal elements are all zero with a diagonal MatrixMap built from the stored forward diagonal and applied forward, even when the list applies the MatrixMap inverted (`matrixmap.c:1896-1925`), so simplifying changes its transformation.
-  Only a full matrix that was never compressed reaches this, such as one read from a dump or one with a bad element: a MatrixMap read with `Invert = 1` and diagonal 2 and 4 maps (1, 1) to (0.5, 0.25) before simplification and to (2, 4) after.
+- C: since `b9cf680b`, `MapMerge` (`matrixmap.c`) replaces a full MatrixMap whose off-diagonal elements are all zero, and whose diagonal elements are not all bad, with a diagonal MatrixMap of its forward diagonal applied in the direction the list applied the full one; before, it applied the replacement forward, so a MatrixMap read with `Invert = 1` and diagonal 2 and 4 mapped (1, 1) to (0.5, 0.25) before simplification and to (2, 4) after.
 - Rust: as C.
-- Java: as C.
+- Java: as C (`MapMergeCTest`, "inverted full MatrixMap that is diagonal").
+
+### Two infinite or NaN values compared with `astEQUAL`
+
+- C: since `2d9d4449`, `astEQUAL` finds two identical values, or two NaNs, equal before its tolerance test, which never finds an infinite or NaN value equal to anything, itself included; before, a Mapping holding one was not equal to itself, and a ShiftMap with an infinite shift was simplified for ever, since ShiftMap's merge stops when a step leaves the ShiftMap equal to what it was.
+- Rust: as C since `93c9a101`.
+- Java: as C (`MappingHelpers.astEquals`; `EqualTest.nanAndInfiniteParametersCompareEqual`).
+
+### Simplifying an inverted WinMap with a subnormal scale
+
+- C: an inverted WinMap of scale 1e-320 has an inverse scale too large to represent; followed by a ZoomMap it merges into a WinMap of infinite scale and NaN shift (`WinZoom`, `winmap.c`), which the last step of WinMap's `MapMerge` finds equal to a scale of one by `astEQUAL`, whose tolerance an infinite operand makes infinite, and turns into a ShiftMap of NaN, whose inverse is bad where the original's is not.
+- Rust: departs from C (`compose_linear_terms`, `mappings/winmap.rs`; its quirks entry "Simplifying an inverted WinMap with a subnormal scale gives a ShiftMap of NaN"): a term that is not finite is bad, so the merged WinMap holds bad terms and stays a WinMap, transforming as C's ShiftMap does.
+- Java: as Rust: in the series merges of a WinMap with a WinMap, ZoomMap, ShiftMap or diagonal MatrixMap, a term that is not finite makes the axis bad (`WinMapMerge.badTerm`; `WinMapTest.winmapWithASubnormalScaleBesideAZoommapSimplifies`).
 
 ### Comparing two MatrixMaps changes them
 
@@ -343,8 +345,9 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### CmpMap `MapSplit`
 
 - C: `MapSplit0` over `astMapList`, then `MapSplit1`/`MapSplit2` applied to every component, with each component temporarily given its recorded Invert (left set afterwards).
-- Rust: a different decomposition, which gives a different structure for nested compounds.
-- Java: as C.
+  `MapSplit2` searches every arrangement of every subset of a component's outputs for one its inverse splits back to the inputs wanted; since `3438acbc`, for a MatrixMap or a WcsMap it tries only the one subset that can work (`astMtrSplitInputs` for a MatrixMap), in the arrangement the search reaches first, so the result is the search's, and a split of one of two coupled axes of many no longer takes time growing faster than the factorial of the number of axes.
+- Rust: as C since `ad32c048`.
+- Java: as C (`CmpMap.mapSplit2`, `MatrixMap.mtrSplitInputs`; `CorruptInputTest.twoCoupledAxesOfManySplitOffTogetherOnly`).
 
 ### WcsMap `MapSplit`
 
@@ -369,6 +372,13 @@ The entries are grouped by area, in the order the Java classes were ported.
 - C: the per-output coefficient arrays exist, so the transformation is defined and the IterInverse default follows from it.
 - Rust: treats all-zero coefficients as undefined.
 - Java: as C.
+
+### An iterative inverse for a PolyMap with no forward coefficients
+
+- C: since `857f4a99`, IterInverse defaults to off for a PolyMap created without forward coefficients, and setting it, through the attribute, the constructor's options or a dump, is AST__ATTIN, "astSetIterInverse(PolyMap): Cannot use an iterative inverse because the PolyMap was created without a forward transformation."; the message for unequal numbers of inputs and outputs gains a space after the colon.
+  Before, such a PolyMap offered an iterative inverse, which read the missing coefficient arrays.
+- Rust: as C since `610af2cd`.
+- Java: as C (`PolyMap.getIterInverse`, `PolyMap.setIterInverse`; `PolyMapInvCTest`).
 
 ### Values that are not finite in a PolyMap
 
@@ -535,11 +545,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### Comparing two MathMaps
 
-- **C quirk**: `Equal` (mathmap.c) compares the compiled functions of the effective forward and inverse directions, but its loop over a function's opcode array starts at element 0, which holds the number of opcodes, and stops before the last opcode.
-  The last operation of a function is therefore never compared, so `y=x+1` equals `y=x-1` and `y=max(x,1)` equals `y=min(x,1)` (probe `src/test/resources/probes/mathmap_simplify_probe.c`, case `equal`).
-  A number of opcodes equal to the code of an operation that consumes a constant (0, 1, 62 or 63) consumes one as well; for a function of one operation that loads no constant, such as `y=<pi>`, C reads a list of constants that does not exist and crashes.
-- Rust: `equal` compares the function texts and the Invert flags.
-- Java: as C; where C reads past the end of the constants, a constant neither function has matches and one only one function has does not.
+- C: `Equal` (mathmap.c) compares the compiled functions of the effective forward and inverse directions: the numbers of functions and of opcodes, each opcode, and the constant each opcode that loads one consumes, to within `astEQUAL`.
+  Since `f584a552` it compares every opcode; before, its loop started at element 0, which holds the number of opcodes, and stopped before the last, so `y=x+1` equalled `y=x-1`, and for a function of one operation that loads no constant, such as `y=<pi>`, it read a list of constants that does not exist (probe `src/test/resources/probes/mathmap_simplify_probe.c`, case `equal`).
+- Rust: as C since `0ae99bc7`.
+- Java: as C (`MapMergeCTest`, the cases of C's `test_mathmap`; `MathMapTest.equalityComparesCompiledOperations`).
 
 ### Simplifying a CmpMap clears AlSimp on the components it shares
 
@@ -878,7 +887,7 @@ The entries are grouped by area, in the order the Java classes were ported.
   `astInitSplineMap` reports AST__ATTIN with its own messages for an order outside 1 to 6, fewer coefficients than the order and knots that decrease, and reads the arrays for as many elements as its arguments say.
   `astSplineKnots` and `astSplineCoeffs` take any axis other than 1 as the second.
 - Rust: `SplineMap::new` takes CMLIB's order and `from_scipy` SciPy's; the errors are AST__ATTIN with its own messages, and an array of the wrong length is refused; `coeffs` refuses an axis other than 1 or 2 with AST__AXIIN.
-- Java: the constructor takes SciPy's order, as C's `astSplineMap` does, with C's statuses and messages; a null array is a `NullPointerException` and one shorter than the arguments say AST__DIMIN, as jniast checks its arrays, after C's checks of the orders and numbers of coefficients and before its checks of the knots; numbers of coefficients whose products overflow an `int` are AST__ATTIN with the message of the PR that hardens C (Starlink/ast #104, at `1d0714fb`); `splineKnots` and `splineCoeffs` take any axis other than 1 as the second, as C does (probe `src/test/resources/probes/splinemap_probe.c`, cases `ctor_errors` and `knots_coeffs`).
+- Java: the constructor takes SciPy's order, as C's `astSplineMap` does, with C's statuses and messages; a null array is a `NullPointerException` and one shorter than the arguments say AST__DIMIN, as jniast checks its arrays, after C's checks of the orders and numbers of coefficients and before its checks of the knots; numbers of coefficients whose products overflow an `int` are AST__ATTIN with C's message; `splineKnots` and `splineCoeffs` take any axis other than 1 as the second, as C does (probe `src/test/resources/probes/splinemap_probe.c`, cases `ctor_errors` and `knots_coeffs`).
 
 ### Loading a SplineMap whose orders, coefficients or knots do not fit
 
@@ -889,22 +898,18 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### A SplineMap position the spline does not cover
 
-- C: a spline of order k with n coefficients covers knots k to n + 1 (counting from one), which is the whole range of the knots only when the first k and the last k knots are equal; `Db2val` (`splinemap.c`) tests only the range of the knots.
-  Within it but outside the range covered along X, each column's `Dbvalu` is AST__BAD, and `Db2val` combines those values arithmetically, `(BAD*dm + BAD*dp)/(dm + dp)`, which gives AST__BAD only where the rounding happens to: for knots 0, 1, 2, 3, 4 along X and 0, 0, 1, 1 along Y, -1.7976931348623155e+308 at (0.5, 0.3) and (0.5, 0.7), but AST__BAD at (0.5, 0.1) and (0.5, 0.5), whatever OutUnit is.
-  Outside the range covered along Y, on its upper limit when the last knots along Y are not all equal, and for a NaN Y, `Db2val` reads coefficients and knots beyond its arrays (a heap-buffer-overflow under AddressSanitizer); for a NaN X, `Dbvalu` reads before the start of its arrays, into the header `astMalloc` places there, which the sanitiser does not report, and gives NaN.
-  The hardening PR (Starlink/ast #104, at `1d0714fb`) tests the range covered, so that each such position, and a NaN, gives the default value (bad, or with OutUnit set the input), and finds a position on the upper limit along Y among the knots up to that limit, giving the spline's value there; it also makes the result bad when a column's value along X is bad.
-- C: when the range covered along X has zero width (knots k to n + 1 equal), `Dbvalu` (`splinemap.c`) steps back from that single position to the first knot interval, of zero width, and evaluates it: for order 2 with knots 0, 1, 1, 2 it divides 0 by 0, so at x = 1 the transformation gives NaN and the rates infinity or NaN; for order 1 with knots 1, 1 it gives the first coefficient (probe case `tran_zero_width_x`).
-  The hardening PR's `Dbvalu` stops when it reaches the first interval and gives AST__BAD, as CMLIB's `DBVALU` does, so both splines are bad at x = 1, and so are their rates other than those of the order-1 spline with respect to x, which are zero without evaluating it.
-- Rust: `db2val` indexes the same elements as the pinned C, so it panics or reads other coefficients; its `dbvalu` steps back as the pinned C does.
-- Java: as the hardening PR (`SplineMap.db2val` and `SplineMap.dbvalu`; probe cases `tran_open_knots_x`, whose rows with OutUnit set outside the range covered are the PR's, and `tran_zero_width_x`, whose rows on the range of zero width are the PR's, and cases `pr_open_knots_x` and `pr_open_knots_y`, recorded only from the PR's library); a NaN or infinite input to `transform` or `rate` is bad, as for every Mapping.
+- C: a spline of order k with n coefficients covers knots k to n + 1 (counting from one), which is the whole range of the knots only when the first k and the last k knots are equal.
+  Since `fd90f3b1` and `0b427150`, `Db2val` (`splinemap.c`) tests that range, in a form a NaN fails, so a position within the knots but outside the range covered, and a NaN, gives the default value (bad, or with OutUnit set the input), and the result is bad when a column's value along X is bad.
+  Before, it tested only the range of the knots, combining bad values arithmetically outside the range covered along X, and reading beyond its arrays along Y and for a NaN.
+- C: when the range covered along X has zero width (knots k to n + 1 equal), `Dbvalu` (`splinemap.c`), since `9a598e55`, stops when it reaches the first knot interval and gives AST__BAD, as CMLIB's `DBVALU` does, so for order 2 with knots 0, 1, 1, 2 and order 1 with knots 1, 1 the transformation at x = 1 is bad, and so are the rates other than those of the order-1 spline with respect to x, which are zero without evaluating it (probe case `tran_zero_width_x`); before, it evaluated the first interval, of zero width, dividing 0 by 0.
+- Rust: as C since `2473e407`.
+- Java: as C (`SplineMap.db2val` and `SplineMap.dbvalu`; probe cases `tran_open_knots_x`, `tran_zero_width_x`, `open_knots_x` and `open_knots_y`; `SplineMapEdgeCTest`); a NaN or infinite input to `transform` or `rate` is bad, as for every Mapping.
 
 ### A SplineMap on the upper limit of a single knot interval along Y
 
-- **C quirk**: `Db2val` (`splinemap.c`) steps back from the upper limit along Y to the last knot interval of non-zero width, but gives a bad value when that is the first interval, so a spline with a single interval along Y, such as the linear one over [0, 1] with knots 0, 0, 1, 1, is bad along y = 1, where `Dbvalu` gives the value along x = 1 (probe case `tran_linear_edges`).
-  The same holds along y = 1 of an order-1 SplineMap with knots 0, 1 (probe case `order1`, at (1, 1)).
-  The hardening PR (Starlink/ast #104, at `1d0714fb`) searches only the knots up to the upper limit of the range covered and gives bad only when no knot interval of non-zero width remains, so it gives the value in both cases.
-- Rust: as C.
-- Java: as the hardening PR, whose `Db2val` it ports as written (`SplineMap.db2val`; the rows of `tran_linear_edges` and `order1` that `SplineMapProbeTest.PR104_ROWS` names).
+- C: since `9a598e55`, `Db2val` (`splinemap.c`) searches only the knots up to the upper limit of the range covered along Y and steps back from that limit to the last knot interval of non-zero width, giving bad only when none remains, so a spline with a single interval along Y, such as the linear one over [0, 1] with knots 0, 0, 1, 1, gives its value along y = 1 (probe cases `tran_linear_edges` and `order1`); before, it gave bad there.
+- Rust: as C since `2473e407`.
+- Java: as C (`SplineMap.db2val`; `SplineMapEdgeCTest`).
 
 ### SplineMaps compared without their attributes
 

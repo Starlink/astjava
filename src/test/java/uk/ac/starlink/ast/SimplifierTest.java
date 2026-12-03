@@ -4,10 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -969,30 +972,27 @@ class SimplifierTest {
 
     /**
      * A PermMap whose outputs are all constant, and whose inputs are all bad, before a parallel
-     * CmpMap: both blocks are constant, so the CmpMap is swapped in front of the PermMap as the
-     * second component beside a UnitMap, and the new PermMap holds what the components make of the
-     * constants. C gives a diagonal MatrixMap of 3, 1 and 1, then a PermMap of the constants.
+     * CmpMap: both blocks are constant, so, as in C since {@code f8c7723e}, the PermMap is not
+     * swapped with the CmpMap, and the simplified Mapping transforms as the original does in both
+     * directions.
      */
     @Test
-    void aSwapWithBothBlocksConstantHoldsTheTransformedConstants() {
+    void aPermMapOfConstantOutputsAndBadInputsIsNotSwapped() {
         CmpMap series = new CmpMap(constantOutputs(new int[] {0, 0, 0}), wcsBesideZoom(), true);
         CmpMap cm = assertInstanceOf(CmpMap.class, series.simplify());
-        assertDiagonal(cm.getMap1(), 3.0, 1.0, 1.0);
-        PermMap pm = assertInstanceOf(PermMap.class, cm.getMap2());
-        assertArrayEquals(
-                new double[] {0.6989710183699915, -2.259583282761333, 21.0},
-                transformPoints(pm, true, new double[] {1.0, 2.0, 3.0})[0],
-                0.0);
+        assertInstanceOf(PermMap.class, cm.getMap1());
+        assertInstanceOf(CmpMap.class, cm.getMap2());
+        assertSameTransform(series, cm, true, 0.0, new double[] {1.0, 2.0, 3.0});
+        assertSameTransform(series, cm, false, 0.0, new double[] {0.01, 0.02, 0.03});
     }
 
     /**
      * A PermMap whose outputs and inputs are all constant before a parallel CmpMap of two WcsMaps:
-     * both blocks are constant, and C's swap passes the PermMap's inverse constants through the
-     * second WcsMap's inverse (cmpmap.c:2255-2259), so the forward transformation is kept and the
-     * inverse one changes. The values are C's.
+     * both blocks are constant, so the PermMap is not swapped, and the inverse transformation keeps
+     * the PermMap's inverse constants, as C's does since {@code f8c7723e}.
      */
     @Test
-    void aSwapWithBothBlocksConstantChangesTheInverseAsCDoes() {
+    void aPermMapOfConstantsKeepsItsInverseBesideTwoWcsMaps() {
         CmpMap par = new CmpMap(new WcsMap(2, WcsMap.AST__TAN, 1, 2), new WcsMap(2, WcsMap.AST__SIN, 1, 2), false);
         PermMap pm = new PermMap(4, new int[] {-1, -2, -3, -4}, 4, new int[] {-5, -6, -7, -8}, new double[] {
             0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8
@@ -1001,24 +1001,19 @@ class SimplifierTest {
         Mapping result = series.simplify();
         double[] in = {0.01, 0.02, 0.03, 0.04};
         assertSameTransform(series, result, true, 0.0, in);
-        assertArrayEquals(new double[] {0.1, 0.2, 0.3, 0.4}, transformPoints(series, false, in)[0], 0.0);
-        assertArrayEquals(
-                new double[] {2.677945044588987, 1.3452829208967654, 0.3, 0.4},
-                transformPoints(result, false, in)[0],
-                0.0);
+        assertArrayEquals(new double[] {0.1, 0.2, 0.3, 0.4}, transformPoints(result, false, in)[0], 0.0);
     }
 
     /**
-     * As {@link #aSwapWithBothBlocksConstantHoldsTheTransformedConstants}, but with the PermMap's
-     * inputs constant too, so that the two blocks store more constants than C allocates room for
-     * (cmpmap.c:2176, written past at 2243): every constant is kept, and the forward transformation
-     * is unchanged.
+     * As {@link #aPermMapOfConstantOutputsAndBadInputsIsNotSwapped}, but with the PermMap's inputs
+     * constant too: the PermMap is not swapped, and the transformations are unchanged.
      */
     @Test
-    void aSwapWithMoreConstantsThanCAllocatesKeepsThemAll() {
+    void aPermMapOfConstantInputsAndOutputsIsNotSwapped() {
         CmpMap series = new CmpMap(constantOutputs(new int[] {-1, -2, -3}), wcsBesideZoom(), true);
         Mapping result = series.simplify();
         assertSameTransform(series, result, true, 0.0, new double[] {1.0, 2.0, 3.0});
+        assertSameTransform(series, result, false, 0.0, new double[] {0.01, 0.02, 0.03});
     }
 
     /**
@@ -1172,5 +1167,91 @@ class SimplifierTest {
         Mapping result = full.simplify();
         ShiftMap shift = assertInstanceOf(ShiftMap.class, result);
         assertArrayEquals(new double[] {0.0, 0.0, 0.001}, shift.getShifts(), 0.0);
+    }
+
+    /**
+     * Rust's regression {@code fitschan_read_write/unit-map-removed-at-the-end-of-a-looping-merge}
+     * (Rust {@code 387ba48d}): the merge loop finds a repeating pattern just after a UnitMap in
+     * series removed itself from the end of the list, so the index of the element it would freeze
+     * is past the end of the list. As C's {@code astSetFrozen} of the emptied slot does, the freeze
+     * does nothing, and reading the header and writing it back again finishes.
+     */
+    @Test
+    void aFreezePastTheEndOfTheListDoesNothing() {
+        FitsChan in = new FitsChan();
+        for (String card : new String[] {
+            "CTYPE1  = 'RA---MER'           / Mercator projection",
+            "CTYPE2  = 'DEC--MER'           / MercatoA projection",
+            "WCSAXES =                   99",
+            "CRVAL2  =                   -0",
+            "CRPIX2  =               90.500 / Reference pixel on axis 2",
+            "CDELT2  =               1e-320"
+        }) {
+            in.putFits(card, false);
+        }
+        in.clear("Card");
+        String encoding = in.getEncoding();
+        FrameSet obj = assertInstanceOf(FrameSet.class, in.read());
+        Mapping map = obj.getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT);
+        assertEquals(map.getNin(), map.simplify().getNin());
+        FitsChan out = new FitsChan();
+        out.setEncoding(encoding);
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+            try {
+                out.write(obj);
+            } catch (AstException e) {
+                // The write may fail, but only with an AST error. The real check is that the read,
+                // the simplification and the write finish within the limit, as Rust's is that its
+                // replay of the input does not panic within the limit; an exception other than an
+                // AstException, such as the IndexOutOfBoundsException a freeze past the end gave,
+                // fails the test.
+                assertNotEquals(0, e.getStatus(), e.getMessage());
+            }
+        });
+    }
+
+    /**
+     * A series list whose Mappings do not feed one another is refused before any class merges it,
+     * with C's error (mapping.c {@code astMapMerge}, upstream {@code e6141f23}). Translation of the
+     * Rust unit test {@code a_series_list_that_does_not_fit_is_refused}.
+     */
+    @Test
+    void aSeriesListThatDoesNotFitIsRefused() {
+        ZoomMap zoom = new ZoomMap(1, 2.0);
+        MergeList list = new MergeList(Arrays.asList(zoom, new ZoomMap(2, 3.0)), Arrays.asList(false, false));
+        AstException e = assertThrows(AstException.class, () -> Simplifier.dispatchMapMerge(zoom, list, 0, true));
+        assertEquals(AstException.AST__INNCO, e.getStatus());
+        assertEquals(
+                "astMapMerge(ZoomMap): The Mappings to be merged in series do not fit together; the number of inputs"
+                        + " of one is not the number of outputs of the one before it.",
+                e.getMsgText());
+    }
+
+    /**
+     * A list a merger returns with other numbers of inputs or outputs than the one supplied, or
+     * whose Mappings no longer feed one another, is C's internal programming error, naming both
+     * shapes. Translation of the Rust unit test {@code
+     * a_merger_that_changes_the_shape_is_an_internal_error}.
+     */
+    @Test
+    void aMergerThatChangesTheShapeIsAnInternalError() {
+        ZoomMap zoom = new ZoomMap(2, 2.0);
+        MergeList one = new MergeList(Arrays.asList(new ZoomMap(1, 2.0)), Arrays.asList(false));
+        AstException e = assertThrows(
+                AstException.class, () -> Simplifier.checkMergedAxes(zoom, one, true, 0, new int[] {2, 2}));
+        assertEquals(AstException.AST__INTER, e.getStatus());
+        assertEquals(
+                "astMapMerge(ZoomMap): The Mappings returned by the series merger of a ZoomMap have 1 inputs and 1"
+                        + " outputs, but those supplied have 2 inputs and 2 outputs (internal AST programming error).",
+                e.getMsgText());
+        MergeList misfit =
+                new MergeList(Arrays.asList(new ZoomMap(2, 2.0), new ZoomMap(1, 2.0)), Arrays.asList(false, false));
+        e = assertThrows(AstException.class, () -> Simplifier.checkMergedAxes(zoom, misfit, true, 0, new int[] {2, 2}));
+        assertTrue(e.getMsgText().contains("have 2 inputs and 1 outputs and do not feed one another"), e.getMsgText());
+        MergeList same = new MergeList(Arrays.asList(new UnitMap(2)), Arrays.asList(false));
+        Simplifier.checkMergedAxes(zoom, same, true, 0, new int[] {2, 2});
+        Simplifier.checkMergedAxes(zoom, same, false, 0, new int[] {2, 2});
+        // Nothing is checked when the merge changed nothing.
+        Simplifier.checkMergedAxes(zoom, one, true, -1, new int[] {2, 2});
     }
 }

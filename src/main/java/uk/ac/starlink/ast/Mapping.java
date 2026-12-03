@@ -737,11 +737,11 @@ public abstract class Mapping extends AstObject {
      * of {@code pmap0}'s output count if the neighbour comes first and its input count otherwise.
      * The neighbour's Invert attribute is restored after the comparison as it was, set or unset,
      * and {@code pmap0}'s at the end, whether or not the pair cancels, since either may be shared
-     * with the Mapping being simplified and held by the caller; the pinned splinemap.c and
-     * polymap.c annul their pointer to a cancelled {@code pmap0} before the restore, leaving it
-     * with the list's value, which the hardening PR (Starlink/ast #104) corrects in polymap.c
-     * (docs/c-library-bugs.md, "Simplifying a CmpMap changes the Invert attribute of a component it
-     * holds").
+     * with the Mapping being simplified and held by the caller. polymap.c sets a cancelled {@code
+     * pmap0}'s back too, but with {@code astSetInvert}, which leaves an attribute that was unset
+     * set; splinemap.c annuls its pointer to a cancelled {@code pmap0} before the restore, leaving
+     * it with the list's value (docs/c-library-bugs.md, "Simplifying a CmpMap changes the Invert
+     * attribute of a component it holds").
      *
      * @return the index of the first entry changed: the lower of the pair if they cancel, and
      *     {@code result} otherwise

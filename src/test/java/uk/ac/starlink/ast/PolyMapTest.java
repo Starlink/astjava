@@ -648,11 +648,9 @@ class PolyMapTest {
     /**
      * Simplifying a series CmpMap of a PolyMap and an inverted copy of it, and the inverse of that
      * CmpMap, leaves both PolyMaps, which the CmpMap shares and the caller holds, as they were: each
-     * Invert attribute is put back as it was, set or unset. C's polymap.c {@code MapMerge} at the
-     * pin leaves the cancelled PolyMap with the value the list applied it with (so the copy ends
-     * with Invert 0 in the inverted series), and every Invert attribute it compared set
-     * (docs/rust-c-differences.md, "Cancelling a PolyMap with its inverse"); the hardening PR
-     * (Starlink/ast #104) sets the cancelled PolyMap back.
+     * Invert attribute is put back as it was, set or unset. C's polymap.c {@code MapMerge} puts
+     * back the values too, but leaves every Invert attribute it compared set
+     * (docs/rust-c-differences.md, "Cancelling a PolyMap with its inverse").
      */
     @Test
     void simplifyingLeavesThePolymapsAsTheyWere() {

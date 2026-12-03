@@ -26,9 +26,9 @@ import uk.ac.starlink.ast.internal.pal.Pal;
  * is given (for {@code y = x*x}, {@code y = 4} gives 2). The iterative inverse is used in
  * preference to any inverse coefficients. "Inverse", "input" and "output" here refer to the
  * PolyMap as created, ignoring any later inversion; the other transformation cannot be made
- * iterative. The default is true if no inverse coefficients were supplied and the PolyMap has as
- * many inputs as outputs, and false otherwise; it cannot be set true for a PolyMap with unequal
- * numbers of inputs and outputs.
+ * iterative. The default is true if forward coefficients but no inverse coefficients were supplied
+ * and the PolyMap has as many inputs as outputs, and false otherwise; it cannot be set true for a
+ * PolyMap with unequal numbers of inputs and outputs, or one created without forward coefficients.
  *
  * <p>NiterInverse: the maximum number of iterations the iterative inverse makes for each
  * position. Default 4.
@@ -862,7 +862,7 @@ public class PolyMap extends Mapping {
     /** The IterInverse attribute (see the class description). */
     boolean getIterInverse() {
         if (iterInverse == UNSET) {
-            return ncoeffI == null && createdNin() == createdNout();
+            return ncoeffI == null && ncoeffF != null && createdNin() == createdNout();
         }
         return iterInverse != 0;
     }
@@ -874,7 +874,7 @@ public class PolyMap extends Mapping {
      *
      * @throws AstException with status {@code AST__IMMUT} if the PolyMap is shared, or {@code
      *     AST__ATTIN} if {@code value} is true and the PolyMap has unequal numbers of inputs and
-     *     outputs, leaving the value unchanged
+     *     outputs or was created without a forward transformation, leaving the value unchanged
      */
     void setIterInverse(boolean value) {
         storeIterInverse(value);
@@ -883,7 +883,7 @@ public class PolyMap extends Mapping {
     /** C's {@code SetIterInverse}, an {@code astMAKE_SET1} attribute (polymap.c). */
     private void storeIterInverse(boolean value) {
         checkSet1("IterInverse");
-        if (createdNin() == createdNout() || !value) {
+        if ((createdNin() == createdNout() && ncoeffF != null) || !value) {
             int v = value ? 1 : 0;
             if (v != iterInverse) {
                 clearIsSimple();
@@ -892,8 +892,10 @@ public class PolyMap extends Mapping {
         } else {
             throw Ast.err(
                     AstException.AST__ATTIN,
-                    "astSetIterInverse(" + astClass() + "):Cannot use an iterative inverse because the " + astClass()
-                            + " has unequal numbers of inputs and outputs.");
+                    "astSetIterInverse(" + astClass() + "): Cannot use an iterative inverse because the " + astClass()
+                            + (ncoeffF != null
+                                    ? " has unequal numbers of inputs and outputs."
+                                    : " was created without a forward transformation."));
         }
     }
 
@@ -1802,6 +1804,11 @@ public class PolyMap extends Mapping {
                     "astTransform(" + astClass() + "): Supplied " + astClass() + " has unequal numbers of inputs "
                             + "and outputs and therefore an iterative inverse cannot be used (internal AST "
                             + "Programming errpr)."); // codespell:ignore errpr
+        } else if (ncoeffF == null) {
+            throw Ast.err(
+                    AstException.AST__INTER,
+                    "astTransform(" + astClass() + "): Supplied " + astClass() + " has no forward transformation "
+                            + "and therefore an iterative inverse cannot be used (internal AST Programming error).");
         }
         PolyMap[] jacob = getJacobian();
         double[][] res = result.length == ncoord ? result : Arrays.copyOf(result, ncoord);

@@ -471,16 +471,10 @@ public class MathMap extends Mapping {
     /**
      * The comparison of two sets of compiled functions in C's {@code Equal} (mathmap.c): the
      * numbers of functions must be the same, and for each function the numbers of opcodes (none
-     * for a direction that is not defined); the opcodes are then compared in turn, and the constant
-     * consumed by each opcode that loads a constant or a variable or takes a variable number of
-     * arguments ({@code max}, {@code min}) is compared to within {@code astEQUAL}.
-     *
-     * <p>As C does, the comparison runs over the elements of the opcode array from the first, which
-     * holds the number of opcodes, and stops before the last opcode, so that the last opcode of a
-     * function is never compared ({@code x+1} matches {@code x-1}) and a number of opcodes equal to
-     * the value of a constant-consuming opcode is taken to consume a constant. Where that leads
-     * past the end of the constants, which C reads regardless, a constant that neither function has
-     * matches and one that only one function has does not.
+     * for a direction that is not defined); the opcodes, which follow the count in the opcode
+     * array, are then compared in turn, and the constant consumed by each opcode that loads a
+     * constant or a variable or takes a variable number of arguments ({@code max}, {@code min}) is
+     * compared to within {@code astEQUAL}.
      */
     private static boolean sameFunctions(
             int thisNfun, int[][] thisCode, double[][] thisCon, int thatNfun, int[][] thatCode, double[][] thatCon) {
@@ -494,7 +488,7 @@ public class MathMap extends Mapping {
                 return false;
             }
             int icon = 0;
-            for (int icode = 0; icode < ncode; icode++) {
+            for (int icode = 1; icode <= ncode; icode++) {
                 int code = thisCode[ifun][icode];
                 if (thatCode[ifun][icode] != code) {
                     return false;
@@ -502,11 +496,7 @@ public class MathMap extends Mapping {
                         || code == MathMapToken.OP_LDVAR
                         || code == MathMapToken.OP_MAX
                         || code == MathMapToken.OP_MIN) {
-                    double[] a = thisCon[ifun];
-                    double[] b = thatCon[ifun];
-                    boolean inA = icon < a.length;
-                    boolean inB = icon < b.length;
-                    if (inA != inB || (inA && !MappingHelpers.astEqual(a[icon], b[icon]))) {
+                    if (!MappingHelpers.astEqual(thisCon[ifun][icon], thatCon[ifun][icon])) {
                         return false;
                     }
                     icon++;

@@ -157,21 +157,6 @@ final class CmpMapMerge {
         MergeList list2 = parallelList(cmpmap2, invert2);
         int nmap1 = list1.size();
         int nmap2 = list2.size();
-        // C assumes the first CmpMap has as many outputs as the second has inputs; a list a C defect
-        // elsewhere has left with Mappings that do not fit would make it read past the end of a
-        // list, so the two are not merged.
-        int nout1 = 0;
-        for (int i = 0; i < nmap1; i++) {
-            nout1 += Mapping.appliedNout(list1.map(i), list1.invert(i));
-        }
-        int nin2 = 0;
-        for (int i = 0; i < nmap2; i++) {
-            nin2 += Mapping.appliedNin(list2.map(i), list2.invert(i));
-        }
-        if (nout1 != nin2) {
-            return null;
-        }
-
         boolean simpler = false;
         int jmap1 = 0;
         int jmap2 = 0;
@@ -246,18 +231,20 @@ final class CmpMapMerge {
 
     /**
      * The section of cmpmap.c {@code MapMerge} that swaps a parallel CmpMap at {@code where} with a
-     * PermMap before it, when the PermMap's outputs that feed the CmpMap's first component come from
-     * the last block of its inputs, or are all constant, and those that feed the second component
-     * come from the first block of its inputs, or are all constant. The CmpMap, with its components
-     * in the other order (a constant block's component being replaced by a UnitMap, or dropped),
-     * then comes first, and a new PermMap after it puts the outputs in order, holding as constants
-     * what a constant block's component made of the PermMap's constants.
+     * PermMap before it, when the PermMap has as many inputs and outputs as the CmpMap has inputs,
+     * its outputs that feed the CmpMap's first component come from the last block of its inputs,
+     * or are all constant, and those that feed the second component come from the first block of
+     * its inputs, or are all constant, but not both blocks constant. Where a block is constant, the
+     * inputs that would otherwise feed it must be given a constant or the bad value by the
+     * PermMap's inverse, not copied from an output. The CmpMap, with its components in the other
+     * order (a constant block's component being replaced by a UnitMap, or dropped), then comes
+     * first, and a new PermMap after it puts the outputs in order, holding as constants what a
+     * constant block's component made of the PermMap's constants.
      *
      * <p>As C does, the PermMap's permutations are read as it stores them ({@code astGetInPerm},
-     * {@code astGetOutPerm}), whichever way the list applies it, and the component shapes as the
-     * components now are. When both blocks are constant, C replaces only the first component, so
-     * the second component's inverse is applied to the constants the PermMap's inverse gives: the
-     * forward transformation is kept, and the inverse one changes, as in C.
+     * {@code astGetOutPerm}), whichever way the list applies it, and the components are applied
+     * with the Invert values the CmpMap applies them with, reversed if the list applies the CmpMap
+     * inverted.
      *
      * @return the index of the first entry changed, or -1 if nothing changed
      */
@@ -273,60 +260,52 @@ final class CmpMapMerge {
         Mapping newPm = null;
         Mapping newCm = null;
         boolean canswap;
+        boolean listInvert2 = list.invert(imap2);
         int invert1 = permmap1.swapInvert(list.invert(imap1));
-        int invert2 = cmpmap2.swapInvert(list.invert(imap2));
+        int invert2 = cmpmap2.swapInvert(listInvert2);
         try {
             int npout = permmap1.getNout();
             int npin = permmap1.getNin();
             Mapping map2a = cmpmap2.getMap1();
             Mapping map2b = cmpmap2.getMap2();
-            int nin2a = map2a.getNin();
-            int nin2b = map2b.getNin();
-            int nout2a = map2a.getNout();
-            int nout2b = map2b.getNout();
-            int[] inperm = permmap1.storedInPerm();
-            int[] outperm = permmap1.storedOutPerm();
+            int invert2a = map2a.swapInvert(listInvert2 != cmpmap2.getInvert1());
+            int invert2b = map2b.swapInvert(listInvert2 != cmpmap2.getInvert2());
+            try {
+                int nin2a = map2a.getNin();
+                int nin2b = map2b.getNin();
+                int nout2a = map2a.getNout();
+                int nout2b = map2b.getNout();
+                int[] inperm = permmap1.storedInPerm();
+                int[] outperm = permmap1.storedOutPerm();
 
-            // C runs both checks even after the PermMap is found not square or the first check
-            // fails; their reads can then only fail the swap again, so they are skipped here.
-            canswap = npin == npout;
-            boolean aconstants = false;
-            boolean bconstants = false;
-            if (canswap) {
-                aconstants = outperm[0] < 0;
-                for (int i = 0; i < nin2a; i++) {
+                canswap = npin == npout && npout == nin2a + nin2b;
+                boolean aconstants = canswap && outperm[0] < 0;
+                for (int i = 0; i < nin2a && canswap; i++) {
                     int j = npin - nin2a + i;
                     if (aconstants) {
-                        if (outperm[i] >= 0) {
+                        if (outperm[i] >= 0 || (inperm[j] >= 0 && inperm[j] < npout)) {
                             canswap = false;
-                            break;
                         }
                     } else if (outperm[i] != j || inperm[j] != i) {
                         canswap = false;
-                        break;
                     }
                 }
-            }
-            if (canswap) {
-                bconstants = outperm[nin2a] < 0;
-                for (int i = 0; i < nin2b; i++) {
+                boolean bconstants = canswap && outperm[nin2a] < 0;
+                for (int i = 0; i < nin2b && canswap; i++) {
                     int j = npout - nin2b + i;
                     if (bconstants) {
-                        if (outperm[j] >= 0) {
+                        if (outperm[j] >= 0 || (inperm[i] >= 0 && inperm[i] < npout)) {
                             canswap = false;
-                            break;
                         }
                     } else if (inperm[i] != j || outperm[j] != i) {
                         canswap = false;
-                        break;
                     }
                 }
-            }
+                if (aconstants && bconstants) {
+                    canswap = false;
+                }
 
-            if (canswap) {
-                int invert2a = map2a.swapInvert(cmpmap2.getInvert1());
-                int invert2b = map2b.swapInvert(cmpmap2.getInvert2());
-                try {
+                if (canswap) {
                     Mapping[] built = swappedPair(
                             permmap1,
                             map2a,
@@ -342,10 +321,10 @@ final class CmpMapMerge {
                             nout2b);
                     newPm = built[0];
                     newCm = built[1];
-                } finally {
-                    map2b.restoreInvert(invert2b);
-                    map2a.restoreInvert(invert2a);
                 }
+            } finally {
+                map2b.restoreInvert(invert2b);
+                map2a.restoreInvert(invert2a);
             }
         } finally {
             cmpmap2.restoreInvert(invert2);
@@ -406,12 +385,7 @@ final class CmpMapMerge {
         int npoutNew = nout2a + nout2b;
         int[] outpermNew = new int[npoutNew];
         int[] inpermNew = new int[npinNew];
-        // When both blocks are constant, C's two branches below write overlapping parts of
-        // inpermNew, leaving the elements from nunit to nout2b uninitialised if nunit is the
-        // smaller (zero here), and, if nunit is the larger, store more constants than the
-        // npoutNew + npinNew C allocates (cmpmap.c:2176), writing past the end (cmpmap.c:2243);
-        // the nunit more here hold every constant the two blocks can store.
-        double[] constNew = new double[npoutNew + npinNew + nunit];
+        double[] constNew = new double[npoutNew + npinNew];
         int oconid = 0;
 
         if (!bconstants) {

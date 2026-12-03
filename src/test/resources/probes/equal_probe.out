@@ -228,8 +228,8 @@ equal 1
 == differing_ident
 equal 1
 == mathmap_last_opcode
-equal 1
-equal 1
+equal 0
+equal 0
 equal 0
 == cmpmap_shared_component
 invert before 1 set 1

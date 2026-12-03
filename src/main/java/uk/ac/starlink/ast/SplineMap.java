@@ -958,8 +958,8 @@ public class SplineMap extends Mapping {
     // ------------------------------------------------------------------
 
     /**
-     * C's {@code Db2val} (splinemap.c, from CMLIB's {@code DB2VAL}), as the PR that hardens C
-     * (Starlink/ast #104) has it: the value at {@code (xval, yval)} of the spline of the
+     * C's {@code Db2val} (splinemap.c, from CMLIB's {@code DB2VAL}): the value at {@code (xval,
+     * yval)} of the spline of the
      * SplineMap's knots and orders with coefficients {@code bcoef}, or its {@code idx}-th partial
      * derivative with respect to x and {@code idy}-th with respect to y.
      *
@@ -969,11 +969,7 @@ public class SplineMap extends Mapping {
      * the result is {@code def}. On the upper limit in y, found among the knots up to {@code
      * ty[ny]}, the knot interval is the last one of non-zero width, and the result is bad if there
      * is none; a column of coefficients whose value along x is bad (a bad coefficient, or a range
-     * covered along x of zero width) makes the result bad. The pinned C tests only the box of the
-     * knots: beyond the range covered along x it combines the bad values {@code Dbvalu} gives
-     * arithmetically, which may or may not give {@link #AST__BAD}; along y, and for a NaN, it reads
-     * beyond its arrays; and it searches all the knots along y, giving bad on the upper limit of a
-     * spline with a single knot interval along y.
+     * covered along x of zero width) makes the result bad.
      *
      * @param work at least {@code 4 * MAX_K} elements of work space (C's {@code work}, of which C
      *     uses {@code 3*max(kx,ky) + ky})
@@ -1021,12 +1017,11 @@ public class SplineMap extends Mapping {
      * derivative. The spline is defined from {@code t[toff + k - 1]} to {@code t[toff + n]}, and
      * the result is bad elsewhere; on the upper limit the knot interval is the last one of
      * non-zero width (C's change to CMLIB), and the result is bad if there is none, when the range
-     * covered has zero width, as the PR that hardens C (Starlink/ast #104) has it; the pinned C
-     * then evaluates the first knot interval, of zero width. A derivative of order {@code k} or
-     * more is zero.
+     * covered has zero width, as CMLIB's {@code DBVALU} gives it. A derivative of order {@code k}
+     * or more is zero.
      *
-     * <p>{@code x} must not be NaN: C then reads before the start of the arrays, and {@link
-     * #db2val} gives the default value for a NaN before calling this.
+     * <p>{@code x} must not be NaN: {@link #db2val} gives the default value for a NaN before calling
+     * this.
      *
      * @param inbv the knot interval at which to start the search (C's {@code inbv}), 0 the first
      *     time
@@ -1072,7 +1067,7 @@ public class SplineMap extends Mapping {
             }
             // Step back to the last knot interval of non-zero width; if the first interval is
             // reached and it too has zero width, the range covered has zero width and there is no
-            // left limiting value (the hardening PR's step-back).
+            // left limiting value.
             do {
                 if (i == k - 1) {
                     return AST__BAD;

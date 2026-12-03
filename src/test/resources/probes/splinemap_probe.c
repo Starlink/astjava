@@ -8,7 +8,8 @@
  * both directions; positions whose inverse does not converge within
  * InvNiter, with InvTol changed; an order-1 SplineMap; a SplineMap whose
  * knots along X are not repeated at the ends, and two whose range covered
- * along X has zero width; astSplineKnots and
+ * along X has zero width, and positions within the knots that splines
+ * whose knots are not repeated at the ends do not cover; astSplineKnots and
  * astSplineCoeffs of each axis, also inverted; astSimplify of a SplineMap
  * with its inverse, in both orders, in the same direction, in parallel,
  * with a WinMap, inside an inverted CmpMap and with a different OutUnit;
@@ -18,37 +19,19 @@
  *
  * Each case starts with a line "== <name>"; error reports, which the error
  * module writes to standard error, are merged in order (stdout unbuffered).
- * The probe is run against four builds of the C library on macOS AArch64
- * (Apple clang 21):
- *   1. 3d3f255f (the pin), Release, the compiler's default flags, which
- *      contract a*b+c into a fused multiply-add (splinemap.c's Dbvalu
- *      among others): splinemap_probe.json;
- *   2. 3d3f255f, Release, -ffp-contract=off: splinemap_probe_nocontract.json;
- *   3. 3d3f255f, CMake's default (unoptimised) flags, which gives the
- *      output of the second exactly (checked, not committed);
- *   4. 1d0714fb, the tip of the PR that hardens C (Starlink/ast #104),
- *      Release, -ffp-contract=off, with the probe built with -DPR104:
- *      splinemap_probe_pr104.json.
- * Each library is made with
- *   cmake -S <source> -B <build> [-DCMAKE_BUILD_TYPE=Release]
- *         -DBUILD_TESTING=OFF [-DCMAKE_C_FLAGS=-ffp-contract=off]
- * where <source> is reference/starlink-ast for the first three and a
- * checkout of 1d0714fb for the fourth, and the probe is linked with its
- * static libraries:
- *   cc -std=c11 [-DPR104] -I<build> -o splinemap_probe
- *      src/test/resources/probes/splinemap_probe.c <build>/libast.a
- *      <build>/libast_pal.a <build>/libast_err.a <build>/libast_grf3d.a
- *      <build>/libast_grf_2.0.a <build>/libast_grf_3.2.a
- *      <build>/libast_grf_5.6.a <build>/libast_cminpack.a -lyaml -lm
- * and run from the repository root as
- *   ./splinemap_probe > splinemap_probe.txt 2>&1
+ * The probe is run against three builds of the C library at 51123135 on
+ * macOS AArch64 (Apple clang 21), made by tools/probes.sh:
+ *   1. Release, the compiler's default flags, which contract a*b+c into a
+ *      fused multiply-add (splinemap.c's Dbvalu among others):
+ *      splinemap_probe.json;
+ *   2. Release, -ffp-contract=off: splinemap_probe_nocontract.json;
+ *   3. CMake's default (unoptimised) flags, with which the compiler still
+ *      contracts, and which gives the output of the first exactly (checked,
+ *      not committed).
  * The output, with trailing white space removed from every line, is stored
  * as the "output" string of the JSON file named above, since the dumps hold
  * C's item names, which the spelling check rejects.  The first two differ
- * only in the lines deferred/oracle-rows.txt lists for this probe.  The
- * fourth adds the cases of open_knot_cases, which evaluate positions the
- * splines do not cover, where the pinned C reads beyond its arrays, so they
- * are not built against it. */
+ * only in the lines deferred/oracle-rows.txt lists for this probe. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -424,9 +407,8 @@ static void transform_cases( void ) {
 
    /* Knots along X whose covered range has zero width: of order 2 with
       knots 0, 1, 1, 2 and of order 1 with knots 1, 1, each covering only
-      x = 1.  On that limit the pinned C's Dbvalu steps back to the first
-      knot interval, of zero width, and evaluates it (0/0 for order 2); the
-      hardening PR gives bad there. */
+      x = 1.  On that limit Dbvalu finds no knot interval of non-zero width
+      to step back to, and gives bad. */
    head( "tran_zero_width_x" );
    {
       double tx2[ 4 ] = { 0.0, 1.0, 1.0, 2.0 };
@@ -734,18 +716,14 @@ static void fits_cases( void ) {
    }
 }
 
-#ifdef PR104
-/* Positions within the knots that the splines do not cover, which the
-   pinned C evaluates from bad values combined arithmetically along X, or
-   from coefficients and knots beyond its arrays along Y; built only
-   against the hardening PR's library (-DPR104), which gives the default
-   value there. */
+/* Positions within the knots that the splines do not cover, where C gives
+   the default value: bad, or with OutUnit set the input. */
 static void open_knot_cases( void ) {
    AstSplineMap *sm;
 
    /* Knots along X not repeated at the ends, as in tran_open_knots_x,
       at fractional y. */
-   head( "pr_open_knots_x" );
+   head( "open_knots_x" );
    {
       double tx[ 5 ] = { 0.0, 1.0, 2.0, 3.0, 4.0 };
       double ty[ 4 ] = { 0.0, 0.0, 1.0, 1.0 };
@@ -770,7 +748,7 @@ static void open_knot_cases( void ) {
    /* Knots along Y not repeated at the ends: the spline of order 2 with
       3 coefficients covers y from 1 to 3 of the knots' 0 to 4; y = 3 is
       the upper limit of what it covers but not of the knots. */
-   head( "pr_open_knots_y" );
+   head( "open_knots_y" );
    {
       double tx[ 4 ] = { 0.0, 0.0, 4.0, 4.0 };
       double ty[ 5 ] = { 0.0, 1.0, 2.0, 3.0, 4.0 };
@@ -792,7 +770,6 @@ static void open_knot_cases( void ) {
       rate( (AstMapping *) sm, 2.0, 0.5, 2, 2 );
    }
 }
-#endif
 
 int main( void ) {
    setvbuf( stdout, NULL, _IONBF, 0 );
@@ -803,9 +780,7 @@ int main( void ) {
    simplify_cases();
    load_cases();
    fits_cases();
-#ifdef PR104
    open_knot_cases();
-#endif
    astEnd;
    return 0;
 }
@@ -816,5 +791,4 @@ int main( void ) {
  * probes.sh stderr: merged
  * probes.sh output: splinemap_probe.json build-ast-o3
  * probes.sh output: splinemap_probe_nocontract.json build-ast-nofma
- * probes.sh output: splinemap_probe_pr104.json build-ast-nofma -DPR104
  */

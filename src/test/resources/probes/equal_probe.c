@@ -14,7 +14,7 @@
  * Each case starts with a line "== <name>", followed by "equal 0" or
  * "equal 1" for each comparison and any further values the case prints;
  * error reports, which the error module writes to standard error, are merged
- * in order (stdout unbuffered). Built against the C library at 3d3f255f with
+ * in order (stdout unbuffered). Built against the C library at 51123135 with
  * its static libraries:
  *   cc -I<build> -o equal_probe equal_probe.c <build>/libast.a
  *      <build>/libast_pal.a <build>/libast_err.a <build>/libast_grf3d.a
