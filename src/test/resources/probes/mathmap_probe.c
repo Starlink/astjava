@@ -557,3 +557,10 @@ int main( void ) {
    printf( "== end status %d\n", status );
    return 0;
 }
+
+/* The recipe tools/probes.sh reads:
+ * probes.sh cflags:
+ * probes.sh source: name
+ * probes.sh stderr: merged
+ * probes.sh output: mathmap_probe.out build-ast-nofma
+ */

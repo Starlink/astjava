@@ -1,9 +1,11 @@
 package uk.ac.starlink.ast.testsupport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -32,6 +34,14 @@ class DeferredTest {
     @Test
     void missingListIsAnError() {
         assertThrows(IllegalStateException.class, () -> Deferred.load("no-such-list"));
+    }
+
+    @Test
+    void handWrittenReasonsAreNeitherMeasuredNorUnexplained() {
+        assertTrue(Deferred.isHandWritten("pin 51123135: Task 6 (row 5.5)"));
+        assertFalse(Deferred.isHandWritten("needs SpecMap"));
+        assertFalse(Deferred.isHandWritten("encoding FITS-CLASS"));
+        assertFalse(Deferred.isHandWritten(Deferred.UNEXPLAINED));
     }
 
     @Test

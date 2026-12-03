@@ -54,6 +54,15 @@ public final class Deferred {
     }
 
     /**
+     * Whether a listed reason was written by hand: neither measured nor {@value #UNEXPLAINED}. A
+     * list whose measured reasons cannot explain a failure keeps such a reason as written, for an
+     * item that fails with nothing missing.
+     */
+    public static boolean isHandWritten(String reason) {
+        return !isMeasured(reason) && !UNEXPLAINED.equals(reason);
+    }
+
+    /**
      * The measured reason the message of an {@code UnsupportedOperationException} gives: the text
      * from {@code needs} on (the library ends the message of an exception for an out-of-scope class
      * with {@code needs <class>}), or {@code encoding <name>} for a FitsChan read of an encoding

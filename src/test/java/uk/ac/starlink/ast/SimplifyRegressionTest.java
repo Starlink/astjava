@@ -59,7 +59,10 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * Mapping is to transform as C's simplified Mapping does.
  *
  * <p>Every row matches C or is listed with its reason in {@code deferred/simplify-cases.txt}, and the
- * list is checked both ways. Run with {@code -Dast.writeDeferred=true} to rewrite it.
+ * list is checked both ways. A row's reason is measured: the classes it needs, or {@code needs
+ * simplification}; where no class is missing, a reason written by hand (for a row that fails
+ * outside the simplifier) stays as written. Run with {@code -Dast.writeDeferred=true} to rewrite
+ * the list.
  */
 class SimplifyRegressionTest {
 
@@ -67,7 +70,7 @@ class SimplifyRegressionTest {
     private static final String DEFERRED = "simplify-cases";
 
     /** The rows of the manifest. */
-    private static final int MANIFEST_ROWS = 517;
+    private static final int MANIFEST_ROWS = 518;
 
     /** The manifest, relative to the fixtures. */
     private static final String MANIFEST = "simplify/cases.txt";
@@ -131,6 +134,16 @@ class SimplifyRegressionTest {
     static String reason(Row r) {
         String needs = NativeClasses.needs(Fixtures.read(r.input) + "\n" + Fixtures.read(r.reference));
         return needs == null ? SIMPLIFY : needs;
+    }
+
+    /**
+     * The reason a failing row is to be listed with, given the reason listed now (or null): {@link
+     * #reason}, except that a reason written by hand stays while no class is missing, for a row
+     * that fails outside the simplifier.
+     */
+    private static String listedReason(Row r, String old) {
+        String measured = reason(r);
+        return SIMPLIFY.equals(measured) && old != null && Deferred.isHandWritten(old) ? old : measured;
     }
 
     /** Whether a dump carries an {@code IsSimp} card on its outermost Object (indented by four spaces). */
@@ -399,10 +412,11 @@ class SimplifyRegressionTest {
         Map<String, List<OracleSection>> oracle = oracleSections();
         TransformOracleTest.Overrides overrides = TransformOracleTest.committedOverrides();
         if (Deferred.writeRequested()) {
+            Map<String, String> old = Deferred.load(DEFERRED);
             Map<String, String> entries = new LinkedHashMap<>();
             for (Row r : rows()) {
                 if (failure(r, oracle, overrides) != null) {
-                    entries.put(r.name, reason(r));
+                    entries.put(r.name, listedReason(r, old.get(r.name)));
                 }
             }
             Deferred.write(
@@ -448,7 +462,7 @@ class SimplifyRegressionTest {
                 problems.add(r.name + ": matches C; remove it from the list");
                 continue;
             }
-            String want = reason(r);
+            String want = listedReason(r, e.getValue());
             if (!want.equals(e.getValue())) {
                 problems.add(r.name + ": is listed as \"" + e.getValue() + "\" but its reason is \"" + want
                         + "\"; rerun with -D" + Deferred.WRITE_PROPERTY + "=true");

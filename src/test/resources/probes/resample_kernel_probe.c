@@ -159,3 +159,10 @@ int main( void ) {
    }
    return status;
 }
+
+/* The recipe tools/probes.sh reads:
+ * probes.sh cflags: -std=c11
+ * probes.sh source: path
+ * probes.sh stderr: dropped
+ * probes.sh output: resample_kernel_probe.out build-ast-nofma
+ */

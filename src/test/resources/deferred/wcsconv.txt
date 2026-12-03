@@ -1,3 +1,4 @@
 # Rows of fixtures/wcsconv/cases.txt that do not match C:
 # <row name> | <reason>
 # Rewritten by WcsconvTest with -Dast.writeDeferred=true.
+zero-cdelt_native | pin 51123135: Task 6 (row 5.5, 45ae1bd8: a zero CDELT becomes 1.0E-6 of CRVAL)

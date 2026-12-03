@@ -31,6 +31,7 @@ The build needs JDK 21 to 26, and stops with a message on anything else; the for
 - `mvn spotless:apply`: format all Java sources.
 - `mvn process-test-classes`: compile and lint without running tests (what the lint hook runs).
 - `mvn test -Djvm=/path/to/jdk8/bin/java`: build as usual but run the tests on another Java runtime, such as Java 8 or the newest JDK; elementary functions (`Math.sin` and friends) can differ in the last bit between runtimes.
+- `tools/probes.sh build <commit> <dir>`, then `tools/probes.sh run <dir> --all`: build the C library at a commit (unoptimised, default, `-ffp-contract=off` and sanitiser builds) and rerun the C probes of `src/test/resources/probes`, each built by the recipe at the end of its source; the script's header has the details.
 
 Compiler warnings fail the build, and `-q` hides their text; run without `-q` to see them.
 

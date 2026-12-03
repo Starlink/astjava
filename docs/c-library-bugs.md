@@ -1,13 +1,14 @@
 # Open bugs in the C library
 
 Bugs in the C AST library (`reference/starlink-ast`) found while porting it to Java, each a candidate for an upstream fix.
-Line numbers are those of the pinned C, `3d3f255f`, and of `1d0714fb`, the tip of the upstream pull request that hardens the library (Starlink/ast PR #104); every bug here is still present at both.
+Line numbers are those of `3d3f255f`, the previous pin, and of `1d0714fb`, the tip of the upstream pull request that hardens the library (Starlink/ast PR #104).
+Every reproducer here was rerun against the sanitiser build of the pin, `51123135`: each bug is still present there, except where an entry says the pin fixes it.
 Bugs that PR #104 fixes are not listed.
 
 Each entry gives the C location, what happens, the consequence for a caller, what Java does, and a reproducer in [`c-library-bugs/`](c-library-bugs/), whose [`README.md`](c-library-bugs/README.md) says how to build and run them.
 Where the Rust port's `docs/issues/c-library-quirks.md` already records the same bug, the entry says so.
 To add an entry, give the same five things, with line numbers at the pin and at the newest upstream commit checked.
-An entry is removed when an upstream commit fixes the bug; the commit that removes it names the fixing commit, and the Java behaviour the entry describes is then checked against the fixed C.
+When an upstream commit in the pin fixes a bug, its entry says so and names the commit, and keeps its text while Java still behaves as the C before the fix; the entry is removed when Java follows the fixed C, and the commit that removes it names the fixing commit.
 
 ## Contents
 
@@ -86,6 +87,8 @@ An entry is removed when an upstream commit fixes the bug; the commit that remov
 
 ### A sky Polygon counts a crossing at a vertex twice
 
+- Fixed in the pin: `746873e0` ("skyframe: a point where two lines join is in exactly one of them") excludes the end of a line within 1e-10 radians, so that a crossing at a vertex is on exactly one of the edges there; at `51123135` `sky_polygon_vertex` gives `north 1 south 0` with the `-ffp-contract=off`, default and sanitiser builds alike, where `3d3f255f` gives `north 1 south 1` with the first.
+  The text below describes `3d3f255f`, which Java still follows.
 - C location: `skyframe.c` `LineIncludes` (5761; 5840), whose test `t3 < -1.0E-10` is at 5833 (5912), with `polygon.c` `Transform` (6240; 6292).
 - What happens: `Transform` counts the edges crossed by the line from the Polygon's point inside to the point tested, each edge including its start and not its end.
   `LineIncludes` takes a point up to 1e-10 radians behind the start of a line to be on it, so a crossing that rounding puts just before a vertex is on both edges there and is counted twice.
@@ -139,6 +142,8 @@ An entry is removed when an upstream commit fixes the bug; the commit that remov
 
 ### An XphMap accepts positions up to a facet left of or below its grid
 
+- Fixed in the pin: `65c31510` ("xphmap: transform every position on the boundary of a used cell") rounds the facet indices down with `floor`, so that a position off the grid is bad; at `51123135` `xphmap_off_grid` gives the bad value for all four positions.
+  The text below describes `3d3f255f`, which Java still follows.
 - C location: `xphmap.c` `Transform`, whose facet indices `fx = ix/nppf` and `fy = iy/nppf` are at 759, 808, 1032, 1081, 1134 and 1191 (`fx = trunc( ix/nppf )` at 783, 832, 1056, 1105, 1158 and 1215 at `1d0714fb`), in the HPX12 and HPX0 forward transformations and every inverse transformation.
 - What happens: the zero-based cell indices `ix = ceil( x - 1.5 )` and `iy = ceil( y - 1.5 )` are divided by the facet size `nppf` rounding towards zero, so a cell index from `-(nppf - 1)` to -1, which is outside the grid, gives facet index 0 and passes the test that the facet indices are those of the HPX layout; the position is then accepted wherever the sum of its cell indices is in the used part of the layout.
   At `1d0714fb` the indices are doubles but are still rounded towards zero with `trunc`, and a comment there says this is relied on: the Moc class can place a sky position on the lower edge of an HPX12 grid marginally outside it by rounding errors.
@@ -181,7 +186,8 @@ An entry is removed when an upstream commit fixes the bug; the commit that remov
 
 - C location: `splinemap.c` `MapMerge` (1620; 1786), which sets the nominated SplineMap's Invert attribute to the value the merge list applies it with at 1783 (1949), annuls its pointer when the SplineMap cancels with its neighbour at 1829 (1995), and sets the attribute back only when it did not, at 1851 (2017); `dssmap.c` `MapMerge` (845; 863), which does the same to the WinMap it absorbs: it sets the WinMap's attribute at 1021 (1039), annuls its pointer when the two merge at 1110 (1130), and sets the attribute back only when they did not, at 1138 (1158).
   The list is built by `cmpmap.c` `MapList` (1208; 1239) from the clones of the components that `mapping.c` `MapList` (7541; 7662) gives, so the Mapping in it is the CmpMap's own.
-  `polymap.c` `MapMerge` (3449) did the same to a PolyMap cancelled with its inverse, annulling it at 3984 before setting it back at 4006; `1d0714fb` sets it back first (4013), so that case is fixed there.
+  `polymap.c` `MapMerge` (3449) did the same to a PolyMap cancelled with its inverse, annulling it at 3984 before setting it back at 4006; `1d0714fb` sets it back first (4013), so that case is fixed there, and the pin, `51123135`, has the fix as `78c0f559` ("polymap: restore the Invert attribute of a PolyMap that cancels its inverse"), where the probe `polymap_cancel_probe` gives `after p 0 set 1 q 1 set 1` for `inverted_series`.
+  The SplineMap and DssMap cases are still present at `51123135`: `merge_invert` gives the output below.
 - What happens: the merge list of an inverted CmpMap applies each component with the opposite of its own Invert value; when such a SplineMap cancels with its inverse, or such a WinMap is absorbed into a DssMap, the component is left with the list's value.
   Each Invert attribute that is set back is set back with `astSetInvert`, so one that was unset is left set to the value it had.
 - Consequence: simplifying the inverse of a series CmpMap of a SplineMap and the inverse of an equal SplineMap b gives a UnitMap, as it should, but leaves b, which the caller may hold and use elsewhere, with Invert 0 where it was 1, so that it then transforms in the other direction; simplifying the inverse of a series CmpMap of an inverted DssMap and an inverted WinMap w does the same to w.

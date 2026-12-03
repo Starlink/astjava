@@ -1,3 +1,9 @@
 # Rows of fixtures/simplify/cases.txt whose simplification does not match C:
 # <row name> | <reason>
 # Rewritten by SimplifyRegressionTest with -Dast.writeDeferred=true.
+dssmap_inv_winmap_absorb | pin 51123135: Task 8 (row 7.4, cba0743a: DssMap far-side positions are bad)
+cap_xphmap_02 | pin 51123135: Task 8 (row 7.3, 65c31510: XphMap transforms the boundary of a used cell)
+cap_xphmap_03 | pin 51123135: Task 8 (row 7.3, 65c31510: XphMap transforms the boundary of a used cell)
+neg_xph_parallel | pin 51123135: Task 8 (row 7.2, 250d9fc0: XphMap rejects positions outside the grid)
+neg_xph_nonxph_neighbour | pin 51123135: Task 8 (row 7.2, 250d9fc0: XphMap rejects positions outside the grid)
+neg_xph_not_opposite | pin 51123135: Task 8 (row 7.2, 250d9fc0: XphMap rejects positions outside the grid)

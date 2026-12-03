@@ -629,3 +629,10 @@ int main( void ) {
    astEnd;
    return 0;
 }
+
+/* The recipe tools/probes.sh reads:
+ * probes.sh cflags:
+ * probes.sh source: path
+ * probes.sh stderr: merged
+ * probes.sh output: equal_probe.out build-ast-nofma
+ */

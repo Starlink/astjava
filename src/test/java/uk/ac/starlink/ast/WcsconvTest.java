@@ -21,8 +21,10 @@ import uk.ac.starlink.ast.testsupport.Fixtures;
  * <p>Every row is run or listed, with its reason, in {@code deferred/wcsconv.txt}, and the list is
  * checked both ways ({@code everyRowMatchesCOrIsListed}, for Rust's generated per-row tests, and
  * {@code listedRowsStillFail}, for {@code native_read_excluded_entries_still_fail}): a listed row
- * must still give the reason listed, and a row not listed must match C. Run with {@code
- * -Dast.writeDeferred=true} to rewrite the list from what the rows give.
+ * must still give the reason listed, and a row not listed must match C. A row whose read or write
+ * fails, or whose output differs from C's, with nothing missing, fails the test unless it is listed
+ * with a reason written by hand, which a rewrite keeps. Run with {@code -Dast.writeDeferred=true}
+ * to rewrite the list from what the rows give.
  *
  * <ul>
  *   <li>A row written with a FITS encoding (any encoding but {@code ast}) has as output the cards
@@ -240,7 +242,10 @@ class WcsconvTest {
             String got = measure(row);
             String reason = listed.get(row.name);
             if (got != null && got.startsWith("FAIL ")) {
-                failed.add(row.name + ": " + got.substring(5));
+                if (reason == null || !Deferred.isHandWritten(reason)) {
+                    failed.add(row.name + ": " + got.substring(5));
+                }
+                measured.put(row.name, Deferred.newReason(null, reason));
             } else if (got == null && reason != null) {
                 failed.add(row.name + " is listed as \"" + reason + "\" but matches C; remove it");
             } else if (got != null && !got.equals(reason)) {

@@ -58,3 +58,10 @@ int main( void ) {
    cancel( "inverted_series", 1 );
    return 0;
 }
+
+/* The recipe tools/probes.sh reads:
+ * probes.sh cflags: -std=c11
+ * probes.sh source: path
+ * probes.sh stderr: merged
+ * probes.sh output: polymap_cancel_probe.out build-ast-nofma
+ */

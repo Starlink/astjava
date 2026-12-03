@@ -109,3 +109,10 @@ int main( void ) {
    astEnd;
    return astOK ? 0 : 1;
 }
+
+/* The recipe tools/probes.sh reads:
+ * probes.sh cflags: -std=c11
+ * probes.sh source: path
+ * probes.sh stderr: merged
+ * probes.sh output: rebin_jniast_probe.out build-ast-nofma
+ */

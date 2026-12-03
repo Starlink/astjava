@@ -899,3 +899,10 @@ int main( void ) {
 
    return 0;
 }
+
+/* The recipe tools/probes.sh reads:
+ * probes.sh cflags: -std=c11 -ffp-contract=off
+ * probes.sh source: path
+ * probes.sh stderr: merged
+ * probes.sh output: region_compound_probe.json build-ast-nofma
+ */

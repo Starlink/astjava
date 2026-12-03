@@ -264,3 +264,10 @@ int main( void ) {
 
    return status;
 }
+
+/* The recipe tools/probes.sh reads:
+ * probes.sh cflags: -std=c11
+ * probes.sh source: path
+ * probes.sh stderr: merged
+ * probes.sh output: xphmap_probe.json build-ast-nofma
+ */

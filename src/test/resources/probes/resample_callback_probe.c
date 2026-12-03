@@ -134,3 +134,10 @@ int main( void ) {
    uinterp_case( "uinterp_none", 1000 );
    return 0;
 }
+
+/* The recipe tools/probes.sh reads:
+ * probes.sh cflags: -std=c11
+ * probes.sh source: path
+ * probes.sh stderr: dropped
+ * probes.sh output: resample_callback_probe.out build-ast-nofma
+ */

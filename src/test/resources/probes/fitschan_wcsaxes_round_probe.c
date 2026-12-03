@@ -64,3 +64,10 @@ int main( void ) {
    run( "1" );
    return 0;
 }
+
+/* The recipe tools/probes.sh reads:
+ * probes.sh cflags: -std=c11 -ffp-contract=off
+ * probes.sh source: name
+ * probes.sh stderr: merged
+ * probes.sh output: fitschan_wcsaxes_round_probe.out build-ast-nofma
+ */
