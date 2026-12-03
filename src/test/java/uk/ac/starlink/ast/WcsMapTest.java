@@ -804,4 +804,22 @@ class WcsMapTest {
         w2.setD("PV2_1", 0.5);
         assertTrue(w1.astEqual(w2));
     }
+
+    /**
+     * Rust {@code an_unknown_projection_keeps_axes_the_checks_would_refuse}: a WcsMap of unknown
+     * projection type is a copy, so its axis indices are not checked when it is read, and are
+     * written back as read, as in C (testloaderhardening.c); a valid type's indices are checked.
+     */
+    @Test
+    void anUnknownProjectionKeepsAxesTheChecksWouldRefuse() {
+        Mapping map = (Mapping) ChannelText.read(
+                " Begin WcsMap\n Nin = 3\n IsA Mapping\n Type = \"   \"\n WcsAx1 = 0\n WcsAx2 = 0\n End WcsMap\n");
+        double[][] out = map.tranP(1, 3, new double[][] {{1.0}, {2.0}, {3.0}}, true, 3);
+        assertEquals(1.0, out[0][0]);
+        assertEquals(2.0, out[1][0]);
+        assertEquals(3.0, out[2][0]);
+        String text = ChannelText.toCString(map);
+        assertTrue(text.contains(" WcsAx1 = 0"), text);
+        assertTrue(text.contains(" WcsAx2 = 0"), text);
+    }
 }

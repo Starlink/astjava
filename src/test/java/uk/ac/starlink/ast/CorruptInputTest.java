@@ -1,0 +1,290 @@
+package uk.ac.starlink.ast;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+/**
+ * Corrupt dumps must give the C library's error: a translation of C {@code
+ * ast_tester/testcorruptinput.c}'s {@code test_frames}, and of the tests of Rust {@code
+ * tests/test_corruptinput.rs} that read native dumps.
+ *
+ * <p>Divergences from the C and the Rust:
+ *
+ * <ul>
+ *   <li>Every dump {@code testcorruptinput.c} reads is replayed, with C's messages, by {@link
+ *       HardeningOracleTest}; {@code test_frames} is translated here for its formatting check,
+ *       with the messages checked too ({@link CHardening}).
+ *   <li>Rust's {@code valid_permutations} and {@code spline_values} are the checks of {@code
+ *       testframeperm.c} and {@code testloaderhardening.c} that {@link FramePermTest} and {@link
+ *       LoaderHardeningTest} translate.
+ * </ul>
+ */
+class CorruptInputTest {
+
+    private static final String FRAME1 = " Begin Frame\n Naxes = 1\n Ax1 =\n Begin Axis\n End Axis\n End Frame\n";
+
+    /** Checks that {@code e} has {@code status} and C's whole ordered list of {@code messages}. */
+    private static void assertC(AstException e, int status, String... messages) {
+        assertEquals(status, e.getStatus(), e.getMsgText());
+        assertEquals(String.join("\n", messages), e.getMsgText());
+    }
+
+    private static AstException readError(String text) {
+        return assertThrows(AstException.class, () -> ChannelText.read(text));
+    }
+
+    /**
+     * C's {@code test_frames}: a Frame of a class with a fixed number of axes read with another
+     * number, or a SpecFluxFrame of two plain Frames, is refused; a SkyFrame read without its axes
+     * still has sky axes, so formats a longitude with colons.
+     */
+    @Test
+    void framesWithTheWrongAxesOrComponents() {
+        String t = "testcorruptinput";
+        int ldErr = AstException.AST__LDERR;
+        CHardening.assertRejected(t, 87, " Begin SkyFrame\n Naxes = 1\n IsA Frame\n End SkyFrame\n", ldErr);
+        CHardening.assertRejected(t, 88, " Begin SkyFrame\n Naxes = -2\n IsA Frame\n End SkyFrame\n", ldErr);
+        CHardening.assertRejected(t, 89, " Begin SkyFrame\n Naxes = 3\n IsA Frame\n End SkyFrame\n", ldErr);
+        CHardening.assertRejected(t, 90, " Begin SpecFrame\n Naxes = 2\n IsA Frame\n End SpecFrame\n", ldErr);
+        CHardening.assertRejected(t, 91, " Begin TimeFrame\n Naxes = 0\n IsA Frame\n End TimeFrame\n", ldErr);
+        CHardening.assertRejected(t, 92, " Begin FluxFrame\n Naxes = 2\n IsA Frame\n End FluxFrame\n", ldErr);
+        CHardening.assertRejected(
+                t,
+                93,
+                " Begin SpecFluxFrame\n IsA Frame\n FrameA =\n" + FRAME1 + " FrameB =\n" + FRAME1
+                        + " IsA CmpFrame\n End SpecFluxFrame\n",
+                ldErr);
+        Frame sky = (Frame) CHardening.assertAccepted(
+                t, 94, " Begin SkyFrame\n Naxes = 2\n IsA Frame\n End SkyFrame\n", "SkyFrame");
+        String text = sky.format(1, 1.0);
+        assertTrue(text.indexOf(':') >= 0, text);
+    }
+
+    /** Rust {@code invalid_permutations}: a permutation that is not one gives C's two messages, naming the class. */
+    @Test
+    void invalidPermutations() {
+        Frame frame = new Frame(3);
+        for (int[] perm : new int[][] {{1, 1, 2}, {0, 1, 2}, {1, 2, 4}}) {
+            assertC(
+                    assertThrows(AstException.class, () -> frame.permAxes(perm)),
+                    AstException.AST__PRMIN,
+                    "astPermAxes(Frame): Invalid axis permutation array.",
+                    "Each axis index should lie in the range 1 to 3 and should occur only once.");
+        }
+        CmpFrame cmp = new CmpFrame(new Frame(1), new Frame(1));
+        assertC(
+                assertThrows(AstException.class, () -> cmp.permAxes(new int[] {1, 1})),
+                AstException.AST__PRMIN,
+                "astPermAxes(CmpFrame): Invalid axis permutation array.",
+                "Each axis index should lie in the range 1 to 2 and should occur only once.");
+        SkyFrame sky = new SkyFrame();
+        assertC(
+                assertThrows(AstException.class, () -> sky.permAxes(new int[] {1, 1})),
+                AstException.AST__PRMIN,
+                "astPermAxes(SkyFrame): Invalid axis permutation array.",
+                "Each axis index should lie in the range 1 to 2 and should occur only once.");
+    }
+
+    /**
+     * Rust {@code a_dump_line_ends_at_a_nul}: a line of a dump ends at a NUL, as a C string does,
+     * so an item whose name is all NULs is a blank line, and the Object after it is not that
+     * item's value; C then finds no first Mapping, which it reports before the missing End.
+     */
+    @Test
+    void aDumpLineEndsAtANul() {
+        Mapping map = (Mapping)
+                ChannelText.read(" Begin ZoomMap\n Nin = 2\0 = 3\n IsA Mapping\n Zoom = 4\0é\n End ZoomMap\n");
+        assertEquals(2, map.getNin());
+        assertThrows(AstException.class, () -> map.tran1(1, new double[] {1.0}, true));
+        double[][] out = map.tran2(1, new double[] {1.0}, new double[] {1.0}, true);
+        assertEquals(4.0, out[0][0]);
+        AstException e = readError(" Begin CmpMap\n Nin = 1\n IsA Mapping\n MapA =\n Begin UnitMap\n Nin = 1\n"
+                + " IsA Mapping\n End UnitMap\n \0\0\0\0 =\n Begin UnitMap\n Nin = 1\n IsA Mapping\n"
+                + " End UnitMap\n End CmpMap\n");
+        assertTrue(
+                e.getMsgText()
+                        .contains("astLoad(CmpMap): The first component Mapping is missing from the CmpMap read."),
+                e.getMsgText());
+    }
+
+    /** Rust {@code dump_value_with_unmatched_quotes}: C's {@code Unquote} refuses an unclosed quote. */
+    @Test
+    void aDumpValueWithUnmatchedQuotes() {
+        assertC(
+                readError(" Begin Frame\n Naxes = 1\n Title = \"abc\n End Frame\n"),
+                AstException.AST__UNMQT,
+                "astRead(Channel): Unmatched quotes in input data: abc.",
+                "Error while reading a Frame from a Channel.");
+    }
+
+    /**
+     * Rust {@code dump_with_a_bad_object_no_loader_reads}: an Object no loader reads is still
+     * loaded, as C loads every Object it reads, so its error fails the read.
+     */
+    @Test
+    void aDumpWithABadObjectNoLoaderReads() {
+        assertC(
+                readError(" Begin ZoomMap\n Nin = 1\n IsA Mapping\n Zoom = 2\n Extra =\n Begin CmpMap\n Nin = 2\n"
+                        + " IsA Mapping\n MapA =\n Begin UnitMap\n Nin = 1\n IsA Mapping\n End UnitMap\n MapB =\n"
+                        + " Begin UnitMap\n Nin = 1\n IsA Mapping\n End UnitMap\n End CmpMap\n End ZoomMap\n"),
+                AstException.AST__LDERR,
+                "astLoad(CmpMap): Invalid numbers of inputs (2) and outputs (2) read for a CmpMap - there should be 1"
+                        + " and 1.",
+                "Failed to read the \"extra\" Object value.",
+                "Error while reading a ZoomMap from a Channel.");
+    }
+
+    /** Rust {@code spec_frame_dump_with_an_unknown_standard_of_rest}. */
+    @Test
+    void aSpecFrameDumpWithAnUnknownStandardOfRest() {
+        SpecFrame sf = new SpecFrame();
+        sf.setSystem("FREQ");
+        String dump = ChannelText.dump(sf);
+        String[][] cases = {
+            {"SoR = 1e-320", "astRead(Channel): Invalid standard of rest description \"1e-320\"."},
+            {"AlSoR = \"Nowhere\"", "astRead(Channel): Invalid alignment standard of rest description \"Nowhere\"."}
+        };
+        for (String[] c : cases) {
+            String bad = dump.replaceFirst(" End SpecFrame", " " + c[0].replace("\"", "\\\"") + "\n End SpecFrame");
+            AstException e = readError(bad);
+            assertEquals(AstException.AST__ATTIN, e.getStatus(), c[0]);
+            assertTrue(e.getMsgText().contains(c[1]), e.getMsgText());
+        }
+    }
+
+    /** Rust {@code dsb_spec_frame_dump_with_an_unknown_side_band}. */
+    @Test
+    void aDsbSpecFrameDumpWithAnUnknownSideBand() {
+        DSBSpecFrame dsb = new DSBSpecFrame();
+        dsb.setSystem("FREQ");
+        String dump = ChannelText.dump(dsb);
+        for (String value : new String[] {"2147483647", "\"usb\""}) {
+            String bad = dump.replaceFirst(
+                    " End DSBSpecFrame", " SideBn = " + value.replace("\"", "\\\"") + "\n End DSBSpecFrame");
+            AstException e = readError(bad);
+            assertEquals(AstException.AST__ATTIN, e.getStatus(), value);
+            String text = value.replace("\"", "");
+            assertTrue(
+                    e.getMsgText().contains("astRead(Channel): Invalid SideBand description \"" + text + "\"."),
+                    e.getMsgText());
+        }
+    }
+
+    private static String matrixMapDump(String form) {
+        return " Begin MatrixMap\n Nin = 2\n IsA Mapping\n M0 = 2\n M1 = 3\n Form = " + form + "\n End MatrixMap\n";
+    }
+
+    /** Rust {@code matrix_map_dump_with_an_unknown_form}: Form is matched ignoring case. */
+    @Test
+    void aMatrixMapDumpWithAnUnknownForm() {
+        assertC(
+                readError(matrixMapDump("100000")),
+                AstException.AST__RDERR,
+                "astRead(Channel): Illegal value '100000' supplied for the MatrixMap component 'Form'.",
+                "Error while reading a MatrixMap from a Channel.");
+        String text = ChannelText.toCString(ChannelText.read(matrixMapDump("\"dIaGoNaL\"")));
+        assertTrue(text.contains(" Form = \"Diagonal\"\n"), text);
+        assertTrue(text.contains(" IM1 = 0.33333333333333331\n"), text);
+    }
+
+    /**
+     * Rust {@code matrix_map_dump_of_no_axes}: a MatrixMap of no inputs and outputs reads and
+     * writes, as C's loader has no check on their number; with no element read C stores no matrix
+     * and so no inverse, and simplifying leaves it as it is.
+     */
+    @Test
+    void aMatrixMapDumpOfNoAxes() {
+        Mapping map = (Mapping)
+                ChannelText.read(" Begin MatrixMap\n Nin = 0\n IsA Mapping\n Form = \"Full\"\n End MatrixMap\n");
+        assertEquals(0, map.getNin());
+        assertEquals(0, map.getNout());
+        assertTrue(ChannelText.toCString(map).contains("Begin MatrixMap"));
+        Mapping diagonal = (Mapping)
+                ChannelText.read(" Begin MatrixMap\n Nin = 0\n IsA Mapping\n Form = \"Diagonal\"\n End MatrixMap\n");
+        assertFalse(diagonal.getTranInverse());
+        assertEquals(0, diagonal.simplify().getNin());
+    }
+
+    private static String mathMapDump(String fwd, String inv) {
+        return " Begin MathMap\n Nin = 1\n Nout = 1\n IsA Mapping\n Fwd1 = \"" + fwd + "\"\n Inv1 = \"" + inv
+                + "\"\n End MathMap\n";
+    }
+
+    /**
+     * Rust {@code mathmap_expression_errors_on_load}: an expression that does not compile names the
+     * entry point reading the dump and the class, and ends in a full stop, as C's messages do.
+     */
+    @Test
+    void mathMapExpressionErrorsOnLoad() {
+        Object[][] cases = {
+            {
+                AstException.AST__UDVOF,
+                "y=sqrt(q",
+                "x=y",
+                "Undefined variable or function in the expression \"sqrt(q\".",
+                "forward"
+            },
+            {
+                AstException.AST__MRPAR,
+                "y=sqrt(x",
+                "x=y",
+                "Missing right parenthesis in the expression \"sqrt(x\".",
+                "forward"
+            },
+            {AstException.AST__CONIN, "y=1.2.3", "x=y", "Invalid constant syntax in the expression \"1.2.\".", "forward"
+            },
+            {AstException.AST__COMIN, "y=x,x", "x=y", "Spurious comma encountered in the expression \"x,\".", "forward"
+            },
+            {AstException.AST__VARIN, "y=x", "2x=y", "Variable name is invalid: \"2x\".", "inverse"},
+            {AstException.AST__NORHS, "y=", "x=y", "Missing right hand side in expression: \"y=\".", "forward"},
+            {
+                AstException.AST__UDVOF,
+                "y=x",
+                "x=q+",
+                "Undefined variable or function in the expression \"q\".",
+                "inverse"
+            }
+        };
+        for (Object[] c : cases) {
+            assertC(
+                    readError(mathMapDump((String) c[1], (String) c[2])),
+                    (Integer) c[0],
+                    "astLoadMathMap(MathMap): " + c[3],
+                    "Error in " + c[4] + " transformation function 1.",
+                    "Error while reading a MathMap from a Channel.");
+        }
+    }
+
+    /** An Object read with an associated KeyMap of another class is refused (object.c {@code astLoadObject}). */
+    @Test
+    void anAssociatedKeyMapOfAnotherClassIsRefused() {
+        AstException e = readError(
+                " Begin UnitMap\n KeyMap =\n" + FRAME1 + " IsA Object\n Nin = 1\n IsA Mapping\n End UnitMap\n");
+        assertC(
+                e,
+                AstException.AST__LDERR,
+                "astLoad(UnitMap): The associated KeyMap read for a UnitMap is a Frame, which is not a KeyMap.",
+                "Error while reading a UnitMap from a Channel.");
+    }
+
+    /**
+     * An item called IsA or End whose value is an Object is read as the item it is, as the Rust
+     * port reads it (its regression inputs {@code native_read/isa-item-given-an-object} and {@code
+     * end-item-given-an-object}); C takes it for the keyword and crashes.
+     */
+    @Test
+    void anIsaOrEndItemGivenAnObjectIsAnItem() {
+        for (String item : new String[] {"IsA", "End"}) {
+            assertC(
+                    readError(" Begin UnitMap\n Nin = 1\n " + item + " =\n End UnitMap\n"),
+                    AstException.AST__BADIN,
+                    "astRead(Channel): Missing \"Begin\" when expecting an Object.",
+                    "Failed to read the \"" + item.toLowerCase(java.util.Locale.ROOT) + "\" Object value.",
+                    "Error while reading a UnitMap from a Channel.");
+        }
+    }
+}

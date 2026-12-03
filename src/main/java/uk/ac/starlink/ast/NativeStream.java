@@ -70,10 +70,13 @@ final class NativeStream {
         int mark();
     }
 
-    /** Loads a nested Object that no loader read, as C loads every nested Object it reads. */
+    /**
+     * Loads a nested Object that no loader read, the value of item {@code key}, as C loads every
+     * nested Object it reads.
+     */
     @FunctionalInterface
     interface Loader {
-        void load(NativeNode node);
+        void load(NativeNode node, String key);
     }
 
     /**
@@ -501,10 +504,11 @@ final class NativeStream {
     private Failure reportEvents(NativeNode node, List<Event> events, Loader loader) {
         for (Event event : events) {
             if (event.item >= 0) {
-                NativeNode child = node.items.get(event.item).value.object;
+                NativeNode.Item item = node.items.get(event.item);
+                NativeNode child = item.value.object;
                 if (!child.accessed.get()) {
                     try {
-                        loader.load(child);
+                        loader.load(child, item.key);
                     } catch (AstException e) {
                         return new Failure(e, data.mark());
                     }
@@ -674,13 +678,15 @@ final class NativeStream {
                         throw error(
                                 AstException.AST__EOCHN, "Unexpected end of input (missing end of " + objClass + ").");
                     }
-                    if ("isa".equals(datum.name)) {
+                    // An item called IsA or End whose value is an Object is read as the item it is:
+                    // C takes it for the keyword and passes its missing class name to strcmp.
+                    if ("isa".equals(datum.name) && datum.val != null) {
                         node.writeIsA(datum.val, datum.comment);
                         valuesOk = datum.val.equals(want);
                         valuesClass = datum.val;
                         break;
                     }
-                    if ("end".equals(datum.name)) {
+                    if ("end".equals(datum.name) && datum.val != null) {
                         endOfObject = true;
                         if (!datum.val.equals(objClass)) {
                             // channel.c:2871

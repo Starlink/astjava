@@ -90,6 +90,24 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: reported the missing End first until `29bac25a`; as C now.
 - Java: as C: the reader reads the whole Object before loading it, so it loads what it read before it reports the missing End (`NativeStream`).
 
+### An IsA or End item whose value is an Object
+
+- C: a line `IsA =` or `End =` reads as an item named `isa` or `end` whose value is an Object, and `ReadClassData` (channel.c), which tests the name before the value, takes it for the keyword and passes its missing class name to `strcmp`, which crashes. **C bug** (the Rust port's `docs/issues/c-library-quirks.md`, "An IsA or End item written as an Object value crashes the reader").
+- Rust: reads the line as the item it is (regression inputs `native_read/isa-item-given-an-object` and `end-item-given-an-object`).
+- Java: as Rust (`NativeStream`); the dump then fails with AST__BADIN, as an Object value must begin with `Begin`.
+
+### An Object no loader reads
+
+- C: loads every nested Object as it reads it, so an error loading one that no loader then reads fails the read, after "Failed to read the "<item>" Object value.".
+- Rust: failed the read only for an Object of a class with no loader until `82310b7e`; as C now.
+- Java: as C (`Channel.load`); an Object of a class this library cannot load is left, as before.
+
+### An unset value beside a set one, and a number read as a string
+
+- C: the reader ignores a value written as a comment (`# Key = value`), so a loader finds a set value of the same name after it, and `astReadString` gives the text of any value that is not an Object, a number included.
+- Rust: as C.
+- Java: as C (`NativeNode.get`, `NativeNode.getStringIfSet`); before, a commented value hid a set one of the same name, and a number was not read as a string, so a dump giving `SoR = 1e-320` or `SideBn = 2147483647` loaded as if the item were absent.
+
 ### The class of an Object a loader reads as a component
 
 - C: at `3d3f255f` a loader used whatever Object a dump gave for a component without checking its class: an Object's associated KeyMap, a Frame's Axis objects and FrameSet of variant Mappings, a CmpFrame's components, and the components of the Mappings, Regions and Frames listed in their own entries.

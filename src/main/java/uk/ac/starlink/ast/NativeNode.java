@@ -305,21 +305,13 @@ final class NativeNode {
     }
 
     /**
-     * The value of the first item called {@code key}, ignoring ASCII case as C's reader does, or
-     * null if there is none or its value is not set. Records the read.
+     * The value of the first item called {@code key} whose value is set, ignoring ASCII case as C's
+     * reader does, or null if there is none. Records the read. An unset value, written as a
+     * comment, is not one C's reader reads.
      */
     Value get(String key) {
-        accessed.set();
-        for (Item item : items) {
-            if (keyMatches(item.key, key)) {
-                if (!item.set) {
-                    return null;
-                }
-                item.read.set();
-                return item.value;
-            }
-        }
-        return null;
+        Item item = setItem(key);
+        return item == null ? null : item.value;
     }
 
     /** The value of the first item called {@code key}, set or not, or null. Records the read. */
@@ -368,16 +360,13 @@ final class NativeNode {
     }
 
     /**
-     * The first item called {@code key}, ignoring ASCII case, or null if there is none or its value
-     * is not set. Records the read.
+     * The first item called {@code key} whose value is set, ignoring ASCII case, or null if there is
+     * none. Records the read.
      */
     private Item setItem(String key) {
         accessed.set();
         for (Item item : items) {
-            if (keyMatches(item.key, key)) {
-                if (!item.set) {
-                    return null;
-                }
+            if (item.set && keyMatches(item.key, key)) {
                 item.read.set();
                 return item;
             }
@@ -596,10 +585,21 @@ final class NativeNode {
         return v == null ? dflt : v;
     }
 
-    /** The string value of {@code key}, or null if it is absent, unset or not a string. */
+    /**
+     * The string value of {@code key}, as C's {@code astReadString} reads it (channel.c {@code
+     * ReadString}): the text of any value that is not an Object, or null if it is absent or unset.
+     *
+     * @throws AstException with status AST__BADIN if the item holds an Object
+     */
     String getStringIfSet(String key) {
-        Value v = get(key);
-        return v != null && v.kind == Kind.STRING ? v.stringValue : null;
+        Item item = setItem(key);
+        if (item == null) {
+            return null;
+        }
+        if (item.value.kind == Kind.OBJECT) {
+            throw notA(item, "a string");
+        }
+        return item.value.kind == Kind.STRING ? item.value.stringValue : cText(item);
     }
 
     /**

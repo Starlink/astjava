@@ -28,6 +28,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A ChebyMap is written as SIP coefficients of powers](#a-chebymap-is-written-as-sip-coefficients-of-powers)
 - [Simplifying a CmpMap changes the Invert attribute of a component it holds](#simplifying-a-cmpmap-changes-the-invert-attribute-of-a-component-it-holds)
 - [Comparing two CmpMaps that share a component gives a wrong answer and changes the component](#comparing-two-cmpmaps-that-share-a-component-gives-a-wrong-answer-and-changes-the-component)
+- [An IsA or End item whose value is an Object crashes the reader](#an-isa-or-end-item-whose-value-is-an-object-crashes-the-reader)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
 ## Open
@@ -207,6 +208,16 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as C, in both effects (`CmpMap.equalTo`, `AstObject.equals`); `brad.simp` records C's changed attribute; `docs/rust-c-differences.md`, "A CmpMap comparison changes a shared component's Invert attribute".
 - Rust: compares owned copies in their list orientations, so nothing changes; not in its quirks file.
 - Reproducer: `cmpmap_equal_shared`: `before: c1(1) = 2, c2(1) = 0.5, a Invert 0, set 0`, `astEqual(c1, c2) = 1`, `after: a Invert 0, set 1`.
+
+### An IsA or End item whose value is an Object crashes the reader
+
+- C location: `channel.c` `ReadClassData`, the `isa` test at 2848 and its `strcmp( val, class )` at 2850, and the `end` test with its `strcmp( val, object_class[ nest ] )` at 2875 (at `51123135`, the newest upstream commit checked).
+- What happens: a line `IsA =` or `End =` in a dump is an item named `isa` or `end` whose value is an Object, read from the lines that follow, so `GetNextData` gives it no value string.
+  `ReadClassData` tests the name before the value, takes the item for the keyword, and passes the null value to `strcmp`.
+- Consequence: reading such a dump crashes (SEGV in `strcmp`).
+- Java: reads the line as the item it is, as the Rust port does, so the dump fails with AST__BADIN (`NativeStream`; `CorruptInputTest`); `docs/rust-c-differences.md`, "An IsA or End item whose value is an Object".
+- Rust: the same; its `docs/issues/c-library-quirks.md` records the bug as "An IsA or End item written as an Object value crashes the reader", with the inputs `native_read/isa-item-given-an-object` and `end-item-given-an-object` among its regressions.
+- Reproducer: `isa_end_object_item`, and `isa_end_object_item isa`: AddressSanitizer reports a SEGV in `strcmp` called from `ReadClassData` at `channel.c:2875`, and at `channel.c:2850`.
 
 ## C quirks recorded with the differences from Rust
 

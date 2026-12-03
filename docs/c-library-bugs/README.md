@@ -20,6 +20,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `chebymap_sip` | none | A ChebyMap is written as SIP coefficients of powers |
 | `merge_invert` | none | Simplifying a CmpMap changes the Invert attribute of a component it holds |
 | `cmpmap_equal_shared` | none | Comparing two CmpMaps that share a component gives a wrong answer and changes the component |
+| `isa_end_object_item` | none, or `isa` | An IsA or End item whose value is an Object crashes the reader |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 

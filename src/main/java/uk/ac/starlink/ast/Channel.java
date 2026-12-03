@@ -464,15 +464,11 @@ public class Channel extends AstObject {
             // channel.c:2672
             throw Ast.withContext(e, "Error while reading a " + object.node.className + " from a " + cls + ".");
         }
-        // C loads every nested Object it reads, so one no loader read is loaded here for its
-        // reports. A class that cannot be loaded on its own here is left.
-        NativeStream.Failure failure = reader.reportObject(object, node -> {
-            try {
-                ObjectRegistry.load(node);
-            } catch (AstException e) {
-                if (e.getStatus() != AstException.AST__LDERR) {
-                    throw e;
-                }
+        // C loads every nested Object it reads, so one no loader read is loaded here, and an
+        // error loading it fails the read. A class this library cannot load is left.
+        NativeStream.Failure failure = reader.reportObject(object, (node, key) -> {
+            if (ObjectRegistry.isRegistered(node.className)) {
+                ObjectRegistry.loadNested(node, key);
             }
         });
         if (failure != null) {
