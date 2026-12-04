@@ -29,6 +29,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `fuzz_entry` | `fits ../../src/test/resources/fuzz/open/fitschan_read_write/cd-keyword-with-a-last-index-of-300` | The last index of one CD keyword sets the size of the CD matrix a FITS read translates |
 | `fuzz_entry` | `native ../../src/test/resources/fuzz/regressions/native_read/begin-item-given-an-object` | A Begin item whose value is an Object crashes the reader |
 | `fuzz_entry` | `native ../../src/test/resources/fuzz/regressions/native_read/wcsmap-of-a-bad-type-with-one-axis-and-a-parameter` | A WcsMap with no projection whose latitude axis lies outside it reads past its parameters |
+| `fuzz_entry` | `fits ../../src/test/resources/fuzz/regressions/fitschan_read_write/qv-card-with-a-string-value` | A QV card with a string value crashes `SpecTrans` |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 `fuzz_entry` does with an input what the fuzz targets of the Java tests (`FuzzEntry`) do, and prints the time of each step; it is the way to see what C does with an input the fuzz driver finds.

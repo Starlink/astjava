@@ -1,6 +1,6 @@
 # Differences between the C library and the Rust port
 
-The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `3d3f255f`).
+The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `51123135`, the commit the Rust port pins at `c767069a`).
 Porting class by class, with the C source as the final reference, turns up places where the Rust port does not behave as C does.
 This document records each one, so that the Rust port can be brought into line with C, and so that the Java and Rust ports stay in agreement.
 
@@ -64,6 +64,13 @@ The entries are grouped by area, in the order the Java classes were ported.
 - C: SpecFrame's and TimeFrame's `SetAttrib` take `Top`, `Bottom`, `Direction` and other axis names without an index by adding `(1)` and calling the Frame class's `SetAttrib`; a value Frame's cannot read goes to the Axis object, which refuses it, and then through the primary Frame of the axis, the SpecFrame itself, back to SpecFrame's `SetAttrib`, so `astSet( specframe, "Top=x" )` recurses until the stack overflows. **C bug** (`docs/c-library-bugs.md`; the Rust quirks entry "`astSet( specframe, "Top=x" )` recurses until the stack overflows").
 - Rust: stops at the second visit and reports the Axis object's error, "astSet: The attribute setting "top=high" is invalid for a Axis.", as both libraries do for a plain Frame of one axis.
 - Java: as Rust (`Frame.setOneAxisAttrib`; `AttrStringsOracleTest.anUnreadableAxisValueWithoutAnIndexIsAnError`).
+
+### Text C cuts to fit a fixed buffer
+
+- C: since `2d00a457` `astError` formats a message with `vsnprintf` into 1024 characters, so a longer one, such as one quoting a value of thousands of characters from a dump, is cut to 1023; since `ef779057` the FitsChan code copies a string keyword value, an axis Symbol, Domain or Unit, and the CTYPE values it rewrites, with `snprintf` into buffers of fixed size, cutting a longer one; and since `e809b988` `SkySys` cuts the comment of an offset sky axis to 79 characters.
+  Before, each was written with `sprintf` or `strcpy`, beyond the buffer for a long enough text.
+- Rust: keeps each text whole and does not mirror the cuts, which exist only to protect the buffers (quirks entries "An error message is cut to 1023 characters", "FitsChan cuts long strings to the buffers it copies them into" and "The comment for an offset sky axis is cut to 79 characters").
+- Java: as Rust; a card is still cut at column 80, as in C, and `HardeningOracleTest` compares the two messages C cut (`CUT_BY_C`) as C's text followed by the rest of Java's.
 
 ## Channel and native serialisation
 
@@ -277,6 +284,19 @@ The entries are grouped by area, in the order the Java classes were ported.
 - C: since `e7cb7d95`, `PERMVAL` gives the number of inputs for the surplus outputs, which is neither an input nor a constant, so they are bad, constants or not; before, it gave -1, the first constant.
 - Rust: gives them AST__BAD.
 - Java: as C.
+
+### `astRate` at a position near zero
+
+- C: since `7de5007a`, `Rate` (`mapping.c`) starts its search for a step at `DBL_MIN` when the fraction of the position it starts from is smaller, as it is for a position below about 1e-301; before, the step was zero, multiplying it by ten never changed it, and the search never ended (a FITS header with a spectral axis and a RESTFRQ of 1e-320 was enough).
+- Rust: as C since `93c9a101` (`rate_near_zero_terminates`).
+- Java: as C (`Rate`, `Double.MIN_NORMAL`; `NumericRateTest.rateNearZeroTerminates`, and the RESTFRQ case of `FitsCorruptInputTest.fitsSurvives`).
+
+### A merge list whose Mappings do not fit together
+
+- C: since `e6141f23` (with `1bb7a75d`, `ce8a892c` and `45e598ba`), `astMapMerge` (`mapping.c`) counts the inputs and outputs of the list it is given (`ListAxes`, with each Mapping's Invert value in the list) and refuses a list in series whose Mappings do not feed one another with AST__INNCO ("astMapMerge(<class>): The Mappings to be merged in series do not fit together; ..."), before any class's merger sees it; after a merger it reports AST__INTER, naming the class, if the list it returns has other numbers of inputs or outputs or, in series, no longer fits.
+  Before, each class's merger read and wrote arrays sized for a list that fits, whatever it was given.
+- Rust: as C since `f6ec7f0f`.
+- Java: as C (`Simplifier.dispatchMapMerge`; `SimplifierTest.aSeriesListThatDoesNotFitIsRefused`, `aMergerThatChangesTheShapeIsAnInternalError`); the guards against such a list that the MatrixMap, WinMap, PermMap and CmpMap merges had are gone, since no such list reaches them.
 
 ### Cancelling TDBTOTCB with TCBTOTDB in a TimeMap
 
@@ -905,7 +925,7 @@ The entries are grouped by area, in the order the Java classes were ported.
   On AArch64 the conversion saturates, so (3e9, 5e9), in the north-polar gore 3 of an XPHN XphMap, had two equal indices and transformed to (4999999998, -2999999989).
   Since `7f917006` the indices are held in doubles, and since `65c31510` a position outside the grid, or not finite, is in no used cell, so every such position is bad (`testxphmap.c` `check_far_positions`).
 - Rust: as C (`4f27f0a8`), testing for a NaN or infinite input before it looks for a cell.
-- Java: as Rust (`XphMap.transformInto`; `XphMapCTest.farPositionsGiveBadValues`, `XphMapTest.aPositionFarFromTheGridIsBad`).
+- Java: as C and Rust (`XphMap.transformInto`; `XphMapCTest.farPositionsGiveBadValues`, `XphMapTest.aPositionFarFromTheGridIsBad`).
 
 ### The cells of an XphMap grid that hold a position
 
@@ -1520,6 +1540,7 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: `astInitPolygon` rejects a vertex with a value equal to `AST__BAD` (`AST__BADIN`) and accepts NaN and the infinities.
 - Rust: as C.
 - Java: rejects `AST__BAD`, NaN and the infinities with C's message, by the library's rule that a non-finite coordinate is bad, as for a Box, a Circle and an Ellipse (`PolygonTest.nonFiniteVertexIsBad`).
+  So Java departs from both C and Rust here, although the Frame geometry a Polygon uses takes only `AST__BAD` as bad, as C's always has and Rust's has since `0573fd06` ("Infinite input coordinates"), so that a Polygon whose vertices are finite but far apart (`RegionHardeningCTest.polygons`) gives C's result.
 
 ### A Polygon whose edges have no length
 
@@ -1984,6 +2005,13 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: `SIPIntWorld` copies the CTYPE value into a buffer and writes `-SIP` from its ninth character, so a value of fewer than eight characters keeps the null that ends it and is stored unchanged (`fitschan.c` `SIPIntWorld`).
 - Rust: `append_sip_suffix` in `fitschan/fset_to_store/sip_int_world.rs` appends `-SIP` to a value of any length.
 - Java: as C.
+
+### The projection of a celestial axis that has no partner
+
+- C: since `a6e42163`, `SpecTrans` (`fitschan.c`) translates a projection type (GLS to SFL, NCP to SIN, ATF to AIT, CAR, and the TAN variants and IRAF projections to TPN) only when it has found both a longitude and a latitude axis, so a header whose celestial axis has no partner is refused with the error that says so, or the error for an unknown projection, and one that holds nothing for the axis but its CTYPE is read with the axis ignored, whatever projection the CTYPE names.
+  Before, the translation was made for the one axis found, writing the CTYPE of the missing axis to axis zero from a buffer it had not filled, which the reader reported as "intermediate axis index -1 is invalid", or, for NCP and CAR, as a missing CRVAL or CDELT of axis zero.
+- Rust: as C; every translation needs both axes.
+- Java: as C (`FitsSpecTrans`; `FitsCorruptInputTest.fitsLoneCelestialAxis`, with the messages of `src/test/resources/probes/fitschan_read_fail_probe.c`).
 
 ### The grid axes of the other outputs in `SIPIntWorld`
 

@@ -37,6 +37,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [The last index of one CD keyword sets the size of the CD matrix a FITS read translates](#the-last-index-of-one-cd-keyword-sets-the-size-of-the-cd-matrix-a-fits-read-translates)
 - [A Begin item whose value is an Object crashes the reader](#a-begin-item-whose-value-is-an-object-crashes-the-reader)
 - [A WcsMap with no projection whose latitude axis lies outside it reads past its parameters](#a-wcsmap-with-no-projection-whose-latitude-axis-lies-outside-it-reads-past-its-parameters)
+- [A QV card with a string value crashes `SpecTrans`](#a-qv-card-with-a-string-value-crashes-spectrans)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
 ## Open
@@ -327,6 +328,15 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: an axis outside the WcsMap has no parameters, as in the Rust port (`WcsMap.axisPV`; `WcsMapTest.aWcsMapWithNoProjectionAndItsLatitudeAxisOutsideIt`); `docs/rust-c-differences.md`, "Projection parameters of a WcsMap axis outside it".
 - Rust: finds no parameters for such an axis (`get_pv`); not in its quirks file.
 - Reproducer: `fuzz_entry native ../../src/test/resources/fuzz/regressions/native_read/wcsmap-of-a-bad-type-with-one-axis-and-a-parameter`, run from this directory: AddressSanitizer reports a heap-buffer-overflow, a READ of size 4 in `InitPrjPrm` at `wcsmap.c:2429`, from `SetPV` at `wcsmap.c:4112` and `astLoadWcsMap_` at `wcsmap.c:6284`.
+
+### A QV card with a string value crashes `SpecTrans`
+
+- C location: `fitschan.c` `SpecTrans`, which renames each `QVi_m` card `PVi_m` and stores its value with `SetValue( ret, keyname, CardData( this, &size, status ), CardType( this, status ), ... )` (33037 at `51123135`, the newest upstream commit checked); `SetValue` (29183) passes the value to `SetFits`, which for `AST__STRING` takes the pointer it is given as the address of a `char *` (`cval = *( (char **) value)`, 16309).
+- What happens: for a string card `CardData` gives the characters themselves, so `SetFits` reads eight characters of the value as a pointer to the string to store.
+- Consequence: reading such a header crashes; a TAN header with `QV1_1   = 'abcdefghijklmnop'` makes `NewCard` call `strlen` on the address `0x6867666564636261`, and a value shorter than eight characters is read beyond.
+- Java: stores the card's value as it is, as the Rust port does, and reads the header (`FitsSpecTrans`; `FuzzRegressionTest`, input `fitschan_read_write/qv-card-with-a-string-value`).
+- Rust: the same; its `docs/issues/c-library-quirks.md` records the bug as "A QV card with a string value crashes SpecTrans", and suggests passing `&cval` for a string card, as the other `SetValue` calls do.
+- Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/regressions/fitschan_read_write/qv-card-with-a-string-value`, run from this directory: AddressSanitizer reports a SEGV in `strlen` called from `NewCard` at `fitschan.c:24344`, from `InsCard` (19651), `SetFitsS` (16603), `SetFits` (16321), `SetValue` (29183) and `SpecTrans` (33037).
 
 ## C quirks recorded with the differences from Rust
 
