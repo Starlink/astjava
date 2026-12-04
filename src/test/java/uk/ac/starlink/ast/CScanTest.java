@@ -109,6 +109,17 @@ class CScanTest {
         assertThrows(NumberFormatException.class, () -> CScan.parseDecimal(".", 0, 1));
     }
 
+    /**
+     * C's {@code strtod} reads a decimal with many leading zeros and an exponent that makes up for
+     * them as its value, on Java 8 too ({@link CScan#parseDecimal}).
+     */
+    @Test
+    void strtodReadsLeadingZerosWithALargeExponent() {
+        String s = "." + zeros(1 << 20) + "15e+" + ((1 << 20) + 4) + "xyz";
+        assertEquals(1500.0, strtod(s), 0.0);
+        assertEquals(s.length() - 3, strtodEnd(s));
+    }
+
     /** Every decimal number gives what Java's own parse, correctly rounded since Java 9, gives. */
     @Test
     void decimalsGiveJavasCorrectlyRoundedValue() {

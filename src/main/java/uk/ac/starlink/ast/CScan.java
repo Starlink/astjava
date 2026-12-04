@@ -235,8 +235,8 @@ final class CScan {
                 j = k + exp;
             }
         }
-        // Java's parse is correctly rounded, as strtod is.
-        double v = Double.parseDouble(s.substring(i, j));
+        // Correctly rounded, as strtod is, on every Java (parseDecimal).
+        double v = parseDecimal(s, i, j);
         return new Num(neg ? -v : v, j);
     }
 
