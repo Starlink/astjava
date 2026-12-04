@@ -2,8 +2,10 @@ package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 /** C's strtod and sscanf conversions, with the values the C standard defines. */
@@ -66,5 +68,71 @@ class CScanTest {
         assertNull(CScan.scanInt("- 1"));
         assertEquals(123456789012L, (long) CScan.scanLong("123456789012"));
         assertEquals(0.1f, CScan.scanFloat("0.1"), 0.0f);
+    }
+
+    private static String zeros(int n) {
+        StringBuilder sb = new StringBuilder(n);
+        for (int i = 0; i < n; i++) {
+            sb.append('0');
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Leading zeros, which {@link CScan#parseDecimal} drops before Java's parse, whose Java 8
+     * version took a point, a million zeros and {@code 15e+1000004} to be infinite: the value is
+     * 1500, as C's {@code strtod} reads it.
+     */
+    @Test
+    void leadingZerosWithALargeExponentGiveTheirValue() {
+        String million = zeros(1 << 20);
+        assertEquals(1500.0, CScan.parseDecimal("." + million + "15e+" + ((1 << 20) + 4), 0, (1 << 20) + 12), 0.0);
+        String s = "-0." + million + "25E" + ((1 << 20) + 1);
+        assertEquals(-2.5, CScan.parseDecimal(s, 0, s.length()), 0.0);
+        s = million + "7e-" + (1 << 20);
+        assertEquals(0.0, CScan.parseDecimal(s, 0, s.length()), 0.0);
+        assertEquals(-0.0, CScan.parseDecimal("-000.000e99", 0, 11), 0.0);
+        assertEquals(Double.POSITIVE_INFINITY, CScan.parseDecimal("1e99999999999999999999", 0, 22), 0.0);
+        assertEquals(0.0, CScan.parseDecimal("1e-99999999999999999999", 0, 23), 0.0);
+        assertThrows(NumberFormatException.class, () -> CScan.parseDecimal("1e", 0, 2));
+        assertThrows(NumberFormatException.class, () -> CScan.parseDecimal(".", 0, 1));
+    }
+
+    /** Every decimal number gives what Java's own parse, correctly rounded since Java 9, gives. */
+    @Test
+    void decimalsGiveJavasCorrectlyRoundedValue() {
+        Random rnd = new Random(20261204L);
+        for (int n = 0; n < 100_000; n++) {
+            StringBuilder sb = new StringBuilder();
+            if (rnd.nextInt(3) == 0) {
+                sb.append(rnd.nextBoolean() ? '-' : '+');
+            }
+            sb.append(zeros(rnd.nextInt(4)));
+            int lead = rnd.nextInt(25);
+            for (int k = 0; k < lead; k++) {
+                sb.append((char) ('0' + rnd.nextInt(10)));
+            }
+            boolean point = rnd.nextBoolean() || lead == 0;
+            if (point) {
+                sb.append('.').append(zeros(rnd.nextInt(4)));
+                int frac = rnd.nextInt(25) + (lead == 0 ? 1 : 0);
+                for (int k = 0; k < frac; k++) {
+                    sb.append((char) ('0' + rnd.nextInt(10)));
+                }
+            }
+            if (rnd.nextBoolean()) {
+                sb.append(rnd.nextBoolean() ? 'e' : 'E');
+                if (rnd.nextBoolean()) {
+                    sb.append(rnd.nextBoolean() ? '-' : '+');
+                }
+                sb.append(rnd.nextInt(700));
+            }
+            String t = sb.toString();
+            assertEquals(Double.parseDouble(t), CScan.parseDecimal(t, 0, t.length()), 0.0, t);
+            assertEquals(
+                    Double.doubleToRawLongBits(Double.parseDouble(t)),
+                    Double.doubleToRawLongBits(CScan.parseDecimal(t, 0, t.length())),
+                    t);
+        }
     }
 }

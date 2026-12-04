@@ -1,6 +1,5 @@
 package uk.ac.starlink.ast;
 
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -522,31 +521,15 @@ final class NativeNode {
             case DOUBLE:
                 throw notA(item, "a 64 bit integer");
             case STRING:
-                // CScan.scanLong checks the form of the text; the exact value then shows whether a
-                // long holds it.
-                String t = scanText(item);
-                BigInteger exact = CScan.scanLong(t) == null ? null : exactInteger(t);
-                if (exact == null || exact.bitLength() > 63) {
+                Long exact = CScan.scanExactLong(scanText(item));
+                if (exact == null) {
                     throw notA(item, "a 64 bit integer");
                 }
-                return exact.longValue();
+                return exact;
             case OBJECT:
                 throw notA(item, "a 64 bit integer");
             default:
                 throw Ast.err(AstException.AST__INTER, "NativeNode: unknown value kind " + v.kind + ".");
-        }
-    }
-
-    /** The integer {@code s} holds, with optional white space and sign, or null. */
-    private static BigInteger exactInteger(String s) {
-        String t = s.trim();
-        if (t.startsWith("+")) {
-            t = t.substring(1);
-        }
-        try {
-            return new BigInteger(t);
-        } catch (NumberFormatException e) {
-            return null;
         }
     }
 
