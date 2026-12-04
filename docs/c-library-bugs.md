@@ -23,7 +23,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [Reading a `-TAB` header whose table is missing annuls a UnitMap twice](#reading-a--tab-header-whose-table-is-missing-annuls-a-unitmap-twice)
 - [SwitchMap converts selector values outside the `int` range to `int`](#switchmap-converts-selector-values-outside-the-int-range-to-int)
 - [A UnitNormMap with a bad centre writes outside its output](#a-unitnormmap-with-a-bad-centre-writes-outside-its-output)
-- [An XphMap accepts positions up to a facet left of or below its grid](#an-xphmap-accepts-positions-up-to-a-facet-left-of-or-below-its-grid)
 - [A ChebyMap cancels with a PolyMap of the same coefficients](#a-chebymap-cancels-with-a-polymap-of-the-same-coefficients)
 - [`astChebyDomain` of an inverted ChebyMap with different numbers of inputs and outputs](#astchebydomain-of-an-inverted-chebymap-with-different-numbers-of-inputs-and-outputs)
 - [A ChebyMap is written as SIP coefficients of powers](#a-chebymap-is-written-as-sip-coefficients-of-powers)
@@ -151,19 +150,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: every output of every point is bad (`UnitNormMap.transformInto`); `docs/rust-c-differences.md`, "A UnitNormMap with a bad centre".
 - Rust: its `docs/audits/mapping-c-parity.md` notes "C's bad-center branch indexes `ptr_out[point][coord]`, a C defect", not its quirks file; the Rust port makes every output bad.
 - Reproducer: `unitnormmap_bad_centre` (a 1-D UnitNormMap with a bad centre transforming three points): `AddressSanitizer: heap-buffer-overflow ... READ of size 8 ... in Transform unitnormmap.c:1017`.
-
-### An XphMap accepts positions up to a facet left of or below its grid
-
-- Fixed in the pin: `65c31510` ("xphmap: transform every position on the boundary of a used cell") rounds the facet indices down with `floor`, so that a position off the grid is bad; at `51123135` `xphmap_off_grid` gives the bad value for all four positions.
-  The text below describes `3d3f255f`, which Java still follows.
-- C location: `xphmap.c` `Transform`, whose facet indices `fx = ix/nppf` and `fy = iy/nppf` are at 759, 808, 1032, 1081, 1134 and 1191 (`fx = trunc( ix/nppf )` at 783, 832, 1056, 1105, 1158 and 1215 at `1d0714fb`), in the HPX12 and HPX0 forward transformations and every inverse transformation.
-- What happens: the zero-based cell indices `ix = ceil( x - 1.5 )` and `iy = ceil( y - 1.5 )` are divided by the facet size `nppf` rounding towards zero, so a cell index from `-(nppf - 1)` to -1, which is outside the grid, gives facet index 0 and passes the test that the facet indices are those of the HPX layout; the position is then accepted wherever the sum of its cell indices is in the used part of the layout.
-  At `1d0714fb` the indices are doubles but are still rounded towards zero with `trunc`, and a comment there says this is relied on: the Moc class can place a sky position on the lower edge of an HPX12 grid marginally outside it by rounding errors.
-- Consequence: a position up to `nppf - 1` cells left of or below the grid is transformed as if it were on the grid rather than made bad: at order 1, (0, 4) is copied by an HPX12 XphMap and moved to (4, 8) by an HPX0 one, and at order 2 (-2, 8.5), three cells left of the grid, is copied (oracle `src/test/resources/oracle/xphmap.json`, from the Rust repository's `xphmap_probe.c`, holds the order 1 values).
-  A position on the other sides of the grid, or a full facet or more outside it, is bad, so the accepted margin depends on the order and on which side of the grid the position lies.
-- Java: as C (`XphMap.hpxCellSum`, `XphMapTest.positionsUpToAFacetOffTheGridAreAccepted`).
-- Rust: as C (`xphmap.rs`, `hpx_cell`, integer division of `i64`); not in its quirks file.
-- Reproducer: `xphmap_off_grid` (order 1 HPX12 and HPX0 forward at (0, 4); order 2 HPX12 forward at (-2, 8.5) and at (-3, 8.5), one cell further out, which is bad): `order 1 HPX12 forward 0 4 -> 0 4`, `order 1 HPX0 forward 0 4 -> 4 8`, `order 2 HPX12 forward -2 8.5 -> -2 8.5`.
 
 ### A ChebyMap cancels with a PolyMap of the same coefficients
 

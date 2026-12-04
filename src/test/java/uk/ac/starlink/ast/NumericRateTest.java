@@ -2,8 +2,10 @@ package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -150,5 +152,17 @@ class NumericRateTest {
                 }
             }
         }
+    }
+
+    /**
+     * Rust {@code rate_near_zero_terminates}: at a position so close to zero that the first step
+     * is too small to represent, the step starts at the smallest normal number and grows from
+     * there, as C's {@code Rate} (mapping.c) does, and the rate is found within 10 s.
+     */
+    @Test
+    void rateNearZeroTerminates() {
+        MathMap map = new MathMap(1, 1, new String[] {"y=2*x"}, new String[] {"x=y/2"});
+        double rate = assertTimeoutPreemptively(Duration.ofSeconds(10), () -> map.rate(new double[] {1.0e-320}, 1, 1));
+        assertEquals(2.0, rate, 1.0e-6);
     }
 }

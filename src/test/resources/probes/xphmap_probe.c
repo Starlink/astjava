@@ -12,22 +12,19 @@
  * of different orders and types, of the same XphMap twice (the CmpMap
  * holding one object), of the same XphMap twice with the second
  * application inverted, of an XphMap and an inverted copy in parallel,
- * and of three XphMaps in series; with the transformation of a few
- * points through the CmpMap and through its simplification.
+ * and of three XphMaps in series, with the transformation of a few
+ * points through the CmpMap and through its simplification; and the
+ * error a dump whose Order and Type are both unusable gives.
  *
  * Each case starts with a line "== <name>"; error reports, which the error
  * module writes to standard error, are merged in order (stdout unbuffered).
- * The arithmetic of xphmap.c is additions and subtractions of whole and
- * half numbers, with no multiplications, so a compiler's multiply-add
- * contraction cannot change it; the probe was built from the repository
- * root against three builds of the C library at 3d3f255f on macOS AArch64
- * (Apple clang 21): two made with
- *   cmake -S reference/starlink-ast -B <build> -DCMAKE_BUILD_TYPE=Release
- *         -DBUILD_TESTING=OFF [-DCMAKE_C_FLAGS=-ffp-contract=off]
- * (the compiler's default flags, which contract a*b+c, and
- * -ffp-contract=off), and one unoptimised build, which does not contract;
- * the three outputs are identical.  Each is linked with its static
- * libraries:
+ * The arithmetic of xphmap.c that reaches the values printed here is
+ * additions and subtractions of whole and half numbers, with no
+ * multiplications, so a compiler's multiply-add contraction cannot change
+ * it.  The probe is built from the repository root, so that the error
+ * reports name it by its path, against the C library at 51123135 with the
+ * recipe at the end of this file, which tools/probes.sh follows; it is
+ * linked with the library's static archives:
  *   cc -std=c11 -I<build> -o xphmap_probe
  *      src/test/resources/probes/xphmap_probe.c <build>/libast.a
  *      <build>/libast_pal.a <build>/libast_err.a <build>/libast_grf3d.a
@@ -36,7 +33,10 @@
  * and run as ./xphmap_probe > xphmap_probe.txt 2>&1; the output, with
  * trailing white space removed from every line, is stored as the "output"
  * string of xphmap_probe.json, since the dumps hold C's item names, which
- * the spelling check rejects. */
+ * the spelling check rejects.  The same output comes from the unoptimised
+ * build, the build with the compiler's default flags and the build with
+ * -ffp-contract=off.
+ */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -261,6 +261,10 @@ int main( void ) {
    a = astAnnul( a );
    b = astAnnul( b );
    c = astAnnul( c );
+
+   head( "order_and_type_unusable" );
+   a = load( 28, "XPHQ" );
+   failed();
 
    return status;
 }

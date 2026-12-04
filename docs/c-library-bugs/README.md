@@ -15,7 +15,6 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `tab_missing_table` | none, or `first` | Reading a `-TAB` header whose table is missing annuls a UnitMap twice |
 | `switchmap_selector` | none | SwitchMap converts selector values outside the `int` range to `int` |
 | `unitnormmap_bad_centre` | none | A UnitNormMap with a bad centre writes outside its output |
-| `xphmap_off_grid` | none | An XphMap accepts positions up to a facet left of or below its grid |
 | `chebymap_polymap_cancel` | none | A ChebyMap cancels with a PolyMap of the same coefficients |
 | `chebymap_inverted_domain` | none | `astChebyDomain` of an inverted ChebyMap with different numbers of inputs and outputs |
 | `chebymap_sip` | none | A ChebyMap is written as SIP coefficients of powers |

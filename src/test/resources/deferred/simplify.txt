@@ -1,12 +1,3 @@
 # Fixtures of fixtures/oracle/simplify_fixtures.oracle whose sections do not all match C:
 # <path relative to ast_tester/fixtures> | <reason>
 # Rewritten by TransformOracleTest with -Dast.writeDeferred=true.
-simplify/cap_xphmap_02.map | pin 51123135: Task 8 (row 7.3, 65c31510: XphMap transforms the boundary of a used cell)
-simplify/cap_xphmap_02.simp | pin 51123135: Task 8 (row 7.3, 65c31510: XphMap transforms the boundary of a used cell)
-simplify/cap_xphmap_03.map | pin 51123135: Task 8 (row 7.3, 65c31510: XphMap transforms the boundary of a used cell)
-simplify/cap_xphmap_03.simp | pin 51123135: Task 8 (row 7.3, 65c31510: XphMap transforms the boundary of a used cell)
-simplify/dssmap_inv_winmap_absorb.map | pin 51123135: Task 8 (row 7.4, cba0743a: DssMap far-side positions are bad)
-simplify/dssmap_inv_winmap_absorb.simp | pin 51123135: Task 8 (row 7.4, cba0743a: DssMap far-side positions are bad)
-simplify/neg_xph_nonxph_neighbour.map | pin 51123135: Task 8 (row 7.2, 250d9fc0: XphMap rejects positions outside the grid)
-simplify/neg_xph_not_opposite.map | pin 51123135: Task 8 (row 7.2, 250d9fc0: XphMap rejects positions outside the grid)
-simplify/neg_xph_parallel.map | pin 51123135: Task 8 (row 7.2, 250d9fc0: XphMap rejects positions outside the grid)

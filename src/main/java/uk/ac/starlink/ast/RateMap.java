@@ -222,8 +222,8 @@ public class RateMap extends Mapping {
     @Override
     void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
         validateTransformInto(in, npoint, forward, out);
-        // validateTransformInto has refused the direction a RateMap does not define, which is C's
-        // AST__INTER report in Transform.
+        // validateTransformInto has refused the direction a RateMap does not define with
+        // AST__TRNND, as C's parent Transform does, after which C's Transform does nothing more.
         int ncoord = in.length;
         double[] work = new double[ncoord];
         double[] pout = out[0];

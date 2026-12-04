@@ -176,7 +176,7 @@ class FitsWcsReadTest {
         try {
             obj = fc.read();
         } catch (AstException e) {
-            return "!  AST: Error in routine tabread at line 75 in file lutmap_probe.c.\n!  " + e.getMsgText()
+            return "!  AST: Error in routine tabread at line 81 in file lutmap_probe.c.\n!  " + e.getMsgText()
                     + "\nread status " + e.getStatus() + "\n";
         }
         return "nframe " + ((FrameSet) obj).getNframe() + "\n";

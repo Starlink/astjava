@@ -897,21 +897,21 @@ fwd 1.3999999999999999 -> 3.9999999999999991
 inv 1.3999999999999999 -> 3.9999999999999991
 inv 1.6000000000000001 -> 10
 == tab_spectral
-!  AST: Error in routine tabread at line 75 in file lutmap_probe.c.
+!  AST: Error in routine tabread at line 81 in file lutmap_probe.c.
 !  astRead(FitsChan): Failed to read FITS binary table from extension 'WCS-TAB' (extver=1, extlevel=1).
 read status 233934338
 == tab_no_extname
-!  AST: Error in routine tabread at line 75 in file lutmap_probe.c.
+!  AST: Error in routine tabread at line 81 in file lutmap_probe.c.
 !  astRead(FitsChan): No value can be found for PS1_0 .
 read status 233933554
 == tab_other_extver
-!  AST: Error in routine tabread at line 75 in file lutmap_probe.c.
+!  AST: Error in routine tabread at line 81 in file lutmap_probe.c.
 !  astRead(FitsChan): Failed to read FITS binary table from extension 'TABLE2' (extver=3, extlevel=2).
 read status 233934338
 == tab_other_tabok0
 nframe 2
 == tab_alternate
-!  AST: Error in routine tabread at line 75 in file lutmap_probe.c.
+!  AST: Error in routine tabread at line 81 in file lutmap_probe.c.
 !  astRead(FitsChan): Failed to read FITS binary table from extension 'WCS-TAB' (extver=1, extlevel=1).
 read status 233934338
 == end status 0

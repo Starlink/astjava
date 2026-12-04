@@ -225,9 +225,10 @@ public class MathMap extends Mapping {
 
         /**
          * C's checks and compilation in {@code astInitMathMap}: the numbers of inputs and outputs
-         * must be at least 1 (C reports a bad output count with status {@code AST__BADNI}, as it
-         * does a bad input count), and there must be at least {@code nout} forward and {@code nin}
-         * inverse functions; the functions are then cleaned and compiled.
+         * must be at least 1, and there must be at least {@code nout} forward and {@code nin}
+         * inverse functions; the functions are then cleaned and compiled. A bad output count is
+         * reported with status {@code AST__BADNO}, as the Rust port reports it; C's second line of
+         * the report replaces that status with {@code AST__BADNI}.
          */
         static Init of(int nin, int nout, String[] fwd, String[] inv) {
             String name = "MathMap";
@@ -238,7 +239,7 @@ public class MathMap extends Mapping {
                                 + ").\nThis number should be one or more.");
             } else if (nout < 1) {
                 throw Ast.err(
-                        AstException.AST__BADNI,
+                        AstException.AST__BADNO,
                         "astInitMathMap(" + name + "): Bad number of output coordinates (" + nout
                                 + ").\nThis number should be one or more.");
             }

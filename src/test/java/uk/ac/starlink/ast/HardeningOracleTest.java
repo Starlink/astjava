@@ -67,12 +67,6 @@ class HardeningOracleTest {
 
     private static Map<String, String> deferredCases() {
         Map<String, String> m = new LinkedHashMap<>();
-        for (int i = 6; i <= 9; i++) {
-            m.put(
-                    "testdssmap#" + i,
-                    "pin 51123135: Task 8 (row 7.4, cba0743a: a plate centre or offset too large for the DSS"
-                            + " keywords is refused)");
-        }
         return Collections.unmodifiableMap(m);
     }
 

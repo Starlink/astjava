@@ -524,8 +524,8 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### The status of a MathMap with no outputs
 
 - **C quirk**: `astInitMathMap` reports a bad number of outputs with AST__BADNO and then its second line, "This number should be one or more.", with AST__BADNI, which replaces the status, so a caller sees AST__BADNI (probe `src/test/resources/probes/mathmap_probe.c`, case `count_errors`).
-- Rust: reports AST__BADNO.
-- Java: as C.
+- Rust: reports AST__BADNO, deliberately not mirroring C (its quirks file, "`astInitMathMap` reports AST__BADNI for a bad output count").
+- Java: as Rust, AST__BADNO with C's two messages (`MathMap`; `MathMapTest.countErrorsGiveCsMessages`, `MappingCorruptInputTest.mathMapConstructorCounts`).
 
 ### The messages of a MathMap's errors
 
@@ -645,6 +645,13 @@ The entries are grouped by area, in the order the Java classes were ported.
   For a Mapping of two inputs the RateMap followed by its inverse becomes a UnitMap of two axes, and the inverse followed by the RateMap a UnitMap of one (probe cases `cancel_two_inputs_upper` and `cancel_two_inputs_lower`).
 - Rust: as C.
 - Java: as C.
+
+### A RateMap used in the direction it does not define
+
+- C: at `3d3f255f` `Transform` (`ratemap.c`) went on after the parent method had reported AST__TRNND for the direction a RateMap does not define, which a SwitchMap asks of its routes without checking: an inverted RateMap read the first axis of an output PointSet that had not been made and crashed, and one not inverted replaced AST__TRNND with AST__INTER.
+  Since `0f11fe09` it does nothing more after the parent method fails, so the caller sees AST__TRNND (`testcorruptinput.c` `test_mappings`).
+- Rust: as C.
+- Java: as C (`Mapping.validateTransformInto` refuses the direction before `RateMap.transformInto` does any work; `MappingCorruptInputTest.aRateMapRouteReportsTheTransformationItDoesNotDefine`, `RateMapTest`).
 
 ### Comparing two ZoomMaps
 
@@ -808,6 +815,13 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust (found by reading): `DssMap::try_merge` takes the formula from the DssMap's Invert value alone, and `default_map_merge` offers it the neighbour on either side, so a WinMap after a DssMap applied forward, or before one applied inverted, is folded in as if it were on the other side.
 - Java: as C.
 
+### DssMap positions the plate cannot show, and plate values the DSS keywords cannot hold
+
+- C: at `3d3f255f` `platepix` (`dssmap.c`) gave a sky position 90 degrees or more from the plate centre the pixel position of the point on the opposite side of the sky, both directions of `Transform` gave values that were not finite for a position the plate solution cannot evaluate (an enormous pixel position, a pixel size of zero), `MapMerge` converted new pixel offsets to an `int` before checking that they fit, and `astLoadDssMap` took any plate centre and pixel offsets.
+  Since `cba0743a` such positions are bad, a WinMap whose shift would give pixel offsets of `INT_MAX - 1` or more in magnitude does not merge, and the loader refuses a plate centre or pixel offsets too large for the integer DSS FITS keywords with AST__LDERR, "astLoad(DssMap): The plate centre or pixel offsets read for a DssMap are too large to be stored in the DSS FITS keywords." (`testdssmap.c`; probe `src/test/resources/probes/dssmap_probe.c`, whose far-side cases are now bad).
+- Rust: as C (`d092b226`; quirks entry "RESOLVED (upstream cba0743a): DssMap's inverse gives a far-side sky position a pixel position").
+- Java: as C (`DssMap.platepix`, `DssMap.transformInto`, `DssMap.mergeWinMap` and the loader; `DssMapCTest`, `DssMapTest`, `HardeningOracleTest` cases `testdssmap#6` to `#9`).
+
 ### A DssMap merge leaves the WinMap's Invert attribute changed
 
 - **C bug**: `MapMerge` (`dssmap.c`) sets the WinMap's Invert attribute to the value the list applies it with, and restores it only when the two do not merge, since it annuls the WinMap's pointer before the restore when they do.
@@ -859,17 +873,24 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### Loading an XphMap whose order or numbers of inputs and outputs do not fit
 
 - C: at `3d3f255f` `astLoadXphMap` (`xphmap.c`) stored the Order item and the Nin and Nout the Mapping loader read, with no check, where `astInitXphMap` refuses an order outside 0 to `AST__MXORDHPX` (27); `Transform` shifts 1 by the order, which is undefined for a negative order or one of 31 or more, and multiplies the result by up to 9 in an `int`, which overflows from order 28; it reads two inputs and writes two outputs, reading beyond the inputs of an XphMap of one input and leaving the third output of one of three unwritten.
-  Since `7f917006` and `4abd31f2`, as the hardening PR (Starlink/ast #104, at `1d0714fb`) did, it refuses such an order, and numbers of inputs and outputs other than two, with AST__LDERR, checking the order before it reads the Type item.
-- Rust: `XphMap::from_node` takes the order as a `u32`, so a negative order becomes a large one and the shift overflows, and ignores Nin and Nout, making an XphMap of two inputs and two outputs.
-- Java: refuses each with AST__LDERR, with C's messages, but checks the Type item (AST__OPT for an unknown name) before the order (`XphMapTest`).
+  Since `7f917006` and `4abd31f2`, as the hardening PR (Starlink/ast #104, at `1d0714fb`) did, it refuses such an order, and numbers of inputs and outputs other than two, with AST__LDERR, checking the order before it reads the Type item and the numbers of inputs and outputs after it, so a dump whose Order and Type are both unusable gives the order's error (probe `src/test/resources/probes/xphmap_probe.c`, case `order_and_type_unusable`).
+- Rust: refuses each with C's messages since `d092b226`, but checks the numbers of inputs and outputs, then the Type item, before the order.
+- Java: as C (`XphMap`; `XphMapTest.probeOrderAndTypeUnusable`, `XphMapCTest.anOrderOutOfRangeIsRefused`).
 
 ### XphMap positions far from the grid
 
-- C: `Transform` (`xphmap.c`) converts each position's grid indices, `ceil( x - 1.5 )` and the like, to `int`, which is undefined beyond the range of an `int`, and forms their sums and differences in `int`; a NaN input, which is not `AST__BAD`, is converted in the same way.
-  On AArch64 the conversion saturates, so (3e9, 5e9), in the north-polar gore 3 of an XPHN XphMap, has two equal indices and transforms to (4999999998, -2999999989), with the library built with or without optimisation.
-  The hardening PR (Starlink/ast #104, at `1d0714fb`) holds the indices in doubles, rounding the facet indices towards zero with `trunc`, which gives the same result for every position within range of an `int`.
-- Rust: holds the indices in `i64`, converted with Rust's saturating `as`, and treats a NaN or infinite input as bad.
-- Java: holds the indices in doubles as the hardening PR does, so (3e9, 5e9) is bad, and treats a NaN or infinite input as bad, as for every Mapping (`XphMapTest`).
+- C: at `3d3f255f` `Transform` (`xphmap.c`) converted each position's grid indices, `ceil( x - 1.5 )` and the like, to `int`, which is undefined beyond the range of an `int`, and formed their sums and differences in `int`; a NaN input, which is not `AST__BAD`, was converted in the same way.
+  On AArch64 the conversion saturates, so (3e9, 5e9), in the north-polar gore 3 of an XPHN XphMap, had two equal indices and transformed to (4999999998, -2999999989).
+  Since `7f917006` the indices are held in doubles, and since `65c31510` a position outside the grid, or not finite, is in no used cell, so every such position is bad (`testxphmap.c` `check_far_positions`).
+- Rust: as C (`4f27f0a8`), testing for a NaN or infinite input before it looks for a cell.
+- Java: as Rust (`XphMap.transformInto`; `XphMapCTest.farPositionsGiveBadValues`, `XphMapTest.aPositionFarFromTheGridIsBad`).
+
+### The cells of an XphMap grid that hold a position
+
+- C: at `3d3f255f` `Transform` (`xphmap.c`) gave each position to the cell that owns it, a cell owning only its low RA edges, and made it bad if that cell was not used, so a position on the boundary of a used cell whose neighbour on the high RA side is not used (a pole, the meridians between the polar facets of an HPX grid, the edges of the gores of an XPH grid) was bad; a position in the unused copy of a cell of the HPX facet split between the grid's two ends was bad, although sky positions at RA 0 are projected there; the facet index was rounded towards zero, so a position less than a facet left of or below an HPX grid was taken to be in its first facet; and an XPH gore was tested against its sides but not the edge of the grid, so a position beyond the grid in line with a gore was transformed.
+  Since `250d9fc0` and `65c31510` a position is transformed by the used cell that holds it, within the cell or on its boundary, a position within the HPX projection's rounding margin (`AST__HPXTOL`, 1e-12 degrees) of the boundary is on it, a position in an unused copy is moved to the used copy in both directions, the facet index is rounded down, and every position outside the grid is bad (`testxphmap.c`; the `cap_xphmap_02` rows of `simplify_fixtures.oracle` change and `cap_xphmap_03` is new; probe `src/test/resources/probes/xphmap_probe.c`).
+- Rust: as C (`4f27f0a8`).
+- Java: as C (`XphMap.findHpxCell`, `XphMap.findXphCell`; `XphMapCTest`, `XphMapTest`, the `xphmap` oracle, and the XphMap rows of `TransformOracleTest` and `SimplifyRegressionTest`).
 
 ### XphMap merges leave Invert attributes set
 

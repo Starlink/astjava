@@ -38,6 +38,12 @@ public class DssMap extends Mapping {
     /** Two pi as {@code platepos} writes it ({@code twopi}), a little more than the double nearest to two pi. */
     private static final double TWOPI = 6.28318530717959;
 
+    /**
+     * The magnitude a value must be below for {@link #nint} to convert it to an integer (C's
+     * {@code MAXNINT}, dssmap.c).
+     */
+    private static final double MAXNINT = Integer.MAX_VALUE - 1.0;
+
     /** The convergence tolerance (mm) of the Newton iteration in {@code platepix}. */
     private static final double TOLERANCE = 0.0000005;
 
@@ -102,8 +108,13 @@ public class DssMap extends Mapping {
      * parameters, PPO3, PPO6 and the first 13 plate solution coefficients on each axis must be
      * present; the other coefficients default to zero.
      *
+     * <p>A simplified DssMap describes itself with the DSS FITS keywords, which hold the pixel
+     * offsets and the hours and degrees of the plate centre as integers, so a dump whose values are
+     * too large for them is refused, as C refuses it.
+     *
      * @throws AstException with status {@code AST__RDERR} if a required item is missing, or {@code
-     *     AST__LDERR} if the DssMap does not have two inputs and two outputs
+     *     AST__LDERR} if the plate centre or pixel offsets are too large for the DSS FITS keywords
+     *     or the DssMap does not have two inputs and two outputs
      */
     DssMap(NativeNode node) {
         super(node);
@@ -125,6 +136,16 @@ public class DssMap extends Mapping {
         }
         readCoefficients(part, "AMDX", "X", amdXCoeff);
         readCoefficients(part, "AMDY", "Y", amdYCoeff);
+        if (Math.abs(xPixelOffset) >= MAXNINT
+                || Math.abs(yPixelOffset) >= MAXNINT
+                || Math.abs(plateRa / (AST__DD2R * 15.0)) >= MAXNINT
+                || Math.abs(plateDec / AST__DD2R) >= MAXNINT) {
+            String cls = node.className;
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoad(" + cls + "): The plate centre or pixel offsets read for a " + cls
+                            + " are too large to be stored in the DSS FITS keywords.");
+        }
         checkLoadedCoords(node.className, 2, 2);
     }
 
@@ -347,8 +368,10 @@ public class DssMap extends Mapping {
      * declination ({@code platepos}, in degrees, converted to radians) of each pixel position, and
      * the inverse the pixel position ({@code platepix}) of each sky position (converted to
      * degrees). A point with a bad coordinate gives bad values on both axes; a coordinate that is
-     * not finite is bad (C tests only for {@link #AST__BAD}). {@code platepos} and {@code
-     * platepix} always report success, so no other point is bad.
+     * not finite is bad (C tests only for {@link #AST__BAD}). A sky position 90 degrees or more
+     * from the plate centre, which the plate cannot show, and a position for which the plate
+     * solution gives a value that is not finite, as for an enormous pixel position or a pixel size
+     * of zero, are bad too.
      */
     @Override
     void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
@@ -365,12 +388,15 @@ public class DssMap extends Mapping {
                 out1[p] = AST__BAD;
             } else if (fwd) {
                 platepos(in0[p], in1[p], pos);
-                out0[p] = pos[0] * AST__DD2R;
-                out1[p] = pos[1] * AST__DD2R;
+                boolean ok = Double.isFinite(pos[0]) && Double.isFinite(pos[1]);
+                out0[p] = ok ? pos[0] * AST__DD2R : AST__BAD;
+                out1[p] = ok ? pos[1] * AST__DD2R : AST__BAD;
             } else {
-                platepix(AST__DR2D * in0[p], AST__DR2D * in1[p], pos);
-                out0[p] = pos[0];
-                out1[p] = pos[1];
+                boolean ok = platepix(AST__DR2D * in0[p], AST__DR2D * in1[p], pos)
+                        && Double.isFinite(pos[0])
+                        && Double.isFinite(pos[1]);
+                out0[p] = ok ? pos[0] : AST__BAD;
+                out1[p] = ok ? pos[1] : AST__BAD;
             }
         }
     }
@@ -449,8 +475,11 @@ public class DssMap extends Mapping {
      * position ({@code xpos}, {@code ypos}), in degrees, into {@code pos}, by Newton's method on
      * the plate model from the position the plate scale alone gives. The magnitude and colour
      * terms are left out, and the position is not checked against the image's bounds.
+     *
+     * @return false, leaving {@code pos} unchanged, if the position is 90 degrees or more from the
+     *     plate centre, so not on the plate
      */
-    private void platepix(double xpos, double ypos, double[] pos) {
+    private boolean platepix(double xpos, double ypos, double[] pos) {
         // Convert RA and Dec to standard coordinates on the plate.
         double xr = xpos * COND2R;
         double yr = ypos * COND2R;
@@ -461,6 +490,14 @@ public class DssMap extends Mapping {
         double sxdiff = Math.sin(xr - plateRa);
         double cxdiff = Math.cos(xr - plateRa);
         double div = (sypos * syplate) + (cypos * cyplate * cxdiff);
+
+        // div is the cosine of the angle between the position and the plate centre. The plate is a
+        // projection of the sky on to the plane that touches it at the plate centre, so only
+        // positions less than 90 degrees from the centre appear on it; the formulae below would
+        // give any other the pixel position of the point on the opposite side of the sky.
+        if (div <= 0.0) {
+            return false;
+        }
         double xi = cypos * sxdiff * CONS2R / div;
         double eta = ((sypos * cyplate) - (cypos * syplate * cxdiff)) * CONS2R / div;
 
@@ -574,6 +611,7 @@ public class DssMap extends Mapping {
         // Convert from plate pixels to image pixels.
         pos[0] = x - xPixelOffset + 1.0 - 0.5;
         pos[1] = y - yPixelOffset + 1.0 - 0.5;
+        return true;
     }
 
     // ------------------------------------------------------------------
@@ -622,10 +660,11 @@ public class DssMap extends Mapping {
      * dssmap.c {@code MapMerge}: in series, a WinMap (exactly that class) applied to the pixel
      * coordinates, before the DssMap if the list applies the DssMap forward and after it
      * otherwise, folds into the pixel offsets and sizes, when its shift and scale terms on both
-     * axes are good and its scales non-zero, and the new pixel offsets are whole to within 0.01 of
-     * a pixel. The merged DssMap is made, as C makes it, from the FITS cards {@link #dssFits}
-     * writes with those four cards replaced, so the plate centre passes through its sexagesimal
-     * cards; it is applied with the Invert value of the DssMap it replaces.
+     * axes are good and its scales non-zero, and the new pixel offsets are less than {@link
+     * #MAXNINT} in magnitude and whole to within 0.01 of a pixel. The merged DssMap is made, as C
+     * makes it, from the FITS cards {@link #dssFits} writes with those four cards replaced, so the
+     * plate centre passes through its sexagesimal cards; it is applied with the Invert value of the
+     * DssMap it replaces.
      *
      * <p>The WinMap's Invert attribute is set to the value the list applies it with while its
      * terms are read, and restored as it was, set or unset, whether or not the two merge, since the
@@ -688,8 +727,11 @@ public class DssMap extends Mapping {
         }
 
         // The CNPIX1 and CNPIX2 cards are integers, so the merge is made only when the new
-        // values are whole to within one hundredth of a pixel.
-        if (Math.abs(cnpix1 - nint(cnpix1)) >= 0.01 || Math.abs(cnpix2 - nint(cnpix2)) >= 0.01) {
+        // values are small enough to convert to an integer and are whole to within one hundredth
+        // of a pixel.
+        if (!(Math.abs(cnpix1) < MAXNINT && Math.abs(cnpix2) < MAXNINT)
+                || Math.abs(cnpix1 - nint(cnpix1)) >= 0.01
+                || Math.abs(cnpix2 - nint(cnpix2)) >= 0.01) {
             return false;
         }
 

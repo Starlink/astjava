@@ -761,8 +761,10 @@ class MathMapTest {
     }
 
     /**
-     * The numbers of inputs, outputs and functions are checked as C checks them; a bad number of
-     * outputs is reported with C's status for a bad number of inputs, AST__BADNI.
+     * The numbers of inputs, outputs and functions are checked as C checks them, with C's
+     * messages; a bad number of outputs is reported with AST__BADNO, as the Rust port reports it,
+     * where C replaces it with AST__BADNI (docs/rust-c-differences.md, "The status of a MathMap
+     * with no outputs").
      */
     @Test
     void countErrorsGiveCsMessages() {
@@ -770,7 +772,13 @@ class MathMapTest {
         String[] f = {"y = x"};
         String[] i = {"x = y"};
         assertEquals(withoutErrorOrigin(parts.get("nin_zero")), made(0, 1, f, i));
-        assertEquals(withoutErrorOrigin(parts.get("nout_zero")), made(1, 0, f, i));
+        String cNoutZero = withoutErrorOrigin(parts.get("nout_zero"));
+        String badni = "status " + AstException.AST__BADNI + "\n";
+        assertTrue(cNoutZero.endsWith(badni), cNoutZero);
+        assertEquals(
+                cNoutZero.substring(0, cNoutZero.length() - badni.length()) + "status " + AstException.AST__BADNO
+                        + "\n",
+                made(1, 0, f, i));
         assertEquals(withoutErrorOrigin(parts.get("nin_negative")), made(-1, 1, f, i));
         assertEquals(withoutErrorOrigin(parts.get("too_few_forward")), made(1, 2, f, new String[] {"x = y", "w = y"}));
         assertEquals(withoutErrorOrigin(parts.get("too_few_inverse")), made(2, 1, new String[] {"y = x", "z = x"}, i));
