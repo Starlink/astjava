@@ -26,7 +26,11 @@ jobs:
 
       # prek-action publishes no moving major tags, so pin a release by SHA.
       # prek finds or downloads the Python its Python hooks need.
+      # no-commit-to-branch stops local commits on main; in CI it would fail
+      # every run on main, so it is skipped here.
       - name: Run prek
         uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
+        env:
+          SKIP: no-commit-to-branch
         with:
           extra-args: --all-files
