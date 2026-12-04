@@ -612,7 +612,7 @@ public class FrameSet extends Frame {
         for (int ifr = 0; ifr < nframe; ifr++) {
             byNode[nodes[ifr]] = frames[ifr];
         }
-        int npath = span(byNode, nodes[i1 - 1], nodes[i2 - 1], -1, path, forward, 0) - 1;
+        int npath = span(byNode, nodes[i1 - 1], nodes[i2 - 1], path, forward) - 1;
         if (npath < 0) {
             throw Ast.err(
                     AstException.AST__FRSIN,
@@ -645,59 +645,103 @@ public class FrameSet extends Frame {
     }
 
     /**
-     * Finds the path from node {@code inode1} to node {@code inode2} without passing through
-     * node {@code avoid} (C's {@code Span}), storing from element {@code off} of {@code map} and
-     * {@code forward} each Mapping on it, with whether its forward transformation is used. A
-     * Frame at a node on the path that is not equivalent to a UnitMap is included as a Mapping.
+     * The nodes on the path from node {@code from} to node {@code to}, both included, or null if
+     * there is none. The links are searched breadth first, each in either direction, as Rust's
+     * {@code find_path} searches them, so that a long chain of nodes needs no deeper stack; as the
+     * nodes form a tree, this is the one path C's recursive {@code Span} finds. Rust scans every
+     * link for each node it visits; the neighbours of each node are listed here first, in the order
+     * of that scan, so that the search takes time in proportion to the number of nodes.
+     */
+    private int[] findPath(int from, int to) {
+        // The neighbours of node c are adj[start[c]] to adj[start[c + 1] - 1], in the order of k,
+        // the node whose link (to links[k - 1]) joins them.
+        int[] start = new int[nnode + 1];
+        for (int k = 1; k < nnode; k++) {
+            int p = links[k - 1];
+            if (p >= 0 && p < nnode) {
+                start[p + 1]++;
+                start[k + 1]++;
+            }
+        }
+        for (int c = 0; c < nnode; c++) {
+            start[c + 1] += start[c];
+        }
+        int[] adj = new int[start[nnode]];
+        int[] fill = Arrays.copyOf(start, nnode);
+        for (int k = 1; k < nnode; k++) {
+            int p = links[k - 1];
+            if (p >= 0 && p < nnode) {
+                adj[fill[p]++] = k;
+                adj[fill[k]++] = p;
+            }
+        }
+        boolean[] visited = new boolean[nnode];
+        int[] parent = new int[nnode];
+        int[] queue = new int[nnode];
+        int head = 0;
+        int tail = 0;
+        visited[from] = true;
+        queue[tail++] = from;
+        while (head < tail) {
+            int current = queue[head++];
+            if (current == to) {
+                int length = 1;
+                for (int node = to; node != from; node = parent[node]) {
+                    length++;
+                }
+                int[] path = new int[length];
+                int node = to;
+                for (int i = length - 1; i >= 0; i--) {
+                    path[i] = node;
+                    node = parent[node];
+                }
+                return path;
+            }
+            for (int a = start[current]; a < start[current + 1]; a++) {
+                int neighbour = adj[a];
+                if (!visited[neighbour]) {
+                    visited[neighbour] = true;
+                    parent[neighbour] = current;
+                    queue[tail++] = neighbour;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Finds the path from node {@code inode1} to node {@code inode2} (C's {@code Span}), storing
+     * in {@code map} and {@code forward} each Mapping on it, with whether its forward
+     * transformation is used. A Frame at a node on the path that is not equivalent to a UnitMap is
+     * included as a Mapping, before the link that leaves the node.
      *
      * @param byNode the Frame at each node, or null
      * @return one more than the number of Mappings stored, or 0 if there is no path
      */
-    private int span(Frame[] byNode, int inode1, int inode2, int avoid, Mapping[] map, boolean[] forward, int off) {
-        if (inode1 == inode2) {
-            int result = 1;
-            Frame frame = byNode[inode1];
+    private int span(Frame[] byNode, int inode1, int inode2, Mapping[] map, boolean[] forward) {
+        int[] path = findPath(inode1, inode2);
+        if (path == null) {
+            return 0;
+        }
+        int n = 0;
+        for (int i = 0; i < path.length; i++) {
+            Frame frame = byNode[path[i]];
             if (frame != null && !frame.isUnitFrame()) {
-                result++;
-                map[off] = frame;
-                forward[off] = true;
+                map[n] = frame;
+                forward[n] = true;
+                n++;
             }
-            return result;
-        }
-        int result = 0;
-        for (int inode = 0; inode < nnode; inode++) {
-            if (inode == avoid) {
-                continue;
-            }
-            boolean fwd = inode > 0 && links[inode - 1] == inode1;
-            boolean inv = inode1 > 0 && links[inode1 - 1] == inode;
-            if (fwd || inv) {
-                int nextra = 1;
-                Frame frame = byNode[inode1];
-                if (frame != null && !frame.isUnitFrame()) {
-                    nextra = 2;
-                }
-                result = span(byNode, inode, inode2, inode1, map, forward, off + nextra);
-                if (result != 0) {
-                    result++;
-                    nextra--;
-                    int k = (fwd ? inode : inode1) - 1;
-                    map[off + nextra] = maps[k];
-                    forward[off + nextra] = fwd;
-                    // A Mapping inverted since it was stored is used the other way.
-                    if ((inverts[k] != 0) != maps[k].getInvert()) {
-                        forward[off + nextra] = !forward[off + nextra];
-                    }
-                    if (nextra != 0) {
-                        result++;
-                        map[off] = frame;
-                        forward[off] = true;
-                    }
-                    break;
-                }
+            if (i + 1 < path.length) {
+                // The link is followed forward when the next node is derived from this one.
+                boolean fwd = path[i + 1] > 0 && links[path[i + 1] - 1] == path[i];
+                int k = (fwd ? path[i + 1] : path[i]) - 1;
+                map[n] = maps[k];
+                // A Mapping inverted since it was stored is used the other way.
+                forward[n] = fwd != ((inverts[k] != 0) != maps[k].getInvert());
+                n++;
             }
         }
-        return result;
+        return n + 1;
     }
 
     /**
