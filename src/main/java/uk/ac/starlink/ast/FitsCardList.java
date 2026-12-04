@@ -1336,17 +1336,14 @@ final class FitsCardList {
     /**
      * Parses header text, one card per line; a line that cannot be read as a card is left out. A
      * card whose keyword name holds an illegal character, or whose value cannot be typed, is
-     * preceded by {@code ASTWARN} cards describing the problem.
+     * preceded by {@code ASTWARN} cards describing the problem. Only the first check of the name is
+     * made here. {@link FitsChan#putFits}, as C's {@code PutFits}, also hands the card to a setter,
+     * which reads the name again without the non-printing characters that end it and warns again of
+     * an illegal one; that warning adds no cards when its text is the first one's, but for {@code
+     * A\x02B\x01    = 1} (in C's escapes) it quotes the shorter name, so {@code putFits} stores a
+     * second block where this stores one.
      */
     static FitsCardList fromHeader(String text) {
-        return fromHeaderWithWarnings(text, new ArrayList<>());
-    }
-
-    /**
-     * {@link #fromHeader}, adding to {@code warnings} the text of each {@code ASTWARN} block stored,
-     * in order, as C's {@code Warn} adds it to the Channel's warnings.
-     */
-    static FitsCardList fromHeaderWithWarnings(String text, List<String> warnings) {
         FitsCardList list = new FitsCardList();
         for (String line : lines(text)) {
             FitsCard.Split split;
@@ -1359,18 +1356,10 @@ final class FitsCardList {
             if (nameWarning != null) {
                 list.pos = list.list.size();
                 list.pushAstwarn(nameWarning);
-                warnings.add(nameWarning);
             }
             if (split.badValue) {
-                String t = FitsCard.badValueWarning(line);
                 list.pos = list.list.size();
-                list.pushAstwarn(t);
-                warnings.add(t);
-            }
-            // The setter PutFits hands the card to warns again of an illegal name; that block
-            // matches the first, so adds no cards.
-            if (nameWarning != null) {
-                warnings.add(nameWarning);
+                list.pushAstwarn(FitsCard.badValueWarning(line));
             }
             list.push(split.card);
         }

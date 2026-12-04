@@ -84,17 +84,109 @@ class FitsCharactersTest {
 
     /**
      * A keyword name holding such a character is warned of, as C's {@code CheckFitsName} warns of
-     * any illegal character, and the card is stored. C warns twice, once from {@code PutFits} and
-     * once from the {@code SetFits<X>} it hands the card to, and stores the ASTWARN block once.
+     * any illegal character, and the card is stored. Here the character takes two of the first 9
+     * columns, so column 9 is not the '=' and the card is a commentary card; C's {@code SetFitsCom},
+     * which {@code PutFits} hands it to, reads the keyword name again, dropping the character as
+     * {@code isprint} takes its bytes to be non-printing, so the card is stored as {@code ABC} and
+     * the name read again is legal. A scratch C program of {@code astPutFits} and {@code
+     * astFindFits} at {@code 51123135} found the card {@code "ABC      = 1"} after one ASTWARN block,
+     * and {@code CheckFitsName} called twice, for {@code "ABC\xc3\x89"} and then {@code "ABC"},
+     * with the one warning.
      */
     @Test
     void aKeywordNameHoldingSuchACharacterIsWarnedOfAndStored() {
         FitsChan fc = new FitsChan();
         fc.putFits("ABC\u00c9    = 1", false);
         String warning = "The FITS keyword name ('ABC\u00c9') contains an illegal character ('\u00c9').";
-        assertEquals(Arrays.asList(warning, warning), fc.warningTexts());
-        assertTrue(fc.toHeader().contains("ABC\u00c9    = "));
+        assertEquals(Arrays.asList(warning), fc.warningTexts());
         assertEquals(5, fc.getNcard(), "the ASTWARN block of four cards, then the card");
+        fc.setCard(5);
+        assertEquals(padTo80("ABC      = 1"), fc.findFits("%f", false));
+    }
+
+    /**
+     * The keyword name {@code CheckFitsName} checks is the first 8 columns of the card, which are
+     * bytes, after the non-printing characters that end the card are dropped. A scratch C program
+     * of {@code astPutFits} at {@code 51123135} found, for {@code ABC\xc3\xa9 = 1}, {@code
+     * AB\xc3\xa9  = 'x'} and {@code A\xc3\xa9 B = 1}, Ncard 5 and two warnings quoting the name
+     * {@code 'ABC\xc3\xa9 ='}, {@code 'AB\xc3\xa9  ='} and {@code 'A\xc3\xa9 B ='}, the second
+     * {@code Warn}, from {@code SetFitsCom}, storing no cards as its block is already there; and,
+     * for {@code ABC\xc3\xa9} and {@code ABC\x01}, Ncard 1 and no warning, the name being {@code
+     * ABC}. C names the first byte of the character, where Java names the character.
+     */
+    @Test
+    void theNameWarnedOfIsTheFirstEightColumnsOfThePrintingText() {
+        String[][] cases = {{"ABCé = 1", "ABCé ="}, {"ABé  = 'x'", "ABé  ="}, {"Aé B = 1", "Aé B ="}};
+        for (String[] c : cases) {
+            FitsChan fc = new FitsChan();
+            fc.putFits(c[0], false);
+            String warning = "The FITS keyword name ('" + c[1] + "') contains an illegal character ('é').";
+            assertEquals(Arrays.asList(warning, warning), fc.warningTexts(), c[0]);
+            assertEquals(5, fc.getNcard(), c[0]);
+        }
+        for (String card : new String[] {"ABCé", "ABC\u0001"}) {
+            FitsChan fc = new FitsChan();
+            fc.putFits(card, false);
+            assertTrue(fc.warningTexts().isEmpty(), fc.warningTexts().toString());
+            assertEquals(1, fc.getNcard(), card);
+            fc.setCard(1);
+            assertEquals(padTo80("ABC"), fc.findFits("%f", false));
+        }
+    }
+
+    /**
+     * A character outside the Basic Multilingual Plane is named whole, as for any other character
+     * outside ASCII, not by the first of the two {@code char}s Java holds it in. A scratch C program
+     * of {@code astPutFits} at {@code 51123135} found, for {@code ABC\xf0\x9f\x98\x80 = 1}, one
+     * warning quoting {@code 'ABC\xf0\x9f\x98\x80'} and the card {@code ABC = 1}, as the setter
+     * drops the bytes that end the name, and for {@code ABC\xf0\x9f\x98\x80= 1}, whose column 9
+     * is a space, two warnings quoting {@code 'ABC\xf0\x9f\x98\x80='} and one ASTWARN block; each
+     * time Ncard 5. C names the first byte, where Java names the character.
+     */
+    @Test
+    void aCharacterOutsideTheBmpIsNamedWhole() {
+        String emoji = new String(Character.toChars(0x1F600));
+        FitsChan fc = new FitsChan();
+        fc.putFits("ABC" + emoji + " = 1", false);
+        assertEquals(
+                Arrays.asList(
+                        "The FITS keyword name ('ABC" + emoji + "') contains an illegal character ('" + emoji + "')."),
+                fc.warningTexts());
+        assertEquals(5, fc.getNcard());
+        fc.setCard(5);
+        assertEquals(padTo80("ABC     =                    1"), fc.findFits("%f", false));
+
+        FitsChan fc2 = new FitsChan();
+        fc2.putFits("ABC" + emoji + "= 1", false);
+        String warning = "The FITS keyword name ('ABC" + emoji + "=') contains an illegal character ('" + emoji + "').";
+        assertEquals(Arrays.asList(warning, warning), fc2.warningTexts());
+        assertEquals(5, fc2.getNcard());
+    }
+
+    /**
+     * The setter a value card is handed to reads its keyword name again, dropping a character
+     * outside ASCII that ends it, as {@code isprint} takes its bytes to be non-printing, and then
+     * the blanks. A scratch C program of {@code astPutFits} and {@code astFindFits} at {@code
+     * 51123135} found {@code "ABCDEF  =                    1"} for {@code ABCDEF\xc3\xa9= 1} and
+     * {@code "ABCDE   =                    2"} for {@code ABCDE\xc3\xa9 = 2}, each after one
+     * ASTWARN block, and {@code astGetFitsF} found {@code ABCDEF}; {@code CheckFitsName} warned
+     * once for each, the name read again being legal.
+     */
+    @Test
+    void aCharacterOutsideAsciiEndingTheKeywordNameIsDropped() {
+        FitsChan fc = new FitsChan();
+        fc.putFits("ABCDEF\u00e9= 1", false);
+        assertEquals(5, fc.getNcard(), "the ASTWARN block of four cards, then the card");
+        fc.setCard(5);
+        assertEquals(padTo80("ABCDEF  =                    1"), fc.findFits("%f", false));
+        assertEquals(1.0, fc.getFitsF("ABCDEF"));
+        assertEquals(1, fc.warningTexts().size(), fc.warningTexts().toString());
+
+        FitsChan fc2 = new FitsChan();
+        fc2.putFits("ABCDE\u00e9 = 2", false);
+        fc2.setCard(5);
+        assertEquals(padTo80("ABCDE   =                    2"), fc2.findFits("%f", false));
+        assertEquals(1, fc2.warningTexts().size(), fc2.warningTexts().toString());
     }
 
     /**

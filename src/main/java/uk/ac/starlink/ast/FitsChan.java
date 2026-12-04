@@ -1077,7 +1077,13 @@ public class FitsChan extends Channel {
      */
     private String[] splitName(String name, String method) {
         FitsCard.Split split = FitsCard.split(name, method);
-        splitWarnings(name, split.badValue, method);
+        String text = FitsCard.checkFitsName(name);
+        if (text != null) {
+            issueWarning(new FitsWarnings.Warning("badkeyname", text), method);
+        }
+        if (split.badValue) {
+            issueWarning(new FitsWarnings.Warning("badkeyvalue", FitsCard.badValueWarning(name)), method);
+        }
         String com = split.card.value.kind == FitsCard.Kind.COMMENT
                 ? FitsCard.trim(split.card.value.s)
                 : (split.card.comment == null ? "" : split.card.comment);
@@ -1086,24 +1092,18 @@ public class FitsChan extends Channel {
 
     /**
      * A FitsChan holding the cards of header text, one per line, with the first card current, made
-     * as {@link #FitsChan()} makes one. A line that cannot be read as a card (one whose keyword name
-     * holds an '=') is left out; the warnings for illegal keyword names and values are stored as
-     * {@link #putFits} stores them.
+     * as {@link #FitsChan()} makes one. Each line is stored by {@link #putFits}, with its warnings; a
+     * line that cannot be read as a card (one whose keyword name holds an '=') is left out.
      */
     static FitsChan fromHeader(String text) {
         FitsChan fc = new FitsChan();
         for (String line : FitsCardList.lines(text)) {
-            FitsCard.Split split;
             try {
-                split = FitsCard.split(line);
+                FitsCard.split(line);
             } catch (AstException e) {
                 continue;
             }
-            fc.cardList.setPosition(Integer.MAX_VALUE);
-            fc.splitWarnings(line, split.badValue, "astPutFits");
-            // The setter PutFits hands the card to splits its keyword name again and warns again.
-            fc.splitWarnings(line, false, "astPutFits");
-            fc.cardList.push(split.card);
+            fc.putFits(line, false);
         }
         fc.cardList.clearCard();
         return fc;
@@ -1155,14 +1155,12 @@ public class FitsChan extends Channel {
         FitsCard.Split split = FitsCard.split(card);
         splitWarnings(card, split.badValue, "astPutFits");
         if (split.card.value.kind == FitsCard.Kind.COMMENT) {
-            // PutFits hands a commentary card to SetFitsCom.
-            int nul = card.indexOf('\0');
-            String text = nul < 0 ? card : card.substring(0, nul);
-            String name = text.length() > FitsCard.FITS_NAME_LEN ? text.substring(0, FitsCard.FITS_NAME_LEN) : text;
-            setFitsCom(name, split.card.value.s, overwrite, false);
+            // PutFits hands a commentary card to SetFitsCom with the keyword name it split, which
+            // SetFitsCom splits again.
+            setFitsCom(FitsCard.rawKeyword(card), split.card.value.s, overwrite, false);
         } else {
-            // The setter the card is handed to splits its keyword name again, which drops the ASCII
-            // control characters that end it, and warns again of an illegal name.
+            // The setter the card is handed to splits its keyword name again, which drops the
+            // non-printing characters that end it, and warns again of an illegal name.
             String name = FitsCard.setterName(card);
             splitWarnings(name, false, "astPutFits");
             storeCard(

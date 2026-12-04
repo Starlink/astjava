@@ -647,32 +647,46 @@ final class FitsCard {
     }
 
     /**
-     * Validates the keyword name of a card (its first 8 columns, in their own case), giving the
-     * text of the {@code badkeyname} warning C's {@code CheckFitsName} gives for an illegal
-     * character, or null for a legal or blank name. An '=' is an error in C, not a warning, so it
-     * gives null here; so does a space, for which C's chain has no branch (fitschan.c:6072-6095).
+     * Validates the keyword name of a card, giving the text of the {@code badkeyname} warning C's
+     * {@code CheckFitsName} gives for an illegal character, or null for a legal or blank name. The
+     * name is the one C's {@code Split} checks: the first 8 columns, in their own case, of the card
+     * without the non-printing characters that end it, then without the white space that ends
+     * them. A column is a byte of the card's UTF-8 form; a character that spans column 8 is kept
+     * whole, as C keeps its first byte. An '=' is an error in C, not a warning, so it gives null
+     * here; so does a space, for which C's chain has no branch (fitschan.c:6072-6095).
      */
-    static String checkFitsName(String rawName) {
-        String name = rawName.length() >= FITS_NAME_LEN ? rawName.substring(0, FITS_NAME_LEN) : rawName;
-        String trimmed = trimEnd(name);
+    static String checkFitsName(String input) {
+        String card = prepare(input).card;
+        int b = 0;
+        int i = 0;
+        while (i < card.length() && b < FITS_NAME_LEN) {
+            int cp = card.codePointAt(i);
+            b += utf8Length(cp);
+            i += Character.charCount(cp);
+        }
+        String trimmed = trimEnd(card.substring(0, i));
         if (trimmed.isEmpty()) {
             return null;
         }
-        for (int k = 0; k < trimmed.length(); k++) {
-            char c = trimmed.charAt(k);
-            if (!isFitsNameChar(c)) {
+        // A character outside the Basic Multilingual Plane is named whole, not by its first char.
+        int k = 0;
+        while (k < trimmed.length()) {
+            int c = trimmed.codePointAt(k);
+            if (c >= Character.MIN_SUPPLEMENTARY_CODE_POINT || !isFitsNameChar((char) c)) {
                 if (c == '=') {
                     return null;
                 }
                 if (c < ' ') {
                     return "The FITS keyword name ('" + trimmed
-                            + "') contains an illegal non-printing character (ascii value " + (int) c + ").";
+                            + "') contains an illegal non-printing character (ascii value " + c + ").";
                 }
                 if (c > ' ') {
-                    return "The FITS keyword name ('" + trimmed + "') contains an illegal character ('" + c + "').";
+                    return "The FITS keyword name ('" + trimmed + "') contains an illegal character ('"
+                            + new String(Character.toChars(c)) + "').";
                 }
                 return null;
             }
+            k += Character.charCount(c);
         }
         return null;
     }
@@ -807,16 +821,16 @@ final class FitsCard {
     }
 
     /**
-     * The keyword name the setter a card is handed to reads from it, in its own case: C's {@code
-     * SetFits<X>} gives the name {@link #split} takes ({@link #rawKeyword}) to {@code Split} again,
-     * which drops the non-printing characters that end it and then the white space. The ASCII
-     * control characters are dropped, as C drops them; a character outside ASCII is kept, as the
-     * Rust port keeps it (C drops its bytes too).
+     * The keyword name the setter a value card is handed to reads from it, in its own case: C's
+     * {@code SetFits<X>} gives the name {@link #split} takes ({@link #rawKeyword}) to {@code Split}
+     * again, which drops the non-printing characters that end it and then the white space. C's
+     * {@code isprint} takes the ASCII control characters and each byte of a character outside
+     * ASCII to be non-printing, so each of those is dropped.
      */
     static String setterName(String card) {
         String name = rawKeyword(card);
         int n = name.length();
-        while (n > 0 && (name.charAt(n - 1) < ' ' || name.charAt(n - 1) == 0x7f)) {
+        while (n > 0 && (name.charAt(n - 1) < ' ' || name.charAt(n - 1) > '~')) {
             n--;
         }
         return trimEnd(name.substring(0, n));
