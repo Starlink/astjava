@@ -1,6 +1,6 @@
 # Differences between the C library and the Rust port
 
-The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `3d3f255f`).
+The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `51123135`, the commit the Rust port pins at `c767069a`).
 Porting class by class, with the C source as the final reference, turns up places where the Rust port does not behave as C does.
 This document records each one, so that the Rust port can be brought into line with C, and so that the Java and Rust ports stay in agreement.
 
@@ -18,6 +18,61 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: the code does the same as C, but the doc comment of `fitschan/format.rs` `encode_float` says it returns `None` for an infinity or a NaN.
 - Java: as C; `FitsFormat.encodeFloat` documents it.
 
+### A Format whose field width or precision makes the result too long
+
+- C: `AxisFormat` (axis.c) formats a value into a 128-character buffer with `snprintf`, which works out the length of the whole result however long it is, and then reports AST__FMTER, "Internal buffer overflow while formatting a coordinate value of 0.5 - result exceeds 127 characters." and "The format string was ...".
+  A field width or precision an `int` cannot hold makes `snprintf` fail, and C reports AST__FMTER with the reason `strerror` gives.
+- Rust: refuses a conversion whose field width or precision alone makes the result too long before making any of it, with C's message, and gives its own reason, "the field width or precision is too large for an int", for a width or precision past `INT_MAX`; a `%g` precision above 800, more digits than any `double` has, is taken as 800, which gives the same result (`000419ef`).
+- Java: as Rust (`CFormat`, `AxisFormat.formatValue`; `SizeLimitsTest`).
+
+### The Format of an axis value
+
+- C: at `3d3f255f` `AxisFormat` (axis.c) gave the Format to `sprintf` as it stood, so a Format of `%s` read a string from wherever the bits of the value pointed and one of `%n` wrote there, and the Format can come from a dump.
+  Since `b6d4e160` `ParseAxisFormat` refuses with AST__FMTER ("astFormat: The Format string "%s" cannot be used to format an axis value", and then the rule it breaks) a Format with more than one conversion, or one whose code is not a floating point or integer one (`eEfFgGaAdiuoxXc`, an `l` allowed before a floating point code), or whose field width or precision is not given as digits (`ValidAxisFormat`); text and `%%` are allowed around the conversion.
+- Rust: as C.
+- Java: as C (`AxisFormat.validAxisFormat`; `FieldsCTest.formats` and `FrameCorruptInputTest.formatAttribute`, against `src/test/resources/probes/frame_checks_probe.c`).
+  The `'` flag, which groups digits by the locale and in C's groups none, is accepted, and changes nothing.
+
+### `%a` and `%A` Formats
+
+- C: accepts `%a` and `%A` in an axis Format since `b6d4e160`, and formats them with the C library, whose result C11 leaves partly to the library: the macOS library rounds a tie down.
+- Rust: writes them as C11 requires and, where C11 leaves a choice, as the macOS library does, except that a tie is rounded to even (`d4b1c352`; quirks entry "A `%a` Format gives different text on different platforms").
+- Java: as Rust (`CFormat.formatHex`; `CFormatHexTest`, the Rust port's 224 cases of the macOS library's results).
+
+### An axis value that is not finite
+
+- C: formats an infinite value as text such as `inf:00:00.1` on a sky axis and `INF` with a plain axis's default `%1.7G`, and gives `<bad>` only for `AST__BAD`.
+- Rust: formats any value that is not finite as `<bad>`, on every axis (quirks entry "SkyAxis formats an infinite value as `inf:00:00.1`").
+- Java: as Rust (`Axis.axisFormat`, `SkyAxis.dhmsFormat`, `TimeFrame.format`).
+
+### Escape sequences in a value read as a string
+
+- C: `astGetC` passes every value through `astStripEscapes` (plot.c) unless escapes are turned on with `astEscapes`, which this library never does: a value with a graphical escape sequence (`%^50+`, `%+`, `%%` and the others) loses them, and is copied into a buffer of 50 characters, so is cut to its first 50. **C quirk.**
+  `astFindEscape` reads the digits of a sequence with `sscanf( "%d%n+" )` and takes any result but zero as a match, so where only white space follows the escape character, and `sscanf` returns `EOF`, the escape character and the next character are taken as a sequence: the Title `ab%^ ` reads as `ab`, and `ab%^ \t` as `ab\t`. **C quirk.**
+- Rust: as C (`attributes::strip_escapes`), except that `find_escape` takes no match where `sscanf` returns `EOF`, so `ab%^ ` reads as it is; text that is not ASCII is cut before a character that would not fit whole in the 50 bytes.
+- Java: as C, the `EOF` case included, and as Rust for text that is not ASCII (`Escapes.strip`, from `AstObject.getC`; `EscapesTest`, `AttrStringsOracleTest`).
+
+### A setting with no value that names a read-only attribute
+
+- C: `SetAttrib` of frame.c and skyframe.c compares the start of a setting with `normunit`, `internalunit`, `islataxis` and `islonaxis`, so a setting without `=` that starts with one of them is AST__NOWRT, "astSet: The setting "normunit" is invalid for a Frame." and "This is a read-only attribute."; any other setting without `=` reaches object.c's AST__BADAT.
+  Each AST__NOWRT error of a setting or a clear is two messages.
+- Rust: as C.
+- Java: as C (`AstObject.checkSettingWithoutValue`; `AttrStringsOracleTest`, whose 47 cases the Rust repository's `attr_strings_probe.c` took from C).
+
+### A Top, Bottom or Direction a SpecFrame or TimeFrame cannot read
+
+- C: SpecFrame's and TimeFrame's `SetAttrib` take `Top`, `Bottom`, `Direction` and other axis names without an index by adding `(1)` and calling the Frame class's `SetAttrib`; a value Frame's cannot read goes to the Axis object, which refuses it, and then through the primary Frame of the axis, the SpecFrame itself, back to SpecFrame's `SetAttrib`, so `astSet( specframe, "Top=x" )` recurses until the stack overflows. **C bug** (`docs/c-library-bugs.md`; the Rust quirks entry "`astSet( specframe, "Top=x" )` recurses until the stack overflows").
+- Rust: stops at the second visit and reports the Axis object's error, "astSet: The attribute setting "top=high" is invalid for a Axis.", as both libraries do for a plain Frame of one axis.
+- Java: as Rust (`Frame.setOneAxisAttrib`; `AttrStringsOracleTest.anUnreadableAxisValueWithoutAnIndexIsAnError`).
+
+### Text C cuts to fit a fixed buffer
+
+- C: since `2d00a457` `astError` formats a message with `vsnprintf` into 1024 characters, so a longer one, such as one quoting a value of thousands of characters from a dump, is cut to 1023; since `ef779057` the FitsChan code copies a string keyword value, an axis Symbol, Domain or Unit, and the CTYPE values it rewrites, with `snprintf` into buffers of fixed size, cutting a longer one; and since `e809b988` `SkySys` cuts the comment of an offset sky axis to 79 characters.
+  Before, each was written with `sprintf` or `strcpy`, beyond the buffer for a long enough text.
+- Rust: keeps each text whole and does not mirror the cuts, which exist only to protect the buffers (quirks entries "An error message is cut to 1023 characters", "FitsChan cuts long strings to the buffers it copies them into" and "The comment for an offset sky axis is cut to 79 characters").
+  The Rust port's quirks file records two more such cuts, "`astGetAllVariants` fails when the joined Domains pass 200 characters" and "Frame classes cut long default Labels, Symbols, Domains and Titles to their buffers", which it does not mirror either; Java joins the names of AllVariants however long (`FrameSetVariantsTest.allVariantsJoinsNamesBeyondCsBuffer`), and keeps a default Label, Symbol, Domain and Title whole (`FrameCorruptInputTest.longDefaultText`), as Rust does.
+- Java: as Rust; a card is still cut at column 80, as in C, and `HardeningOracleTest` compares the two messages C cut (`CUT_BY_C`) as C's text followed by the rest of Java's.
+
 ## Channel and native serialisation
 
 ### KeyMap entries are dumped in signed rather than unsigned key order
@@ -29,8 +84,9 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### KeyMap iteration order with `SortBy` unset
 
 - C: `astMapKey` returns keys in hash-table order, and the dumped `MapSz` depends on the history of insertions.
+  The loader makes the table the size the dump's `MapSz` gives, no larger since `8c542c65` than 131072 (`MAX_LOAD_TABLE_SIZE`), and adds the keys to it; it does not size the table from SizeGuess.
 - Rust: keys come back in `KeyCmp` order and `MapSz` is computed from the key set.
-- Java: as Rust; dumps still match C.
+- Java: as Rust, except that the `MapSz` of a KeyMap read from a dump is worked out from the size its table started with, as C's loader makes it, rather than from SizeGuess; dumps still match C.
 
 ### `astWarnings` stores each warning with comment `" "`
 
@@ -47,7 +103,7 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### A failed load at the top level loses C's context message
 
 - C: adds "Error while reading a X from a Channel." to the error.
-- Rust: omits it.
+- Rust: omitted it before `6ccd412a`; adds it now, as C does.
 - Java: as C.
 
 ### Full dumps omit `RefCnt` and `Nobj`
@@ -58,18 +114,95 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### A string where a dump expects a number
 
-- C: `ReadDouble`, `ReadInt` and `ReadInt64` scan the text of the value with `sscanf`, which must read all of it, and raise AST__BADIN when it cannot; `ReadDouble` also raises it for a value that is not finite (`channel.c:3049-3063`, `channel.c:3168-3173`).
+- C: `ReadDouble`, `ReadInt` and `ReadInt64` scan the text of the value with `sscanf`, which must read all of it, and raise AST__BADIN when it cannot; `ReadDouble` also raises it for a value that is not finite (`channel.c` `ReadDouble`, `ReadInt`).
+  An integer beyond the range of an `int` (or of a 64-bit integer, for `ReadInt64`) is AST__BADIN too since `57a16d1a` (`astChanStr2Int`, `astChanStr2Int64`), where at `3d3f255f` the result of `sscanf` was undefined (the library on macOS kept the low 32 bits).
   The loader fails with the stream read only to the end of its class's part, so the next read starts there.
-- Rust: `serial/node.rs` `get_double` and `get_int` give the default for a string and read a NaN or an infinity as it is (`test_channel_read_oracle.rs` excludes `string_for_double` and `string_for_int`).
+- Rust: gave the default for a string and read a NaN or an infinity as it is until `6ccd412a`; as C now.
 - Java: as C.
-  An integer beyond the range of an `int` (or of a `long`, for `ReadInt64`) is AST__BADIN too, where the result of C's `sscanf` is undefined (the pinned library on macOS keeps the low 32 bits).
 
 ### PointSet accuracies and empty PointSets
 
-- **C bug**: `astLoadPointSet` (pointset.c), when the first accuracy item it reads (`AccN`) is for an axis after the first, sets the accuracies of the axes before it to bad only up to the one before last (`i < coord - 1`), leaving that one uninitialised; `Dump` writes it and `Equal` uses it.
-  A PointSet read with `Empty` set holds no values, and `astGetPoints` gives it values it allocates without initialising, which `Equal` compares.
+- C: `astLoadPointSet` (pointset.c), when the first accuracy item it reads (`AccN`) is for an axis after the first, sets the accuracies of the axes before it to bad; at `3d3f255f` it stopped one short (`i < coord - 1`), leaving the one before it uninitialised, which `Dump` wrote and `Equal` used. **C bug**, fixed in `63c9f42f`.
+  A PointSet read with `Empty` set holds no values, and `astGetPoints` gives it values it allocates without initialising, which `Equal` compares. **C bug.**
 - Rust: `read_pointset_node` (`serial/mod.rs`) reads neither the accuracies nor `Empty`, so an empty PointSet reads its `X` items, all bad when there are none, and `write_pointset_node` writes no accuracies.
-- Java: an axis without an accuracy item has none; an empty PointSet is read and written as C writes it, and asking for its values, as `Equal` does, raises AST__INTER (`PointSetTest`).
+- Java: an axis without an accuracy item has none, as in C since `63c9f42f`; an empty PointSet is read and written as C writes it, and asking for its values, as `Equal` does, raises AST__INTER (`PointSetTest`).
+
+### A dump value with unmatched quotes
+
+- C: `Unquote` (channel.c) fails with AST__UNMQT, "Unmatched quotes in input data: <value>.", when a value's quoted string is not closed.
+- Rust: ignored it until `8bec7bfb`; as C now.
+- Java: as C (`NativeStream.unquote`).
+
+### A NUL in a line of a dump
+
+- C: reads each line of a Channel's source as a C string, which ends at its first NUL.
+- Rust: kept the NULs until `29bac25a`; as C now.
+- Java: as C (`Channel.readLine`), so an item whose name is all NULs is a blank line.
+
+### An Object read without its End
+
+- C: `Read` (channel.c) checks that the End of an Object was found only after the class loaders have run, so an error a loader raises from what was read comes before "Unexpected end of input (missing end of X)."
+- Rust: reported the missing End first until `29bac25a`; as C now.
+- Java: as C: the reader reads the whole Object before loading it, so it loads what it read before it reports the missing End (`NativeStream`).
+
+### An IsA or End item whose value is an Object
+
+- C: a line `IsA =` or `End =` reads as an item named `isa` or `end` whose value is an Object, and `ReadClassData` (channel.c), which tests the name before the value, takes it for the keyword and passes its missing class name to `strcmp`, which crashes. **C bug** (the Rust port's `docs/issues/c-library-quirks.md`, "An IsA or End item written as an Object value crashes the reader").
+- Rust: reads the line as the item it is (regression inputs `native_read/isa-item-given-an-object` and `end-item-given-an-object`).
+- Java: as Rust (`NativeStream`); the dump then fails with AST__BADIN, as an Object value must begin with `Begin`.
+
+### A Begin item whose value is an Object
+
+- C: a line `Begin =` reads as an item named `begin` whose value is an Object, so it has no class name; `Read` (channel.c) checks only the name, and passes the missing class name to `astGetLoader` (loader.c), whose `strcmp` crashes. **C bug** (`docs/c-library-bugs.md`, "A Begin item whose value is an Object crashes the reader").
+- Rust: takes the class name to be empty (`serial/native_stream.rs`), so the read fails with AST__OCLUK, as for any class it does not know.
+- Java: as Rust (`NativeStream.read`; `CorruptInputTest.aBeginItemGivenAnObjectNamesNoClass`, with the messages C gives for a class it does not know; the fuzz regression input `native_read/begin-item-given-an-object`).
+
+### An Object no loader reads
+
+- C: loads every nested Object as it reads it, so an error loading one that no loader then reads fails the read, after "Failed to read the "<item>" Object value.".
+- Rust: failed the read only for an Object of a class with no loader until `82310b7e`; as C now.
+- Java: as C (`Channel.load`); an Object of a class this library cannot load is left, as before.
+
+### An unset value beside a set one, and a number read as a string
+
+- C: the reader ignores a value written as a comment (`# Key = value`), so a loader finds a set value of the same name after it, and `astReadString` gives the text of any value that is not an Object, a number included.
+- Rust: as C.
+- Java: as C (`NativeNode.get`, `NativeNode.getStringIfSet`); before, a commented value hid a set one of the same name, and a number was not read as a string, so a dump giving `SoR = 1e-320` or `SideBn = 2147483647` loaded as if the item were absent.
+
+### The class of an Object a loader reads as a component
+
+- C: at `3d3f255f` a loader used whatever Object a dump gave for a component without checking its class: an Object's associated KeyMap, a Frame's Axis objects and FrameSet of variant Mappings, a CmpFrame's components, and the components of the Mappings, Regions and Frames listed in their own entries.
+  Since `a247426e` and `1e1ae0fe` each is checked with `astCheckLoaded` (object.c), AST__LDERR, "astLoad(<class>): The <item> read for a <class> is a <class found>, which is not a <class needed>.", or, for a component the class needs, "The <item> is missing from the <class> read."
+  A component of another class is loaded first, so an error loading it comes first.
+- Rust: as C.
+- Java: as C (`AstObject.checkLoaded`); the associated KeyMap, which this library does not keep, is read, checked and discarded.
+
+### Objects nested deeply in a dump
+
+- C: `Read` (channel.c) reads a nested Object by calling itself, with no limit on the depth, so a dump nested deeply enough overflows the stack; so does a FitsChan's Native encoding, which the same code reads.
+- Rust: refuses an Object nested more than `MAX_NATIVE_NESTING` (130) deep, AST__LDERR, "astRead(<Channel class>): Objects nested more than 130 deep cannot be read." (`7d6c843a`, `23ccdecb`; a FitsChan's Native encoding is read by the same reader since `734d7461`).
+  A port-only limit: C has none.
+- Java: as Rust (`NativeStream.MAX_NATIVE_NESTING`); 130 levels of CmpMap, CmpFrame, CmpRegion, KeyMap, TranMap, SwitchMap and a Region's uncertainty each load on a thread with a 512 KiB stack (`NestingLimitsTest`).
+  A FrameSet nests only through its Frames and Mappings, and a SelectorMap only through its Regions; nested Prisms are not tested, as their Frame is CmpFrames nested as deep, whose dump takes time that grows as about the fourth power of the depth, in C as in Java.
+
+### Counts in a dump that need more values than a dump can name
+
+- C: a name in a dump has at most eight characters, so no dump can name more than 9999999 values (`MXLOADEL`).
+  `astLoadMatrixMap` refuses a full matrix (since `da7d3330`) and `astLoadPointSet` a PointSet (since `63c9f42f`) that claims more, AST__LDERR, but its other loaders size arrays, or loop, as far as a count read from the dump says: a LutMap's `Nlut`, a PolyMap's or ChebyMap's maximum powers and numbers of coefficients, a SplineMap's `NX` and `NY`, a KeyMap entry's `Nel` and a Region's `MeshSz`.
+- Rust: refuses each of those counts that needs more than 9999999 values, AST__LDERR, "<loader>(<class>): <claim>, but a dump cannot hold more than 9999999 values." (`000419ef`).
+  A port-only limit: C has none beyond its own.
+- Java: as Rust (`NativeNode.MXLOADEL`; `SizeLimitsTest`).
+  It finds the items of a large Object through an index, as C's hash table and Rust's `KeyIndex` do, so that the Object loads in time proportional to its size.
+
+### Writing an Object makes its whole description before the text
+
+- C: each class's `Dump` writes its items to the Channel as it makes them (`astWriteInt` and the other `astWrite<type>` functions, channel.c), so a write holds no more than the text it writes; `astToString` keeps that text.
+  Reading the 510-byte dump of a FrameSet of three Frames of 65536 axes, using it as the fuzz targets do and writing it to a string peaks at 470 MB resident in the build of the pin with the default flags, on macOS AArch64.
+- Rust: makes the description of the whole Object, its `Node` tree, before any text; the FrameSet loads in 50 MB and writing it peaks at 2.1 GB, more than its fuzz targets allow, so the dump is among their open findings (`fuzz/open/native_read/three-frames-of-65536-axes-written-back`).
+- Java: as Rust (`NativeNode.of`, then `NativeWriter.render`): the FrameSet takes 15 MB of heap and its description another 0.8 GB, about 25 items and 4 KB for each axis.
+  Using it as the fuzz targets do takes about a second, but needs more heap than 1 GB under the parallel collector, Java 8's default (1.15 GB is enough on JDK 21 on macOS AArch64), and 0.9 GB under G1; the tests run with a heap of 2 GB, the Rust port's bound, set in `pom.xml`, so the dump is among the inputs `FuzzRegressionTest` replays (`fuzz/regressions/native_read/three-frames-of-65536-axes-written-back` of `src/test/resources`), on every runtime but Java 8.
+  On Java 8, whose parallel collector has an old generation of two thirds of the 2 GB heap, the replay of this input is skipped, and reported as skipped with the reason.
+  Writing as C does would need each class's dump to write to the Channel itself.
 
 ## Mappings
 
@@ -77,6 +210,54 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 - C: `astLoadMapping` keeps it as 0.
 - Rust: reads it as Nin.
+- Java: as C.
+
+### The number of axes of a Mapping or Frame
+
+- C: since `b3a1143b` a Mapping cannot have more than `AST__MXAXES` (65536) inputs or outputs, nor a Frame more axes: `astInitMapping` raises AST__BADNI or AST__BADNO ("This number should not exceed 65536."), `astInitFrame` and `astInitCmpFrame` AST__NAXIN, and `astLoadMapping`, `astLoadFrame` and `astLoadCmpFrame` refuse a dump that describes more ("... read from the dump is invalid - this number should not exceed 65536.").
+  At `3d3f255f` a dump could make a loader allocate for, or loop over, as many as `INT_MAX`.
+- Rust: as C (`9c1ae4a0`).
+- Java: as C (`Mapping.MXAXES`).
+
+### A full MatrixMap of more elements than can be counted or named
+
+- C: since `da7d3330` `astInitMatrixMap` refuses a full matrix of more elements than an `int` can count (AST__TOOBG), and `astLoadMatrixMap` one of more than a dump can name, 9999999, AST__LDERR, with the rows and columns of the MatrixMap as it is used.
+- Rust: as C (`01addba2`); its own limit on the elements of a unit or diagonal MatrixMap was removed in `6752984e`.
+- Java: as C.
+
+### Numbers of inputs and outputs a Mapping's class cannot have
+
+- C: at `3d3f255f` the loaders of UnitMap, ZoomMap, ShiftMap, WinMap, LutMap, TimeMap, GrismMap, PcdMap, SlaMap, DssMap, XphMap, SphMap, SpecMap and UnitNormMap kept the numbers of inputs and outputs the Mapping loader read, which their transformations do not check.
+  Since `4abd31f2` and `6d87f732` each refuses numbers its class cannot have with AST__LDERR (`astCheckLoadedCoords`, mapping.c, "Invalid numbers of inputs (2) and outputs (3) read for a UnitMap - there should be 2 and 2."); a WcsMap must have as many outputs as inputs (`639232d1`) and a SplineMap two of each.
+- Rust: as C.
+- Java: as C; an SphMap's own check, AST__BADIN, which C did not have, is replaced by C's.
+
+### The axes of a WcsMap read from a dump
+
+- C: at `3d3f255f` `astLoadWcsMap` stored the `WcsAx<n>` values without checking them.
+  Since `639232d1` the axes of a WcsMap with a projection are checked as the constructor checks them (`CheckAxes`, wcsmap.c, AST__WCSAX, naming `astLoadWcsMap`), after the numbers of inputs and outputs are checked to be the same (AST__LDERR); a value that is not a valid axis numbered from 1 becomes -1, so that the subtraction cannot overflow.
+  The axes of a WcsMap with no projection are not checked, and are written back as read.
+- Rust: as C.
+- Java: as C; before, it checked them as the constructor does, naming `astInitWcsMap`, and gave a WcsMap with no projection the axes 1 and 2.
+
+### Projection parameters of a WcsMap axis outside it
+
+- C: a WcsMap with no projection keeps the axes its dump gives, so a WcsMap of one axis has its latitude axis, the second by default, outside it, and a parameter read for its first axis makes `InitPrjPrm` (wcsmap.c) read the number of parameters of the latitude axis from beyond its array. **C bug** (`docs/c-library-bugs.md`, "A WcsMap with no projection whose latitude axis lies outside it reads past its parameters").
+- Rust: finds no parameters for an axis outside the WcsMap (`get_pv`).
+- Java: as Rust (`WcsMap.axisPV`; `WcsMapTest.aWcsMapWithNoProjectionAndItsLatitudeAxisOutsideIt`; the fuzz regression input `native_read/wcsmap-of-a-bad-type-with-one-axis-and-a-parameter`); a WcsMap with no projection is the identity, so its parameters change no result.
+
+### The powers and counts of a PolyMap read from a dump
+
+- C: at `3d3f255f` `astLoadPolyMap` sized arrays from the maximum powers and numbers of coefficients it read, and stored each coefficient's powers, without checking them.
+  Since `2ae11f85` a negative maximum power or number of coefficients is AST__LDERR, and a power outside 0 to its axis's maximum AST__BADPW, before the transformation can index beyond its arrays; a ChebyMap is loaded by the same code.
+- Rust: as C.
+- Java: as C; before, it took a negative count or power as zero.
+
+### The constants a PermMap read from a dump refers to
+
+- C: at `3d3f255f` `astLoadPermMap` stored the permutations without checking the constants they refer to.
+  Since `c6932471` a reference to a constant beyond those read, when any are, is AST__LDERR ("The PermMap read refers to constant number 2, but the number of constants is 1."), as is a reference of `INT_MIN`, whose number cannot be found by negating it, and a count of more than 99999 constants, more than a dump can name (`MXLOADCON`); a PermMap with no constants can still refer to them, each being AST__BAD.
+- Rust: as C.
 - Java: as C.
 
 ### Argument-length errors from the transform functions
@@ -94,72 +275,80 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### Infinite input coordinates
 
 - C: tests only for `AST__BAD`, so an infinite input propagates through ZoomMap, ShiftMap and the other arithmetic Mappings.
-- Rust: treats any non-finite input as bad.
-- Java: as Rust, by the plan's rule for bad values; this is a difference from C in both ports, for infinite inputs only.
+  The geometry functions of frame.c, skyframe.c and cmpframe.c (axis distance, offset and norm, `astDistance`, `astAngle`, `astAxAngle`, `astOffset`, `astOffset2`, `astIntersect`, `astResolve`, `astNorm`, the line functions, `astNormBox` and `astFrameGrid`) do the same, so an infinite coordinate is a number there, and so is the NaN arithmetic on it gives.
+- Rust: treats any non-finite input to a transformation as bad; since `0573fd06` its Frame geometry tests only for `AST__BAD`, as C does.
+- Java: as Rust: a transformation takes a non-finite input as bad, by the plan's rule for bad values, a difference from C in both ports, for infinite inputs only; Frame geometry tests only for `AST__BAD` (`Mapping.isCBad`; `FrameInfinityTest`, whose values are those of `src/test/resources/probes/frame_checks_probe.c`).
+  Formatting gives `<bad>` for a value that is not finite, as Rust's does ("An axis value that is not finite").
 
 ### PermMap with a null forward permutation and more outputs than inputs
 
-- C: `PERMVAL` gives the surplus outputs the first constant when there are constants.
+- C: since `e7cb7d95`, `PERMVAL` gives the number of inputs for the surplus outputs, which is neither an input nor a constant, so they are bad, constants or not; before, it gave -1, the first constant.
 - Rust: gives them AST__BAD.
 - Java: as C.
 
+### `astRate` at a position near zero
+
+- C: since `7de5007a`, `Rate` (`mapping.c`) starts its search for a step at `DBL_MIN` when the fraction of the position it starts from is smaller, as it is for a position below about 1e-301; before, the step was zero, multiplying it by ten never changed it, and the search never ended (a FITS header with a spectral axis and a RESTFRQ of 1e-320 was enough).
+- Rust: as C since `93c9a101` (`rate_near_zero_terminates`).
+- Java: as C (`Rate`, `Double.MIN_NORMAL`; `NumericRateTest.rateNearZeroTerminates`, and the RESTFRQ case of `FitsCorruptInputTest.fitsSurvives`).
+
+### A merge list whose Mappings do not fit together
+
+- C: since `e6141f23` (with `1bb7a75d`, `ce8a892c` and `45e598ba`), `astMapMerge` (`mapping.c`) counts the inputs and outputs of the list it is given (`ListAxes`, with each Mapping's Invert value in the list) and refuses a list in series whose Mappings do not feed one another with AST__INNCO ("astMapMerge(<class>): The Mappings to be merged in series do not fit together; ..."), before any class's merger sees it; after a merger it reports AST__INTER, naming the class, if the list it returns has other numbers of inputs or outputs or, in series, no longer fits.
+  Before, each class's merger read and wrote arrays sized for a list that fits, whatever it was given.
+- Rust: as C since `f6ec7f0f`.
+- Java: as C (`Simplifier.dispatchMapMerge`; `SimplifierTest.aSeriesListThatDoesNotFitIsRefused`, `aMergerThatChangesTheShapeIsAnInternalError`); the guards against such a list that the MatrixMap, WinMap, PermMap and CmpMap merges had are gone, since no such list reaches them.
+
 ### Cancelling TDBTOTCB with TCBTOTDB in a TimeMap
 
-- **C quirk** (found by reading, not observed): `MapMerge` compares three arguments for TDBTOTCB and TCBTOTDB (`timemap.c:2327-2335`), which store two (`timemap.c:1202-1219`) and have only two copied into rows from `astMalloc` (`timemap.c:2180-2182`), so the third comparison reads uninitialised memory or a value another conversion left in the row.
-  The pinned library still cancels the pair in the cases tried, adjacent or made adjacent by earlier removals, since `astSimplify` calls `MapMerge` again with fresh arrays.
+- C: since `8cad1a4f`, `MapMerge` (`timemap.c`) compares the one argument the user supplies; before, it compared three, of which TDBTOTCB and TCBTOTDB store two, so the third comparison read an element its rows did not set.
 - Rust: not compared.
-- Java: compares the two stored arguments.
+- Java: as C.
 
 ### Cancelling a PolyMap with its inverse
 
-- **C bug**: when `MapMerge` cancels a nominated PolyMap with its inverse it annuls the PolyMap before restoring its Invert attribute (`polymap.c` `MapMerge`), so the PolyMap is left with the value the list applied it with, set: simplifying the inverse of a series CmpMap of a PolyMap and an inverted copy of it gives a UnitMap and leaves the copy, which the CmpMap shares, with Invert set to 0 (probe `src/test/resources/probes/polymap_cancel_probe.c`, case `inverted_series`).
+- C: since `78c0f559`, when `MapMerge` (`polymap.c`) cancels a nominated PolyMap with its inverse it sets the PolyMap's Invert attribute back to the value it had before annulling its pointer, as it does for the neighbour; before, the PolyMap was left with the value the list applied it with (probe `src/test/resources/probes/polymap_cancel_probe.c`, case `inverted_series`, now `after p 0 set 1 q 1 set 1`).
+  It sets them back with `astSetInvert`, so an attribute that was unset is left set.
 - Rust: not compared.
-- Java: the simplified Mapping is C's, but Java sets back both PolyMaps' Invert attributes as they were, set or unset, so the copy keeps Invert 1 and neither attribute is left set where it was unset (`PolyMapTest.simplifyingLeavesThePolymapsAsTheyWere`).
-  The hardening PR (Starlink/ast #104, at `1d0714fb`) sets the cancelled PolyMap's attribute back (the probe built against it gives `after p 0 set 1 q 1 set 1` for `inverted_series`), leaving it set; the SplineMap and DssMap merges still do not (`docs/c-library-bugs.md`, "Simplifying a CmpMap changes the Invert attribute of a component it holds").
+- Java: as C for the simplified Mapping and the values, but Java sets back both PolyMaps' Invert attributes as they were, set or unset, so neither attribute is left set where it was unset (`PolyMapTest.simplifyingLeavesThePolymapsAsTheyWere`); the two differ only in what `test("Invert")` gives afterwards.
 
 ### Cancelling WcsMaps whose projection parameters differ
 
-- **C quirk**: `CanMerge` compares the first WcsMap's number of parameters with itself (`wcsmap.c:914`), so only the parameters the first WcsMap holds are compared: an AZP WcsMap with no parameters followed by the inverse of an AZP WcsMap with `PV2_1 = 0.5` simplifies to a UnitMap, although the pair maps (0.1, 1.2) to (0.1, 1.1914111091742374); the other order does not merge.
-  Confirmed with the pinned library.
-- Rust: not compared.
-- Java: as C.
+- C: since `f0230815`, `CanMerge` (`wcsmap.c`) requires the two WcsMaps to hold the same number of parameters on each axis, as well as equal parameters; before, it compared the first WcsMap's count with itself, so an AZP WcsMap with no parameters followed by the inverse of one with `PV2_1 = 0.5` simplified to a UnitMap.
+  A parameter set and then cleared leaves the count as it was, so such a WcsMap does not cancel with one that never had the parameter until it is written and read back.
+- Rust: as C since `34bc473f`.
+- Java: as C (`WcsMapTest.aWcsMapDoesNotCancelWithAnInverseHavingParametersItLacks`, `wcsmapsWithDifferentParameterCountsDoNotMerge`).
 
 ### Swapping a PermMap past a WcsMap
 
-- **C quirk**: `WcsPerm` keeps the PermMap through `astClone` but stores its own Invert attribute rather than the value the list applies it with (`wcsmap.c:4726` and `4744`): the inverse of a series CmpMap of a PermMap from 2 to 3 axes (with a constant 5) and `WcsMap(3, TAN, 1, 2)`, which has 3 inputs and 2 outputs, simplifies to a series CmpMap of the inverted WcsMap and the PermMap from 2 to 3 axes, which has 2 inputs and 3 outputs.
-  Confirmed with the pinned library.
+- C: since `f0230815`, `WcsPerm` (`wcsmap.c`) applies a PermMap it keeps with the Invert value the list applied it with; before, it gave it its own Invert attribute, so the inverse of a series CmpMap of a PermMap from 2 to 3 axes and `WcsMap(3, TAN, 1, 2)` simplified to a Mapping of 2 inputs and 3 outputs where the CmpMap has 3 and 2.
 - Rust: not compared.
-- Java: as C.
+- Java: as C (`WcsMapTest.aPermMapSwappedPastAWcsMapKeepsTheListsInvert`).
 
 ### Swapping a parallel CmpMap with a PermMap whose blocks are constant
 
-- **C quirk**: when CmpMap's `MapMerge` swaps a parallel CmpMap with the PermMap before it and both of the PermMap's blocks give constants, three things go wrong (all confirmed with the pinned library; PR #104 fixes them in `f8c7723e`, which leaves such a PermMap where it is):
-  - It writes past the end of the constants array (`cmpmap.c:2243`, allocated at `2176`): a series of `PermMap(3, inperm = [-1, -2, -3], 3, outperm = [-4, -5, -6], 6 constants)` and a parallel CmpMap of a TAN WcsMap and `ZoomMap(1, 3)` gives a heap-buffer-overflow.
-  - With fewer unit axes than the second block's outputs, the overlapping writes at `cmpmap.c:2183-2201` and `2224-2236` leave entries of the new input permutation uninitialised, which `astStore` then reads (the same PermMap before a parallel CmpMap of `ZoomMap(1, 3)` and a TAN WcsMap).
-  - Only the first component is replaced by a UnitMap (`cmpmap.c:2255-2259`), so the second component's inverse is applied to the PermMap's inverse constants: with `PermMap(4, [-1 .. -4], 4, [-5 .. -8], constants 0.1 .. 0.8)` before a parallel CmpMap of TAN and SIN WcsMaps, the inverse of (0.01, 0.02, 0.03, 0.04) is (0.1, 0.2, 0.3, 0.4) before simplification and (2.677945044588987, 1.3452829208967654, 0.3, 0.4) after.
-- Rust: swaps by its own pairwise code; not compared.
-- Java: as C for the changed inverse; makes room for every constant where C overflows, and leaves the uninitialised entries 0.
+- C: since `f8c7723e`, `MapMerge` (`cmpmap.c`) swaps a parallel CmpMap with the PermMap before it only when the PermMap has as many inputs and outputs as the CmpMap has inputs, not both of its blocks are constant, and the inverse gives each input that would otherwise feed a constant block a constant or bad value; it reads the components' numbers of axes with the Invert values the CmpMap applies them with, reversed if the list applies the CmpMap inverted.
+  Before, a PermMap whose blocks were both constant was swapped, writing past the constants array, leaving permutation entries uninitialised and changing the inverse transformation, and an input copied from an output was an internal error.
+- Rust: as C since `6d57f0f7`.
+- Java: as C (`MapMergeCTest`, the cases of C's `test_permmap_parallel`; `SimplifierTest.aPermMapOfConstantsKeepsItsInverseBesideTwoWcsMaps`).
 
 ### Simplifying a PermMap with no forward permutation and constants
 
-- **C quirk**: `MapMerge` reads each PermMap's forward permutation with the number of outputs as its limit (`maxperm = astGetNout( map )`, `permmap.c:1030` and `1222`), where `Transform` uses the number of inputs, so simplifying can change the transformation.
-  A series CmpMap of `PermMap(nin = 1, inperm = [-1], nout = 2, outperm = NULL, constant = [9])` and a PermMap swapping two axes maps 5 to (9, 5); simplified, it is a PermMap with `Out1 = 0` mapping 5 to (bad, 5).
-  Confirmed with the pinned library; PR #104 fixes it in `e7cb7d95`, which also gives an output with no input a bad value rather than the first constant, so the CmpMap maps 5 to (bad, 5) before and after simplification.
+- C: since `e7cb7d95`, `MapMerge` (`permmap.c`) reads each Mapping's null permutation with the number of coordinates its values refer to in the direction the run applies it, and an output with no input is bad, so a series CmpMap of `PermMap(nin = 1, inperm = [-1], nout = 2, outperm = NULL, constant = [9])` and a PermMap swapping two axes maps 5 to (bad, 5) before and after simplification; before, it read with the number of outputs whatever the direction, and the CmpMap mapped 5 to (9, 5) before simplification and (bad, 5) after.
 - Rust: merges PermMaps pair by pair, not through C's `MapMerge`; not compared.
-- Java: as C.
+- Java: as C (`MapMergeCTest`, the cases of C's `test_permmap`).
 
 ### Simplifying a PermMap whose stored permutation is null
 
-- **C quirk**: `MapMerge` compares the permutations it rebuilds with `permmap->inperm` and `permmap->outperm` without checking for a null array (`permmap.c:1389` and `1398`), so simplifying `PermMap(nin = 2, inperm = NULL, nout = 1, outperm = [-1], constant = [9])` dereferences a null pointer (SEGV in the pinned library; PR #104 fixes it in `e7cb7d95`).
+- C: since `e7cb7d95`, `MapMerge` (`permmap.c`) compares a new permutation with the one the PermMap holds only if it holds one; before, it dereferenced a null array, so simplifying `PermMap(nin = 2, inperm = NULL, nout = 1, outperm = [-1], constant = [9])` crashed.
 - Rust: merges PermMaps pair by pair, not through C's `MapMerge`; not compared.
-- Java: reads a null array as `MapMerge` reads one elsewhere (through `PERMVAL`), so the PermMap is found already simple and returned as it is.
+- Java: as C.
 
 ### Simplifying an inverted PermMap with more inputs than outputs
 
-- **C quirk**: `NullPerm` loops to `astGetNout( this )` and `astGetNin( this )` in the PermMap's current orientation over the stored arrays (`permmap.c:1772-1774` and `1794`), so for an inverted PermMap whose stored inputs outnumber its outputs it reads past the end of `outperm`.
-  Simplifying an inverted series CmpMap of an inverted `PermMap(inperm = [1, 2, 0], outperm = [1, 2])` and a 3-axis ZoomMap gives a heap-buffer-overflow in the pinned library; PR #104 fixes it in `e7cb7d95`.
+- C: since `e7cb7d95`, `NullPerm` (`permmap.c`) checks each permutation over the length it was stored with, whatever the Invert attribute; before, it used the numbers of inputs and outputs the PermMap reports, so for an inverted PermMap with more inputs than outputs it read past the end of `outperm`.
 - Rust: merges PermMaps pair by pair, not through C's `MapMerge`; not compared.
-- Java: treats an element beyond the stored array as -1, as C's own `SAFE_PERMVAL` does, which gives a simplification that keeps the transformation.
+- Java: as C.
 
 ### MatrixMap rotation and multiplication
 
@@ -169,26 +358,35 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### A unit or non-square diagonal MatrixMap beside a WinMap
 
-- **C quirk**: `WinDiagMat` returns the WinMap itself for a unit MatrixMap, in series and in parallel alike (`winmap.c:2697-2699`), and treats a non-square diagonal MatrixMap as square, so simplifying changes the Mapping's numbers of axes or its transformation; confirmed with the pinned library:
-  - a parallel CmpMap of `ShiftMap([3])` and a 2-axis unit MatrixMap, with 3 inputs and outputs, simplifies to the 1-axis ShiftMap;
-  - the inverse of a series CmpMap of a 2-axis unit MatrixMap and a WinMap simplifies to the WinMap applied forward, so (1, 2) maps to (7, 7) instead of (-2, 0.333);
-  - a diagonal `MatrixMap(2, 3)` beside a WinMap of 3 axes gives a WinMap of 3 inputs for a Mapping of 2.
-  The Mappings left by these changes can make C's later merges read or write past their arrays (`winmap.c:1352`, `2721`, WinWin, WinPerm, `MatWin2`, `cmpmap.c:1895`, `permmap.c`).
-- Rust: not compared.
-- Java: as C for the changes themselves; where C's later merges would read or write past an array, because the Mappings of the list do not fit together as C's code assumes, Java does not make that merge, so the transformation is kept.
+- C: since `b9cf680b`, a WinMap merges with a neighbouring MatrixMap only if it is unit or diagonal, square, and the matrix it applies in the list has no bad element (`IsSquareDiagonal`, `winmap.c`), and `WinDiagMat` takes a unit matrix as a diagonal of ones, so the merged WinMap has the axes of both Mappings in parallel and the WinMap's direction in series; a MatrixMap merges with a WinMap only if it is diagonal and square (`matrixmap.c` `MapMerge`).
+  Before, `WinDiagMat` returned the WinMap itself for a unit MatrixMap and treated a non-square diagonal MatrixMap as square, changing the Mapping's numbers of axes or its transformation.
+- Rust: as C since `bedbbe25`.
+- Java: as C (`MapMergeCTest`, the cases of C's `test_winmap`).
 
-### A non-square diagonal MatrixMap merged with a WinMap by the MatrixMap
+### MatrixMap merges and swaps that need an undefined matrix
 
-- **C quirk**: `MatWin2` builds a WinMap of the MatrixMap's number of rows or columns to replace the pair and, with the WinMap first, reads the scale terms past that number (found by reading).
-- Rust: not compared.
-- Java: does not merge a MatrixMap with a WinMap unless the MatrixMap is square and as wide as the WinMap.
+- C: since `b9cf680b`, `MapMerge` (`matrixmap.c`) merges a MatrixMap with a neighbour only if the matrix it applies in the list, and a neighbouring MatrixMap's, is defined and has no bad element (`astMtrUsable`), and only if the product has no element that is not finite (`astMtrProduct`); the swaps `MatWin` and `WinMat` report whether they can be made, which needs the WinMap's terms finite and, with the MatrixMap first, a square matrix with an inverse, and, with the WinMap first, a zero shift and a non-zero scale on each axis a MatrixMap with an inverse discards.
+  Before, such a merge or swap reported `AST__MTRML` or `AST__MTRMT`, so a Mapping holding the inverse of a singular matrix could not be simplified, and a swap could change the inverse transformation.
+- Rust: as C since `bedbbe25`.
+- Java: as C (`MapMergeCTest`, the cases of C's `test_matrixmap` and `test_winmap`; `SimplifyTrnndOracleTest`).
 
 ### Simplifying a full MatrixMap whose off-diagonal elements are zero
 
-- **C quirk**: `MapMerge` replaces a full MatrixMap whose off-diagonal elements are all zero with a diagonal MatrixMap built from the stored forward diagonal and applied forward, even when the list applies the MatrixMap inverted (`matrixmap.c:1896-1925`), so simplifying changes its transformation.
-  Only a full matrix that was never compressed reaches this, such as one read from a dump or one with a bad element: a MatrixMap read with `Invert = 1` and diagonal 2 and 4 maps (1, 1) to (0.5, 0.25) before simplification and to (2, 4) after.
+- C: since `b9cf680b`, `MapMerge` (`matrixmap.c`) replaces a full MatrixMap whose off-diagonal elements are all zero, and whose diagonal elements are not all bad, with a diagonal MatrixMap of its forward diagonal applied in the direction the list applied the full one; before, it applied the replacement forward, so a MatrixMap read with `Invert = 1` and diagonal 2 and 4 mapped (1, 1) to (0.5, 0.25) before simplification and to (2, 4) after.
 - Rust: as C.
-- Java: as C.
+- Java: as C (`MapMergeCTest`, "inverted full MatrixMap that is diagonal").
+
+### Two infinite or NaN values compared with `astEQUAL`
+
+- C: since `2d9d4449`, `astEQUAL` finds two identical values, or two NaNs, equal before its tolerance test, which never finds an infinite or NaN value equal to anything, itself included; before, a Mapping holding one was not equal to itself, and a ShiftMap with an infinite shift was simplified for ever, since ShiftMap's merge stops when a step leaves the ShiftMap equal to what it was.
+- Rust: as C since `93c9a101`.
+- Java: as C (`MappingHelpers.astEquals`; `EqualTest.nanAndInfiniteParametersCompareEqual`).
+
+### Simplifying an inverted WinMap with a subnormal scale
+
+- C: an inverted WinMap of scale 1e-320 has an inverse scale too large to represent; followed by a ZoomMap it merges into a WinMap of infinite scale and NaN shift (`WinZoom`, `winmap.c`), which the last step of WinMap's `MapMerge` finds equal to a scale of one by `astEQUAL`, whose tolerance an infinite operand makes infinite, and turns into a ShiftMap of NaN, whose inverse is bad where the original's is not.
+- Rust: departs from C (`compose_linear_terms`, `mappings/winmap.rs`; its quirks entry "Simplifying an inverted WinMap with a subnormal scale gives a ShiftMap of NaN"): a term that is not finite is bad, so the merged WinMap holds bad terms and stays a WinMap, transforming as C's ShiftMap does.
+- Java: as Rust: in the series merges of a WinMap with a WinMap, ZoomMap, ShiftMap or diagonal MatrixMap, a term that is not finite makes the axis bad (`WinMapMerge.badTerm`; `WinMapTest.winmapWithASubnormalScaleBesideAZoommapSimplifies`).
 
 ### Comparing two MatrixMaps changes them
 
@@ -211,9 +409,11 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### A CmpMap, TranMap or RateMap dump with a missing or non-Mapping component
 
-- C: leaves a NULL component.
-- Rust: raises AST__LDERR.
-- Java: as Rust.
+- C: at `3d3f255f` left a NULL component.
+  Since `d5fee31d` each component must be there and be a Mapping, AST__LDERR otherwise (`astCheckLoadedMap`, mapping.c), and the numbers of inputs and outputs must be those the components imply: a CmpMap's in series or in parallel, with the outputs of the first in series matching the inputs of the second; a TranMap's the same for both components; a RateMap's those of its Mapping and one output, with axis indices that select an input and an output of it.
+  A SwitchMap's route and selector Mappings are checked in the same way.
+- Rust: as C.
+- Java: as C (`CmpMap`, `TranMap`, `RateMap`, `SwitchMap` loaders; `LoaderHardeningTest`).
 
 ### `astMapBox` when no good point is found
 
@@ -230,8 +430,9 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### CmpMap `MapSplit`
 
 - C: `MapSplit0` over `astMapList`, then `MapSplit1`/`MapSplit2` applied to every component, with each component temporarily given its recorded Invert (left set afterwards).
-- Rust: a different decomposition, which gives a different structure for nested compounds.
-- Java: as C.
+  `MapSplit2` searches every arrangement of every subset of a component's outputs for one its inverse splits back to the inputs wanted; since `3438acbc`, for a MatrixMap or a WcsMap it tries only the one subset that can work (`astMtrSplitInputs` for a MatrixMap), in the arrangement the search reaches first, so the result is the search's, and a split of one of two coupled axes of many no longer takes time growing faster than the factorial of the number of axes.
+- Rust: as C since `ad32c048`.
+- Java: as C (`CmpMap.mapSplit2`, `MatrixMap.mtrSplitInputs`; `CorruptInputTest.twoCoupledAxesOfManySplitOffTogetherOnly`).
 
 ### WcsMap `MapSplit`
 
@@ -247,15 +448,23 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### WcsMap with unusable projection parameters
 
-- **C quirk**: reports the error only on the first transformation.
-- Rust: reports it on every transformation.
-- Java: as Rust.
+- C: since `a87d1700`, each wcslib set-up routine (`azpset`, `szpset`, `zpnset`, `airset`, `cypset`, `ceaset`, `copset`, `coeset`, `codset`, `cooset` in `wcslib/proj.c`) records itself as done only after the parameters pass, so every transformation reports the error; and wcsmap.c `LongRange` compares the two positions of its cyclic test only when both project.
+  Before, the error was reported only on the first transformation.
+- Rust: reports it on every transformation, and `long_range` follows C.
+- Java: as C (`Prj` runs the set-up once and keeps its status; `WcsMap.lonRange`).
 
 ### PolyMap with all-zero coefficients
 
 - C: the per-output coefficient arrays exist, so the transformation is defined and the IterInverse default follows from it.
 - Rust: treats all-zero coefficients as undefined.
 - Java: as C.
+
+### An iterative inverse for a PolyMap with no forward coefficients
+
+- C: since `857f4a99`, IterInverse defaults to off for a PolyMap created without forward coefficients, and setting it, through the attribute, the constructor's options or a dump, is AST__ATTIN, "astSetIterInverse(PolyMap): Cannot use an iterative inverse because the PolyMap was created without a forward transformation."; the message for unequal numbers of inputs and outputs gains a space after the colon.
+  Before, such a PolyMap offered an iterative inverse, which read the missing coefficient arrays.
+- Rust: as C since `610af2cd`.
+- Java: as C (`PolyMap.getIterInverse`, `PolyMap.setIterInverse`; `PolyMapInvCTest`).
 
 ### Values that are not finite in a PolyMap
 
@@ -283,8 +492,8 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### SlaMap load errors
 
-- C: AST__BADIN with C's messages.
-- Rust: AST__SLAIN.
+- C: AST__BADIN with C's messages; since `744ddab4` the conversion steps are read one at a time, so a missing one is reported before any memory is sized from the count.
+- Rust: as C.
 - Java: as C.
 
 ### SlaMap `J2000H` and `HJ2000` with a bad coordinate
@@ -307,8 +516,8 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### SpecMap load errors
 
-- C: a missing or unknown conversion is AST__BADIN with C's messages (`astLoadSpecMap`).
-- Rust: AST__SPCIN.
+- C: a missing or unknown conversion is AST__BADIN with C's messages (`astLoadSpecMap`); since `744ddab4` the steps are read one at a time, as for an SlaMap and a TimeMap.
+- Rust: as C.
 - Java: as C.
 
 ### The SpecMap axis-count message
@@ -339,7 +548,8 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### The number of entries of a loaded LutMap
 
 - C: `astLoadLutMap` takes 2 entries when the dump has no `Nlut` item.
-- Rust: takes 0.
+  Since `cda35a7b` it refuses fewer than two entries (AST__LUTIN) and an increment of zero (AST__LUTII), as the constructor does, and a table with fewer than two good entries has no inverse whatever the dump says.
+- Rust: as C.
 - Java: as C.
 
 ### A CmpMap comparison changes a shared component's Invert attribute
@@ -357,8 +567,8 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### The status of a MathMap with no outputs
 
 - **C quirk**: `astInitMathMap` reports a bad number of outputs with AST__BADNO and then its second line, "This number should be one or more.", with AST__BADNI, which replaces the status, so a caller sees AST__BADNI (probe `src/test/resources/probes/mathmap_probe.c`, case `count_errors`).
-- Rust: reports AST__BADNO.
-- Java: as C.
+- Rust: reports AST__BADNO, deliberately not mirroring C (its quirks file, "`astInitMathMap` reports AST__BADNI for a bad output count").
+- Java: as Rust, AST__BADNO with C's two messages (`MathMap`; `MathMapTest.countErrorsGiveCsMessages`, `MappingCorruptInputTest.mathMapConstructorCounts`).
 
 ### The messages of a MathMap's errors
 
@@ -400,9 +610,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### A MathMap dump with fewer functions than its outputs or inputs
 
-- C: `astLoadMathMap` reads the counts `Nfwd` and `Ninv` (defaults the numbers of outputs and inputs) and compiles with them; a smaller count reads before the start of the function arrays.
-- Rust: takes a count that is not positive as the default, and refuses a smaller one with AST__INNTF.
-- Java: refuses a count smaller than the number of outputs or inputs with AST__INNTF and the message of `astInitMathMap`, naming `astLoadMathMap`.
+- C: at `3d3f255f` `astLoadMathMap` compiled with the counts `Nfwd` and `Ninv` it read (defaults the numbers of outputs and inputs), and a smaller count read before the start of the function arrays.
+  Since `aa915bed` a count smaller than the number of outputs or inputs is AST__LDERR ("Too few forward transformation functions (n) read for a MathMap - at least m are needed."), and the functions are read one at a time, a missing one being AST__LDERR too.
+- Rust: as C.
+- Java: as C.
 
 ### The precedence of unary operators and `**` in a MathMap
 
@@ -411,13 +622,19 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: the parser follows the code, and its documentation lists `**` above the unary operators.
 - Java: as Rust; MathMap's Javadoc lists `**` above the unary operators, as the code binds them.
 
+### A MathMap expression nested deeply
+
+- C: `EvaluationSort` (mathmap.c) sorts an expression's symbols with a stack of its own and does not recurse, so it compiles an expression nested to any depth.
+- Rust: its parser recurses, and refuses an expression nested more than `MAX_EXPRESSION_NESTING` (100) deep, counting parentheses, function arguments, unary operators and the operands of binary operators that bind more tightly than the one before them, such as the right operands of `**`: AST__MIOPA, "astInitMathMap(MathMap): The expression is nested more than 100 deep." (`7d6c843a`).
+  A port-only limit: C has none.
+- Java: as Rust (`MathMapParser.MAX_EXPRESSION_NESTING`), although its parser, like C's, does not recurse: the nesting Rust counts is the number of symbols other than commas on C's sort stack when a symbol that starts an operand is pushed (`NestingLimitsTest`, for parentheses, `**`, unary minus and nested calls of `sin` and `max`).
+
 ### Comparing two MathMaps
 
-- **C quirk**: `Equal` (mathmap.c) compares the compiled functions of the effective forward and inverse directions, but its loop over a function's opcode array starts at element 0, which holds the number of opcodes, and stops before the last opcode.
-  The last operation of a function is therefore never compared, so `y=x+1` equals `y=x-1` and `y=max(x,1)` equals `y=min(x,1)` (probe `src/test/resources/probes/mathmap_simplify_probe.c`, case `equal`).
-  A number of opcodes equal to the code of an operation that consumes a constant (0, 1, 62 or 63) consumes one as well; for a function of one operation that loads no constant, such as `y=<pi>`, C reads a list of constants that does not exist and crashes.
-- Rust: `equal` compares the function texts and the Invert flags.
-- Java: as C; where C reads past the end of the constants, a constant neither function has matches and one only one function has does not.
+- C: `Equal` (mathmap.c) compares the compiled functions of the effective forward and inverse directions: the numbers of functions and of opcodes, each opcode, and the constant each opcode that loads one consumes, to within `astEQUAL`.
+  Since `f584a552` it compares every opcode; before, its loop started at element 0, which holds the number of opcodes, and stopped before the last, so `y=x+1` equalled `y=x-1`, and for a function of one operation that loads no constant, such as `y=<pi>`, it read a list of constants that does not exist (probe `src/test/resources/probes/mathmap_simplify_probe.c`, case `equal`).
+- Rust: as C since `0ae99bc7`.
+- Java: as C (`MapMergeCTest`, the cases of C's `test_mathmap`; `MathMapTest.equalityComparesCompiledOperations`).
 
 ### Simplifying a CmpMap clears AlSimp on the components it shares
 
@@ -471,6 +688,13 @@ The entries are grouped by area, in the order the Java classes were ported.
   For a Mapping of two inputs the RateMap followed by its inverse becomes a UnitMap of two axes, and the inverse followed by the RateMap a UnitMap of one (probe cases `cancel_two_inputs_upper` and `cancel_two_inputs_lower`).
 - Rust: as C.
 - Java: as C.
+
+### A RateMap used in the direction it does not define
+
+- C: at `3d3f255f` `Transform` (`ratemap.c`) went on after the parent method had reported AST__TRNND for the direction a RateMap does not define, which a SwitchMap asks of its routes without checking: an inverted RateMap read the first axis of an output PointSet that had not been made and crashed, and one not inverted replaced AST__TRNND with AST__INTER.
+  Since `0f11fe09` it does nothing more after the parent method fails, so the caller sees AST__TRNND (`testcorruptinput.c` `test_mappings`).
+- Rust: as C.
+- Java: as C (`Mapping.validateTransformInto` refuses the direction before `RateMap.transformInto` does any work; `MappingCorruptInputTest.aRateMapRouteReportsTheTransformationItDoesNotDefine`, `RateMapTest`).
 
 ### Comparing two ZoomMaps
 
@@ -569,10 +793,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### Loading a SelectorMap
 
-- **C bug**: `astLoadSelectorMap` annuls the first Region's FrameSet pointer after reading the Regions, so a description without `Reg1` fails with AST__OBJIN from `astAnnul` of a null pointer (probe case `load_no_regions`).
+- C: at `3d3f255f` `astLoadSelectorMap` annulled the first Region's FrameSet pointer after reading the Regions, so a description without `Reg1` failed with AST__OBJIN from `astAnnul` of a null pointer. **C bug**, fixed in `d5fee31d`, after which it is AST__LDERR, "No Regions were read for a SelectorMap.", an Object that is not a Region is AST__LDERR, and the numbers of inputs and outputs must be the Regions' axes and one (probe case `load_no_regions`).
   The Regions' Frames are not compared, and a later Region written without its Frame is given the first Region's FrameSet with `astSetRegFS`, which makes a FrameSet of copies of all its Frames, joining a copy of its base Frame, as the Region's base Frame, to a copy of its current Frame, as the Region's current Frame, with a UnitMap; a first Region whose FrameSet holds another Mapping therefore leaves the later Region as it was written (probe case `load_first_region_mapped`, whose first Region's FrameSet holds a MathMap).
-- Rust: gives a later Region two copies of the first Region's current Frame, joined by a UnitMap, so only the base Frame differs from C's; it rebuilds the SelectorMap through its builder, so Regions in different Frames are AST__LDERR, and it refuses a description without Regions with AST__LDERR.
-- Java: as C, except that a description without Regions is AST__LDERR, and a component that is not a Region is AST__LDERR.
+- Rust: gives a later Region two copies of the first Region's current Frame, joined by a UnitMap, so only the base Frame differs from C's; it rebuilds the SelectorMap through its builder, so Regions in different Frames are AST__LDERR.
+- Java: as C.
 
 ### The messages of SelectorMap's constructor
 
@@ -634,6 +858,13 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust (found by reading): `DssMap::try_merge` takes the formula from the DssMap's Invert value alone, and `default_map_merge` offers it the neighbour on either side, so a WinMap after a DssMap applied forward, or before one applied inverted, is folded in as if it were on the other side.
 - Java: as C.
 
+### DssMap positions the plate cannot show, and plate values the DSS keywords cannot hold
+
+- C: at `3d3f255f` `platepix` (`dssmap.c`) gave a sky position 90 degrees or more from the plate centre the pixel position of the point on the opposite side of the sky, both directions of `Transform` gave values that were not finite for a position the plate solution cannot evaluate (an enormous pixel position, a pixel size of zero), `MapMerge` converted new pixel offsets to an `int` before checking that they fit, and `astLoadDssMap` took any plate centre and pixel offsets.
+  Since `cba0743a` such positions are bad, a WinMap whose shift would give pixel offsets of `INT_MAX - 1` or more in magnitude does not merge, and the loader refuses a plate centre or pixel offsets too large for the integer DSS FITS keywords with AST__LDERR, "astLoad(DssMap): The plate centre or pixel offsets read for a DssMap are too large to be stored in the DSS FITS keywords." (`testdssmap.c`; probe `src/test/resources/probes/dssmap_probe.c`, whose far-side cases are now bad).
+- Rust: as C (`d092b226`; quirks entry "RESOLVED (upstream cba0743a): DssMap's inverse gives a far-side sky position a pixel position").
+- Java: as C (`DssMap.platepix`, `DssMap.transformInto`, `DssMap.mergeWinMap` and the loader; `DssMapCTest`, `DssMapTest`, `HardeningOracleTest` cases `testdssmap#6` to `#9`).
+
 ### A DssMap merge leaves the WinMap's Invert attribute changed
 
 - **C bug**: `MapMerge` (`dssmap.c`) sets the WinMap's Invert attribute to the value the list applies it with, and restores it only when the two do not merge, since it annuls the WinMap's pointer before the restore when they do.
@@ -649,11 +880,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### Loading a NormMap or UnitNormMap whose numbers of inputs and outputs do not fit
 
-- C: `astLoadNormMap` stores the Frame item and the Nin and Nout the Mapping loader read, with no check (`normmap.c`); without a Frame, or with an Object that is not a Frame, the transformation fails; with Nin equal to Nout but more than the Frame's axes it transforms, `astNorm` normalising only the Frame's axes, but `MapMerge` replaces a NormMap of a plain Frame, or of a Frame that simplifies, with a Mapping of the Frame's axes, and `MapSplit` picks the Frame's axes by input number; with fewer, `astNorm` reads and writes beyond the values of a point; and with Nin and Nout different, `Transform` copies as many values as a point has (Nin forward, Nout in the inverse) into the outputs, writing beyond them or leaving some unwritten.
-  `astLoadUnitNormMap` refuses only a UnitNormMap of no inputs (AST__LDERR) and stores the Nout it read (`unitnormmap.c`): with Nout less than Nin the forward transformation writes beyond the last output and the inverse reads beyond the last input; with Nout equal to Nin the forward transformation's norm overwrites the last component of the unit vector and the inverse takes that component as the norm; with Nout more than Nin + 1 the forward transformation leaves the outputs between the unit vector and the norm unwritten and the inverse ignores those inputs.
-  The hardening PR (Starlink/ast #104, at `1d0714fb`) refuses all of these when loading.
-- Rust: `NormMap::from_node` refuses a missing Frame and takes its numbers of inputs and outputs from the Frame, ignoring Nin and Nout; `UnitNormMap::from_node` makes the UnitNormMap of Nin centre values, so Nout is ignored, and no inputs is AST__BADSM from its constructor.
-- Java: refuses each with AST__LDERR (no inputs with C's message), so that no NormMap or UnitNormMap whose counts do not fit is made, rather than ignoring the numbers the description gives, as Rust does.
+- C: at `3d3f255f` `astLoadNormMap` stored the Frame item and the Nin and Nout the Mapping loader read, with no check, and `astLoadUnitNormMap` refused only a UnitNormMap of no inputs, so a corrupt dump made Mappings that read and wrote beyond their points.
+  Since `d5fee31d` and `4abd31f2` (as the hardening PR, Starlink/ast #104, did at `1d0714fb`) a NormMap must have a Frame ("The Frame is missing from the NormMap read, or is not a Frame.") and an input and an output for each of its axes, and a UnitNormMap one more output than inputs, each AST__LDERR otherwise, with `astCheckLoadedCoords`'s message.
+- Rust: as C.
+- Java: as C.
 
 ### The tolerance of UnitNormMap's merges
 
@@ -685,18 +915,25 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### Loading an XphMap whose order or numbers of inputs and outputs do not fit
 
-- C: `astLoadXphMap` (`xphmap.c`) stores the Order item and the Nin and Nout the Mapping loader read, with no check, where `astInitXphMap` refuses an order outside 0 to `AST__MXORDHPX` (27); `Transform` shifts 1 by the order, which is undefined for a negative order or one of 31 or more, and multiplies the result by up to 9 in an `int`, which overflows from order 28; it reads two inputs and writes two outputs, reading beyond the inputs of an XphMap of one input and leaving the third output of one of three unwritten.
-  The hardening PR (Starlink/ast #104, at `1d0714fb`) refuses all of these when loading, with AST__LDERR.
-- Rust: `XphMap::from_node` takes the order as a `u32`, so a negative order becomes a large one and the shift overflows, and ignores Nin and Nout, making an XphMap of two inputs and two outputs.
-- Java: refuses each with AST__LDERR, with the hardening PR's messages, after the pinned C's check of the Type item (AST__OPT for an unknown name), where the hardening PR checks the order before reading the Type (`XphMapTest`).
+- C: at `3d3f255f` `astLoadXphMap` (`xphmap.c`) stored the Order item and the Nin and Nout the Mapping loader read, with no check, where `astInitXphMap` refuses an order outside 0 to `AST__MXORDHPX` (27); `Transform` shifts 1 by the order, which is undefined for a negative order or one of 31 or more, and multiplies the result by up to 9 in an `int`, which overflows from order 28; it reads two inputs and writes two outputs, reading beyond the inputs of an XphMap of one input and leaving the third output of one of three unwritten.
+  Since `7f917006` and `4abd31f2`, as the hardening PR (Starlink/ast #104, at `1d0714fb`) did, it refuses such an order, and numbers of inputs and outputs other than two, with AST__LDERR, checking the order before it reads the Type item and the numbers of inputs and outputs after it, so a dump whose Order and Type are both unusable gives the order's error (probe `src/test/resources/probes/xphmap_probe.c`, case `order_and_type_unusable`).
+- Rust: refuses each with C's messages since `d092b226`, but checks the numbers of inputs and outputs, then the Type item, before the order.
+- Java: as C (`XphMap`; `XphMapTest.probeOrderAndTypeUnusable`, `XphMapCTest.anOrderOutOfRangeIsRefused`).
 
 ### XphMap positions far from the grid
 
-- C: `Transform` (`xphmap.c`) converts each position's grid indices, `ceil( x - 1.5 )` and the like, to `int`, which is undefined beyond the range of an `int`, and forms their sums and differences in `int`; a NaN input, which is not `AST__BAD`, is converted in the same way.
-  On AArch64 the conversion saturates, so (3e9, 5e9), in the north-polar gore 3 of an XPHN XphMap, has two equal indices and transforms to (4999999998, -2999999989), with the library built with or without optimisation.
-  The hardening PR (Starlink/ast #104, at `1d0714fb`) holds the indices in doubles, rounding the facet indices towards zero with `trunc`, which gives the same result for every position within range of an `int`.
-- Rust: holds the indices in `i64`, converted with Rust's saturating `as`, and treats a NaN or infinite input as bad.
-- Java: holds the indices in doubles as the hardening PR does, so (3e9, 5e9) is bad, and treats a NaN or infinite input as bad, as for every Mapping (`XphMapTest`).
+- C: at `3d3f255f` `Transform` (`xphmap.c`) converted each position's grid indices, `ceil( x - 1.5 )` and the like, to `int`, which is undefined beyond the range of an `int`, and formed their sums and differences in `int`; a NaN input, which is not `AST__BAD`, was converted in the same way.
+  On AArch64 the conversion saturates, so (3e9, 5e9), in the north-polar gore 3 of an XPHN XphMap, had two equal indices and transformed to (4999999998, -2999999989).
+  Since `7f917006` the indices are held in doubles, and since `65c31510` a position outside the grid, or not finite, is in no used cell, so every such position is bad (`testxphmap.c` `check_far_positions`).
+- Rust: as C (`4f27f0a8`), testing for a NaN or infinite input before it looks for a cell.
+- Java: as C and Rust (`XphMap.transformInto`; `XphMapCTest.farPositionsGiveBadValues`, `XphMapTest.aPositionFarFromTheGridIsBad`).
+
+### The cells of an XphMap grid that hold a position
+
+- C: at `3d3f255f` `Transform` (`xphmap.c`) gave each position to the cell that owns it, a cell owning only its low RA edges, and made it bad if that cell was not used, so a position on the boundary of a used cell whose neighbour on the high RA side is not used (a pole, the meridians between the polar facets of an HPX grid, the edges of the gores of an XPH grid) was bad; a position in the unused copy of a cell of the HPX facet split between the grid's two ends was bad, although sky positions at RA 0 are projected there; the facet index was rounded towards zero, so a position less than a facet left of or below an HPX grid was taken to be in its first facet; and an XPH gore was tested against its sides but not the edge of the grid, so a position beyond the grid in line with a gore was transformed.
+  Since `250d9fc0` and `65c31510` a position is transformed by the used cell that holds it, within the cell or on its boundary, a position within the HPX projection's rounding margin (`AST__HPXTOL`, 1e-12 degrees) of the boundary is on it, a position in an unused copy is moved to the used copy in both directions, the facet index is rounded down, and every position outside the grid is bad (`testxphmap.c`; the `cap_xphmap_02` rows of `simplify_fixtures.oracle` change and `cap_xphmap_03` is new; probe `src/test/resources/probes/xphmap_probe.c`).
+- Rust: as C (`4f27f0a8`).
+- Java: as C (`XphMap.findHpxCell`, `XphMap.findXphCell`; `XphMapCTest`, `XphMapTest`, the `xphmap` oracle, and the XphMap rows of `TransformOracleTest` and `SimplifyRegressionTest`).
 
 ### XphMap merges leave Invert attributes set
 
@@ -757,33 +994,29 @@ The entries are grouped by area, in the order the Java classes were ported.
   `astInitSplineMap` reports AST__ATTIN with its own messages for an order outside 1 to 6, fewer coefficients than the order and knots that decrease, and reads the arrays for as many elements as its arguments say.
   `astSplineKnots` and `astSplineCoeffs` take any axis other than 1 as the second.
 - Rust: `SplineMap::new` takes CMLIB's order and `from_scipy` SciPy's; the errors are AST__ATTIN with its own messages, and an array of the wrong length is refused; `coeffs` refuses an axis other than 1 or 2 with AST__AXIIN.
-- Java: the constructor takes SciPy's order, as C's `astSplineMap` does, with C's statuses and messages; a null array is a `NullPointerException` and one shorter than the arguments say AST__DIMIN, as jniast checks its arrays, after C's checks of the orders and numbers of coefficients and before its checks of the knots; numbers of coefficients whose products overflow an `int` are AST__ATTIN with the message of the PR that hardens C (Starlink/ast #104, at `1d0714fb`); `splineKnots` and `splineCoeffs` take any axis other than 1 as the second, as C does (probe `src/test/resources/probes/splinemap_probe.c`, cases `ctor_errors` and `knots_coeffs`).
+- Java: the constructor takes SciPy's order, as C's `astSplineMap` does, with C's statuses and messages; a null array is a `NullPointerException` and one shorter than the arguments say AST__DIMIN, as jniast checks its arrays, after C's checks of the orders and numbers of coefficients and before its checks of the knots; numbers of coefficients whose products overflow an `int` are AST__ATTIN with C's message; `splineKnots` and `splineCoeffs` take any axis other than 1 as the second, as C does (probe `src/test/resources/probes/splinemap_probe.c`, cases `ctor_errors` and `knots_coeffs`).
 
 ### Loading a SplineMap whose orders, coefficients or knots do not fit
 
-- C: `astLoadSplineMap` (`splinemap.c`) stores the orders, numbers of coefficients and knots it reads, and the numbers of inputs and outputs the Mapping loader read, without checking them; with an order or number of coefficients the constructor refuses, knots that decrease, or other than two inputs and two outputs, `Transform` reads and writes beyond its arrays or reports AST__INTER from `Dbvalu`.
-  The hardening PR (Starlink/ast #104, at `1d0714fb`) refuses each when loading, with AST__LDERR for the numbers of inputs and outputs and AST__ATTIN, with the constructor's messages naming `astLoadSplineMap`, for the rest.
-- Rust: `SplineMap::from_node` stores what it reads without checking it.
-- Java: refuses each as the hardening PR does, with its statuses and messages.
+- C: at `3d3f255f` `astLoadSplineMap` (`splinemap.c`) stored the orders, numbers of coefficients and knots it read, and the numbers of inputs and outputs the Mapping loader read, without checking them; with an order or number of coefficients the constructor refuses, knots that decrease, or other than two inputs and two outputs, `Transform` read and wrote beyond its arrays or reported AST__INTER from `Dbvalu`.
+  Since `ca7c350e`, as the hardening PR (Starlink/ast #104, at `1d0714fb`) did, it refuses each when loading, with AST__LDERR for the numbers of inputs and outputs and AST__ATTIN, with the constructor's messages naming `astLoadSplineMap`, for the rest.
+- Rust: as C.
+- Java: as C.
 
 ### A SplineMap position the spline does not cover
 
-- C: a spline of order k with n coefficients covers knots k to n + 1 (counting from one), which is the whole range of the knots only when the first k and the last k knots are equal; `Db2val` (`splinemap.c`) tests only the range of the knots.
-  Within it but outside the range covered along X, each column's `Dbvalu` is AST__BAD, and `Db2val` combines those values arithmetically, `(BAD*dm + BAD*dp)/(dm + dp)`, which gives AST__BAD only where the rounding happens to: for knots 0, 1, 2, 3, 4 along X and 0, 0, 1, 1 along Y, -1.7976931348623155e+308 at (0.5, 0.3) and (0.5, 0.7), but AST__BAD at (0.5, 0.1) and (0.5, 0.5), whatever OutUnit is.
-  Outside the range covered along Y, on its upper limit when the last knots along Y are not all equal, and for a NaN Y, `Db2val` reads coefficients and knots beyond its arrays (a heap-buffer-overflow under AddressSanitizer); for a NaN X, `Dbvalu` reads before the start of its arrays, into the header `astMalloc` places there, which the sanitiser does not report, and gives NaN.
-  The hardening PR (Starlink/ast #104, at `1d0714fb`) tests the range covered, so that each such position, and a NaN, gives the default value (bad, or with OutUnit set the input), and finds a position on the upper limit along Y among the knots up to that limit, giving the spline's value there; it also makes the result bad when a column's value along X is bad.
-- C: when the range covered along X has zero width (knots k to n + 1 equal), `Dbvalu` (`splinemap.c`) steps back from that single position to the first knot interval, of zero width, and evaluates it: for order 2 with knots 0, 1, 1, 2 it divides 0 by 0, so at x = 1 the transformation gives NaN and the rates infinity or NaN; for order 1 with knots 1, 1 it gives the first coefficient (probe case `tran_zero_width_x`).
-  The hardening PR's `Dbvalu` stops when it reaches the first interval and gives AST__BAD, as CMLIB's `DBVALU` does, so both splines are bad at x = 1, and so are their rates other than those of the order-1 spline with respect to x, which are zero without evaluating it.
-- Rust: `db2val` indexes the same elements as the pinned C, so it panics or reads other coefficients; its `dbvalu` steps back as the pinned C does.
-- Java: as the hardening PR (`SplineMap.db2val` and `SplineMap.dbvalu`; probe cases `tran_open_knots_x`, whose rows with OutUnit set outside the range covered are the PR's, and `tran_zero_width_x`, whose rows on the range of zero width are the PR's, and cases `pr_open_knots_x` and `pr_open_knots_y`, recorded only from the PR's library); a NaN or infinite input to `transform` or `rate` is bad, as for every Mapping.
+- C: a spline of order k with n coefficients covers knots k to n + 1 (counting from one), which is the whole range of the knots only when the first k and the last k knots are equal.
+  Since `fd90f3b1` and `0b427150`, `Db2val` (`splinemap.c`) tests that range, in a form a NaN fails, so a position within the knots but outside the range covered, and a NaN, gives the default value (bad, or with OutUnit set the input), and the result is bad when a column's value along X is bad.
+  Before, it tested only the range of the knots, combining bad values arithmetically outside the range covered along X, and reading beyond its arrays along Y and for a NaN.
+- C: when the range covered along X has zero width (knots k to n + 1 equal), `Dbvalu` (`splinemap.c`), since `9a598e55`, stops when it reaches the first knot interval and gives AST__BAD, as CMLIB's `DBVALU` does, so for order 2 with knots 0, 1, 1, 2 and order 1 with knots 1, 1 the transformation at x = 1 is bad, and so are the rates other than those of the order-1 spline with respect to x, which are zero without evaluating it (probe case `tran_zero_width_x`); before, it evaluated the first interval, of zero width, dividing 0 by 0.
+- Rust: as C since `2473e407`.
+- Java: as C (`SplineMap.db2val` and `SplineMap.dbvalu`; probe cases `tran_open_knots_x`, `tran_zero_width_x`, `open_knots_x` and `open_knots_y`; `SplineMapEdgeCTest`); a NaN or infinite input to `transform` or `rate` is bad, as for every Mapping.
 
 ### A SplineMap on the upper limit of a single knot interval along Y
 
-- **C quirk**: `Db2val` (`splinemap.c`) steps back from the upper limit along Y to the last knot interval of non-zero width, but gives a bad value when that is the first interval, so a spline with a single interval along Y, such as the linear one over [0, 1] with knots 0, 0, 1, 1, is bad along y = 1, where `Dbvalu` gives the value along x = 1 (probe case `tran_linear_edges`).
-  The same holds along y = 1 of an order-1 SplineMap with knots 0, 1 (probe case `order1`, at (1, 1)).
-  The hardening PR (Starlink/ast #104, at `1d0714fb`) searches only the knots up to the upper limit of the range covered and gives bad only when no knot interval of non-zero width remains, so it gives the value in both cases.
-- Rust: as C.
-- Java: as the hardening PR, whose `Db2val` it ports as written (`SplineMap.db2val`; the rows of `tran_linear_edges` and `order1` that `SplineMapProbeTest.PR104_ROWS` names).
+- C: since `9a598e55`, `Db2val` (`splinemap.c`) searches only the knots up to the upper limit of the range covered along Y and steps back from that limit to the last knot interval of non-zero width, giving bad only when none remains, so a spline with a single interval along Y, such as the linear one over [0, 1] with knots 0, 0, 1, 1, gives its value along y = 1 (probe cases `tran_linear_edges` and `order1`); before, it gave bad there.
+- Rust: as C since `2473e407`.
+- Java: as C (`SplineMap.db2val`; `SplineMapEdgeCTest`).
 
 ### SplineMaps compared without their attributes
 
@@ -819,19 +1052,31 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 - Equal cleaned strings: Rust returns a UnitMap at once; C has no such shortcut.
 - Unparsable units: C's `astUnitMapper` raises AST__BADUN with a message; Rust returns `None`.
 
+One departure Java follows: C's `MakeTree` recurses with no limit, so a units string nested deeply enough overflows the stack, where Rust refuses one nested more than `MAX_UNIT_NESTING` (100) deep, counting each parenthesis, function and operator that splits it, with AST__BADUN, "The units string is nested more than 100 deep." (`7d6c843a`).
+A port-only limit: C has none.
+Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
+
+A second departure Java follows: Rust reads the micro sign (U+00B5) and Greek mu (U+03BC) as the micro multiplier `u`, and the Angstrom sign (U+212B) and A with ring above (U+00C5) as Angstrom, so `μm` converts as `um` does and `Å` as `Angstrom`; a normalised unit is still written with the ASCII spelling (`0962d31c`, with no quirks entry).
+C, written before Unicode, knows only the ASCII spellings.
+Java reads them as Rust does (`UnitsTable.multiplierSpellings`; `UnitsTest.micronAndAngstromSignsReadAsRustReadsThem`).
+
+C's `astUnitMapper` returns a blank label unchanged since `c6a8f61d`, where at `3d3f255f` it put the missing tree of a blank label into the tree of the conversion and dereferenced it; and since `acbda4d7` it leaves its search when simplifying a tree reports an error, such as "Illegal negative or zero constant value '-0.872603' encountered." for six nested logarithms of `Jy`, where it went on with trees the error had left empty.
+Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`), and an error ends its search as an exception (`FrameCorruptInputTest.aFluxFrameUnitOfSixNestedLogsIsRefused`, `FrameProbeCasesTest.anUnusableUnitExpressionGivesTheUnitParsersMessage`).
+
 ## Frames
 
 ### A Frame with no axes
 
 - C: `astFrame(0, ...)` is allowed; a negative count raises AST__NAXIN.
-- Rust: rejects zero axes (`builder_zero_axes_rejected`).
+- Rust: rejected zero axes until `98d97e30`; as C now (`builder_zero_axes_accepted`).
 - Java: as C.
 
 ### Date and time strings
 
-- C: reads `%lf` fields with `strtod`; maps a two-digit year as `palCaldj` does; takes the first year/month pattern that reads all its fields and checks separators afterwards; accepts a day not in its month (**C quirk**: the switch tests ERFA codes 1-3 but `palCaldj` returns negative codes, so the error never fires).
-- Rust: differs in each of these.
-- Java: as C, except that a bad year or month raises AST__DTERR where C leaves the date unset.
+- C: reads `%lf` fields with `strtod`; maps a two-digit year as `palCaldj` does; takes the first year/month pattern that reads all its fields and checks separators afterwards; accepts a day not in its month, counting on from the start of the month.
+  At `3d3f255f` `astReadDateTime` tested ERFA's status against SLALIB's codes 1 to 3, where `palCaldj` returns negative codes, so a bad year or month left the date unset; since `86601275` it reports AST__DTERR, "Year value (-4800) is invalid." or "Month value (13) is invalid.", and a day outside its month is still not an error.
+- Rust: differed in each of these; as C now for the year, month and day (`1dbd342e`, `61286998`).
+- Java: as C (`FieldsCTest.dates`, `FrameProbeCasesTest.unformatCountsDaysOutsideTheMonthFromItsStart`).
 
 ### FrameSet `RemapFrame` and the current Frame
 
@@ -859,15 +1104,73 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### A SkyFrame dump whose Frame part gives one axis
 
-- C: `astLoadSkyFrame` passes each SkyRef value to `TestSkyRef` for the axis its inverse permutation gives, so a SkyFrame whose Frame part gave `Naxes = 1` fails with AST__AXIIN, "Axis index (2) invalid" (`skyframe.c` `astLoadSkyFrame`).
-- Rust: `frames/skyframe.rs` `from_node` makes a two-axis SkyFrame whatever the Frame part gives.
+- C: at `3d3f255f` `astLoadSkyFrame` passed each SkyRef value to `TestSkyRef` for the axis its inverse permutation gives, so a SkyFrame whose Frame part gave `Naxes = 1` failed with AST__AXIIN, "Axis index (2) invalid", one with none dereferenced a null pointer, and one with three loaded.
+  Since `2572667b` a SkyFrame must have two axes, and a SpecFrame, TimeFrame or FluxFrame (and so a DSBSpecFrame) one, AST__LDERR otherwise (`astCheckLoadedNaxes`, frame.c: "The SkyFrame read has 1 axes, but a SkyFrame must have 2.").
+  A SkyFrame's axis that the dump does not describe, for which `astLoadFrame` supplies a plain Axis, is replaced by a SkyAxis with the same attributes, as the constructor replaces the axes of the Frame it starts with, so it formats as a sky axis.
+- Rust: as C.
 - Java: as C.
+
+### An axis permutation read from a dump
+
+- C: at `3d3f255f` `astLoadFrame` and `astLoadCmpFrame` stored the `Prm<n>` and `Axp<n>` values without checking them, so a value out of range or repeated made the Frame read or write beyond its arrays.
+  Since `80e779ba`, `afd8c283` and `7e48793d` each is checked with `astCheckPermArray` (frame.c), which `CheckPerm` shares, AST__PRMIN, "Invalid axis permutation array." and "Each axis index should lie in the range 1 to 2 and should occur only once."; a value that is not a valid index numbered from 1, `INT_MIN` among them, becomes -1 before the check, so that the subtraction cannot overflow.
+- Rust: as C.
+- Java: as C (`Frame.checkPermArray`); its own check, AST__BADIN, which C did not have, is replaced by C's.
+
+### A FrameSet read from a dump whose Frames, nodes or Mappings do not fit
+
+- C: at `3d3f255f` `astLoadFrameSet` allocated its arrays at the sizes the counts gave and stored the node, link, variants, Base and Current indices without checking them.
+  Since `6716f499` and `14ffe4a9` it reads the Frames and Mappings one at a time, to the first that is missing (AST__LDERR, "The Frame is missing from the FrameSet read."), checks their classes, and refuses with AST__FRSIN an index out of range ("a Frame, node, variants or Base/Current index is out of range."), links that form a loop, and Mappings that disagree with each other or with the Frames on the number of coordinates at a node; `GetVarFrm` refuses a chain of mirrored Frames that loops, with AST__FRSIN, and `ValidateFrameIndex` a Base or Current index outside the Frames, with AST__FRMIN.
+- Rust: as C.
+- Java: as C (`FrameSet(NativeNode)`, `FrameSet.getVarFrm`, `FrameSet.validateFrameIndex`); its own checks, AST__BADIN, which C did not have, are replaced by C's.
+
+### The path between two Frames of a FrameSet
+
+- C: `Span` (frameset.c) finds the path between two nodes by calling itself once for each node on it, so a FrameSet whose nodes form a long chain, which a dump can give, overflows the stack: 50000 nodes overflow an 8 MB stack. **C bug** (`docs/c-library-bugs.md`, "A FrameSet whose nodes form a long chain overflows the stack").
+- Rust: finds the path by a breadth-first search over the links (`find_path`), which does not recurse; as the nodes form a tree, it is the path C finds, and the Mappings on it are joined in C's order.
+- Java: as Rust (`FrameSet.findPath`; `FrameSetChainTest`), except that it lists each node's neighbours, in the order Rust's search finds them, before the search, which so takes time in proportion to the number of nodes, where Rust's, which scans every link for each node it visits, and C's `Span` take time that grows as its square (`FrameSetChainTest.theLongestChainADumpCanHoldGivesItsMappingsQuickly`).
+  In all three the Mapping of the path nests one CmpMap for each node, and transforming it recurses as deep, which the same `docs/c-library-bugs.md` entry records.
 
 ### TimeFrame date formatting with a Unit that is not a time
 
 - C: `astFormat` returns NULL without an error when the Unit cannot be converted to days.
 - Rust: raises an error.
 - Java: as C.
+
+### TimeFrame dates with many decimal places, or no date
+
+- C: at `3d3f255f` the `iso.n` Format of a TimeFrame had no limit on `n`: `palDd2tf` returns the fraction of a second as an `int`, so more than nine decimal places overflowed it, and the time of day was formatted into 100 characters, so `iso.80` or more wrote beyond the buffer; and the status of `palDjcl` was ignored, so a time too far from the present to have a calendar date, or one that is not a number, was formatted from fields never set.
+  Since `56fdcbdd` `DateFormat` uses at most nine decimal places, and such a time is formatted as `<bad>`, as is a TimeOrigin with no date in the default Label and Title ("Modified Julian Date offset from <bad>").
+- Rust: as C.
+- Java: as C (`TimeFrame.MAX_DATE_DECIMALS`, `TimeFrame.format`; `FieldsCTest.dateFormats` and `aHugeNumberOfDecimalPlacesFinishesQuickly`, against `src/test/resources/probes/frame_checks_probe.c`).
+
+### A sky value whose text is too long for C's buffer
+
+- C: at `3d3f255f` `DHmsFormat` (skyaxis.c) built its result in a buffer of 70 characters with `sprintf`, and the degrees or hours field has no limit, so a value of 1e300 radians was written far beyond the buffer.
+  Since `50b6e3af` a value whose text would not fit is formatted as `<bad>`; its leading digits had no meaning.
+- Rust: as C.
+- Java: as C (`SkyAxis.dhmsFormat`; `FieldsCTest.hugeSkyValues`, against the probe).
+
+### SkyRef, SkyRefP and a SkyFrame Title joined in buffers of 200 characters
+
+- C: since `84b6b007` skyframe.c `GetAttrib` joins the two formatted values of SkyRef or SkyRefP, and `GetTitle` the reference position of an offset coordinate system, with `snprintf` into buffers of 200 characters, cutting a longer result; before, `sprintf` could write beyond them.
+  Since `50b6e3af` a sky value longer than 70 characters is formatted as `<bad>`, so the joined text is at most 142 characters for SkyRef and SkyRefP and about 170 for the Title, and the cut is not reached.
+- Rust: builds each value whole and does not mirror the cuts, which exist only to protect the buffers (quirks entry "Frame classes cut long default Labels, Symbols, Domains and Titles to their buffers").
+- Java: as Rust, building the whole text, which for the longest values a sky axis formats is C's (`FrameProbeCasesTest.longSkyReferenceText`, against `src/test/resources/probes/frame_checks_probe.c`).
+
+### Bringing a very large angle into range
+
+- C: at `3d3f255f` `GetCachedLAST` and `NormalPoints` (skyframe.c) brought an angle into range one turn at a time, which never ended for an angle too large for one turn to change it, such as the local apparent sidereal time of an Epoch of 99999999999, and `CalcLAST` converted the Epoch to an `int`, which is undefined beyond its range.
+  Since `f38b4a9e` whole turns are first removed with `fmod` from an angle more than a million radians out of range, and the Epoch is truncated with `trunc`.
+- Rust: as C.
+- Java: as C (`SkyLast`, `SkyFrame.normalPoints`; `FrameCorruptInputTest.largeValues`).
+
+### CmpFrame equality
+
+- C: at `3d3f255f` CmpFrame used the Frame class's `Equal`, which converts between the two Frames and tests for a UnitMap, which a Region used as a Mapping never is, so a CmpFrame holding a Region was not equal to a copy of itself.
+  Since `c2bb907a` a CmpFrame that is not a unit Frame is equal to a CmpFrame of the same class whose components are equal, in the same order, with the same axis permutation and Domain.
+- Rust: as C (`5c628270`).
+- Java: as C (`CmpFrame.equalTo`; `CmpFrameTest.regionComponentsCompareByComponent`, from `testcmpframe.c`, and `CmpFrameMappingOracleTest`).
 
 ### SpecFrame Overlay onto a Frame of another class
 
@@ -877,10 +1180,9 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### A SpecFrame Symbol changed by its Unit
 
-- **C quirk**: `GetSymbol` (specframe.c) copies the default Symbol, modified for a Unit other than the System's default, into a static 21-character buffer with `strcpy`, so a longer one overflows it: System `WAVN` with Unit `nm` gives a Symbol beginning `999999999.99999988/ WAVN`, and the fortified `strcpy` traps (probed: SIGTRAP from `astGetC( f, "Symbol(1)" )`, and from a NATIVE write of a header with `CTYPE1 = 'WAVN'`, `CUNIT1 = 'nm'`, through `Dump`).
-  `GetSymbol` in fluxframe.c has the same pattern (read from the code, not triggered by the units tried).
-- Rust: gives the whole Symbol.
-- Java: as Rust.
+- C: at `3d3f255f` `GetSymbol` (specframe.c) copied the default Symbol, modified for a Unit other than the System's default, into a static 21-character buffer with `strcpy`, so a longer one overflowed it: System `WAVN` with Unit `nm` gives a Symbol beginning `999999999.99999988/ WAVN`, and the fortified `strcpy` trapped. **C bug**, fixed in `865e65bd`, which makes the buffers of the Labels and Symbols of SpecFrame, FluxFrame, TimeFrame and DSBSpecFrame 200 characters and cuts a longer default to fit.
+- Rust: gives the whole Symbol and Label.
+- Java: as Rust; a default longer than C's buffer starts with C's cut text (`FrameCorruptInputTest.longDefaultText`).
 
 ### A failed StdOfRest, SourceVRF or SourceSys setting
 
@@ -933,27 +1235,28 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### A FluxFrame dump whose `SpcFr` is not a SpecFrame
 
-- C: `astLoadFluxFrame` keeps whatever Object `SpcFr` holds.
-- Rust: keeps it only if it is a SpecFrame, and ignores any other.
-- Java: refuses it with AST__LDERR, since a FluxFrame here holds only a SpecFrame.
+- C: at `3d3f255f` `astLoadFluxFrame` kept whatever Object `SpcFr` held; since `1e1ae0fe` it refuses one that is not a SpecFrame with AST__LDERR (`astCheckLoaded`, object.c).
+- Rust: as C.
+- Java: as C.
 
 ### The comment of a FluxFrame's SFCBRW units in a dump
 
-- C: `Dump` formats "Preferred units for <system label>" into a 50-character buffer (`fluxframe.c` `Dump`); for SFCBRW the comment is 55 characters, so it writes past the buffer (an AddressSanitizer stack-buffer-overflow, C probe). **C quirk.**
+- C: at `3d3f255f` `Dump` formatted "Preferred units for <system label>" into a 50-character buffer (`fluxframe.c` `Dump`); for SFCBRW the comment is 55 characters, so it wrote past the buffer (an AddressSanitizer stack-buffer-overflow, C probe). **C bug**, fixed in `591f3f2e`, which makes the buffer large enough for the whole comment.
 - Rust: writes the whole comment.
-- Java: as Rust.
+- Java: as C and Rust (`FrameCorruptInputTest.surfaceBrightnessFluxFrameDump`).
 
 ### A SpecFluxFrame dump whose components are not a SpecFrame and a FluxFrame
 
-- C: `astLoadSpecFluxFrame` loads the CmpFrame and keeps whatever Frames `FrameA` and `FrameB` hold, which `GetSpecFrame` and `GetFluxFrame` (specfluxframe.c) later cast to a SpecFrame and a FluxFrame.
-- Rust: refuses them with AST__LDERR.
-- Java: as Rust.
+- C: at `3d3f255f` `astLoadSpecFluxFrame` loaded the CmpFrame and kept whatever Frames `FrameA` and `FrameB` held, which `GetSpecFrame` and `GetFluxFrame` (specfluxframe.c) later cast to a SpecFrame and a FluxFrame.
+  Since `2572667b` it refuses others with AST__LDERR (`astCheckLoaded`, "The first component Frame read for a SpecFluxFrame is a Frame, which is not a SpecFrame.").
+- Rust: as C.
+- Java: as C.
 
 ### The default Title of a SpecFluxFrame
 
-- C: `GetTitle` (specfluxframe.c) formats "<flux Label> versus <spectral Label>" with `sprintf` into a static 101-character buffer, so Labels longer than 92 characters between them write past it (read from the code, not probed). **C quirk.**
-- Rust: gives the whole Title.
-- Java: as Rust.
+- C: at `3d3f255f` `GetTitle` (specfluxframe.c) formatted "<flux Label> versus <spectral Label>" with `sprintf` into a static 101-character buffer, so Labels longer than 92 characters between them wrote past it. **C bug**, fixed in `bdb3fb86`, which uses `snprintf` and so cuts the Title to the buffer; the default Domain of a CmpFrame is likewise cut to 100 characters.
+- Rust: gives the whole Title, and the whole Domain of a CmpFrame.
+- Java: as Rust (`FrameCorruptInputTest.longLabelInASpecFluxFrame`, `longDomainOfACmpFrame`).
 
 ### SpecFluxFrames whose SpecFrames do not convert
 
@@ -965,28 +1268,29 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### Casting between a CmpFrame and a SpecFluxFrame
 
-- C: `Cast` (cmpframe.c) copies a CmpFrame or SpecFluxFrame as an instance of any class of the CmpFrame family, a subclass included (`astCastCopy`), so a SpecFluxFrame template that matches no CmpFrame is cast into a plain CmpFrame and matched again, and a plain CmpFrame template that matches no SpecFluxFrame (the CmpFrame `ConvertX` gets from matching a SpecFluxFrame against a FluxFrame or SpecFrame) is cast into a SpecFluxFrame holding copies of its components, whose `Match` reaches `MakeSFMapping`.
-  **C quirk**: `Cast` compares the classes through CmpFrame's own `class_vtab`, which is initialised only when a plain CmpFrame is first made, so in a process that has made SpecFluxFrames but no CmpFrame a SpecFluxFrame match that fails dereferences null in `astClassCompare` (probed: SIGSEGV converting a SpecFluxFrame whose SpecFrame has Domain `FOO` to a default one).
-- Rust: SpecFluxFrame has no `cast`, and `CmpFrame::cast` in `frames/cmpframe.rs` copies a CmpFrame only into a CmpFrame, so neither becomes the other and these conversions find nothing.
-- Java: as C once a CmpFrame has been made: a FluxFrame or SpecFrame that does not match a SpecFluxFrame directly converts through `MakeSFMapping` (or gives C's error, such as AST__ATSER from `GetSpecFrame`).
+- C: at `3d3f255f` `Cast` (cmpframe.c) copied a CmpFrame or SpecFluxFrame as an instance of any class of the CmpFrame family, a subclass included (`astCastCopy`), so a plain CmpFrame template that matched no SpecFluxFrame (the CmpFrame `ConvertX` gets from matching a SpecFluxFrame against a FluxFrame or SpecFrame) was cast into a SpecFluxFrame holding copies of its components, whose `Match` reached `MakeSFMapping`, and one of more than two axes was matched as if it had two, reading beyond the lists of matching axes.
+  `Cast` also compared the classes through CmpFrame's own `class_vtab`, which was initialised only when a plain CmpFrame was first made (a crash fixed in `58f5de2f`).
+  Since `55cd143d` the cast is made only into the class of the CmpFrame or a class it is derived from, so a SpecFluxFrame is still cast into a plain CmpFrame, but a plain CmpFrame is not cast into a SpecFluxFrame, and a FluxFrame or SpecFrame that does not match a SpecFluxFrame directly finds no conversion; frameset.c and region.c `Cast` have the same check.
+- Rust: SpecFluxFrame has no `cast`, and `CmpFrame::cast` in `frames/cmpframe.rs` copies a CmpFrame only into a CmpFrame, so neither becomes the other and these conversions find nothing, as in C now.
+- Java: as C (`CmpFrame.cast`, `FrameSet.cast`; `CastCTest`, from `testcast.c`, and `SpecFluxFrameTest`, whose conversions `src/test/resources/probes/specflux_probe.c` gives).
 
 ### `astNormBox` on a CmpFrame whose axes are permuted
 
-- **C quirk**: `NormBox` (cmpframe.c) applies the caller's Mapping to a position in the CmpFrame's external axis order, through a PermMap made with a null `inperm`, and then inverts that PermMap to bring the outputs back; but the inverse of a PermMap made with a null `inperm` copies each coordinate to the same position, so the outputs stay in the external order and each component tests the outputs on the axes that come first.
+- C: at `3d3f255f` `NormBox` (cmpframe.c) applied the caller's Mapping to a position in the CmpFrame's external axis order, through a PermMap made with a null `inperm`, and then inverted that PermMap to bring the outputs back; but the inverse of a PermMap made with a null `inperm` copies each coordinate to the same position, so the outputs stayed in the external order and each component tested the outputs on the axes that come first. **C bug**, fixed in `b73010f9`, which gives the PermMap the inverse permutation, so each component sees its own axes and, in the case below, the SkyFrame widens the box to take in the pole.
   On a CmpFrame(SkyFrame, TimeFrame) whose axes are permuted to (time, latitude, longitude), a Mapping that keeps the north pole and ignores the time axis gives the SkyFrame (bad, pi/2) for its pole, so the box is not widened (probe `src/test/resources/probes/frame_line_probe.c`, case `normbox_cmpframe_permuted`).
   A Region gives either all bad outputs or its inputs unchanged, so only a negated Region (whose outputs for the component's probe position carry the bad values on the other component's axes) is affected.
 - Rust: `norm_box` (`frames/cmpframe.rs`) takes a predicate, not a Mapping, and asks it whether the position is inside, so it has no outputs to put back in order, and a predicate that accepts the position widens the box.
-- Java: as C (`NormBoxTest.aPermutedCmpFrameAsksEachComponent`).
+- Java: as C since `b73010f9` (`CmpFrame.normBox`; `NormBoxTest.aPermutedCmpFrameAsksEachComponent`, against the probe regenerated at `51123135`).
 
 ### `astFrameGrid` counts beyond the range of `int`
 
-- **C quirk**: `FrameGrid` (frame.c) assigns each axis's tick count, `ntick0*(ubnd-lbnd)/gmean`, to an `int` without a range check, and multiplies the counts in `int`; an axis of zero width makes the geometric mean zero, so the count of another axis of the same unit is infinite and its own is a NaN, and the conversions are undefined.
-  The pinned library on AArch64 saturates the infinite count and converts the NaN to 0 (then 2), so the product wraps to -2 and `astPointSet` reports AST__NPTIN, "Number of points (-2) is not valid" (probe case `grid_frame`); on x86-64 the conversion gives `INT_MIN`, raised to 2, and C makes a grid of four points.
-  `FrameGrid` (skyframe.c) likewise converts `0.5 + (hilat-lolat)/lat_size` to the number of parallels, which is infinite for a box of zero width in longitude: on AArch64 C walks 2^31 parallels (about 30 seconds) before finding no point, on x86-64 two.
-  The same box has no grid point on either, so `astSetNpoint` reports AST__NPTIN, the error probe case `grid_sky` shows for a grid of size 1; the probe leaves the box of zero width in longitude out for its run time.
-  Apart from the quirk, `FrameGrid` (frame.c) reports bad bounds only when both bounds of an axis are bad, which looks deliberate: `AST__BAD` (-DBL_MAX) is also a usable lower bound for an axis with no lower limit.
-- Rust: `frame_grid_default` converts with `as`, which saturates as AArch64 does, and multiplies the counts in `i32`, which panics on overflow in a debug build; its SkyFrame `frame_grid` returns an empty PointSet where C's `astSetNpoint` reports AST__NPTIN.
-- Java: as the pinned library on AArch64, Java's conversion saturating and giving 0 for a NaN (`FrameGridTest`); the SkyFrame box of zero width in longitude takes as long as C's and is not tested.
+- C: at `3d3f255f` `FrameGrid` (frame.c) assigned each axis's tick count, `ntick0*(ubnd-lbnd)/gmean`, to an `int` without a range check, and multiplied the counts in `int`; an axis of zero width made the geometric mean zero, so the count of another axis of the same unit was infinite and its own a NaN, and the conversions were undefined (on AArch64 the product wrapped to -2, AST__NPTIN; a 3-D box wrote more points than its PointSet held).
+  `FrameGrid` (skyframe.c) likewise converted `0.5 + (hilat-lolat)/lat_size` to the number of parallels, which is infinite for a box of zero width in longitude: on AArch64 C walked 2^31 parallels (about 30 seconds) before finding no point. **C bug**, fixed in `3bf19b0e`.
+  Since then an axis of zero length is left out of the geometric mean and given two ticks, the counts and their product are found as doubles, and a grid of more points than a PointSet holds is AST__ATTIN, "astFrameGrid(Frame): The supplied bounds and grid size (30) need a grid of more points than can be created." (cmpframe.c `FrameGrid` makes the same check of the product of its components' grids); a SkyFrame uses at most twice as many parallels as samples, plus two, and a parallel of no length gets no samples.
+  `FrameGrid` (frame.c) reports bad bounds only when both bounds of an axis are bad, which looks deliberate: `AST__BAD` (-DBL_MAX) is also a usable lower bound for an axis with no lower limit.
+- Rust: as C since its sync of `3bf19b0e`.
+- Java: as C (`Frame.frameGrid`, `SkyFrame.frameGrid`, `CmpFrame.frameGrid`; `RegionHardeningCTest.grids`, from `testregionhardening.c`, and `FrameGridTest`, against the probe regenerated at `51123135`).
+  The grid of a sky Box with no height has two parallels of 15 samples each in exact arithmetic, and the truncation of the computed count, which the last bit of `cos` decides, gives 14 with C's library and 15 with `java.lang.Math`.
 
 ## Regions
 
@@ -1011,15 +1315,18 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### A Region read from a dump with an uncertainty or Frame of another class
 
-- C: region.c `astLoadRegion` reads the `Unc`, `Frm` and `FrmSet` items with `astReadObject` and uses them as a Region, a Frame and a FrameSet without checking their classes, so a corrupt dump holding an Object of another class there is used as one of those. **C bug.**
-- Rust: reads each with the reader of its class (`serial/mod.rs`).
-- Java: `AST__REGIN`, naming the class found and the class needed, in the words of the loader's other errors (`Region` loader).
+- C: at `3d3f255f` region.c `astLoadRegion` read the `Unc`, `Frm` and `FrmSet` items with `astReadObject` and used them as a Region, a Frame and a FrameSet without checking their classes, so a corrupt dump holding an Object of another class there was used as one of those. **C bug**, fixed in `8078ddd8`.
+  Since then each is checked with `astCheckLoaded` (AST__LDERR, "The Frame read for a Circle is a UnitMap, which is not a Frame."), the uncertainty must have the axes of the base Frame, `astSetRegFS` refuses a Frame without an axis for each coordinate of the points (AST__REGIN), and each class checks the points it needs (`astCheckLoadedPoints`: Box, Circle and Interval two, Ellipse three on two axes, Polygon at least one on two axes, PointList at least one), and Prism, CmpRegion and Stc their component Regions and their axes, and CmpRegion its operator.
+- Rust: as C.
+- Java: as C.
 
 ### A value in the Frame part of a Region's dump that needs the current Frame
 
-- C: region.c `astLoadRegion` loads the Frame part of the description, which describes the current Frame, before it reads the FrameSet, so a value in that part whose loading asks for the number of axes (region.c `GetNaxes`, which asks the FrameSet) reads the FrameSet before it exists. **C bug.**
+- C: region.c `astLoadRegion` loads the Frame part of the description, which describes the current Frame, before it reads the FrameSet.
+  At `3d3f255f` a System value in that part was looked up in the FrameSet before it existed. **C bug**, fixed in `8078ddd8`: `SystemCode` (region.c) recognises no System while there is no FrameSet, so the load fails with AST__ATTIN, "Invalid System description".
+  frameset.c is unchanged: a FrameSet's System value there is looked up in a current Frame that does not exist, which `ValidateFrameIndex` reports as AST__FRMIN ("Invalid or corrupt FrameSet - the Current Frame index (0) is outside the range 1 to 0.") before the AST__ATTIN.
 - Rust: not examined.
-- Java: `AST__BADIN`, saying that the current Frame has not yet been read (`Region.getNaxes`); a dump that C writes holds no such value.
+- Java: as C for a System or AlignSystem value (`Region.systemCode`, `FrameSet.validateFrameIndex`); any other value that asks a Region for its axes before its FrameSet is read is AST__BADIN, saying that the current Frame has not yet been read (`Region.getNaxes`), which no dump C writes holds.
 
 ### The grid over an unbounded Region (`RegGrid`)
 
@@ -1030,30 +1337,24 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### Picking axes of a Region in `MapRegion`
 
-- C: region.c `MapRegion`, given a Mapping with fewer outputs than inputs, picks the Region's axes that the outputs need with `astPickAxes` and uses the result as a Region; `astPickAxes` gives a Frame rather than a Region when the Region cannot be split along those axes, and C then calls Region methods on that Frame. **C bug.**
-- Rust: keeps the whole Region and the whole Mapping when the axes picked are not a Region (`reg_map_region`).
-- Java: `AST__INTER` when the axes picked are not a Region (`Region.mapRegionInto`).
+- C: since `07517ca8`, region.c `MapRegion`, given a Mapping with fewer outputs than inputs, uses the Region's axes that the outputs need, picked with `astPickAxes`, only when they are a Region; when they are a Frame (one axis of a Circle), it uses the whole Region and the whole Mapping.
+  Before, it used the Frame as a Region.
+- Rust: as C (`reg_map_region`).
+- Java: as C (`Region.mapRegionInto`); `RegionMapRegionDropAxisTest.circleMatchesC` takes the mapped Circle and its masks from `src/test/resources/probes/region_mapregion_drop_axis_probe.c`, and `RegionHardeningCTest.fewerAxes` (`testregionhardening.c`) checks the masks of a Box, a Circle and a PointList.
 
 ### Releasing the split Mapping twice in `MapRegion`
 
-- C: region.c `MapRegion`, given a Mapping with fewer outputs than inputs whose inverse leaves the axes it drops bad, such as `PermMap(2, {1,0}, 1, {1})` or `PermMap(2, {0,1}, 1, {2})`, releases the Mapping `astMapSplit` gives in the branch that uses it unchanged (`region.c:5691`, at 3d3f255f) and again in the cleanup common to both branches (`region.c:5719`). **C bug.**
-  The second `astAnnul` of the null pointer fails with `AST__OBJIN`, so `astMapRegion`, and so `astMask<X>` of a Box, fails, and the final `astInvert` is skipped, leaving the caller's Mapping inverted.
-  PointList's `Mask<X>` then reads the points of the Region `astMapRegion` failed to make with no check of the status (`pointlist.c:902`) and crashes, as it does after any failure there.
-  With the second release guarded (`if( tmap )`), C maps the Box or PointList to the Region of the axis kept and masks pixels 1 to 6 with it; a Circle then meets the entry above, `astPickAxes` giving a Frame that C uses as a Region.
-- Rust: `reg_map_region` has no second release, so it takes the branch as C intends; for a Circle it keeps the whole Region (entry above).
-- Java: what C gives with the second release guarded (`Region.mapRegionInto`), and `AST__INTER` for a Circle (entry above); `RegionMapRegionDropAxisTest` pins the mapped Regions and the masks from `src/test/resources/probes/region_mapregion_drop_axis_probe.c`, which is built with that guard.
+- C: since `07517ca8`, region.c `MapRegion`, given a Mapping with fewer outputs than inputs whose inverse leaves the axes it drops bad, such as `PermMap(2, {1,0}, 1, {1})`, releases the Mapping `astMapSplit` gives once, inverts a copy of it rather than the Mapping itself (which `astMapSplit` may return), and puts the caller's Mapping's Invert attribute back even after an error.
+  Before, it released that Mapping twice, so `astMapRegion`, and so `astMask<X>` of a Box, failed with `AST__OBJIN` and left the caller's Mapping inverted, and PointList's `Mask<X>` went on to read the Region that was not made (fixed in `8b86f10a`).
+- Rust: `reg_map_region` has no second release, so it takes the branch as C does.
+- Java: as C (`Region.mapRegionInto`, which works on a copy of the Mapping); `RegionMapRegionDropAxisTest` pins the mapped Regions and the masks from `src/test/resources/probes/region_mapregion_drop_axis_probe.c`.
 
 ### Casting a Region into the class of another Region (`Cast`)
 
-- C: as written, region.c `Cast` copies a Region as an instance of the class of any Region given to it, with `astCastCopy`, which changes the class of the copy without checking that the Region is of that class or of a subclass of it: a Box cast into the class of a Circle is a Circle holding a Box's values, and between the Stc classes, which are siblings, the copy of a smaller StcSearchLocation, StcCatalogEntryLocation or StcResourceProfile cast into an StcObsDataLocation reads past its end, where the observatory position would be. **C bug.**
-  Before choosing, `Cast` compares the class of its own vtab (`class_vtab`) with that of the Object given (`astClassCompare`), and that vtab is initialised only when an Object of the class Region itself is made, which only `astRead` of a `Begin Region` description (loader.c `LOAD(Region)`, `astLoadRegion` with a null vtab) does; until then the comparison follows a null class identifier and the program crashes, whatever the Object given. **C bug.**
-  `astFindFrame` matches with `matchsub` 0, and region.c's `ConvertX` aligns the current Frames of Regions, so neither reaches `Cast` with a Region.
-  A CmpFrame holding a Region reaches `Cast`, but never with a Region to cast into: cmpframe.c `PartMatch` matches the template's Region against the target's picked axes, a Frame (`astSubFrame`, which region.c `SubFrame` takes from the Region's current Frame), and `ComponentMatch` against the whole target CmpFrame, a cousin, so `Cast` takes its other branch and casts the Region's current Frame; the `astCastCopy` calls `astConvert` makes come from cmpframe.c `Cast`, a CmpFrame into a CmpFrame, and only the protected `astCast` reaches the `astCastCopy` of region.c `Cast`.
-  So `astConvert` between two CmpFrames, each of an Stc (or a Circle) and a Frame, whose Regions are in different Domains, crashes in `astClassCompare` under `Cast` (`frame.c` `astMatch`, from cmpframe.c `PartMatch`) unless a Region description has been read; after one, it gives no conversion and no error.
-  Probe `src/test/resources/probes/stc_probe.c`, case `stc_classes`, holds `astFindFrame` and `astConvert` between Stcs of the same and of different classes, and `astFindFrame` between those CmpFrames, none of which reaches `Cast`; its last case, `cast_after_region_read`, reads a Region description and then converts the CmpFrames of two StcSearchLocations, reaching `Cast`: no conversion.
+- C: at `3d3f255f` region.c `Cast` copied a Region as an instance of the class of any Region given to it, with `astCastCopy`, without checking that the Region was of that class or of a subclass of it: a Box cast into the class of a Circle was a Circle holding a Box's values, and between the Stc classes, which are siblings, the copy of a smaller StcSearchLocation cast into an StcObsDataLocation read past its end. **C bug**, fixed in `55cd143d`: the cast is now made only into the class of the Region or a class it is derived from, and gives a null pointer otherwise, as the function's prologue and object.c's generic `Cast` say.
+  `Cast` compared the classes through its own `class_vtab`, initialised only when a Region of the class Region itself was made, so the comparison followed a null class identifier until a Region description had been read (fixed in `58f5de2f`).
 - Rust: not examined.
-- Java: a copy when the Region is an instance of the class of the Region given, and null for any other class (`Region.cast`), so an Stc is not cast into the class of another Stc; the CmpFrames above do not convert, as in C after a Region description has been read (`StcProbeTest`).
-  Null is the result C documents: region.c `Cast`'s prologue documents a NULL pointer without error for a class it cannot cast into (its code calls `astCastCopy` for any Region class that is not a cousin), as object.c's generic `Cast` returns for a class not on the line of descent, and frame.c `astMatch_` treats it as no cast, not as a failure; and the copy `astCastCopy` would make of a sibling Stc matches no better, since its Match forwards to its current Frame.
+- Java: as C (`Region.cast`; `CastCTest`, from `testcast.c`, and `StcProbeTest`): a copy when the Region is an instance of the class of the Region given, null for any other class.
   C's cast into the class of a parent is defined, and is not followed: the copy keeps its own class; jniast's Stc is abstract, so no concrete Region class of this library is a parent of another, and the copy is always of the class of the Region given.
 
 ### An Stc's transformation sets Negated on its encapsulated Region
@@ -1065,9 +1366,10 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### An Stc dump without its Region or an AstroCoords element
 
-- C: stc.c `astLoadStc` stores a null pointer for a missing `Region` or `Coord<n>` item and reports no error; with no `Region`, the load then dereferences it (`astRegDummyFS`) and crashes unless the Stc was itself written without its Frame, and with a missing `Coord<n>`, the load succeeds and `astGetStcCoord` crashes copying the null KeyMap (probed: SIGSEGV in each). **C bug.**
-- Rust: `AST__LDERR` for either.
-- Java: `AST__LDERR` for either (`Stc(NativeNode)`; `StcProbeTest`).
+- C: at `3d3f255f` stc.c `astLoadStc` stored a null pointer for a missing `Region` or `Coord<n>` item and reported no error; the load or a later `astGetStcCoord` then crashed. **C bug**, fixed in `8078ddd8`.
+  Since then each must be there and be of its class (AST__LDERR, "The encapsulated Region is missing from the StcSearchLocation read."), the Region must have the Stc's axes, the AstroCoords elements are read one at a time, and a Region in one must be a Region; an StcObsDataLocation's observatory position must be a PointList (`1e1ae0fe`).
+- Rust: as C.
+- Java: as C (`Stc(NativeNode)`, `StcObsDataLocation(NativeNode)`; `StcProbeTest`).
 
 ### An Stc of the abstract class Stc
 
@@ -1084,15 +1386,32 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### A value holding `%` set on an Adaptive Region
 
-- C: region.c `SetAttrib` passes a setting of a Frame attribute on an Adaptive Region to `astSet( this->frameset, setting, status )`, so the caller's value is used as a `printf` format (object.c `VSet` hands it to `vsprintf` with no arguments): `Format(1)=%10.3f` stores `     0.000` and `Title=50%s done` stores `50 done`, while a Region that is not Adaptive keeps the value. **C bug.**
-- Rust: has no string route.
-- Java: keeps the value as given, Adaptive or not (`RegionAttributeValueTest`).
+- C: since `ba6a0a62` and `27beb5a0`, region.c `SetAttrib` passes a setting of a Frame attribute on an Adaptive Region to `astSet( this->frameset, "%s", setting )`, with each comma in the value made a carriage return and the value put in quotes, which `astSet` reverses, so the FrameSet is given the value as the Region was.
+  Before, the setting was the format of `astSet`, so `Format(1)=%10.3f` stored `     0.000`, and it was read as a list of settings, so a Title of `Sky, Domain=NEW` became `Sky` and changed the Domain.
+- Rust: has no string route for a Region (its attribute-strings layer has no Region classes).
+- Java: as C (`Region.setAttrib`; `RegionAttributeValueTest`, `RegionHardeningCTest.attributes`).
 
 ### Bad and non-finite coordinates of a Box
 
-- C: `astInitBox` rejects a coordinate equal to `AST__BAD` (`AST__BADIN`) and accepts NaN.
-- Rust: rejects `AST__BAD` and NaN.
-- Java: rejects `AST__BAD`, NaN and the infinities with C's message, by the library's rule that a non-finite coordinate is bad; the membership test treats them as bad too.
+- C: `astInitBox` rejects a coordinate equal to `AST__BAD` (`AST__BADIN`) and accepts NaN and the infinities.
+- Rust: rejects `AST__BAD` and NaN, and accepts the infinities.
+  `check_box_points` (`box_region.rs` 83-90) refuses `v == BAD_VALUE || v.is_nan()`, under the port's rule that a NaN input is bad (its quirk "C treats a NaN input as a number, not as a bad value", `c-library-quirks.md` 2720-2728).
+- Java: as Rust: the public constructor rejects `AST__BAD` and NaN with C's message and accepts the infinities, by the user's decision (`RegionInfiniteTest`, against `probes/region_infinite_probe.c`); a position given to the Box with a value that is not finite is bad, as for every Region.
+  The Boxes the library makes for itself (`Box.internal`: a default uncertainty, a grid's or a mesh's Box, a Region mapped or simplified into a Box) reject only `AST__BAD`, as C's do, so a Box over NaN bounds can come from `getUnc`, `mapRegion` or `simplify` ("Regions whose extent overflows").
+  What a Box with an infinite coordinate then gives, against C, is in "Regions with a coordinate at infinity".
+
+### Regions whose extent overflows
+
+- C: a Region reaching ±1.7e308, such as a Box, an Interval, a PointList, a Polygon or an Ellipse, or a Box mapped by a ZoomMap of 100 to bounds that overflow, has a default uncertainty (region.c `GetDefUnc`) over bounds that are infinite or not a number, since the width of its bounding box overflows; `astInitBox` accepts it.
+  Its overlaps with a unit Box both ways, its overlap with itself, its mapping by a ZoomMap of 2 (bounds -inf, -inf, NaN, NaN) and its simplification go on with those values (`probes/region_overflow_probe.c`).
+- Rust (a scratch program at `c767069a`): its Box and Interval give C's overlaps with a unit Box both ways (3 and 2) and with themselves, its PointList C's (1 both ways), its Polygon `AST__INTER` ("cannot determine the overlap") both ways where C gives 1, and mapping any of them by a ZoomMap of 2 gives `AST__NODEF`, where C gives the Region; its Box refuses a NaN coordinate (`box_region.rs` 89), but the Boxes here have finite corners; its Ellipse reaching 1.7e308 is made, but every use of it fails with `AST__BADIN` "The supplied points do not determine an ellipse", as its `cache` refuses a half-axis that is not finite (`ellipse.rs` 609), where C and Java use it.
+- Java: the internal Boxes accept those values as C's do, so the bounds, default uncertainty, the Region's overlap with another Region and with itself, its mapping and its simplification are C's (`RegionOverflowTest`), where before the default uncertainty was refused with `AST__BADIN` and every use of it failed.
+  Three uses still differ:
+  - the overlap of another Region with it (C gives 2 for the Box, Interval and mapped Box, 1 for the PointList and Polygon), the overlap of the Interval and of the Prism with themselves (C: 5), and the Prism's uncertainty, fail with `AST__NODEF`, since mapping the NaN-centred default uncertainty, even through a UnitMap, gives bad values ("Infinite input coordinates");
+  - the mapped Box mapped again by a ZoomMap fails with `AST__NODEF`, where C gives a Box, since its corners are infinite;
+  - mapped by a ZoomMap, the Ellipse's bounds are each `AST__BAD` (-1.797e308, the most negative double) where C's are NaN: the mapped Ellipse keeps the empty base Frame box it found from its mesh of NaN points (`DBL_MAX` below, `-DBL_MAX` above), which C maps through the ZoomMap of 2 to infinities and then NaN bounds, and which Java's Mapping makes bad ("The bounds of a mapped Interval with no limit on an axis").
+  The Ellipse's overlaps and simplification, which remake it as a Circle or an Ellipse, are C's now that those the library makes for itself refuse only `AST__BAD` (they failed with `AST__BADIN` before).
+  None gives `AST__INTER`, another exception or a hang.
 
 ### Negating a Region in place to test overlap or to mask
 
@@ -1113,19 +1432,18 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### Widening the box around a Region with no boundary mesh in `OverlapX`
 
-- C: when the first Region has no boundary mesh, region.c `OverlapX` doubles the bounds of the other Region's mesh in the first Region's base Frame and passes them to `BndBaseMesh` as bounds in its current Frame; it doubles as many as the Region has current Frame axes, in arrays with one element for each base Frame axis, so with more current than base Frame axes it writes beyond them. **C bug.**
-- Rust: doubles one bound for each base Frame axis.
-- Java: as C when the arrays are long enough, and `AST__INTER` otherwise.
+- C: since `3b775b35`, when the first Region has no boundary mesh, region.c `OverlapX` finds the bounds of the other Region's mesh in the first Region's current Frame, where `BndBaseMesh` needs them, and doubles them there.
+  Before, it found them in the first Region's base Frame, in arrays with an element for each base Frame axis, and doubled as many as the Region has current Frame axes, writing beyond them when it has more.
+- Rust: as C.
+- Java: as C (`RegionOverlap.overlap`; `RegionHardeningCTest.overlaps`, a half-line mapped into two dimensions and a Box).
 
 ### A grid box beyond the `int` range in `Mask<X>`
 
-- C: region.c `Mask<X>` turns each bound of the Region's bounding box in grid coordinates into a pixel index with `(int)round( bound ) + 2` in `int` arithmetic.
-  For a bound beyond the `int` range the conversion is undefined (AArch64 saturates, giving `INT_MAX` or `INT_MIN`; x86-64 gives `INT_MIN` for either), and the sum can then overflow, so any Region whose bounds in grid coordinates pass the `int` range can get an empty box, and every pixel is then taken to be on the side of the Region its outside is.
-  An Interval with no upper limit, whose bound is `DBL_MAX`, is one: masking the inside of the Interval x >= 3 on pixels 1 to 10 sets none, and masking its outside sets all ten.
-  A bounded Region taken there by the Mapping is another: the Box from (-1, -1) to (1, 1) through a ZoomMap of 1e12, masked outside on a 4 by 4 grid, sets all 16 pixels though every pixel is inside it. **C bug.**
-  pointlist.c has a `Mask<X>` of its own, which finds the pixel of each point and makes no grid box, so a PointList is not affected.
-- Rust: computes the index in 64-bit integers, which overflow likewise.
-- Java: as C (`RegionMask.mask`): the conversion saturates and the `int` sum wraps, giving the same empty box, and the same pixels on both platforms for these cases; `IntervalTest.masksMatchC` pins the Interval from `src/test/resources/probes/region_null_interval_pointlist_probe.c`, and `RegionOverlapMaskProbeTest.gridBoundsBeyondTheIntRangeMatchC` the Box from `src/test/resources/probes/region_overlap_mask_probe.c`.
+- C: since `64c4401a`, region.c `Mask<X>` compares each bound of the Region's bounding box in grid coordinates, rounded and widened by two pixels, with the bounds of the array as a `double`, and converts it to an integer only if it falls within the array; a box that does not reach the array on an axis is null.
+  Before, it converted each bound with `(int)round( bound ) + 2`, which for a bound beyond the `int` range is undefined and could overflow, giving an empty box: masking the inside of the Interval x >= 3 on pixels 1 to 10 set none, and the Box from (-1, -1) to (1, 1) through a ZoomMap of 1e12, masked outside, set all 16 pixels of a 4 by 4 grid.
+  pointlist.c has a `Mask<X>` of its own, which finds the pixel of each point and makes no grid box.
+- Rust: as C.
+- Java: as C (`RegionMask.mask`); `IntervalTest.masksMatchC` pins the Interval from `src/test/resources/probes/region_null_interval_pointlist_probe.c`, `RegionOverlapMaskProbeTest.gridBoundsBeyondTheIntRangeMatchC` the Box from `src/test/resources/probes/region_overlap_mask_probe.c`, and `RegionHardeningCTest.masks` the cases of `testregionhardening.c`.
 
 ### Non-finite limits of an Interval and coordinates of a PointList
 
@@ -1141,19 +1459,24 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### Whether a set of points is the boundary of a PointList (`RegPins`)
 
-- C: pointlist.c `RegPins` allocates one byte, not one `int`, for each element of the mask it returns, so for more than a few points it writes beyond the allocation; `astOverlap` of a PointList and a Box, which asks for the mask of the Box's 200 mesh points, corrupts the heap and usually crashes.
-  Its second test, which its comment says checks that each of the PointList's points is near one of the points given, looks at as many of the PointList's points as there are points given: fewer than it has are not all looked at, and with more it reads beyond its points (within PointSet's allocation for all but the last axis, beyond it for the last). **C bug.**
+- C: since `59aaa1be`, pointlist.c `RegPins` allocates an `int` for each element of the mask it returns, and its second test, which checks that each of the PointList's points is near one of the points given, looks at every point of the PointList.
+  Before, it allocated one byte for each element, so that `astOverlap` of a PointList and a Box wrote beyond the mask, and looked at as many of the PointList's points as there were points given, reading beyond its points when given more.
+  So a PointList of points of which the other PointList holds only some is not on its boundary, and `astOverlap` of the PointList (1, 2), (3, 4) and the PointList (1, 2) now fails (see "The overlap of a PointList and a PointList holding some of its points").
 - Rust: holds the mask correctly and looks at every point of the PointList.
-- Java: holds the mask correctly; looks at as many of the PointList's points as there are points given when there are no more of them than it has, as C does, and at every PointList point when given more, as C's comment intends, without C's undefined read; the PointList's current Frame and Negated are left as they were.
-  `src/test/resources/probes/region_null_interval_pointlist_probe.c` is linked with pointlist.c changed to allocate an `int` for each element of the mask (its header gives the recipe), so its overlaps of a PointList and a Box are C's without the overrun.
-  A CmpRegion or Prism with a PointList component asks it about the points of another Region's boundary mesh (cmpregion.c and prism.c `RegPins`), so an overlap of such a Region reaches both defects; `src/test/resources/probes/region_compound_probe.c` is linked with the same change, and `CmpRegionTest.pointListComponentGivenMorePointsThanItHasMatchesC` compares with C's answer for two CmpRegions whose PointList component is given more points than it has (C answers 5, the Regions being the same).
-  For the PointList (1, 2), (1, 2), (3, 4) and the PointList (1, 2), (3, 4), C answers 5 in both orders, the second through the read beyond its points, and so does Java (`PointListTest.overlapsMatchC`, probe case `pointlist_duplicated_point`).
+- Java: as C (`PointList.regPins`); the PointList's current Frame and Negated are left as they were.
+  `PointListTest.overlapsMatchC` and `CmpRegionTest.pointListComponentGivenMorePointsThanItHasMatchesC` compare with `src/test/resources/probes/region_null_interval_pointlist_probe.c` and `src/test/resources/probes/region_compound_probe.c`.
+
+### The overlap of a PointList and a PointList holding some of its points
+
+- C: region.c `OverlapX` makes a PointSet of the mesh points of the second Region that are not on the boundary of the first; when the second PointList holds only some of the first's points, all its points are on the first's boundary though the boundaries differ, so the PointSet has no points, and `astOverlap` fails with `AST__NPTIN`. **C bug** (`docs/c-library-bugs.md`).
+- Rust: makes an empty PointSet and goes on.
+- Java: as C (`RegionOverlap.subMesh`; `PointListTest.overlapsMatchC`, probe case `pointlist_subset`).
 
 ### The bounding box of a PointList (`RegBaseBox`)
 
-- C: pointlist.c `RegBaseBox` allocates its kept bounds, and copies them out, with one element for each axis of the current Frame, but finds one for each base Frame axis, so with more base than current Frame axes it writes beyond them. **C bug.**
+- C: since `9b5a63a6`, pointlist.c `RegBaseBox` keeps one bound for each base Frame axis; before, it allocated one for each current Frame axis and filled one for each base Frame axis, writing beyond them when there were more base Frame axes.
 - Rust: one element for each base Frame axis.
-- Java: one element for each base Frame axis, the arrays every caller gives.
+- Java: as C, as it already was (`RegionHardeningCTest.axes`).
 
 ### The overlap of a PointList and a Box that holds some of its points
 
@@ -1165,22 +1488,24 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### The bounds of a NullRegion with more base than current Frame axes
 
-- C: nullregion.c `GetRegionBounds` writes a bound for each base Frame axis into arrays the caller makes with one element for each current Frame axis, so with more base Frame axes it writes beyond them. **C bug.**
-- Rust: returns one bound for each base Frame axis.
-- Java: as C when there are no more base than current Frame axes, and `AST__INTER` otherwise (`NullRegionTest.boundsWithMoreBaseThanCurrentFrameAxesAreAnError`).
+- C: since `9b5a63a6`, nullregion.c `GetRegionBounds` writes a lower bound of 1 and an upper bound of -1 for each current Frame axis, the arrays the caller makes; before, it wrote one for each base Frame axis, beyond the arrays when there were more base Frame axes.
+- Rust: as C.
+- Java: as C (`NullRegion.regionBounds`; `NullRegionTest.boundsWithMoreBaseThanCurrentFrameAxesHaveOneForEachCurrentFrameAxis`, `RegionHardeningCTest.axes`).
 
-### Moving an Interval leaves the bounds it keeps
+### Moving an Interval (`RegCentre`)
 
-- C: interval.c `RegCentre` moves the equivalent Box and takes the new limits from it, but does not mark the limits the Interval keeps as stale, so `RegBaseBox`, and the bounds of an Interval uncertainty, which `astSetUnc` moves to the Region's first point, stay where they were: the uncertainty of the Box (0, 0) to (10, 10) set to the Interval (-0.1, -0.1) to (0.1, 0.1) still has those bounds. **C quirk.**
-- Rust: marks them stale.
-- Java: as C (`Interval.regCentre`); `IntervalTest.anIntervalUncertaintyKeepsTheBoundsItHadBeforeItWasMoved` takes its values from `src/test/resources/probes/region_null_interval_pointlist_probe.c`.
+- C: since `b222d947`, interval.c `RegCentre` moves the equivalent Box, takes the new limits from it and gives them to the limits the Interval keeps for `RegBaseBox`, and discards what the Region keeps about the old position; the bounds of an Interval uncertainty, which `astSetUnc` moves to the Region's first point, are then those at its new position.
+  Before, the kept limits stayed where they were: the uncertainty of the Box (0, 0) to (10, 10) set to the Interval (-0.1, -0.1) to (0.1, 0.1) still had those bounds.
+- Rust: as C.
+- Java: as C (`Interval.regCentre`); `IntervalTest.anIntervalUncertaintyIsMovedWithItsBounds` takes its values from `src/test/resources/probes/region_null_interval_pointlist_probe.c`, and `RegionLogicCTest.moves` checks `testregionlogic.c`'s.
 
 ### The overlap of two Intervals with an axis each other's negation
 
-- C: interval.c `Overlap` combines the codes of the axes through a 5 by 5 table, which an axis whose limits are each other's negation (code 6) indexes beyond its end when the Intervals have more than one axis. **C bug.**
-  For one axis C gives 6 (probe case `interval_excluded_negation`); for two Intervals whose limits are each other's negation on one axis and equal on the other, which are apart (1), the pinned build gives 6 in both orders, with that axis first or second (probe cases `interval_negation_on_first_of_two_axes` and `interval_negation_on_second_of_two_axes` of `src/test/resources/probes/region_null_interval_pointlist_probe.c`).
-- Rust: indexes the same table, which panics where C reads beyond it.
-- Java: as C for one axis (`IntervalTest.overlapsMatchC`), and `AST__INTER` for more (`IntervalTest.limitsEachOthersNegationOnOneOfTwoAxesAreAnError`).
+- C: since `bc374b82`, interval.c `Overlap`, combining the codes of the axes, takes an axis whose limits are each other's negation (code 6) to make the Intervals each other's negation if no other axis has a limit in either, and otherwise to make them apart (1).
+  Before, it indexed its 5 by 5 table of combined codes with 6, beyond its end, when the Intervals had more than one axis.
+  For one axis C gives 6, as before (probe case `interval_excluded_negation`); two Intervals whose limits are each other's negation on one axis and equal on the other give 1 in both orders (probe cases `interval_negation_on_first_of_two_axes` and `interval_negation_on_second_of_two_axes` of `src/test/resources/probes/region_null_interval_pointlist_probe.c`).
+- Rust: as C.
+- Java: as C (`Interval.overlapWith`; `IntervalTest.overlapsMatchC`, `IntervalTest.limitsEachOthersNegationOnOneOfTwoAxesMatchC`, `RegionHardeningCTest.overlaps`).
 
 ### The bounds of a mapped Interval with no limit on an axis
 
@@ -1190,19 +1515,22 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### Moving an Ellipse (`RegCentre`)
 
-- C: ellipse.c `RegCentre` moves the three defining points with `rptr[ ip ][ 0 ]` and `rptr[ ip ][ 1 ]` for `ip` from 0 to 2, taking the axis and point indices of its PointSet the wrong way round, so it reads and writes through the pointer beyond the two axis pointers: an Ellipse given as the uncertainty of a Region, which `astSetUnc` moves to the Region's first point, crashes. **C bug.**
+- C: since `3046b37e`, ellipse.c `RegCentre` moves each of the three defining points by the offset from the old centre to the new, indexing them by axis and then by point, and leaves them alone when the new centre is the old one, where the offset has no direction.
+  Before, it took the axis and point indices the wrong way round, reading and writing through the pointer beyond the two axis pointers, so an Ellipse given as the uncertainty of a Region crashed.
 - Rust: moves each defining point by the offset from the old centre to the new.
-- Java: as Rust, which is what C's comment describes (`Ellipse.regCentre`); `src/test/resources/probes/region_circle_ellipse_probe.c` is linked with ellipse.c changed to index the points correctly (its header gives the recipe), and `EllipseTest.anEllipseUncertaintyIsMovedToTheRegionMatchesC` takes its values from it.
+- Java: as C (`Ellipse.regCentre`); `EllipseTest.anEllipseUncertaintyIsMovedToTheRegionMatchesC` takes its values from `src/test/resources/probes/region_circle_ellipse_probe.c`, and `RegionHardeningCTest.ellipses` checks an Ellipse moved to its own centre.
 
 ### An Ellipse whose points do not determine an ellipse
 
-- C: `astInitEllipse` accepts such points; ellipse.c `Cache` reports `AST__BADIN` when the Ellipse is first used, but marks its values up to date all the same, so a second use reads values never set. **C bug.**
+- C: `astInitEllipse` accepts such points, and ellipse.c `Cache` reports `AST__BADIN` when the Ellipse is used; since `fbac9f50` it leaves its values out of date after the error, so every use reports it; before, the second use read values never set.
+  circle.c `Cache` is changed the same way.
 - Rust: reports the error on every use.
-- Java: as Rust: each use reports C's error (`Ellipse.cache`).
+- Java: as C (`Ellipse.cache`, `RegionHardeningCTest.ellipses`).
 
 ### Moving a Circle (`RegCentre`)
 
-- C: circle.c `RegCentre` moves the centre and the point on the circumference, keeping the radius, but does not reset what the Circle and the Region keep, so the bounds and boundary mesh of a Circle of more than two dimensions, which C keeps, stay where they were until something else resets them. **C quirk.**
+- C: since `b222d947`, circle.c `RegCentre` moves the centre and the point on the circumference, keeping the radius, and discards what the Region keeps about the Circle at its old position, such as its boundary mesh; the centre and radius the Circle keeps are changed, not discarded.
+  Before, the bounds and boundary mesh of a Circle of more than two dimensions stayed where they were.
 - Rust: discards them.
 - Java: as C (`Circle.regCentre`).
 
@@ -1221,40 +1549,76 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### The best fitting Ellipse through a mesh with no point away from its centre
 
-- C: `astBestEllipse` looks for the first mesh point that is good and away from the centre, and when there is none reads beyond its arrays. **C bug.**
+- C: since `3e7c4051`, `astBestEllipse` returns no Ellipse, and no error, when no mesh point is good and away from the centre; before, it read beyond its arrays.
 - Rust: returns no Ellipse.
-- Java: `AST__INTER` (`Ellipse.bestEllipse`), an error rather than a result C does not define.
+- Java: as C (`Ellipse.bestEllipse`; `RegionBestFitTest.aMeshWithNoPointAwayFromTheCentreFitsNoEllipse`, and `RegionHardeningCTest.ellipses`, a Circle mapped so that no point of its boundary is away from the new centre).
 
 ### Bad and non-finite coordinates of a Circle or an Ellipse
 
-- C: `astInitCircle` and `astInitEllipse` reject a coordinate equal to `AST__BAD` (`AST__BADIN`) and accept NaN.
-- Rust: rejects `AST__BAD` and NaN.
-- Java: rejects `AST__BAD`, NaN and the infinities with C's message, by the library's rule that a non-finite coordinate is bad, as for a Box.
+- C: `astInitCircle` and `astInitEllipse` reject a coordinate equal to `AST__BAD` (`AST__BADIN`) and accept NaN and the infinities; a point they work out from those given (the point on the circumference from a radius, the ends of the axes from their half-lengths and angle) is checked the same way, so a NaN worked out from an infinite value is accepted.
+- Rust: the Circle builder refuses `v == BAD_VALUE || v.is_nan()` on the centre and on the circumference point, after a radius has become that point (`circle.rs` 279-282); the offset from a centre at infinity, or by an infinite radius, is a NaN, so Rust refuses a Circle given by its centre and radius whenever either is infinite, and accepts an infinite value only when the circumference point is given (form 0) and is not a NaN.
+  The Ellipse refuses every value that is not finite (`is_bad`, `ellipse.rs` 466, from `cbf57267`, which presents it as C's check), infinities included; its `cache` refuses half-axes that are not finite (609), and its `calc_pars` makes the secondary half-length and angle `BAD_VALUE` when the primary is not positive.
+  The NaN refusal rests on the port's rule that a NaN input is bad (`c-library-quirks.md` 2720-2728); refusing the NaN an infinite value produces is recorded nowhere in Rust (no test, no quirk) and goes against its own rule that NaN from arithmetic on infinities passes as in C (`PLAN.md` 54); and the Ellipse's refusal of infinities is a remaining instance of the `is_bad` checks Rust is replacing with C's (`b08409fa` changed the Ellipse's `reg_centre_set` and overlap box from `is_bad` to C's test), not a departure.
+- Java: by the user's decision, a value given that is `AST__BAD` or NaN is refused with C's message, as Rust refuses a NaN input, and an infinite value is accepted, as C accepts it, for the Ellipse too; a point worked out from the values given is checked for `AST__BAD` alone, as C checks it, so an infinite radius or half-axis is accepted (`CircleTest.nanCoordinatesAreBadAndInfiniteOnesAreNot`, `RegionInfiniteTest`, against `probes/region_infinite_probe.c`).
+  The Circles and Ellipses the library makes for itself (`Circle.internal`, `Ellipse.internal`: the larger and smaller ones of `RegPins`, the fitted ones of simplification, a NullRegion's) refuse only `AST__BAD`, as C's do.
+  So Java departs from Rust for a Circle given by an infinite centre or radius, and for every Ellipse with an infinite value, which Rust refuses, as well as for NaN in C's direction.
+  Java checks a NaN in the values given, Rust in the points it works out, so their messages for a NaN in an Ellipse given by half-axes and angle differ: a NaN secondary half-axis is "axis 2 ... at point 1" in Java and "axis 1 ... at point 2" in Rust, and a NaN angle "point 2" in Java and "point 1" in Rust; C accepts both.
+  When the length of an Ellipse's primary axis is not a number, C's `CalcPars` leaves the secondary half-length and the angle unset and `Cache` reads them uninitialised (a C bug, `docs/c-library-bugs.md`); Java makes them NaN, which gives what C gives when the value read is positive, since each use combines them with the NaN primary half-length (C refuses the Ellipse when the value read is zero or negative, as its sanitiser build does).
+  What such a Circle or Ellipse then gives, against C, is in "Regions with a coordinate at infinity".
+
+### Regions with a coordinate at infinity
+
+- C: a Box, Circle, Ellipse or Polygon with an infinite coordinate is made and used with IEEE arithmetic on its infinities and NaNs; C itself gives `AST__INTER` for some uses (box.c `RegBaseMesh`, "Distance around box perimeter is zero (internal AST programming error)", for a Box with an infinite side; region.c `Overlap` 7529, "cannot determine the overlap", when `astBndBaseMesh` finds no mesh; region.c `OverlapX` 7348, "Neither of the two supplied Regions ... has a finite boundary"), recorded as C bugs in `docs/c-library-bugs.md`.
+- Rust: refuses most of these Regions (above); where it makes both Regions it parts from C as Java does, and two of its own bugs show (`docs/c-library-bugs.md`, the discussion note).
+- Java: each Region's points, Bounded, bounds, membership, uncertainty, boundary mesh, grid, masks without a Mapping, overlaps with finite Regions, simplification, dump and read-back error are C's, including C's own `AST__INTER`s for them (`RegionInfiniteTest`, `PolygonTest.infiniteVertexMatchesC`, against `probes/region_infinite_probe.c` and `probes/region_polygon_infinite_probe.c`).
+  Everything else that differs follows from "Infinite input coordinates", which makes a value that is not finite bad in every Mapping:
+  - `getRegionPoints` gives a NaN defining point (the circumference point of an infinite radius) as `AST__BAD`;
+  - mapping the Region by a Mapping other than a UnitMap, masking through a Mapping, and making a Prism of it (whose bounds map each component through a UnitMap) give `AST__NODEF`, where C answers (a mask of 0 or 30 pixels, the Prism's bounds), and so does another Region's overlap with a Region whose default uncertainty is centred on a NaN;
+  - the overlap of two such Regions ends at region.c's "Neither ... has a finite boundary" (`AST__INTER`), since each mesh, carried into the other's Frame, is all bad, where C, whose Mappings pass infinities, answers 1 or reaches its "cannot determine the overlap" (`AST__INTER`) by another path.
+  In a sweep of 28 calls on each of twelve such Regions and its overlaps with each (336 calls; the review's `Sweep.java` against `csweep/sweep.c` at `51123135`), C gives `AST__INTER` in 47 and Java in 93: 9 are C's status and message, 32 C's status with region.c's other message, and 52 are overlaps between two such Regions that C answers with 1; Java gives `AST__NODEF` in 6 calls where C gives `AST__INTER` (a mask through a ZoomMap of the Box with an infinite side, and that Box's overlaps with the Circle given by a circumference point at infinity), and in the masks and Prisms where C answers.
+  `RegionInfiniteTest.pairsMasksAndPrismsMatchCOrTheInfiniteInputRule` pins a case of each.
+  So, once these Regions are accepted, public input reaches `AST__INTER` in calls where C answers; changing that would mean changing the rule for every Mapping.
 
 ### Bad and non-finite vertices of a Polygon
 
-- C: `astInitPolygon` rejects a vertex with a value equal to `AST__BAD` (`AST__BADIN`) and accepts NaN and the infinities.
-- Rust: as C.
-- Java: rejects `AST__BAD`, NaN and the infinities with C's message, by the library's rule that a non-finite coordinate is bad, as for a Box, a Circle and an Ellipse (`PolygonTest.nonFiniteVertexIsBad`).
+- C: `astInitPolygon` rejects a vertex with a value equal to `AST__BAD` (`AST__BADIN`) and accepts NaN and the infinities; its loader refuses only `AST__BAD` too.
+  A vertex at infinity is a number to the Frame geometry, so the Polygon (0, 0), (inf, 0), (0, 1) is bounded, from (0, 0) to (inf, 1), and leaves out (0.1, 0.1), though it is inside it; its default uncertainty is centred on a NaN, `inf - inf`; its boundary mesh is its vertices, through a conversion of NaN to `int` (a C bug, `docs/c-library-bugs.md`); its grid is `AST__NPTIN`; and its dump holds `inf`, which C's reader refuses (a C bug).
+- Rust: `PolygonBuilder::new` rejects `AST__BAD` and NaN and accepts the infinities, since `982a58a0` (`polygon.rs` 1065-1070, tested in `test_regionhardening.rs` 598-599); `build` and the loader refuse `AST__BAD` alone.
+  The NaN refusal is deliberate, resting on the port's documented rule that a NaN input is bad (its `CLAUDE.md`, and the quirk "C treats a NaN input as a number, not as a bad value", `c-library-quirks.md` 2720-2728), though `982a58a0`'s message says C refuses it too; since `0573fd06` its Frame geometry gives C's membership for a vertex at infinity.
+  Its Mappings take a value that is not finite to be bad, and it gives other answers than C once the Polygon is mapped: for the Polygon above, its overlap with the Box 0 to 1 is 2 (first inside) and the Box's with it 5 (the same), where C gives 4 both ways, and mapped by a ZoomMap of 2 its bounds are (0, 0) to (0, 1.99).
+- Java: as Rust at construction: `AST__BAD` and NaN are refused with C's message (`PolygonTest.nanVertexIsBad`), and an infinite value is a vertex.
+  The Polygon's points, Bounded, bounds, membership (closed, open and negated), default uncertainty, boundary mesh, grid, masks, overlap with itself and with other Regions, simplification, dump and the error reading the dump back are C's, against `probes/region_polygon_infinite_probe.c` (`PolygonTest.infiniteVertexMatchesC`, and the Rust port's `infinite_vertex` in `RegionHardeningCTest.polygons`).
+  The overlap of another Region with the Polygon, and the Polygon mapped by a Mapping other than a UnitMap, fail with `AST__NODEF` ("The region which results from using the supplied ... is undefined"), where C goes on with the infinities and NaNs: Java's Mappings, like Rust's, take a value that is not finite to be bad, so the Polygon's default uncertainty, whose centre is a NaN, or a vertex at infinity maps to a bad value.
+  The Boxes the library makes for its own use, such as the default uncertainty, refuse only `AST__BAD`, as C's `astInitBox` does (`Box.internal`); the public Box constructor still refuses every value that is not finite ("Bad and non-finite coordinates of a Box").
+  A position given to the Polygon with an infinite value is bad, as for every Region, where C tests it as a number.
 
 ### A Polygon whose edges have no length
 
-- C: polygon.c `Cache` finds a point inside the Polygon from the edges of positive length; when none has any (a Polygon of one vertex, or of vertices that coincide) the point is never set, and `Transform` draws its lines from an uninitialised value. **C bug.**
-  `astPolygon` accepts such a Polygon, and its Bounded, bounds and defining points are defined; its boundary mesh is `AST__BADIN` ("undefined length").
+- C: polygon.c `Cache` finds a point inside the Polygon from the edges of positive length; since `832be0e3` that point starts as the first vertex, so a Polygon of one vertex, or of vertices that coincide, has its vertex as its point inside.
+  Before, the point was never set, and `Transform` drew its lines from an uninitialised value.
+  `astPolygon` accepts such a Polygon, and its Bounded, bounds and defining points are defined; its boundary mesh is `AST__BADIN` ("undefined length"), and an overlap with it cannot be determined.
 - Rust: the point is bad, and membership reports `AST__INTER`.
-- Java: the constructor, Bounded, bounds and points as C (`PolygonTest.fewerThanThreeVerticesMatchC`); membership, and so masking and overlap, report `AST__BADIN`, the vertices being all the same point so that the Polygon has no inside (`Polygon.inside`, `PolygonTest.polygonWhoseVerticesAreOnePointHasNoInside`), an error rather than a result C does not define.
+- Java: as C (`Polygon.cache`); `PolygonTest.fewerThanThreeVerticesMatchC` and `PolygonTest.coincidentVerticesMatchC` take their values from `src/test/resources/probes/region_polygon_probe.c`, and `RegionHardeningCTest.polygons` checks that two such Polygons agree.
+
+### A Polygon with vertices near 1e308
+
+- C: the length of an edge of the Polygon (0, 0), (1e308, 0), (0, 1e308) overflows, so the point polygon.c `Cache` keeps as inside the Polygon is NaN, which frame.c `LineDef` does not take as bad, and every position is taken to be inside the Polygon. **C bug** (`docs/c-library-bugs.md`).
+- Rust: as C, by its quirks file.
+- Java: as C: Frame geometry tests a coordinate only for `AST__BAD` ("Infinite input coordinates"), so `Frame.lineDef` draws the lines from the point inside (`RegionHardeningCTest.polygons`).
 
 ### A Polygon with a bad vertex read from a dump
 
-- C: `astInitPolygon` rejects a bad vertex, but `astLoadPolygon` does not check, and `Cache` then reads the length of the edge `astLineDef` could not describe, through a null pointer. **C bug.**
-- Rust: reports `AST__INTER` when the edges are described.
-- Java: as Rust (`Polygon.cache`).
+- C: `astInitPolygon` rejects a bad vertex; at `3d3f255f` `astLoadPolygon` did not check, and `Cache` then read the length of the edge `astLineDef` could not describe, through a null pointer. **C bug**, fixed in `aa29054e`.
+  Since then the loader refuses a bad vertex (AST__LDERR, "Vertex number 1 of the Polygon read has an undefined value on axis 2."), and `Cache` reports AST__BADIN ("Vertex number 1 or its neighbour has an undefined axis value.") rather than use an edge it cannot describe.
+- Rust: as C.
+- Java: as C (`Polygon(NativeNode)`, `Polygon.cache`).
 
 ### The line across an edge that never reaches its length (`Polywidth`)
 
-- C: polygon.c `Polywidth` halves the length of the line it draws across an edge until the line's end is that distance from its start; if no length does, the loop does not end.
+- C: since `ec7d8586`, polygon.c `Polywidth` starts the line it draws across an edge at ten times half the edge's length or the largest double, whichever is smaller, and halves it until its end is that distance from its start or its length reaches zero; with no such length the width is undefined, and the middle of the edge is the point it gives.
+  Before, the loop did not end if no length qualified, as when the edge's length overflowed, so `astPolygon` with a vertex at 1e308 hung.
 - Rust: as C.
-- Java: `AST__INTER` once the length reaches zero (`Polygon.polywidth`); no Frame of this library reaches it.
+- Java: as C (`Polygon.polywidth`; `RegionHardeningCTest.polygons`).
 
 ### Points with a bad value in a Polygon's boundary test (`RegPins`)
 
@@ -1264,20 +1628,19 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### A line from a sky Polygon's point inside that passes through a vertex
 
-- C: polygon.c `Transform` counts the edges crossed by the line from the Polygon's point inside to the point tested; an edge includes its start and not its end, so a line through a vertex should cross one of the two edges there.
-  On the sky, skyframe.c `LineIncludes` takes a point up to `1e-10` radians behind the start of a line to be on it (its test of the cosine of the distance from the line's quarter point), so a crossing found within that distance before a vertex, as rounding may place one at the vertex, is on both the edge ending there and the edge starting there, and is counted twice. **C bug.**
-  The line across the edge between two vertices at the same latitude, from which `Cache` takes the point inside, is a meridian; for a triangle round the north pole with its vertices at one latitude, the line from the point inside to the south pole passes through a vertex, and C finds the south pole inside the triangle, so `astGetRegionBounds` gives -pi/2 as its lower latitude.
-- Rust: as C.
-- Java: as C, by the same arithmetic, which rounding decides; `RegionSkyTest` keeps its sky Polygons clear of such lines (`pointsAndPixelsAreClearOfTheBoundaries`).
-  `FrameLineTest` pins the quirk itself in the line functions, where rounding does not decide it: a point 5e-11 radians behind the start of a line is on it, and one 2e-10 radians behind is not (probe `src/test/resources/probes/frame_line_probe.c`).
+- C: polygon.c `Transform` counts the edges crossed by the line from the Polygon's point inside to the point tested; an edge includes its start and not its end, so a line through a vertex crosses one of the two edges there.
+  Since `746873e0`, skyframe.c `LineIncludes` takes a point within `1e-10` radians of the end of a line (of more than `2e-10` radians) to be at the end, and so off the line, as it takes a point up to that distance behind the start to be on it, and keeps the cosine of the distance from the start within -1 to 1, so a point at the join of two lines is on exactly one of them.
+  Before, a crossing at a vertex could be on both edges there, or neither, so a square about the north pole with its vertices at RA 0, 6, 12 and 18 hours contained positions on those meridians in the southern hemisphere.
+- Rust: as C since `3a666f42`.
+- Java: as C (`SkyFrame.lineIncludes`); `RegionsCTest.checkPolygonThroughVertex` (`testregions.c`) tests 72 positions on such lines, and `LineGeometryOracleTest` the line functions against `line_geometry_probe`'s values from C.
 
 ### A CmpRegion that ANDs two unbounded Regions, one inside the other
 
-- C: cmpregion.c `GetBounded` takes an AND of two unbounded Regions to be bounded unless `astOverlap` finds them apart (1), partly overlapping (4) or each other's negation (6); when one is inside the other (2, 3) or they are the same (5) the AND is the inner Region, which is unbounded, yet it is reported bounded, and its bounds then fail with `AST__INTER` ("No mesh can be produced ... neither of its component Regions has a mesh"), since `RegBaseBox` meshes a bounded CmpRegion.
-  Conversely an AND of Regions apart is empty but reported unbounded. **C quirk.**
-  A negated OR of two nested bounded Regions is such an AND, and is reported bounded too.
-- Rust: as C (`CmpRegion::get_bounded`).
-- Java: as C (`CmpRegion.isBoundedInner`); `CmpRegionTest.nestedUnboundedRegionsMatchC` and `orOfCirclesMatchesC` take their values from `src/test/resources/probes/region_compound_probe.c`.
+- C: since `3cce24ce`, cmpregion.c `GetBounded` takes an AND of two unbounded Regions to be unbounded, without asking `astOverlap`: when one is inside the other it is the inner Region, which is unbounded, and when they overlap partly or not at all it may be bounded or empty but has no boundary mesh.
+  Before, such an AND was reported bounded when `astOverlap` found one inside the other or found them the same, and its bounds then failed with `AST__INTER`.
+  A negated OR of two nested bounded Regions is such an AND.
+- Rust: as C since `dff6abc4`.
+- Java: as C (`CmpRegion.isBoundedInner`); `CmpRegionTest.nestedUnboundedRegionsMatchC` and `orOfCirclesMatchesC` take their values from `src/test/resources/probes/region_compound_probe.c`, and `RegionLogicCTest.cmpregions` checks `testregionlogic.c`'s.
 
 ### A point on the boundary of a negated closed CmpRegion
 
@@ -1288,28 +1651,37 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### The overlap of a Prism and a negated Region
 
-- C: prism.c `Overlap` picks from the other Region the axes of each component of the Prism; region.c `PickAxes` gives the Regions it picks the Negated value of the Region they come from (`astRegOverlay`), so each pair of components is compared with that negation already applied, and `Overlap` then adjusts the combined code for the other Region's negation again.
-  A Prism inside a Box and the Box's negation give 2 and 3 (one inside the other) rather than 1, and a Prism and its own negation give 5 one way round and 6 the other. **C bug.**
-- Rust: not examined.
-- Java: as C (`Prism.prismOverlap`); `PrismTest.overlapsMatchC` takes its codes from `src/test/resources/probes/region_compound_probe.c`.
+- C: prism.c `Overlap` picks from the other Region the axes of each component of the Prism; region.c `PickAxes` gives the Regions it picks the Negated value of the Region they come from (`astRegOverlay`), and since `cd1ca2b7` `Overlap` clears it on them, so that the other Region's negation is allowed for once, after the pairs of components are compared.
+  Before, it was allowed for twice: a Prism inside a Box and the Box's negation gave 2 and 3 (one inside the other) rather than 1, and a Prism and its own negation gave 5 one way round and 6 the other.
+- Rust: as C.
+- Java: as C (`Prism.prismOverlap`); `PrismTest.overlapsMatchC` takes its codes from `src/test/resources/probes/region_compound_probe.c`, and `RegionLogicCTest.prisms` checks `testregionlogic.c`'s.
 
 ### The boundary mesh of a Prism with other than its base Frame's number of axes
 
-- C: prism.c `RegBaseMesh` makes a PointSet with one coordinate for each axis of the Prism's current Frame and fills it from its components' meshes and grids, one coordinate for each base Frame axis, so a Prism mapped into a Frame of more or fewer axes is written or read beyond the arrays. **C bug.**
-- Rust: not examined.
-- Java: `AST__INTER` (`Prism.regBaseMesh`), an error rather than a result C does not define.
+- C: since `9b5a63a6`, prism.c `RegBaseMesh` gives its mesh, in the base Frame, one coordinate for each base Frame axis, and reports `AST__INTER` ("The mesh for the Prism would have more points than can be created.") when its components' meshes and grids would make more points than an `int` counts.
+  Before, it made a PointSet with one coordinate for each current Frame axis and filled it with one for each base Frame axis, so a Prism mapped into a Frame of more or fewer axes was written or read beyond the arrays.
+- Rust: as C.
+- Java: as C (`Prism.regBaseMesh`; `RegionHardeningCTest.axes`, a Prism mapped into four dimensions).
 
 ### Meshing a Region with no mesh inside a box (`BndBaseMesh`)
 
-- C: region.c `BndBaseMesh` meshes the part of a Region's boundary inside a box as the boundary mesh of the CmpRegion ANDing the Region and the box; when the Region has no mesh of its own (a Prism with an open end, such as the Interval x >= 0 extruded along the Box 0 <= y <= 1, or with a negated component), cmpregion.c `RegBaseMesh` meshes it inside the bounds of the box with `astBndMesh`, which calls `BndBaseMesh` with the same box again, so C recurses until the stack overflows (segfault).
-  `astOverlap` of such a Prism and a Circle, Ellipse, Polygon or AND CmpRegion, in either order, reaches it when the other Region is wholly inside or outside the Prism, and so does the mesh of the AND of such a Prism and a Region whose bounds cross its boundary. **C bug.**
-- Rust: not examined.
-- Java: `AST__INTER` with region.c `OverlapX`'s message that it cannot determine the overlap, from the CmpRegion that `BndBaseMesh` makes (`CmpRegion.baseMeshInsideBox`); the Regions are left as they were (`RegionOverlapTest`).
-  Where `OverlapX` asks for a mesh it can do without, it ignores the error, as C ignores any, and goes on, so an overlap that reaches the recursion there gives a code: the Circle of radius 3 about (0, 0.5) and the AND of the Prism above with the Circle of radius 3 about (5, 0.5) give 4 in either order; C gives 4 with the AND first and overflows its stack with the Circle first (`RegionOverlapTest.anAndHoldingAPrismWithNoMeshCanStillOverlap`).
+- C: region.c `BndBaseMesh` meshes the part of a Region's boundary inside a box as the boundary mesh of the CmpRegion ANDing the Region and the box.
+  Since `93432265` it first checks that the Region or its negation is bounded, negating it in place and back to find out, and if neither is reports `AST__INTER` ("The part of the boundary of the Prism that is within a box cannot be found, since neither the Prism nor its negation is bounded."); `OverlapX`, which ignores the error, then reports that it cannot determine the overlap.
+  Before, for a Region with no mesh of its own (a Prism with an open end, such as the Interval x >= 0 extruded along the Box 0 <= y <= 1, or with a negated component), cmpregion.c `RegBaseMesh` meshed it inside the bounds of the box with `astBndMesh`, which called `BndBaseMesh` with the same box again, so C recursed until the stack overflowed.
+- Rust: as C.
+- Java: as C (`RegionOverlap.bndBaseMesh`); `RegionOverlapTest` and `RegionHardeningCTest.overlaps` check the overlaps of such Prisms, and `RegionOverlapTest.anAndHoldingAPrismWithNoMeshCanStillOverlap` and `meshOfTheAndOfAPrismWithNoMeshIsAnError` take their values from `src/test/resources/probes/region_and_open_prism_probe.c`: the AND of the Prism above and the Circle of radius 3 about (5, 0.5) and the Circle of radius 3 about (0, 0.5) give 4 in either order.
+
+### A second visit to `BndBaseMesh` for the same Region
+
+- C: region.c `OverlapX`, when it cannot make a boundary mesh of the first Region, asks `BndBaseMesh` for the part of its boundary inside a box of twice the bounds of the second Region's mesh, and `BndBaseMesh` tests the Region against the box with `astOverlap`, which comes back to `OverlapX` and so to `BndBaseMesh` with a box twice the size.
+  The Region's check that it or its negation is bounded passes a bounded Region with no mesh, such as a Polygon of one vertex, and since the AND of the Region and the box has a mesh only if the Region has one, every visit ends by failing: after about 1000 visits, when the box becomes infinite, or never, when the box is about the origin and keeps its size, so the stack overflows. **C bug** (`docs/c-library-bugs.md`).
+- Rust: as C; the overlap of a Polygon of one vertex and a PointList of the origin overflows the stack.
+- Java: refuses a second visit to `BndBaseMesh` for the Region whose overlap with the box it is testing (`RegionOverlap.bndBaseMesh`, `Region.isInBndBaseMesh`), which fails the first visit as it would fail in C, so `astOverlap` reports C's error ("The current implementation of astOverlap cannot determine the overlap between the supplied Regions") at once: `PolygonTest.coincidentVerticesMatchC` takes the error for a Circle from `src/test/resources/probes/region_polygon_probe.c`, and `PolygonTest.overlapAskingForABoxThatCannotGrowEnds` checks the PointList of the origin, which C cannot run.
+  A Region with a mesh of its own never comes back to `BndBaseMesh`, so nothing else changes.
 
 ### Moving a Prism (`RegCentre`)
 
-- C: prism.c `RegCentre` moves its components but does not reset what the Prism keeps, so its boundary mesh stays where it was until something else resets it. **C quirk.**
+- C: since `b222d947`, prism.c `RegCentre` moves its components and discards what the Prism keeps about its boundary; before, its boundary mesh stayed where it was until something else reset it.
 - Rust: discards it.
 - Java: as C (`Prism.regCentre`).
 
@@ -1333,9 +1705,9 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### A Box whose transformed corners make no Polygon with the Box's inside
 
-- C: box.c `Simplify` annuls each Polygon that does not qualify and then passes the annulled (null) pointer to `astRegPins`, which reports `AST__OBJIN`. **C bug.**
+- C: since `f19880b3`, box.c `Simplify` leaves the Box as it is when neither order of its transformed corners makes a Polygon whose inside is the Box's; before, it passed the annulled (null) pointer to `astRegPins`, which reported `AST__OBJIN`.
 - Rust: leaves the Box as it is.
-- Java: `AST__OBJIN`, as C, with a message of its own (`Box.polygonOf`).
+- Java: as C (`Box.polygonOf`).
 
 ### A Circle fitted in its current Frame
 
@@ -1384,6 +1756,74 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 - Rust: `FitsCard::split` in `fitschan/card.rs` always names `astPutFits`, whichever getter, setter or `astTestFits` read the name.
 - Java: as C; `FitsCard.split` takes the method's name.
 
+### Characters a card made by a FitsChan may hold
+
+- C: stores any characters it is given in a card, warning only of an illegal keyword name (`badkeyname`) and a value whose type it cannot tell (`badkeyvalue`), and puts an Object's text, such as a Title in UTF-8, into the cards `astWrite` makes as it is (`fitschan.c` `SetFits<X>`, `Write`).
+- Rust: since `00d1f4ee`, `83782cdb` and `4418cc17`, reads as C does, storing any card it is given, by `put_fits`, `put_cards`, a header, a source or a dump, but refuses with AST__BDFTS "... holds 'é' (U+00E9), but a FITS header may hold only printable ASCII characters." to make a card holding a character other than printable ASCII: a keyword name, string value or comment given to a setter (a comment as the card would keep it), and a write whose cards would hold one, which then leaves the FitsChan as it was; its `docs/issues/c-library-quirks.md` records this as "The port refuses to make a FITS card holding a character that is not printable ASCII".
+  This follows the FITS standard (4.0, section 4.1.1) and `astropy.io.fits`, which reads any byte and refuses to write one that is not printable ASCII.
+- Java: as Rust: lenient on read and compliant on write (`FitsCard.checkCardText`, `checkCardField`, `checkCharacters`, checked by the `setFits` setters and by `FitsChan.write` for every card it adds; `FitsCharactersTest`).
+  The text of the error shows the text and the character as Rust's does, quotes, backslashes and control characters escaped (`FitsCharactersTest.theRefusedTextIsShownWithItsQuotesAndControlCharactersEscaped`), except that a character outside ASCII that Rust's tables take not to be printable, such as U+00A0, or a combining mark, is shown as it is, where Rust escapes it.
+  A comment read leniently stays with its card, and a write that replaces the card with an equal value keeps that comment, as C's `SetValue` keeps it, so the write is refused, as the Rust port's is, where C writes the card with its comment (`FitsCharactersTest.aCommentReadLenientlyIsKeptByAWriteOfAnEqualValue`); a refused write puts back the cards it replaced (`aRefusedWritePutsBackTheCardsItReplaced`).
+
+### Case and the end of a card
+
+- C: upper-cases a keyword with `toupper` in the C locale, which changes ASCII letters only, and a card ends at a NUL, as a C string does.
+- Rust: as C since `cfb06f20`, which also cut a card at a NUL; it had upper-cased every Unicode letter.
+- Java: as C (`FitsCard.upperAscii`, `equalsIgnoreAsciiCase`; `FitsCard.split` ends a card at a NUL; `FitsCharactersTest.aCardEndsAtANulOrAtTheControlCharactersEndingALine`).
+
+### Columns of a card holding a character outside ASCII
+
+- C: a card is a string of bytes, and each column is a byte: the keyword name is the first 8 bytes, column 9 must hold the `=` of a value, and a card is padded and cut to 80 bytes; a header in UTF-8 gives a character outside ASCII as several bytes, so several columns.
+  A keyword name that ends inside such a character keeps the bytes of it before column 9, which `CheckFitsName` warns of, and the setter `PutFits` hands the card to reads the name again without the non-printing bytes that end it.
+  `astPutCards` (`PutCards`) cuts a header every 80 bytes.
+  `CheckFitsName` names the first illegal byte of the name, so a byte of such a character is "an illegal non-printing character (ascii value -61)" where `char` is signed, the name quoted with its bytes.
+- Rust: counts columns in the bytes of the card's UTF-8 form as C does (`fitschan/card.rs` `split`, `format_internal`), moving the end of a name that ends inside a character back to the start of that character (`cfb06f20`), cuts a card given to `put_fits` at 80 characters, and cuts a header given to `put_cards` every 80 bytes, a character cut in two becoming U+FFFD.
+  Its `badkeyname` warning names the character, not its first byte, and, for a name whose column 8 falls inside a character, quotes the whole card as the name.
+- Java: as Rust (`FitsCard.split`, `rawKeyword` and `formatWithDigitsAndRounding`, `FitsChan.putCards`; `FitsCharactersTest.aCharacterAcrossColumnEightEndsTheKeywordName`, whose read fails with C's error for the same bytes, and `putCardsCutsTheHeaderEvery80Bytes`, whose cards are C's, and `putCardsReplacesACharacterAcrossColumn80ByAReplacementCharacter`, whose second card, starting with U+FFFD of three columns, is not C's; the fuzz regression inputs `fitschan_read_write/a-character-across-column-8` and `a-character-across-column-8-of-99-axes`), except for the `badkeyname` warning.
+  Java's quotes the name C quotes, the first 8 bytes of the card without the non-printing characters that end it, a character spanning column 8 kept whole, and names the character (`FitsCard.checkFitsName`; `FitsCharactersTest.theNameWarnedOfIsTheFirstEightColumnsOfThePrintingText`, whose cards, warning counts and quoted names are C's at `51123135`, and `aCharacterOutsideTheBmpIsNamedWhole`, which names a character of two Java `char`s whole).
+  So for `ABCDEFGé= 1` C warns of "('ABCDEFG\xc3') ... (ascii value -61)", the Rust port quotes the whole card, and Java warns "('ABCDEFGé') contains an illegal character ('é')"; for `ABCé = 1` C and Java quote `'ABCé ='` in both warnings, which share one ASTWARN block, and for the name-only card `ABCé` neither warns, the character being non-printing.
+
+### A control character or a character outside ASCII ending the keyword name of a card
+
+- C: `PutFits` hands a value card to the `SetFits<X>` its type needs, which reads the keyword name it is given with `Split` again; `Split` first drops the non-printing characters that end the text and then the blanks, so `CD2_2  \x01= 1` is stored as `CD2_2 = 1` and `CD2_2\x01\x01\x01= 3` as `CD2_2 = 3` (a C probe of `astPutFits` and `astFindFits` at `51123135`), and the illegal name of the second is warned of only by the first `Split`, as the second reads a legal name.
+  `isprint` takes each byte of a character outside ASCII to be non-printing too, so `ABCDEF\xc3\xa9= 1` is stored as `ABCDEF = 1` and `ABCDE\xc3\xa9 = 2` as `ABCDE = 2`, each warned of once, as `CheckFitsName` finds the name read again legal (a C program of `astPutFits` and `astFindFits` at `51123135`).
+  A commentary card goes to `SetFitsCom` with the name `Split` read, and `SetFitsCom` reads it again in the same way, so `ABC\xc3\x89    = 1`, whose `=` is in column 10, is stored as the commentary card `ABC      = 1`, warned of once.
+- Rust: stores a value card from `put_fits` with the keyword its first `split` reads, so it keeps `CD2_2  \x01` and `ABCDEFé`, and warns of `CD2_2\x01\x01\x01` twice; its commentary cards go through `split_name`, which drops the characters as C does; not in its quirks file, whose entry "The port refuses to make a FITS card holding a character that is not printable ASCII" concerns the cards it makes, and says that it reads a card as C does (this file's "Characters a card made by a FitsChan may hold").
+- Java: as C (`FitsCard.setterName`, `FitsChan.putFits` and `splitName`; `FitsCharactersTest.aControlCharacterEndingTheKeywordNameIsDropped`, `aCharacterOutsideAsciiEndingTheKeywordNameIsDropped` and `aKeywordNameHoldingSuchACharacterIsWarnedOfAndStored`).
+
+### White space around the comment of a card
+
+- C: `NewCard` keeps the comment of a card with a value without the blanks at either end that `isspace` accepts.
+- Rust: since `b5d9d25c`, removes Unicode white space at either end, wherever the comment is set.
+- Java: as Rust (`FitsCard.cardComment`; `FitsChanTest.aCommentLosesItsLeadingBlanks`).
+
+### A value that is a number followed by other text
+
+- C: `CnvType`'s prologue says a string that is not a formatted value converts to nothing, but the conversion of such a string to a floating value leaves in the caller's buffer the number `sscanf` read from the start of the text, and since `45ae1bd8` the replacement of a zero CDELT reads CRVAL that way, so `CRVAL1 = '12.5abc'` beside `CDELT1 = 0.0` gives a step of 1.25E-5 (C probe). **C quirk.**
+- Rust: converts a string wholly or not at all, as the prologue says, so the CRVAL is not found and the step is 1.0; its `docs/issues/c-library-quirks.md` records C's as "`CnvType` leaves a partly read number in the caller's buffer when it fails".
+- Java: as Rust (`FitsCardValue.cnvType`; `FitsCorruptInputTest.aCrvalThatIsNotWhollyANumberDoesNotConvert`).
+
+### A zero CDELT
+
+- C: since `45ae1bd8`, `SpecTrans` replaces a CDELT of zero with 1.0E-6 of the axis's CRVAL, or 1.0 when CRVAL is zero, absent, bad or not finite, so that the matrix can be inverted, and since `41e2f2c3` only a CDELT that was read and is zero (`fitschan.c` `SpecTrans`, "Zero CDELT values").
+  Before, it took the replacement from CDELT itself, so it was always 1.0, and tested a CDELT that had not been read, so whether a header with none could be read depended on how the library was compiled.
+- Rust: as C.
+- Java: as C (`FitsSpecTrans.zeroCdelt`; `FitsCorruptInputTest.fitsPixelSteps`, and the `zero-cdelt` wcsconv fixtures).
+
+### A floating value an integer cannot hold
+
+- C: since `cfdbbe8d`, `CnvType` does not convert a floating value to an `int` (or a complex `int`) that it cannot hold, or to a 64-bit integer outside +/-9.2E18, and `GrismSpecWcs` refuses with AST__BDFTS a grism diffraction order (PVi_1) whose size is not below `INT_MAX`.
+  Before, it converted any value, the conversion being undefined.
+- Rust: as C.
+- Java: as C (`FitsCardValue`, `FitsWcsSpectral`; `FitsChanTest.aFloatAnIntegerCannotHoldIsNotConverted`, `aGrismOrderOutOfRangeIsRefused`).
+
+### A FitsDigits of `INT_MIN`
+
+- C: `EncodeFloat` takes the number of digits as `-digits` for a negative FitsDigits, which overflows for `INT_MIN`, so the card depends on how the library was compiled: the unoptimised build cannot encode a value between -0.001 and -0.0001, and the build with the default flags writes it. **C bug** (see `c-library-bugs.md`, "A FitsDigits of `INT_MIN` overflows `int`").
+  Since `07011b5f`, it asks for no more digits than the field holds, so any other FitsDigits writes the card.
+- Rust: takes the size without overflow.
+- Java: as Rust, and as the build with the default flags (`FitsFormat.encodeFloatIn`; `FitsChanTest.fitsDigitsOfAnySizeWritesTheCard`).
+
 ### IgnoreBadAlt and SipOK are stored as booleans
 
 - C: `astMAKE_SET` stores the integer given for IgnoreBadAlt and SipOK (`fitschan.c:43022`, `fitschan.c:43241`), so after `astSetI( fc, "SipOK", 5 )` the attribute is 5, and a dump writes 5.
@@ -1422,7 +1862,7 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### SpecTrans translations of a keyword the header repeats
 
-- C: `SpecTrans` writes each translation into a new FitsChan, which `WcsToStore` reads after every card of the header, so a translation outranks every card with its keyword: `CDELT1 = 0.0` then `CDELT1 = 0.25` reads with CDELT1 1.0, and a CD matrix gives CDELTj 1.0 however many CDELTj cards the header has (C probe).
+- C: `SpecTrans` writes each translation into a new FitsChan, which `WcsToStore` reads after every card of the header, so a translation outranks every card with its keyword: `CDELT1 = 0.0` then `CDELT1 = 0.25` reads with CDELT1 1.0E-6 of CRVAL1 (1.0 when CRVAL1 is zero or absent), and a CD matrix gives CDELTj 1.0 however many CDELTj cards the header has (C probe).
   A second translation of one keyword replaces the first, its comment kept by `SetFits`'s rules in that FitsChan.
   `WcsFcRead` stores the comment of each CTYPE card it visits, but `SetItemC` ignores a card with none, so the comment kept is that of the last card with one; with several "other" axes it becomes the axis Label (`fitschan.c:36848-36860`, `fitschan.c:39283-39304`).
 - Rust: `put_or_append` in `fitschan/card_list.rs` writes the translation over the card after the current one or the first card with the keyword, keeping that card's comment when the values are alike, so a later card with the keyword outranks it; the comment stored for a CTYPE is that of its last card, none if that card has none.
@@ -1436,10 +1876,10 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### More than 99 WCS axes
 
-- C: the FitsStore holds the keywords of intermediate axes 0 to 98 only, and `GetItem`, `GetItemC`, `SetItem` and `SetItemC` raise AST__INTER for any other axis (`fitschan.c:13354-13357`, `fitschan.c:13869-13872`, `fitschan.c:27993-27996`), so a header with `WCSAXES = 1000` fails with "intermediate axis index 99 is invalid".
-  With `WCSAXES = 2147483647` C first builds a Frame of that many axes in `WcsMapFrm`, until its memory runs out.
-- Rust: `fitschan/fits_store.rs` `FitsStore::new` makes arrays of WCSAXES elements, and WCSAXES by WCSAXES for the PC and CD matrices, with no limit.
-- Java: as C for `WCSAXES = 1000`, and AST__INTER, with the same message, for any number of WCS axes above 99.
+- C: since `df9c0243`, `GetWcsAxes` refuses a WCSAXES that is not from 1 to 999, the largest number of axes FITS allows, with AST__BDFTS "The FITS keyword WCSAXES<s> has an invalid value (<%g>) - it should be an integer between 1 and 999.", in the primary description or an alternate one; and the FitsStore holds the keywords of intermediate axes 0 to 98 only, so `GetItem`, `GetItemC`, `SetItem` and `SetItemC` raise AST__INTER for any other axis (`fitschan.c` `GetItem`, `SetItem`), and a header with from 100 to 999 WCS axes fails with "intermediate axis index 99 is invalid".
+  Before, any WCSAXES was used: 1000 failed as 100 does, and 2147483647 first built a Frame of that many axes until memory ran out.
+- Rust: as C (`wcsaxes_out_of_range_is_refused_as_c_refuses_it`).
+- Java: as C (`FitsWcsKeywords.extractWcsKeywords`; `FitsChanTest.wcsaxesOutOfRangeIsRefusedAsCRefusesIt`, `FitsCorruptInputTest.anInvalidAlternateWcsaxesFailsTheRead`, with the messages of `src/test/resources/probes/fitschan_read_fail_probe.c`).
 
 ### SpecTrans translations of FITS-PC keywords for every encoding
 
@@ -1559,9 +1999,10 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### The cards of a write that fails with an error
 
-- C: `Write` removes the cards a write added, and makes the card that was current current again, through `FixNew` and `astSetCard`, which do nothing once the error status is set, so a write that fails with an error leaves the cards it had added and the current card where the failure left it (`fitschan.c` `Write`, `FixNew`). **C quirk.**
-- Rust: `Channel::write` for `FitsChan` in `fitschan/mod.rs` removes the cards and restores the current card after any failure, an error included.
-- Java: as Rust: `FitsChan.write` undoes a write that throws as it undoes one that writes nothing.
+- C: since `cbd04fa7`, `Write` removes the cards a write added, and makes the card that was current current again, through `FixNew` and `astSetCard`, even when the write fails with an error, clearing the error while it does so.
+  Before, both did nothing once the error status was set, so such a write left the cards it had added and the current card where the failure left it.
+- Rust: as C.
+- Java: as C: `FitsChan.write` undoes a write that throws as it undoes one that writes nothing.
 
 ### The largest grid dimension of `FindBasisVectors`
 
@@ -1583,15 +2024,17 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### CDELT values of a failed `MakeIntWorld`
 
-- C: when no linear description is found, `MakeIntWorld` still calls `SplitMat` on its CD matrix, which is all bad, and stores the CDELT array, which `SplitMat` has not set, so the store holds uninitialised values (`fitschan.c` `MakeIntWorld`). **C quirk.**
-- Rust: `fitschan/fset_to_store/make_int_world.rs` stores nothing on failure.
-- Java: as Rust; `FsetToStore` discards the store when the primary description fails, but keeps an alternate description's partial values.
+- C: since `75d87b05`, `MakeIntWorld` stores PC and CDELT values only when the Mapping is linear and `SplitMat` can split its CD matrix, every element of which must be found; otherwise it returns 0 and stores neither.
+  Before, it stored the CDELT array `SplitMat` had not set when no linear description was found.
+- Rust: stores nothing on failure.
+- Java: as C (`FitsMakeIntWorld`); `FsetToStore` discards the store when the primary description fails, but keeps an alternate description's partial values.
 
 ### Dimensions of degenerate axes in `MakeInvertable`
 
-- C: `MakeInvertable` reads a dimension for every input of the square matrix, but its caller's array has one per pixel axis, so for degenerate axes it reads past the end of the array (`fitschan.c` `MakeInvertable`, `Write`). **C quirk.**
-- Rust: `fitschan/fset_to_store/invertable.rs` stops at the end of the array.
-- Java: as Rust: an input with no dimension is not patched.
+- C: since `68708cb5`, `MakeInvertable` is given the number of pixel axes and patches only an input that has a pixel dimension.
+  Before, it read a dimension for every input of the square matrix, past the end of its caller's array for degenerate axes.
+- Rust: stops at the end of the array.
+- Java: as C: an input with no dimension is not patched (`FitsInvertable`).
 
 ### `OrthVector` with no vectors, and its normalisation
 
@@ -1601,9 +2044,10 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### `WorldAxes`
 
-- C: `WorldAxes` simplifies the Mapping first, takes as the root pixel position the inverse-transformed root world position even when it is bad, compares tangents with `astEQUAL`, and, for a Mapping with only a forward transformation, reads `perm[j]` for each input `j`, past the end of the array when there are more inputs than outputs (`fitschan.c` `WorldAxes`); the last is a **C quirk.**
-- Rust: `fitschan/fset_to_store/world_axes.rs` does not simplify, keeps the previous root position on an axis whose inverse-transformed value is not finite, compares tangents with a local `ast_equal` scaled by the larger magnitude rather than the sum of the two, with a floor of the smallest normal double rather than 1e-12, and treats an input with no output of the same index as not retained.
-- Java: as C, except that an input with no output of the same index is treated as Rust treats it.
+- C: `WorldAxes` simplifies the Mapping first, takes as the root pixel position the inverse-transformed root world position even when it is bad, and compares tangents with `astEQUAL`; for a Mapping with only a forward transformation it keeps, of the outputs an input feeds, the one of the same index, and since `68708cb5` an input with no output of that index keeps the first (`fitschan.c` `WorldAxes`).
+  Before, it read `perm[j]` past the end of the array for such an input.
+- Rust: `fitschan/fset_to_store/world_axes.rs` does not simplify, keeps the previous root position on an axis whose inverse-transformed value is not finite, and compares tangents with a local `ast_equal` scaled by the larger magnitude rather than the sum of the two, with a floor of the smallest normal double rather than 1e-12; an input with no output of the same index is treated as C treats it.
+- Java: as C (`FitsWorldAxes`).
 
 ### `NearestPix`
 
@@ -1623,11 +2067,19 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 - Rust: `append_sip_suffix` in `fitschan/fset_to_store/sip_int_world.rs` appends `-SIP` to a value of any length.
 - Java: as C.
 
+### The projection of a celestial axis that has no partner
+
+- C: since `a6e42163`, `SpecTrans` (`fitschan.c`) translates a projection type (GLS to SFL, NCP to SIN, ATF to AIT, CAR, and the TAN variants and IRAF projections to TPN) only when it has found both a longitude and a latitude axis, so a header whose celestial axis has no partner is refused with the error that says so, or the error for an unknown projection, and one that holds nothing for the axis but its CTYPE is read with the axis ignored, whatever projection the CTYPE names.
+  Before, the translation was made for the one axis found, writing the CTYPE of the missing axis to axis zero from a buffer it had not filled, which the reader reported as "intermediate axis index -1 is invalid", or, for NCP and CAR, as a missing CRVAL or CDELT of axis zero.
+- Rust: as C; every translation needs both axes.
+- Java: as C (`FitsSpecTrans`; `FitsCorruptInputTest.fitsLoneCelestialAxis`, with the messages of `src/test/resources/probes/fitschan_read_fail_probe.c`).
+
 ### The grid axes of the other outputs in `SIPIntWorld`
 
-- C: `SIPIntWorld` reads one grid axis for each of the `Nin - 2` other inputs from the array `astMapSplit` returns for the other outputs, past its end if the split has fewer inputs (`fitschan.c` `SIPIntWorld`). **C quirk.**
+- C: since `68708cb5`, `SIPIntWorld` describes the celestial axes with SIP coefficients only when the outputs other than the celestial ones are fed by all the grid axes that do not feed the celestial axes, and by no others, as the PermMap it makes needs each grid axis once.
+  Before, it read one grid axis for each of the `Nin - 2` other inputs from the array `astMapSplit` gave, past its end if the split had fewer inputs.
 - Rust: `build_perm_inputs` in `fitschan/fset_to_store/sip_int_world.rs` uses the inputs the split returns, however many there are.
-- Java: reports `AST__INTER` when the split has fewer inputs.
+- Java: as C (`FitsSipIntWorld`; `FitsWriteCTest.distortedSkyAxesAndTwoAxesThatShareAPixelAxis`).
 
 ### Shifting a PolyMap in `AnalysePoly`
 
@@ -1643,15 +2095,17 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### Output indices past the end of `AnalysePoly`'s coefficient array
 
-- C: `AnalysePoly` sets the output index of the next coefficient before testing whether the coefficient is used, so once the last coefficient of the new PolyMap is written it writes past the end of its array for each remaining unused one (`fitschan.c` `AnalysePoly`). **C quirk.**
+- C: since `68708cb5`, `AnalysePoly` sets the output index of a coefficient of the new PolyMap only for a coefficient that is used.
+  Before, it set it before testing whether the coefficient was used, so wrote past the end of its array for each unused one after the last used.
 - Rust: `analyse_poly` builds a list of terms.
-- Java: sets the index only for a coefficient that is used.
+- Java: as C.
 
 ### The number of outputs in `astMergeShift`
 
-- C: `MergeShift` reads the number of outputs with `astGetNin`, which matters only for a PolyMap with unequal numbers of inputs and outputs; its one caller, `AnalysePoly`, passes a 2-input, 2-output PolyMap (`polymap.c` `MergeShift`). **C quirk.**
+- C: since `2a84cade`, `MergeShift` reads the number of outputs with `astGetNout` (`polymap.c` `MergeShift`).
+  Before, it read it with `astGetNin`, which mattered only for a PolyMap with unequal numbers of inputs and outputs; its one caller, `AnalysePoly`, passes a 2-input, 2-output PolyMap.
 - Rust: has no `astMergeShift`.
-- Java: reads the number of outputs.
+- Java: as C.
 
 ### Systems, Domain and Labels in `SkySys`
 
@@ -1667,9 +2121,9 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### The WcsMap `SplitMap2` makes for a projection found in parallel
 
-- C: `SplitMap2` gives a projection found among Mappings in parallel a new WcsMap with as many axes as the parallel outputs, copies every set projection parameter of every axis, and inverts it whatever the Invert value of the WcsMap found, the new WcsMap having none of that WcsMap's other attributes; and it searches a CmpMap with Ident set, which `astMapList` gives back whole for either decomposition, again without end, a **C quirk** (`fitschan.c` `SplitMap2`).
+- C: `SplitMap2` gives a projection found among Mappings in parallel a new WcsMap with as many axes as the parallel outputs, copies every set projection parameter of every axis, and inverts it whatever the Invert value of the WcsMap found, the new WcsMap having none of that WcsMap's other attributes; since `6a00ff8f` a CmpMap that cannot be taken apart, such as one with Ident set, which `astMapList` gives back whole for either decomposition, is taken to hold no WcsMap, where before it was searched again without end (`fitschan.c` `SplitMap2`).
 - Rust: `lift_wcsmap_to_full_axes` in `fitschan/fset_to_store/celestial_axes.rs` copies the parameters of the longitude and latitude axes only and keeps the Invert value of the WcsMap found.
-- Java: as C, except that a CmpMap with Ident set is taken to hold no WcsMap.
+- Java: as C (`FitsWriteCTest.aCmpMapWithAnIdent`).
 
 ### The Mapping and axis exchange of `CelestialAxes`
 
@@ -1679,21 +2133,23 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### A WCS axis fed by several grid axes in `IsMapTab1D`
 
-- C: when the split of a WCS output from the inverse Mapping gives more than one grid axis, `IsMapTab1D` skips the table and returns the split Mapping, with no table columns, so `IsMapTab2D` and `CelestialAxes` go on to use a FitsTable that was never made (`fitschan.c` `IsMapTab1D`). **C quirk.**
+- C: since `afc179b0`, when the split of a WCS output from the inverse Mapping gives more than one grid axis, `IsMapTab1D` returns no Mapping, a Mapping being returned only with its table columns.
+  Before, it returned the split Mapping with no table columns, so `IsMapTab2D` and `CelestialAxes` went on to use a FitsTable that was never made.
 - Rust: `is_map_tab_1d` in `fitschan/fset_to_store/map_tab.rs` returns `None` for such an output.
-- Java: as C as far as `IsMapTab2D`; the use of the missing table that follows throws `UnsupportedOperationException` (this library has no FitsTable).
+- Java: as C (`FitsMapTab.isMapTab1D`; `FitsWriteCTest.skyAxesTabulatedAgainstTwoPixelAxesEach`, `anAxisTabulatedAgainstTwoPixelAxes`).
 
 ### A Mapping without a table in `OtherAxes`
 
-- C: when `IsMapTab1D` returns a Mapping for an axis, `OtherAxes` stores the table version in the header of the FitsTable it expects to have been made, so for a Mapping returned with no table columns it dereferences a null FitsTable (`fitschan.c` `OtherAxes`). **C quirk.**
-- Rust: `other_axes` in `fitschan/fset_to_store/other_axes.rs` gets `None` from `is_map_tab_1d` for such an axis.
-- Java: throws `UnsupportedOperationException` for any Mapping `IsMapTab1D` returns there (this library has no FitsTable).
+- C: when `IsMapTab1D` returns a Mapping for an axis, `OtherAxes` stores the table version in the header of the FitsTable made with it (`fitschan.c` `OtherAxes`); since `afc179b0` a Mapping is returned only with a table.
+  Before, a Mapping returned with no table columns made it dereference a null FitsTable.
+- Rust: `other_axes` in `fitschan/fset_to_store/other_axes.rs` gets `None` from `is_map_tab_1d` for an axis with no table.
+- Java: throws `UnsupportedOperationException` for any Mapping `IsMapTab1D` returns there (this library has no FitsTable); `FitsWriteCTest.twoAxesThatDependOnOnePixelAxis` is such a case, which C writes into a FitsTable before it finds that the FrameSet cannot be written.
 
 ### Two SkyFrames or two SpecFrames in `MakeFitsFrameSet`
 
-- C: `MakeFitsFrameSet` marks a world Frame with axes of two SkyFrames (of Domain `SKY`), or of two SpecFrames, unusable and makes no FrameSet, but then passes the null FrameSet to `AddEncodingFrame`, which dereferences it (a C-oracle probe writing a CmpFrame of two SkyFrames crashes in `astGetFrame_`); so it does when the celestial axes it makes or finds for a SpecFrame's reference position give no FrameSet or no fiducial point (`fitschan.c` `MakeFitsFrameSet`, `AddEncodingFrame`). **C quirk.**
-- Rust: `make_fits_frameset` in `fitschan/fset_to_store/mod.rs` looks for neither a second SkyFrame nor a second SpecFrame.
-- Java: makes no FrameSet, so that the description cannot be made, which is what `AddVersion` does with the null FrameSet C means to return.
+- C: `MakeFitsFrameSet` marks a world Frame with axes of two SkyFrames (of Domain `SKY`), or of two SpecFrames, unusable and makes no FrameSet, as it does when the celestial axes it makes or finds for a SpecFrame's reference position give no FrameSet or no fiducial point; since `5a3e23e3` it no longer passes that null FrameSet to `AddEncodingFrame`, which dereferenced it (`fitschan.c` `MakeFitsFrameSet`).
+- Rust: `make_fits_frameset` in `fitschan/fset_to_store/mod.rs` makes no FrameSet for two SpecFrames (`two_spectral_axes_are_written_by_no_fits_encoding`) or two celestial SkyFrames.
+- Java: as C (`FitsWriteCTest.twoSpectralAxesAreWrittenByNoFitsEncoding`, `aSkyFrameOutsideTheSkyDomainIsAnOrdinaryAxis`).
 
 ### A SpecFrame's reference position in `MakeFitsFrameSet`
 
@@ -1715,9 +2171,10 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### Version letters of absolute descriptions
 
-- C: `FsetToStore` gives the description of absolute coordinates of an offset SkyFrame the letter after the last one it handed out, without checking it against the letters Frames took from their Ident, so the two descriptions can share a letter and are then stored together, the second replacing the values both store (a C-oracle probe writes version `A` with the CRVAL, CTYPE and CDELT of the Frame whose Ident is `A`, and the SkyRef, RADESYS and EQUINOX of the absolute sky description) (`fitschan.c` `FsetToStore`). **C quirk.**
-- Rust: `collect_plane_stores` in `fitschan/wcs_write/plane_stores.rs` makes the two planes separately, with the same letter.
-- Java: as C.
+- C: since `01fc69d6`, `FsetToStore` gives the description of absolute coordinates of an offset SkyFrame the first letter after the last one it handed out that no Frame has, from its Ident or otherwise (`FreeVersion`), and hands out no letter beyond `Z`.
+  Before, it took the letter after the last one handed out without checking it, so it could share a letter with a Frame whose Ident claimed it, the two descriptions being stored together; and the search for a free letter ran beyond `Z`.
+- Rust: `collect_plane_stores` in `fitschan/wcs_write/plane_stores.rs` makes the two planes separately.
+- Java: as C (`FitsPlaneStores.freeVersion`; `FitsWriteCTest.anOffsetSkySystemAndAnIdent`, `moreFramesThanVersionLetters`).
 
 ### The order of the versions written
 
@@ -1740,16 +2197,25 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### A failed write loses a card it replaced
 
-- C: a writer that stores a keyword a card already has replaces that card with a new one (`SetValue`), and when the write then fails `FixNew` removes the new cards, so the card replaced is lost: a FITS-PC write of a TPN FrameSet into a FitsChan holding `CRVAL1 = 5 / mine` stores CRVAL1 before refusing TPN, returns 0, and leaves the FitsChan without a CRVAL1 card (C probe) (`fitschan.c` `SetValue`, `FixNew`, `PCFromStore`). **C quirk.**
-- Rust: the same (`put_or_append` in `fitschan/card_list.rs` replaces the card with one flagged new, which `fix_new` removes).
-- Java: as C (`FitsChanWriteTest.aFailedWriteLosesACardItReplaced`).
+- C: since `4175c735`, a writer that stores a keyword a card already has keeps a copy of that card (`SaveReplaced`) before it replaces it (`SetValue`), and when the write then fails, or one axis description is abandoned, `FixNew` first puts the card back (`FixReplaced`): the new card is changed back into the old one where it is, or the old one is appended if no card holds its keyword.
+  Before, the card replaced was lost: a FITS-PC write of a TPN FrameSet into a FitsChan holding `CRVAL1 = 5 / mine` left it without a CRVAL1 card.
+- Rust: as C.
+- Java: as C (`FitsCardList.fixReplaced`; `FitsChanWriteTest.aFailedWriteKeepsACardItReplaced`, `FitsWriteCTest.aProjectionThatFitsPcCannotDescribe`, `aSecondaryDescriptionThatFitsPcCannotDescribe`, `aFailedWriteKeepsTheCurrentCardAndReplacedCards`).
+
+### The list of cards a write replaced
+
+- C: keeps the copies `SaveReplaced` makes in `replaced_cards`, and decides whether to make one by `mark_new`, both of them per thread, not per FitsChan, so a `SetValue` that replaces a card of any FitsChan during a write, such as the scratch FitsChans of a read the write makes, adds a copy to the list of the FitsChan written, into which `FixReplaced` puts it back.
+  No header has been found that does this.
+- Rust: keeps the list, and the flag, in each FitsChan's card list (`fitschan/card_list.rs`), so a write puts back only its own cards; its `docs/issues/c-library-quirks.md` records C's design as "A write keeps one list of replaced cards for every FitsChan in its thread".
+- Java: as Rust (`FitsCardList`; `FitsCharactersTest.eachFitsChanKeepsItsOwnReplacedCards`).
 
 ### `Similar` does not compare the last character
 
-- C: `Similar` compares two strings ignoring case and blanks up to, but not including, the last character that is not blank in either, so `ABCD` and `ABCX` are alike; `WcsFromStore` then keeps the old comment of a card it replaces with a value differing only there, and leaves out the WCSNAME of a one-axis description whose CTYPE1 differs from it only there (C probe) (`fitschan.c` `Similar`). **C quirk.**
-  Two blank strings make it read past the end of both.
+- C: since `8690ee52`, `Similar` compares two strings ignoring the case of ASCII letters, blanks at the ends and any blank after a blank, up to the last character that is not blank in either; two blank strings are alike (`fitschan.c` `Similar`).
+  So `WcsFromStore` writes the WCSNAME of a one-axis description whose CTYPE1 differs from it in its last character, and replaces the comment of a card whose value changes only there.
+  Before, the last character was not compared, so `ABCD` and `ABCX` were alike, and two blank strings made it read past the end of both.
 - Rust: `write_store_to_cards` in `fitschan/wcs_write/mod.rs` compares WCSNAME with CTYPE1 with `eq_ignore_ascii_case`.
-- Java: as C (`FitsCardList.similar`), two blank strings being alike.
+- Java: as C (`FitsCardList.similar`; `FitsWriteCTest.aDomainThatIsNearlyTheAxisSymbol`, `aDomainThatIsTheAxisSymbol`).
 
 ### Where FITS-WCS writes the SIP coefficients and their orders
 
@@ -1765,15 +2231,17 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### The DATE-OBS of a FITS-WCS write
 
-- C: `WcsFromStore` formats DATE-OBS from MJD-OBS with `palDjcal` before 1999 and with `palDjcl` and `palDd2tf` (milliseconds) after, so a time of day that rounds up is written `T24:00:00.000` on the same day, and a year before 1900 as a negative two-digit year (`fitschan.c` `WcsFromStore`; C probe). **C quirk.**
-- Rust: `mjd_to_date_str` in `fitschan/wcs_write/mod.rs` works the date out with Meeus's algorithm and carries a rounded-up time into the next second.
-- Java: as C (`FitsDates.mjdToDateStr`).
+- C: `MjdToDateObs`, which since `bd9ffbfc` every writer uses, formats DATE-OBS from MJD-OBS with `palDjcal` before 1999 and with `palDjcl` and `palDd2tf` (milliseconds) after, so a time of day that rounds up is written `T24:00:00.000` on the same day, and a year before 1900 as a negative two-digit year (C probe), and writes no DATE-OBS for an MJD that is not a number or has no calendar date. **C quirk** (the rounding and the year).
+  Before, an MJD with no calendar date was formatted from fields the calendar routine had not set.
+- Rust: `mjd_to_date_str` in `fitschan/wcs_write/mod.rs` gives C's strings, and no DATE-OBS for an MJD with no calendar date (`date_obs_is_written_as_the_c_library_writes_it`).
+- Java: as C (`FitsDates.mjdToDateStr`; `FitsChanTest.dateObsIsWrittenAsTheCLibraryWritesIt`, `FitsCorruptInputTest.fitsDateObs`).
 
 ### Alternate descriptions in `PCFromStore`
 
-- C: `PCFromStore` compares an alternate description's PC matrix with the primary one's element by element in storage order, so matrices of different sizes are compared as flat arrays and C reads past the primary matrix for an alternate with more axes; it compares an alternate RADECSYS with the primary one's even when the primary description has none, reading an uninitialised string, and an alternate's projection parameters with values never set when the primary description has no celestial axes (`fitschan.c` `PCFromStore`). **C quirk** (undefined behaviour).
+- C: since `4e42485f`, `PCFromStore` writes an alternate description only if it has as many axes as the primary one, the same PC matrix, the same RADECSYS (an empty one when the primary description has none) and the same projection parameters, looking at the alternate's parameters beyond the primary's highest too; the primary values are set before they are compared.
+  Before, it compared matrices of different sizes as flat arrays, reading past the primary matrix for an alternate with more axes, and compared an alternate's RADECSYS and parameters with primary values never set when the primary description had none (undefined behaviour).
 - Rust: `write_pc` in `fitschan/enc_pc.rs` compares the two matrices as far as the shorter goes, and holds the unset values as absent or `AST__BAD`.
-- Java: an element past the primary matrix differs; an unset primary RADECSYS differs from any; unset primary parameters are `AST__BAD` (`FitsEncPc`).
+- Java: as C (`FitsEncPc`; `FitsWriteCTest.aSecondarySkySystemWithNoPrimaryOne`, `secondaryProjectionParametersWithNoPrimaryOnes`, `aSecondaryDescriptionWithAnExtraAxis`).
 
 ### `IRAFFromStore` writes the primary description only
 
@@ -1815,24 +2283,22 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 
 ### `CLASSFromStore` with celestial pixel axes of one pixel
 
-- C: when the image has three or more pixel axes and both celestial pixel axes span one pixel, `CLASSFromStore` transforms pixel (1, 1, 1) with the FrameSet written and stores the celestial result as CRVAL, with CRPIX 1, before its other checks; `astTranN` is given three coordinates whatever the number of pixel and world axes, so a FrameSet with four pixel axes makes the write fail with `AST__NCPIN`.
-  It looks up the sizes of those pixel axes in `dim` at the indices of the celestial WCS axes (`fitschan.c` `CLASSFromStore`). **C quirk** (three coordinates for any FrameSet; WCS axis indices into the pixel dimensions).
-- Rust: `class_store_ok` in `fitschan/enc_class.rs` reads the NAXIS cards for the rotation and LONPOLE checks but neither moves the reference point nor transforms anything, so it writes the reference point unchanged and reports no error for four axes.
-- Java: as C (`FitsEncClass`).
+- C: when the image has three or more pixel axes and both celestial pixel axes span one pixel, `CLASSFromStore` transforms the centre of the first pixel with the FrameSet written, with as many coordinates as it has inputs and outputs, takes the longitude and latitude from the axes of its current Frame, and, when both are good, stores them as CRVAL, with CRPIX 1, before its other checks (since `4ae0505f`).
+  Before, it transformed three coordinates whatever the FrameSet, so one with four pixel axes made the write fail with `AST__NCPIN`.
+  It looks up the sizes of those pixel axes in `dim` at the indices of the celestial WCS axes (`fitschan.c` `CLASSFromStore`). **C quirk** (WCS axis indices into the pixel dimensions).
+- Rust: `class_store_ok` in `fitschan/enc_class.rs` reads the NAXIS cards for the rotation and LONPOLE checks but neither moves the reference point nor transforms anything.
+- Java: as C (`FitsEncClass`; `FitsWriteCTest.aFourAxisCubeWithOneSpatialPixel`).
 
 ### The cards `CLASSFromStore` writes
 
-- C: `CLASSFromStore` writes CRPIX, CRVAL and CTYPE of the first three axes, each loop stopping at a missing value or a `-TAB` axis, and then still writes CDELT, EQUINOX, DATE-OBS (and MJD-OBS over a card the header has), RESTFREQ, IMAGFREQ, OBJECT, LINE, the velocities and the azimuth and elevation before returning 0, leaving the cards for `Write` to remove.
+- C: `CLASSFromStore` needs a CRPIX on each of the first three axes, and writes CRPIX, CRVAL and CTYPE of them, each loop stopping at a missing value or a `-TAB` axis; since `31541c4a` it writes CDELT, EQUINOX, DATE-OBS (and MJD-OBS over a card the header has), RESTFREQ, IMAGFREQ, OBJECT, LINE, the velocities and the azimuth and elevation only if all those values were found, and otherwise returns 0, leaving the cards for `Write` to remove.
+  Before, it wrote them whatever was missing.
   Each CTYPE comment is the description's, if it has one.
   EQUINOX is 1950 for FK4 and 2000 for FK5 when the description has a RADESYS and no equinox.
   A description of one pixel axis, to which `MakeFitsFrameSet` added celestial axes, is written with NAXIS 3 and NAXIS2 and NAXIS3 of 1.
   VELO-LSR, VLSR and DELTAV convert the spectral CRVAL and CRVAL plus CDELT, both in Hz, with a SpecFrame matched in the current Frame of the FrameSet written; AZIMUTH and ELEVATIO convert the celestial CRVAL with SkyFrames matched there, and are normalised with the AZEL template SkyFrame (`fitschan.c` `CLASSFromStore`).
-  When the description has fewer than three axes with a CRPIX and the spectral axis is not among them, C scales and writes `cdelt[axspec]` past the end of its array of one element per axis written (`fitschan.c:7015`).
-  C also reads uninitialised elements of its `crval` array, those of axes its CRVAL loop did not reach, when it computes VELO-LSR and DELTAV (the spectral axis) and AZIMUTH and ELEVATIO (the celestial axes).
-  **C quirk** (an over-run and uninitialised reads), neither reachable from a FrameSet, since every WCS axis has a CRPIX.
-  The pinned C has the fixes the Rust repository's `docs/issues/c-library-quirks.md` lists as upstream aea3090b (a LONPOLE of +180 or -180 degrees is allowed and any other refused, as a66a0cb5) and 17416d33 (the spectral CDELT is scaled to Hz once).
 - Rust: `class_store_ok` in `fitschan/enc_class.rs` checks every value before `write_to_cards` writes any; `write_to_cards` gives every CTYPE the default comment, writes EQUINOX only when the description has one, and leaves NAXIS alone; `write_velocities_from_frameset` takes the frequencies from the cards written, finding the spectral axis by its CTYPE; `write_azel_from_frameset` finds the celestial axes by their CTYPE and normalises with the matched AZEL Frame.
-- Java: as C (`FitsEncClass`), except that the over-run throws `AstException` with status `AST__INTER` and an unreached `crval` element reads as 0.
+- Java: as C (`FitsEncClass`).
 
 ### `ClassTrans`
 
@@ -1840,9 +2306,9 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
   It reports `AST__BDFTS` when there is neither RESTFRQ nor RESTFREQ, when the spectral CTYPE (of the one of the first three axes that is not celestial, axis 2 when there are none) is not FREQ, ignoring case and trailing spaces, and when that axis has no CRVAL.
   It writes the CRVAL plus the rest frequency, SPECSYS `SOURCE`, SSYSSRC and ZSOURCE with no comment, and warns (`badval`) when there is no VELO-xxx keyword, assuming LSRK and a velocity of zero.
   A blank projection code becomes `-GLS`, which the GLS translation does not change to `-SFL`, since it tests the projection code `SpecTrans` took before `ClassTrans` ran.
-  The reference frequency of the radio velocity is a variable set only when the spectral axis has a CTYPE; otherwise it is not initialised, and the recorded outputs of the wcsconv fixtures `class-spec.head` and `class-spec-hel.head`, whose one axis is not axis 2, encode 0 (`fitschan.c` `ClassTrans`). **C quirk** (an uninitialised variable).
+  The reference frequency of the radio velocity is the spectral axis's CRVAL when it has a CTYPE, and since `31541c4a` zero otherwise; before, it was a variable not initialised then, and the recorded outputs of the wcsconv fixtures `class-spec.head` and `class-spec-hel.head`, whose one axis is not axis 2, encode 0 (`fitschan.c` `ClassTrans`).
 - Rust: `translate_class` in `fitschan/spec_trans.rs` runs after every other translation, and skips what C reports: no rest frequency, a spectral CTYPE other than FREQ (compared after trimming spaces at both ends) and a missing CRVAL; it gives the cards it writes comments.
-- Java: as C (`FitsSpecTrans`); the uninitialised value is 0, as Rust's.
+- Java: as C (`FitsSpecTrans`).
 
 ### Which CTYPE values `WcsSpectral` takes as spectral
 

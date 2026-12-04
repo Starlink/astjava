@@ -1,9 +1,8 @@
 package uk.ac.starlink.ast;
 
-import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -23,6 +22,19 @@ final class NativeNode {
 
     /** The key of an {@code IsA} marker. */
     static final String ISA = "IsA";
+
+    /**
+     * The most values a dump can name (C's {@code MXLOADEL}, matrixmap.c). A name in a dump has at
+     * most eight characters ({@code MAX_NAME}, channel.c), and the names that number a class's
+     * values, such as a MatrixMap's {@code M0} to {@code M9999998}, start with at least one letter,
+     * so no dump can supply more values than this. C's MatrixMap and PointSet loaders refuse a dump
+     * claiming more; the loaders here refuse any count read from a dump that would make them size
+     * or read more, so that a few bytes of input cannot make them allocate or loop without bound.
+     */
+    static final int MXLOADEL = 9_999_999;
+
+    /** The most items a description searches one by one rather than through its {@link #index}. */
+    private static final int UNINDEXED_ITEMS = 32;
 
     /** The kinds of value an item holds. */
     enum Kind {
@@ -193,8 +205,19 @@ final class NativeNode {
     /** The comment on the {@code Begin} line, or null. */
     String classComment;
 
-    /** The items, in order. */
+    /** The items, in order. Items are only ever added. */
     final List<Item> items = new ArrayList<>();
+
+    /**
+     * The positions in {@link #items} of the items with each key, in lower case, made when a large
+     * description is first searched and remade when items have been added; null until then. C's
+     * loaders find each value in a hash table, so an Object of n items loads in time proportional
+     * to n; searching the items for each key would take time proportional to n squared.
+     */
+    private Map<String, List<Integer>> index;
+
+    /** The number of items when {@link #index} was made. */
+    private int indexedItems;
 
     /**
      * Whether the class writing this Object as part of its own sets the Channel's Full to -1
@@ -305,27 +328,57 @@ final class NativeNode {
     }
 
     /**
-     * The value of the first item called {@code key}, ignoring ASCII case as C's reader does, or
-     * null if there is none or its value is not set. Records the read.
+     * The value of the first item called {@code key} whose value is set, ignoring ASCII case as C's
+     * reader does, or null if there is none. Records the read. An unset value, written as a
+     * comment, is not one C's reader reads.
      */
     Value get(String key) {
-        accessed.set();
-        for (Item item : items) {
-            if (keyMatches(item.key, key)) {
-                if (!item.set) {
-                    return null;
-                }
-                item.read.set();
-                return item.value;
-            }
+        Item item = setItem(key);
+        return item == null ? null : item.value;
+    }
+
+    /**
+     * The items called {@code key}, ignoring ASCII case, in order: the items themselves for a small
+     * description, which the caller tests with {@link #keyMatches}, or those the index finds for a
+     * large one.
+     */
+    private List<Item> candidates(String key) {
+        if (items.size() <= UNINDEXED_ITEMS) {
+            return items;
         }
-        return null;
+        if (index == null || indexedItems != items.size()) {
+            Map<String, List<Integer>> map = new HashMap<>();
+            for (int i = 0; i < items.size(); i++) {
+                map.computeIfAbsent(lowerKey(items.get(i).key), k -> new ArrayList<>(1))
+                        .add(i);
+            }
+            index = map;
+            indexedItems = items.size();
+        }
+        List<Integer> positions = index.get(lowerKey(key));
+        if (positions == null) {
+            return new ArrayList<>(0);
+        }
+        List<Item> found = new ArrayList<>(positions.size());
+        for (int i : positions) {
+            found.add(items.get(i));
+        }
+        return found;
+    }
+
+    /** {@code key} with its ASCII letters in lower case, as {@link #keyMatches} compares them. */
+    private static String lowerKey(String key) {
+        StringBuilder b = new StringBuilder(key.length());
+        for (int i = 0; i < key.length(); i++) {
+            b.append(CScan.toLower(key.charAt(i)));
+        }
+        return b.toString();
     }
 
     /** The value of the first item called {@code key}, set or not, or null. Records the read. */
     Value getAny(String key) {
         accessed.set();
-        for (Item item : items) {
+        for (Item item : candidates(key)) {
             if (keyMatches(item.key, key)) {
                 item.read.set();
                 return item.value;
@@ -336,7 +389,7 @@ final class NativeNode {
 
     /** The first item called {@code key}, or null, without recording a read. */
     Item item(String key) {
-        for (Item item : items) {
+        for (Item item : candidates(key)) {
             if (keyMatches(item.key, key)) {
                 return item;
             }
@@ -368,16 +421,13 @@ final class NativeNode {
     }
 
     /**
-     * The first item called {@code key}, ignoring ASCII case, or null if there is none or its value
-     * is not set. Records the read.
+     * The first item called {@code key} whose value is set, ignoring ASCII case, or null if there is
+     * none. Records the read.
      */
     private Item setItem(String key) {
         accessed.set();
-        for (Item item : items) {
-            if (keyMatches(item.key, key)) {
-                if (!item.set) {
-                    return null;
-                }
+        for (Item item : candidates(key)) {
+            if (item.set && keyMatches(item.key, key)) {
                 item.read.set();
                 return item;
             }
@@ -412,7 +462,7 @@ final class NativeNode {
 
     /** C's error for a value that cannot be read as {@code what} (channel.c ReadInt, ReadDouble). */
     private AstException notA(Item item, String what) {
-        String name = item.key.toLowerCase(Locale.ROOT);
+        String name = CScan.toLower(item.key);
         if (item.value.kind == Kind.OBJECT) {
             return Ast.err(
                     AstException.AST__BADIN,
@@ -428,9 +478,7 @@ final class NativeNode {
     /**
      * C's {@code astReadInt} of an item (channel.c:3165-3180): its text read with {@code sscanf}'s
      * {@code " %d %n"}, which must take all of it, or AST__BADIN. A number beyond the range of an
-     * {@code int} is AST__BADIN too: {@code sscanf}'s result for it is undefined in C, and the
-     * pinned library on macOS keeps its low 32 bits, which can make a valid-looking count or
-     * index; this check has no counterpart in C.
+     * {@code int} is AST__BADIN too, as C's {@code astChanStr2Int} (channel.c) makes it.
      */
     private int cInt(Item item) {
         Value v = item.value;
@@ -461,8 +509,8 @@ final class NativeNode {
     /**
      * C's {@code astReadInt64} of an item (channel.c {@code ReadInt64}): its text read with {@code
      * sscanf}'s {@code " %" SCNd64 " %n"}, which must take all of it, or AST__BADIN. A number
-     * beyond the range of a {@code long}, for which {@code sscanf}'s result is undefined in C, is
-     * AST__BADIN too; this check has no counterpart in C.
+     * beyond the range of a {@code long} is AST__BADIN too, as C's {@code astChanStr2Int64}
+     * (channel.c) makes it.
      */
     private long cInt64(Item item) {
         Value v = item.value;
@@ -472,31 +520,15 @@ final class NativeNode {
             case DOUBLE:
                 throw notA(item, "a 64 bit integer");
             case STRING:
-                // CScan.scanLong checks the form of the text; the exact value then shows whether a
-                // long holds it.
-                String t = scanText(item);
-                BigInteger exact = CScan.scanLong(t) == null ? null : exactInteger(t);
-                if (exact == null || exact.bitLength() > 63) {
+                Long exact = CScan.scanExactLong(scanText(item));
+                if (exact == null) {
                     throw notA(item, "a 64 bit integer");
                 }
-                return exact.longValue();
+                return exact;
             case OBJECT:
                 throw notA(item, "a 64 bit integer");
             default:
                 throw Ast.err(AstException.AST__INTER, "NativeNode: unknown value kind " + v.kind + ".");
-        }
-    }
-
-    /** The integer {@code s} holds, with optional white space and sign, or null. */
-    private static BigInteger exactInteger(String s) {
-        String t = s.trim();
-        if (t.startsWith("+")) {
-            t = t.substring(1);
-        }
-        try {
-            return new BigInteger(t);
-        } catch (NumberFormatException e) {
-            return null;
         }
     }
 
@@ -534,7 +566,7 @@ final class NativeNode {
             throw Ast.err(
                     AstException.AST__BADIN,
                     "astRead(" + channelClass + "): Illegal double precision floating point value \"" + cText(item)
-                            + "\" read for \"" + item.key.toLowerCase(Locale.ROOT) + "\".");
+                            + "\" read for \"" + CScan.toLower(item.key) + "\".");
         }
         return d;
     }
@@ -598,16 +630,65 @@ final class NativeNode {
         return v == null ? dflt : v;
     }
 
-    /** The string value of {@code key}, or null if it is absent, unset or not a string. */
+    /**
+     * The string value of {@code key}, as C's {@code astReadString} reads it (channel.c {@code
+     * ReadString}): the text of any value that is not an Object, or null if it is absent or unset.
+     *
+     * @throws AstException with status AST__BADIN if the item holds an Object
+     */
     String getStringIfSet(String key) {
-        Value v = get(key);
-        return v != null && v.kind == Kind.STRING ? v.stringValue : null;
+        Item item = setItem(key);
+        if (item == null) {
+            return null;
+        }
+        if (item.value.kind == Kind.OBJECT) {
+            throw notA(item, "a string");
+        }
+        return item.value.kind == Kind.STRING ? item.value.stringValue : cText(item);
     }
 
-    /** The nested Object description of {@code key}, or null. */
+    /**
+     * The nested Object description of {@code key}, or null if there is none, as C's {@code
+     * astReadObject} finds it (channel.c {@code ReadObject}).
+     *
+     * @throws AstException with status AST__BADIN if the item holds a value that is not an Object
+     */
     NativeNode readObject(String key) {
-        Value v = get(key);
-        return v != null && v.kind == Kind.OBJECT ? v.object : null;
+        Item item = setItem(key);
+        if (item == null) {
+            return null;
+        }
+        if (item.value.kind != Kind.OBJECT) {
+            throw Ast.err(
+                    AstException.AST__BADIN,
+                    "astRead(" + channelClass + "): The value \"" + CScan.toLower(item.key) + " = " + cText(item)
+                            + "\" cannot be read as an Object.");
+        }
+        return item.value.object;
+    }
+
+    /**
+     * The Object item {@code key} holds, loaded as C's {@code astReadObject} gives it, or null if
+     * there is none.
+     *
+     * @throws AstException with status AST__BADIN if the item holds a value that is not an Object,
+     *     or the error of loading it
+     */
+    AstObject loadObject(String key) {
+        NativeNode desc = readObject(key);
+        return desc == null ? null : ObjectRegistry.loadNested(desc, key);
+    }
+
+    /**
+     * The error for a description read by {@code loader} (such as {@code astLoadLutMap}) of an
+     * Object of class {@code cls} whose count {@code claim}, such as "The LutMap read has 10000000
+     * lookup table elements", needs more than {@link #MXLOADEL} values. A limit C has only for a
+     * MatrixMap's and a PointSet's counts.
+     */
+    static AstException tooManyValues(String loader, String cls, String claim) {
+        return Ast.err(
+                AstException.AST__LDERR,
+                loader + "(" + cls + "): " + claim + ", but a dump cannot hold more than " + MXLOADEL + " values.");
     }
 
     /**
@@ -616,7 +697,7 @@ final class NativeNode {
      */
     void markRead(String key) {
         accessed.set();
-        for (Item item : items) {
+        for (Item item : candidates(key)) {
             if (keyMatches(item.key, key)) {
                 item.read.set();
             }

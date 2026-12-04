@@ -45,12 +45,26 @@ class AxisFormatModuleTest {
         assertFalse(p.log);
     }
 
+    /**
+     * axis.c {@code ValidAxisFormat} (Rust {@code formats_the_c_library_refuses_are_errors}): a
+     * Format that asks for anything but the one axis value is refused with C's message.
+     */
     @Test
-    void undefinedFormatsAreErrors() {
-        for (String f : new String[] {"%g %g", "%*g", "%.*g %d", "%ld", "%s", "%Lg", "%a", "%"}) {
+    void formatsTheCLibraryRefusesAreErrors() {
+        for (String f : new String[] {"%g %g", "%*g", "%.*g %d", "%ld", "%s", "%Lg", "%"}) {
             AstException e = assertThrows(AstException.class, () -> fmt(f, 7, 1.5), f);
             assertEquals(AstException.AST__FMTER, e.getStatus(), f);
+            assertTrue(
+                    e.getMsgText().startsWith("astFormat: The Format string \"" + f + "\" cannot be used"),
+                    e.getMsgText());
         }
+    }
+
+    /** C accepts {@code %a} in an axis Format since {@code b6d4e160}. */
+    @Test
+    void aHexadecimalFormatIsAccepted() {
+        assertEquals("0x1.8p+0", fmt("%a", 7, 1.5));
+        assertEquals("0X1.8P+0", fmt("%A", 7, 1.5));
     }
 
     /** The result is a C string, so it ends at the first zero byte, which {@code %c} writes for zero. */

@@ -17,10 +17,19 @@ import java.math.RoundingMode;
  * <p>The argument must be consumed by exactly one conversion of the right type, as C requires; a
  * second conversion, a {@code *} width or precision, a length modifier that changes the argument
  * type, a conversion of the wrong type or a trailing {@code %} is undefined in C and raises
- * {@code AST__FMTER} here. {@code %a}, {@code %A} and the {@code '} flag are defined but not
- * ported, and raise it too.
+ * {@code AST__FMTER} here. The {@code '} flag groups digits by the locale, which in C's has no
+ * groups, so changes nothing. {@code %a} and {@code %A} follow C11, which leaves some choices to
+ * the C library: these are made as the macOS library makes them, except that a tie is rounded to
+ * even, as C11 requires, where the macOS library rounds it down, as the Rust port does.
  */
 final class CFormat {
+
+    /**
+     * The most significant digits {@code %g} without the {@code #} flag can give: the exact decimal
+     * value of a {@code double} has at most 767, so a greater precision gives the same result, with
+     * its trailing zeros removed.
+     */
+    private static final int G_MAX_PRECISION = 800;
 
     private CFormat() {}
 
@@ -43,7 +52,19 @@ final class CFormat {
      *     {@code double}
      */
     static String format(String fmt, double value) {
-        return sprintf(fmt, false, 0, value);
+        return sprintf(fmt, false, 0, value, Long.MAX_VALUE);
+    }
+
+    /**
+     * C's {@code sprintf} of a {@code double} with {@code fmt}, or null, before any of the result
+     * is made, if the field width or precision of the conversion makes the result longer than
+     * {@code maxLen} characters.
+     *
+     * @throws AstException with status {@code AST__FMTER} if the format is not valid for one
+     *     {@code double}
+     */
+    static String format(String fmt, double value, int maxLen) {
+        return sprintf(fmt, false, 0, value, maxLen);
     }
 
     /**
@@ -53,7 +74,19 @@ final class CFormat {
      *     {@code int}
      */
     static String format(String fmt, int value) {
-        return sprintf(fmt, true, value, 0.0);
+        return sprintf(fmt, true, value, 0.0, Long.MAX_VALUE);
+    }
+
+    /**
+     * C's {@code sprintf} of an {@code int} with {@code fmt}, or null, before any of the result is
+     * made, if the field width or precision of the conversion makes the result longer than {@code
+     * maxLen} characters.
+     *
+     * @throws AstException with status {@code AST__FMTER} if the format is not valid for one
+     *     {@code int}
+     */
+    static String format(String fmt, int value, int maxLen) {
+        return sprintf(fmt, true, value, 0.0, maxLen);
     }
 
     private static AstException bad(String fmt, String reason) {
@@ -68,12 +101,20 @@ final class CFormat {
         return c >= '0' && c <= '9';
     }
 
-    private static int saturatingDigit(int n, char d) {
-        long v = (long) n * 10 + (d - '0');
-        return v > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) v;
+    /**
+     * {@code n} with the digit {@code d} appended, held at one more than the largest {@code int},
+     * which is too large for C's {@code snprintf}.
+     */
+    private static long saturatingDigit(long n, char d) {
+        long v = n * 10 + (d - '0');
+        return Math.min(v, (long) Integer.MAX_VALUE + 1);
     }
 
-    private static String sprintf(String fmt, boolean isInt, int iv, double dv) {
+    /**
+     * C's {@code snprintf}, or null if the conversion's width or precision makes the result longer
+     * than {@code maxLen}.
+     */
+    private static String sprintf(String fmt, boolean isInt, int iv, double dv, long maxLen) {
         StringBuilder out = new StringBuilder();
         boolean used = false;
         int i = 0;
@@ -111,7 +152,8 @@ final class CFormat {
                         spec.alt = true;
                         break;
                     case '\'':
-                        throw bad(fmt, "the ' flag is not supported");
+                        // Groups digits by the locale, which in C's has no groups.
+                        break;
                     default:
                         flags = false;
                         continue;
@@ -121,21 +163,22 @@ final class CFormat {
             if (at(fmt, i) == '*' && i < n) {
                 throw bad(fmt, "a * field width needs a second argument");
             }
+            long width = 0;
             while (i < n && isDigit(fmt.charAt(i))) {
-                spec.width = saturatingDigit(spec.width, fmt.charAt(i));
+                width = saturatingDigit(width, fmt.charAt(i));
                 i++;
             }
+            long prec = -1;
             if (i < n && fmt.charAt(i) == '.') {
                 i++;
                 if (i < n && fmt.charAt(i) == '*') {
                     throw bad(fmt, "a * precision needs a second argument");
                 }
-                int p = 0;
+                prec = 0;
                 while (i < n && isDigit(fmt.charAt(i))) {
-                    p = saturatingDigit(p, fmt.charAt(i));
+                    prec = saturatingDigit(prec, fmt.charAt(i));
                     i++;
                 }
-                spec.prec = p;
             }
             // "l" has no effect on a floating conversion; any other length modifier changes the
             // argument type.
@@ -154,6 +197,22 @@ final class CFormat {
                 throw bad(fmt, "a second conversion has no argument");
             }
             used = true;
+            // C's snprintf fails for a width or precision an int cannot hold; below that, a
+            // conversion whose width or precision alone makes the result too long is refused
+            // before any of it is made.
+            if (width > Integer.MAX_VALUE || prec > Integer.MAX_VALUE) {
+                throw bad(fmt, "the field width or precision is too large for an int");
+            }
+            spec.width = (int) width;
+            spec.prec = (int) prec;
+            long precLen =
+                    "diuoxXeEfFaA".indexOf(conv) >= 0 || ("gG".indexOf(conv) >= 0 && spec.alt) ? Math.max(prec, 0) : 0;
+            if (out.length() + Math.max(width, precLen) > maxLen) {
+                return null;
+            }
+            if ((conv == 'g' || conv == 'G') && !spec.alt && spec.prec > G_MAX_PRECISION) {
+                spec.prec = G_MAX_PRECISION;
+            }
             if (isInt && !isLong && "diuoxX".indexOf(conv) >= 0) {
                 out.append(formatInt(spec, conv, iv));
             } else if (isInt && !isLong && conv == 'c') {
@@ -165,7 +224,7 @@ final class CFormat {
             } else if (!isInt && "eEfFgG".indexOf(conv) >= 0) {
                 out.append(formatDouble(spec, conv, dv));
             } else if (!isInt && (conv == 'a' || conv == 'A')) {
-                throw bad(fmt, "%a is not supported");
+                out.append(formatHex(spec, conv == 'A', dv));
             } else {
                 throw bad(fmt, "%" + conv + " does not take the " + (isInt ? "int" : "double") + " argument");
             }
@@ -291,6 +350,94 @@ final class CFormat {
                 throw Ast.err(AstException.AST__INTER, "CFormat: unexpected floating conversion %" + conv + ".");
         }
         return pad(spec, prefix, body, spec.zero);
+    }
+
+    /**
+     * {@code %a} and {@code %A} of a double, as C11 specifies them (7.21.6.1) and, where it leaves a
+     * choice, as the macOS C library writes them: a leading hexadecimal digit of 1 (0 for zero),
+     * subnormal values normalised, the fraction correctly rounded to the precision (a tie to even,
+     * where the macOS library rounds a tie down), a carry kept in the leading digit ({@code
+     * 0x2p+3}), and a binary exponent of at least one digit. Without a precision, the fraction has
+     * as many digits as it needs. An infinity or a NaN is written as by {@code %e}.
+     */
+    private static String formatHex(Spec spec, boolean upper, double v) {
+        String sign = signPrefix(spec, Double.doubleToRawLongBits(v) < 0);
+        if (Double.isNaN(v) || Double.isInfinite(v)) {
+            String text = Double.isNaN(v) ? "nan" : "inf";
+            return pad(spec, sign, upper ? text.toUpperCase(java.util.Locale.ROOT) : text, false);
+        }
+        String prefix = sign + (upper ? "0X" : "0x");
+        long bits = Double.doubleToRawLongBits(Math.abs(v));
+        long fracMask = (1L << 52) - 1;
+        long lead;
+        long frac;
+        long exp;
+        if (bits == 0) {
+            lead = 0;
+            frac = 0;
+            exp = 0;
+        } else {
+            long biased = bits >>> 52;
+            long mant = bits & fracMask;
+            if (biased == 0) {
+                // Shift the leading set bit into the implicit place.
+                int shift = Long.numberOfLeadingZeros(mant) - 11;
+                lead = 1;
+                frac = (mant << shift) & fracMask;
+                exp = -1022L - shift;
+            } else {
+                lead = 1;
+                frac = mant;
+                exp = biased - 1023;
+            }
+        }
+        // Thirteen hexadecimal digits hold the 52 bits of the fraction.
+        int ndig;
+        if (spec.prec < 0) {
+            int nkept = 13;
+            while (nkept > 0 && (frac & 0xf) == 0) {
+                frac >>>= 4;
+                nkept--;
+            }
+            frac <<= 4 * (13 - nkept);
+            ndig = nkept;
+        } else {
+            ndig = spec.prec;
+        }
+        StringBuilder digits = new StringBuilder();
+        if (ndig < 13) {
+            int drop = 4 * (13 - ndig);
+            long rem = frac & ((1L << drop) - 1);
+            long keep = frac >>> drop;
+            // Correctly rounded in the default rounding mode, as C11 requires: a tie goes to the
+            // even last digit, which is the leading digit when no others are kept.
+            long half = 1L << (drop - 1);
+            boolean lastOdd = ndig == 0 ? (lead & 1) == 1 : (keep & 1) == 1;
+            if (rem > half || (rem == half && lastOdd)) {
+                keep++;
+                if (ndig == 0 || keep >>> (4 * ndig) != 0) {
+                    lead++;
+                    keep = 0;
+                }
+            }
+            if (ndig > 0) {
+                String hex = Long.toHexString(keep);
+                repeat(digits, '0', ndig - hex.length());
+                digits.append(hex);
+            }
+        } else {
+            String hex = Long.toHexString(frac);
+            repeat(digits, '0', 13 - hex.length());
+            digits.append(hex);
+            repeat(digits, '0', ndig - 13);
+        }
+        StringBuilder body = new StringBuilder().append(lead);
+        if (digits.length() > 0 || spec.alt) {
+            body.append('.');
+        }
+        body.append(digits).append('p').append(exp < 0 ? '-' : '+').append(Math.abs(exp));
+        String text = upper ? body.toString().toUpperCase(java.util.Locale.ROOT) : body.toString();
+        return pad(spec, prefix, text, spec.zero);
     }
 
     /**

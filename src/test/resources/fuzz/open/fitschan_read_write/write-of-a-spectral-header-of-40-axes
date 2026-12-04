@@ -1,0 +1,6 @@
+WCSAXES =                   40
+CTYPE1  = 'RA---TAN'
+CTYPE2  = 'DEC--TAN'
+CTYPE3  = 'VELO-LSD'
+CD1_1   =                    0
+CRPIX1  =              180.500

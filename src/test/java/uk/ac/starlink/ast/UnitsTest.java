@@ -149,6 +149,43 @@ class UnitsTest {
         assertZoomFactor(Units.unitMapper("Angstrom", "m"), 1.0e-10);
     }
 
+    /**
+     * Review Focus 3 (Rust {@code unicode_micro_and_angstrom}, a departure from C, which knows only
+     * {@code u} and {@code Angstrom}): the micro sign and Greek mu read as the micro multiplier,
+     * and the Angstrom sign and A with ring above as Angstrom, so each converts as its ASCII
+     * spelling does, and a normalised unit is written with the ASCII spelling.
+     */
+    @Test
+    void micronAndAngstromSignsReadAsRustReadsThem() {
+        for (String micro : new String[] {"\u00b5", "\u03bc"}) {
+            assertZoomFactor(Units.unitMapper(micro + "m", "m"), 1.0e-6);
+            assertInstanceOf(UnitMap.class, Units.unitMapper(micro + "m", "um"), micro + "m to um");
+            assertEquals("um", Units.normUnit(micro + "m"));
+            assertEquals("uJy", Units.normUnit(micro + "Jy"));
+        }
+        for (String angstrom : new String[] {"\u00c5", "\u212b"}) {
+            assertZoomFactor(Units.unitMapper(angstrom, "m"), 1.0e-10);
+            assertZoomFactor(Units.unitMapper("n" + angstrom, "m"), 1.0e-19);
+            assertInstanceOf(UnitMap.class, Units.unitMapper(angstrom, "Angstrom"), angstrom + " to Angstrom");
+            assertEquals("Angstrom", Units.normUnit(angstrom));
+        }
+        assertZoomFactor(Units.unitMapper("\u03bcJy/beam", "Jy/beam"), 1.0e-6);
+    }
+
+    /**
+     * unit.c {@code astUnitMapper} (C {@code c6a8f61d}): a blank axis label has no label tree, and
+     * is returned unchanged with the Mapping between the units.
+     */
+    @Test
+    void aBlankLabelIsReturnedUnchanged() {
+        for (String label : new String[] {"", "   "}) {
+            Units.LabelledMapping lm = Units.unitMapperLabel("m", "km", label);
+            assertNotNull(lm);
+            assertInstanceOf(ZoomMap.class, lm.mapping);
+            assertEquals(label, lm.label);
+        }
+    }
+
     @Test
     void nmPrefixUnit() {
         assertZoomFactor(Units.unitMapper("nm", "m"), 1.0e-9);
@@ -234,14 +271,17 @@ class UnitsTest {
         assertNull(UnitsTable.multiplier("x"));
     }
 
+    /** C's 61 units and aliases, and the two Unicode spellings of Angstrom the Rust port reads. */
     @Test
-    void fullTableSizeMatchesC() {
-        assertEquals(61, UnitsTable.knownUnits().size());
+    void fullTableHoldsCsUnitsAndTwoAngstromSpellings() {
+        assertEquals(63, UnitsTable.knownUnits().size());
     }
 
+    /** C's 20 multipliers, and the micro sign and Greek mu the Rust port reads as micro. */
     @Test
     void multipliersTableHas20Entries() {
         assertEquals(20, UnitsTable.multipliers().size());
+        assertEquals(22, UnitsTable.multiplierSpellings().size());
     }
 
     // ---------------------------------------------------------------- parser.rs

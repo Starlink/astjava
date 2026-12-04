@@ -99,9 +99,9 @@ class NormBoxTest {
     }
 
     /**
-     * A permuted CmpFrame applies the Mapping to the external axis order and hands the first
-     * component the first of the Mapping's outputs in that order, as C does (C's inverse of its
-     * permuting PermMap copies each coordinate to the same position).
+     * A permuted CmpFrame applies the Mapping to the external axis order and hands each component
+     * its own axes of the Mapping's outputs, so the SkyFrame sees the Mapping keep its pole and
+     * widens the box.
      */
     @Test
     void aPermutedCmpFrameAsksEachComponent() {

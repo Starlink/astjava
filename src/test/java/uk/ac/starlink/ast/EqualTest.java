@@ -2,10 +2,13 @@ package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -858,9 +861,12 @@ class EqualTest {
         return new MathMap(1, 1, new String[] {f}, new String[] {i});
     }
 
-    /** C's MathMap comparison never compares the last opcode of a function. */
+    /**
+     * C's MathMap comparison compares every opcode of a function, the last included (since
+     * {@code f584a552}), so MathMaps differing only in their last opcode are not equal.
+     */
     @Test
-    void mathmapsDifferingInTheirLastOpcodeAreEqualAsC() {
+    void mathmapsDifferingInTheirLastOpcodeAreNotEqual() {
         assertEquals(
                 probe("mathmap_last_opcode"),
                 equalLines(
@@ -994,5 +1000,34 @@ class EqualTest {
     @Test
     void nothingIsEqualToNull() {
         assertFalse(zoom(1, 1.0).astEqual(null));
+    }
+
+    /**
+     * C's {@code astEQUAL} finds two identical values, or two NaNs, equal before its tolerance test
+     * (upstream {@code 2d9d4449}), which never finds an infinite or NaN value equal to anything,
+     * itself included. So Mappings holding such values equal their copies, a SphMap of infinite or
+     * NaN PolarLong cancels its inverse, and simplifying a ShiftMap of infinite shift, which stops
+     * when a step leaves the ShiftMap equal to what it was, finishes. This also translates Rust's
+     * {@code shiftmap_with_an_infinite_shift_equals_itself} and {@code
+     * winmap_with_an_infinite_scale_equals_itself}.
+     */
+    @Test
+    void nanAndInfiniteParametersCompareEqual() {
+        for (double v : new double[] {Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN}) {
+            String what = "value " + v;
+            ShiftMap shift = new ShiftMap(new double[] {v});
+            assertTrue(shift.astEqual(shift.copy()), what);
+            // A WinMap of infinite scale has a NaN shift: (0 - 0 * scale).
+            WinMap win = new WinMap(1, new double[] {0.0}, new double[] {1.0}, new double[] {0.0}, new double[] {v});
+            assertTrue(win.astEqual(win.copy()), what);
+            SphMap sph = new SphMap();
+            sph.setPolarLong(v);
+            SphMap inv = (SphMap) sph.copy();
+            inv.invert();
+            assertInstanceOf(UnitMap.class, new CmpMap(inv, sph, true).simplify(), what);
+        }
+        ShiftMap infinite = new ShiftMap(new double[] {Double.POSITIVE_INFINITY, 1.0});
+        Mapping simp = assertTimeoutPreemptively(Duration.ofSeconds(10), infinite::simplify);
+        assertTrue(simp.astEqual(infinite));
     }
 }

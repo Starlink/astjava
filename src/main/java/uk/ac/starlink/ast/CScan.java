@@ -1,5 +1,7 @@
 package uk.ac.starlink.ast;
 
+import java.math.BigInteger;
+
 /**
  * The parts of C's {@code strtod} and {@code sscanf} that AST uses to read numbers from strings.
  *
@@ -34,6 +36,21 @@ final class CScan {
         return c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c;
     }
 
+    /** {@code s} with its ASCII letters in lower case, as C's {@code tolower} in the C locale makes them. */
+    static String toLower(String s) {
+        StringBuilder b = null;
+        for (int k = 0; k < s.length(); k++) {
+            char c = s.charAt(k);
+            if (c >= 'A' && c <= 'Z') {
+                if (b == null) {
+                    b = new StringBuilder(s);
+                }
+                b.setCharAt(k, toLower(c));
+            }
+        }
+        return b == null ? s : b.toString();
+    }
+
     /** C's {@code toupper} in the C locale: ASCII letters only. */
     static char toUpper(char c) {
         return c >= 'a' && c <= 'z' ? (char) (c - ('a' - 'A')) : c;
@@ -51,8 +68,20 @@ final class CScan {
         return isDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
     }
 
+    /**
+     * Whether {@code s} holds the lower-case ASCII {@code word} at {@code at}, ignoring the case of
+     * ASCII letters only, as {@code strtod} does in the C locale.
+     */
     private static boolean startsWithIgnoreCase(String s, int at, String word) {
-        return s.regionMatches(true, at, word, 0, word.length());
+        if (at + word.length() > s.length()) {
+            return false;
+        }
+        for (int k = 0; k < word.length(); k++) {
+            if (toLower(s.charAt(at + k)) != word.charAt(k)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static int digits(String s, int from) {
@@ -61,6 +90,100 @@ final class CScan {
             k++;
         }
         return k - from;
+    }
+
+    /**
+     * The decimal number in {@code s} from {@code from} to {@code to}: an optional sign, digits with
+     * an optional point and at least one digit, then an optional exponent ({@code e} or {@code E},
+     * an optional sign and at least one digit), correctly rounded, as {@code strtod} rounds it.
+     *
+     * <p>The leading zeros of the digits are dropped, and the exponent changed to match, before
+     * the number is given to {@link Double#parseDouble} as one digit, a point, the rest and the
+     * exponent. Java 8's parse (its {@code FloatingDecimal.readJavaFormatString}) replaces an
+     * exponent larger than the number of digits allows with that limit without allowing for the
+     * leading zeros after the point, which it has already taken from the exponent, so that a point,
+     * a million zeros and {@code 15e+1000004} is infinite there, where it is 1500; later Java
+     * allows for them, unless the exponent is beyond a tenth of {@code Integer.MAX_VALUE}. With
+     * no leading zeros the limit is exact on every Java: a number past it is infinite or zero
+     * either way. The exponent is accumulated in a {@code long}, stopping at {@code 2^50}, beyond
+     * which every number overflows or underflows whatever its digits, so it cannot overflow.
+     * Each character is looked at once.
+     *
+     * @throws NumberFormatException if the text is not such a number
+     */
+    static double parseDecimal(String s, int from, int to) {
+        return Double.parseDouble(decimalText(s, from, to));
+    }
+
+    /**
+     * The decimal number in {@code s} from {@code from} to {@code to}, as {@link #parseDecimal}
+     * reads it, written for Java's parse with its leading zeros dropped and its exponent changed to
+     * match: a sign if it is negative, then one digit, a point, the rest and the exponent, or
+     * {@code 0} for zero. {@link Double#parseDouble} and {@link Float#parseFloat} share the Java 8
+     * reader {@link #parseDecimal} describes, so each is given this text.
+     *
+     * @throws NumberFormatException if the text is not such a number
+     */
+    static String decimalText(String s, int from, int to) {
+        int i = from;
+        boolean neg = false;
+        if (i < to && (s.charAt(i) == '+' || s.charAt(i) == '-')) {
+            neg = s.charAt(i) == '-';
+            i++;
+        }
+        StringBuilder sig = new StringBuilder();
+        long fraction = 0;
+        long ndigit = 0;
+        boolean point = false;
+        for (; i < to; i++) {
+            char c = s.charAt(i);
+            if (c == '.' && !point) {
+                point = true;
+            } else if (isDigit(c)) {
+                ndigit++;
+                if (point) {
+                    fraction++;
+                }
+                if (sig.length() > 0 || c != '0') {
+                    sig.append(c);
+                }
+            } else {
+                break;
+            }
+        }
+        long exp = 0;
+        if (i < to && (s.charAt(i) == 'e' || s.charAt(i) == 'E')) {
+            i++;
+            boolean negExp = false;
+            if (i < to && (s.charAt(i) == '+' || s.charAt(i) == '-')) {
+                negExp = s.charAt(i) == '-';
+                i++;
+            }
+            int start = i;
+            for (; i < to && isDigit(s.charAt(i)); i++) {
+                exp = Math.min(exp * 10 + (s.charAt(i) - '0'), 1L << 50);
+            }
+            if (i == start) {
+                throw new NumberFormatException("no digits in the exponent of \"" + s.substring(from, to) + "\"");
+            }
+            exp = negExp ? -exp : exp;
+        }
+        if (ndigit == 0 || i != to) {
+            throw new NumberFormatException("not a decimal number: \"" + s.substring(from, to) + "\"");
+        }
+        if (sig.length() == 0) {
+            return neg ? "-0" : "0";
+        }
+        long x = exp - fraction + sig.length() - 1;
+        StringBuilder text = new StringBuilder(sig.length() + 25);
+        if (neg) {
+            text.append('-');
+        }
+        text.append(sig.charAt(0));
+        if (sig.length() > 1) {
+            text.append('.').append(sig, 1, sig.length());
+        }
+        return text.append('e').append(x).toString();
     }
 
     /**
@@ -128,8 +251,8 @@ final class CScan {
                 j = k + exp;
             }
         }
-        // Java's parse is correctly rounded, as strtod is.
-        double v = Double.parseDouble(s.substring(i, j));
+        // Correctly rounded, as strtod is, on every Java (parseDecimal).
+        double v = parseDecimal(s, i, j);
         return new Num(neg ? -v : v, j);
     }
 
@@ -237,16 +360,38 @@ final class CScan {
         // strtof rounds the decimal directly to float; rounding through double could differ in
         // the last bit.
         String tok = s.substring(start, n.end);
-        boolean decimal = Double.isFinite(n.value)
-                && !tok.toLowerCase(java.util.Locale.ROOT).contains("x");
-        return decimal ? Float.parseFloat(tok) : (float) n.value;
+        boolean decimal = Double.isFinite(n.value) && !toLower(tok).contains("x");
+        return decimal ? Float.parseFloat(decimalText(tok, 0, tok.length())) : (float) n.value;
     }
 
     /**
-     * {@code sscanf(s, " %ld %n")} consuming the whole string, or null. Out of range values
-     * saturate, as {@code strtol} does.
+     * The value of the decimal digits {@code s[from, end)}, after an optional sign at {@code from},
+     * or null if a {@code long} cannot hold it. Leading zeros are skipped before the digits are
+     * converted, so the time taken is proportional to the length of the text.
      */
-    static Long scanLong(String s) {
+    static Long exactLong(String s, int from, int end) {
+        int i = from;
+        boolean neg = false;
+        if (i < end && (s.charAt(i) == '-' || s.charAt(i) == '+')) {
+            neg = s.charAt(i) == '-';
+            i++;
+        }
+        while (i < end - 1 && s.charAt(i) == '0') {
+            i++;
+        }
+        // Twenty significant digits are at least 10^19, beyond the range of a long.
+        if (end - i > 19) {
+            return null;
+        }
+        BigInteger v = new BigInteger((neg ? "-" : "") + s.substring(i, end));
+        return v.bitLength() > 63 ? null : v.longValue();
+    }
+
+    /**
+     * The start and end of the optionally signed integer that {@code sscanf(s, " %ld %n")} reads
+     * when it consumes the whole string, or null if it does not.
+     */
+    private static int[] longSpan(String s) {
         int i = skipSpace(s, 0);
         int start = i;
         if (i < s.length() && (s.charAt(i) == '-' || s.charAt(i) == '+')) {
@@ -256,12 +401,32 @@ final class CScan {
         if (n == 0 || skipSpace(s, i + n) != s.length()) {
             return null;
         }
-        java.math.BigInteger v =
-                new java.math.BigInteger(s.substring(start, i + n).replace("+", ""));
-        if (v.bitLength() > 63) {
-            return v.signum() < 0 ? Long.MIN_VALUE : Long.MAX_VALUE;
+        return new int[] {start, i + n};
+    }
+
+    /**
+     * {@code sscanf(s, " %ld %n")} consuming the whole string, or null. Out of range values
+     * saturate, as {@code strtol} does.
+     */
+    static Long scanLong(String s) {
+        int[] span = longSpan(s);
+        if (span == null) {
+            return null;
         }
-        return v.longValue();
+        Long v = exactLong(s, span[0], span[1]);
+        if (v != null) {
+            return v;
+        }
+        return s.charAt(span[0]) == '-' ? Long.MIN_VALUE : Long.MAX_VALUE;
+    }
+
+    /**
+     * {@code sscanf(s, " %ld %n")} consuming the whole string, with a value a {@code long} holds
+     * exactly: the value, or null if the string is not such a number or the number is out of range.
+     */
+    static Long scanExactLong(String s) {
+        int[] span = longSpan(s);
+        return span == null ? null : exactLong(s, span[0], span[1]);
     }
 
     /**

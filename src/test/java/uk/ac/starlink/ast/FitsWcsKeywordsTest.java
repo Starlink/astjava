@@ -437,21 +437,22 @@ class FitsWcsKeywordsTest {
     }
 
     /**
-     * C rounds WCSAXES with {@code round} (fitschan.c:38276-38281), so 0.49999999999999994, the
-     * largest double below a half, is 0, where {@code floor(x + 0.5)} would make it 1. C then
-     * fails for it as for 0 (with {@code AST__MTRMT}, where Java fails with {@code AST__BDFTS}
-     * before building a Mapping), and reads a FrameSet for 0.5 as for 1.
+     * C refuses a WCSAXES below 1, so 0, 0.49999999999999994 (the largest double below a half) and
+     * 0.5 all fail with {@code AST__BDFTS} and C's message, and 1 reads (fitschan.c {@code
+     * GetWcsAxes}).
      */
     @Test
-    void wcsaxesIsRoundedAsCRoundsIt() {
+    void wcsaxesBelowOneIsRefusedAsCRefusesIt() {
         Map<String, String> probe = ProbeOutput.load("fitschan_wcsaxes_round_probe");
         for (String v : new String[] {"0", "0.49999999999999994", "0.5", "1"}) {
             assertEquals(probeResult(probe, v), readWcsaxes(v), "WCSAXES = " + v);
         }
-        for (String v : new String[] {"0", "0.49999999999999994"}) {
+        for (String v : new String[] {"0", "0.49999999999999994", "0.5"}) {
             AstException e =
                     assertThrows(AstException.class, () -> wcsaxesHeader(v).read());
             assertEquals(AstException.AST__BDFTS, e.getStatus(), "WCSAXES = " + v);
+            String text = probe.get(v);
+            assertTrue(text.contains("!  " + e.getMsgText() + "\n"), "WCSAXES = " + v + ": " + e.getMsgText());
         }
     }
 }

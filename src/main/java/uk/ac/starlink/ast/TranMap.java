@@ -100,31 +100,32 @@ public class TranMap extends Mapping {
      * {@code InvB} (false if absent) and the components {@code MapA} and {@code MapB}.
      *
      * @throws AstException with status {@code AST__LDERR} if a component is missing or is not a
-     *     Mapping
+     *     Mapping, or the numbers of inputs and outputs are not those the components imply
      */
     TranMap(NativeNode node) {
         super(node);
         NativeNode part = node.section("TranMap");
         invert1 = part.readInt("InvA", 0) != 0;
         invert2 = part.readInt("InvB", 0) != 0;
-        map1 = component(part, "MapA");
-        map2 = component(part, "MapB");
-    }
-
-    /** The component Mapping {@code key} describes. */
-    private static Mapping component(NativeNode part, String key) {
-        NativeNode desc = part.readObject(key);
-        if (desc == null) {
-            throw Ast.err(
-                    AstException.AST__LDERR, "astLoadTranMap(TranMap): The component Mapping " + key + " is missing.");
-        }
-        AstObject obj = ObjectRegistry.loadNested(desc, key);
-        if (!(obj instanceof Mapping)) {
+        AstObject a = part.loadObject("MapA");
+        AstObject b = part.loadObject("MapB");
+        String name = node.className;
+        map1 = checkLoadedMap(a, name, "first component Mapping");
+        map2 = checkLoadedMap(b, name, "second component Mapping");
+        // The components have the same numbers of inputs and outputs, which the TranMap shares, as
+        // when it is constructed.
+        int nin1 = loadedComponentNin(map1, invert1);
+        int nout1 = loadedComponentNout(map1, invert1);
+        int nin2 = loadedComponentNin(map2, invert2);
+        int nout2 = loadedComponentNout(map2, invert2);
+        if (nin1 != nin2 || nout1 != nout2) {
             throw Ast.err(
                     AstException.AST__LDERR,
-                    "astLoadTranMap(TranMap): The component " + key + " is a " + obj.astClass() + ", not a Mapping.");
+                    "astLoad(" + name + "): The component Mappings read for a " + name
+                            + " have different numbers of inputs (" + nin1 + " and " + nin2 + ") or outputs (" + nout1
+                            + " and " + nout2 + ").");
         }
-        return (Mapping) obj;
+        checkLoadedCoords(name, nin1, nout1);
     }
 
     @Override

@@ -60,8 +60,10 @@ public class MatrixMap extends Mapping {
      * @param nin the number of input coordinates, which is the number of columns in the matrix
      * @param nout the number of output coordinates, which is the number of rows in the matrix
      * @throws AstException with status {@code AST__BADNI} or {@code AST__BADNO} if a count is
-     *     negative
+     *     negative or more than 65536
      */
+    // An error names the class with astClass, which is final and reads only the class.
+    @SuppressWarnings("this-escape")
     public MatrixMap(int nin, int nout) {
         this(nin, nout, UNIT, null);
     }
@@ -75,8 +77,10 @@ public class MatrixMap extends Mapping {
      * @param diag the {@code min(nin, nout)} diagonal elements
      * @throws AstException with status {@code AST__MTRMT} if {@code diag} is null or holds only
      *     bad values, {@code AST__DIMIN} if it is too short, or {@code AST__BADNI} or {@code
-     *     AST__BADNO} if a count is negative
+     *     AST__BADNO} if a count is negative or more than 65536
      */
+    // An error names the class with astClass, which is final and reads only the class.
+    @SuppressWarnings("this-escape")
     public MatrixMap(int nin, int nout, double[] diag) {
         this(nin, nout, DIAGONAL, checkedDiagonal(nin, nout, diag));
     }
@@ -88,9 +92,12 @@ public class MatrixMap extends Mapping {
      * @param nout the number of output coordinates, which is the number of rows in the matrix
      * @param fullmatrix the matrix: {@code nout} rows, each of {@code nin} elements
      * @throws AstException with status {@code AST__MTRMT} if {@code fullmatrix} is null or holds
-     *     only bad values, {@code AST__DIMIN} if it is not {@code nout} by {@code nin}, or {@code
-     *     AST__BADNI} or {@code AST__BADNO} if a count is negative
+     *     only bad values, {@code AST__DIMIN} if it is not {@code nout} by {@code nin}, {@code
+     *     AST__BADNI} or {@code AST__BADNO} if a count is negative or more than 65536, or {@code
+     *     AST__TOOBG} if the matrix has more elements than an int can count
      */
+    // An error names the class with astClass, which is final and reads only the class.
+    @SuppressWarnings("this-escape")
     public MatrixMap(int nin, int nout, double[][] fullmatrix) {
         this(nin, nout, FULL, flattened(nin, nout, fullmatrix));
     }
@@ -115,6 +122,14 @@ public class MatrixMap extends Mapping {
             nel = Math.min(nin, nout);
         } else {
             usedForm = FULL;
+            // The elements are counted and indexed with ints, so a full matrix cannot have more
+            // than an int can hold.
+            if ((long) nin * nout > Integer.MAX_VALUE) {
+                throw Ast.err(
+                        AstException.AST__TOOBG,
+                        "astInitMatrixMap(" + astClass() + "): A full matrix with " + nout + " rows and " + nin
+                                + " columns has too many elements.");
+            }
             nel = nin * nout;
         }
         double[] fmat = nel > 0 ? Arrays.copyOf(matrix, nel) : null;
@@ -170,7 +185,6 @@ public class MatrixMap extends Mapping {
                     "astMatrixMap(MatrixMap): The matrix has " + fullmatrix.length + " rows.\nThis should be " + nout
                             + ", the number of output coordinates.");
         }
-        double[] flat = new double[nin * nout];
         for (int row = 0; row < nout; row++) {
             if (fullmatrix[row].length != nin) {
                 throw Ast.err(
@@ -178,6 +192,13 @@ public class MatrixMap extends Mapping {
                         "astMatrixMap(MatrixMap): Row " + (row + 1) + " of the matrix holds " + fullmatrix[row].length
                                 + " values.\nThis should be " + nin + ", the number of input coordinates.");
             }
+        }
+        if ((long) nin * nout > Integer.MAX_VALUE) {
+            // Too many elements to hold in one array, which the constructor refuses.
+            return new double[0];
+        }
+        double[] flat = new double[nin * nout];
+        for (int row = 0; row < nout; row++) {
             System.arraycopy(fullmatrix[row], 0, flat, row * nin, nin);
         }
         return flat;
@@ -189,11 +210,24 @@ public class MatrixMap extends Mapping {
      * and {@code IM<i>}, bad if absent. A matrix with no element given is undefined, except that
      * an inverse with no element given is found from the forward matrix. The matrix is not
      * compressed.
+     *
+     * @throws AstException with status {@code AST__LDERR} if a full matrix has more elements than a
+     *     dump can name ({@link NativeNode#MXLOADEL})
      */
     MatrixMap(NativeNode node) {
         super(node);
         NativeNode part = node.section("MatrixMap");
-        form = findForm(part.readString("Form", FORM_NAMES[FULL]));
+        form = findForm(part.readString("Form", FORM_NAMES[FULL]), part.channelClass);
+        // A dump names the elements of the matrix M0, M1 and so on, so no dump can supply more
+        // than MXLOADEL of them. C's message counts the rows and columns of the MatrixMap as it is
+        // used (astGetNout and astGetNin).
+        if (form == FULL && (long) createdNin() * createdNout() > NativeNode.MXLOADEL) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoadMatrixMap(" + node.className + "): The full matrix read has " + loadedNout() + " rows and "
+                            + loadedNin() + " columns, but a dump cannot hold more than " + NativeNode.MXLOADEL
+                            + " elements.");
+        }
         // C reads astGetNin and astGetNout, which an Invert item may have exchanged; neither the
         // element count nor the inverse depends on which is which.
         int nin = createdNin();
@@ -226,7 +260,7 @@ public class MatrixMap extends Mapping {
      *
      * @throws AstException with status {@code AST__RDERR} if there is no such form
      */
-    private static int findForm(String name) {
+    private static int findForm(String name, String channelClass) {
         for (int f = 0; f < FORM_NAMES.length; f++) {
             String want = FORM_NAMES[f];
             boolean same = want.length() == name.length();
@@ -239,7 +273,8 @@ public class MatrixMap extends Mapping {
         }
         throw Ast.err(
                 AstException.AST__RDERR,
-                "astRead(Channel): Illegal value '" + name + "' supplied for the MatrixMap component 'Form'.");
+                "astRead(" + channelClass + "): Illegal value '" + name
+                        + "' supplied for the MatrixMap component 'Form'.");
     }
 
     /** The number of elements stored for each matrix of a MatrixMap of the given form and size. */
@@ -349,19 +384,6 @@ public class MatrixMap extends Mapping {
     @Override
     int mapMerge(MergeList list, int where, boolean series) {
         return MatrixMapMerge.matrixMapMerge(list, where, series);
-    }
-
-    /**
-     * The simpler Mapping this MatrixMap, applied with the Invert value {@code invert}, can be
-     * replaced by without reference to its neighbours, as the first step of matrixmap.c {@code
-     * MapMerge} finds it, or null if there is none. The replacement is applied forward.
-     *
-     * @see MatrixMapMerge#replaceWithSimpler
-     */
-    Mapping replaceWithSimpler(boolean invert) {
-        int nin = invert ? createdNout() : createdNin();
-        int nout = invert ? createdNin() : createdNout();
-        return MatrixMapMerge.replaceWithSimpler(this, invert, nin, nout);
     }
 
     /** The storage form (C's {@code this->form}): {@link #FULL}, {@link #DIAGONAL} or {@link #UNIT}. */
@@ -697,6 +719,33 @@ public class MatrixMap extends Mapping {
      *     transformation, or the number of columns of {@code a} is not the number of rows of this
      */
     MatrixMap mtrMult(MatrixMap a) {
+        return multiply(a, false);
+    }
+
+    /**
+     * The product of {@code a} and this MatrixMap, as C's {@code astMtrProduct} forms it: the
+     * MatrixMap {@link #mtrMult} gives, but only if it is a faithful replacement for the two, for
+     * use when simplifying, where a product that cannot be formed means only that the two are left
+     * as they are.
+     *
+     * @return the product, or null if either MatrixMap has no matrix in its current orientation,
+     *     either matrix holds a bad value ({@link #fwdUsable}), or an element of the product is
+     *     not finite
+     * @throws AstException with status {@code AST__MTRML} if the number of columns of {@code a} is
+     *     not the number of rows of this
+     */
+    MatrixMap mtrProduct(MatrixMap a) {
+        return multiply(a, true);
+    }
+
+    /**
+     * C's {@code Multiply} (matrixmap.c), the work of {@link #mtrMult} and, if {@code strict}, of
+     * {@link #mtrProduct}.
+     */
+    private MatrixMap multiply(MatrixMap a, boolean strict) {
+        if (strict && !(fwdUsable(getInvert()) && a.fwdUsable(a.getInvert()))) {
+            return null;
+        }
         if (!getTranForward()) {
             throw Ast.err(
                     AstException.AST__MTRML,
@@ -755,10 +804,123 @@ public class MatrixMap extends Mapping {
                 }
             }
         }
-        MatrixMap product = new MatrixMap(ncolThis, nrowA, FULL, newMatrix);
-        product.compressMatrix();
+        boolean usable = true;
+        if (strict) {
+            for (double v : newMatrix) {
+                if (!Double.isFinite(v) || v == AST__BAD) {
+                    usable = false;
+                    break;
+                }
+            }
+        }
+        MatrixMap product = null;
+        if (usable) {
+            product = new MatrixMap(ncolThis, nrowA, FULL, newMatrix);
+            product.compressMatrix();
+        }
         compressMatrix();
         return product;
+    }
+
+    /**
+     * C's {@code astMtrSplitInputs} (matrixmap.c): the smallest set of inputs for which this
+     * MatrixMap's split ({@link #splitOff}), in its current orientation, gives exactly the outputs
+     * {@code out}. The split fails if an output depends on both a chosen and an unchosen input,
+     * and otherwise gives every output that depends on a chosen input, an output depending on an
+     * input whose matrix element is neither zero nor bad. So the inputs are every input one of the
+     * outputs depends on, provided each output depends on one and no other output depends on any
+     * of them. The split can still fail for these inputs, which it does if an output has a bad
+     * element for one of them. As in C, the matrix is expanded to full form and compressed again.
+     *
+     * @return the indices of the inputs in ascending order, or null if there are none: the matrix
+     *     is undefined, {@code out} is empty, holds an index that is not an output or holds one
+     *     twice, or no set of inputs gives exactly those outputs
+     */
+    int[] mtrSplitInputs(int[] out) {
+        int ncol = getNin();
+        int nrow = getNout();
+        expandMatrix();
+        try {
+            double[] mat = getInvert() ? iMatrix : fMatrix;
+            if (mat == null) {
+                return null;
+            }
+            boolean[] wanted = new boolean[nrow];
+            boolean[] used = new boolean[ncol];
+            boolean ok = out.length > 0;
+            for (int i = 0; i < out.length && ok; i++) {
+                if (out[i] < 0 || out[i] >= nrow || wanted[out[i]]) {
+                    ok = false;
+                } else {
+                    wanted[out[i]] = true;
+                }
+            }
+            for (int irow = 0; irow < nrow && ok; irow++) {
+                if (wanted[irow]) {
+                    boolean any = false;
+                    for (int icol = 0; icol < ncol; icol++) {
+                        double el = mat[irow * ncol + icol];
+                        if (el != 0.0 && el != AST__BAD) {
+                            used[icol] = true;
+                            any = true;
+                        }
+                    }
+                    if (!any) {
+                        ok = false;
+                    }
+                }
+            }
+            for (int irow = 0; irow < nrow && ok; irow++) {
+                if (!wanted[irow]) {
+                    for (int icol = 0; icol < ncol; icol++) {
+                        double el = mat[irow * ncol + icol];
+                        if (used[icol] && el != 0.0 && el != AST__BAD) {
+                            ok = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!ok) {
+                return null;
+            }
+            int nin = 0;
+            int[] result = new int[ncol];
+            for (int icol = 0; icol < ncol; icol++) {
+                if (used[icol]) {
+                    result[nin++] = icol;
+                }
+            }
+            return Arrays.copyOf(result, nin);
+        } finally {
+            compressMatrix();
+        }
+    }
+
+    /**
+     * C's {@code astMtrUsable} ({@code FwdUsable}, matrixmap.c): whether the matrix the forward
+     * transformation applies when the Invert attribute is {@code invert}, whatever it now is, is
+     * defined and every element it stores is finite and not bad. A unit matrix always is. The
+     * inverse of a matrix is undefined if the matrix is singular or not square, unless it is
+     * stored in diagonal form, whose inverse has a bad element for each zero on the diagonal.
+     */
+    boolean fwdUsable(boolean invert) {
+        if (form == UNIT) {
+            return true;
+        }
+        double[] matrix = invert ? iMatrix : fMatrix;
+        if (matrix == null) {
+            return false;
+        }
+        int nin = createdNin();
+        int nout = createdNout();
+        int nel = form == DIAGONAL ? Math.min(nin, nout) : nin * nout;
+        for (int i = 0; i < nel; i++) {
+            if (!Double.isFinite(matrix[i]) || matrix[i] == AST__BAD) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

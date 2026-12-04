@@ -1,0 +1,771 @@
+== box_corners
+points 2 inf inf 0.5 1
+bounded 1
+bounds nan 0 nan 1
+tran 0 0 0 0 0 0 0 0 0 0
+unc Box 0
+bounds nan 0.49999950000000004 nan 0.50000049999999996
+!! AST: Error in routine mesh at line 146 in file src/test/resources/probes/region_infinite_probe.c.
+!  astRegBaseMesh(Box): Distance around box perimeter is zero (internal AST programming error).
+status 233933410
+== box_corners_grid
+grid 4 nan nan nan nan 0 0 1 1
+== box_corners_negated
+tran 1 1 1 1 1 1 1 1 1 1
+bounded 0
+== box_corners_open
+tran 0 0 0 0 0 0 0 0 0 0
+== box_corners_mask
+mask 0 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2
+mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+== box_corners_overlap_self
+overlap 5 5
+== box_corners_overlap_box
+overlap 5 5
+== box_corners_overlap_far_box
+!! AST: Error in routine overlap at line 165 in file src/test/resources/probes/region_infinite_probe.c.
+!  astOverlap(Box): The current implementation of astOverlap cannot determine the overlap between the supplied Regions (a Box and a Box).
+status 233933410
+== box_corners_overlap_circle
+!! AST: Error in routine overlap at line 165 in file src/test/resources/probes/region_infinite_probe.c.
+!  astOverlap(Box): The current implementation of astOverlap cannot determine the overlap between the supplied Regions (a Box and a Circle).
+status 233933410
+== box_corners_mapped_zoom
+tran 0 0 0 0 0 0 0 0 0 0
+!! AST: Error in routine bounds at line 98 in file src/test/resources/probes/region_infinite_probe.c.
+!  astRegBaseMesh(Box): Distance around box perimeter is zero (internal AST programming error).
+status 233933410
+points 2 inf inf 1 2
+!  AST: Error in routine cases at line 306 in file src/test/resources/probes/region_infinite_probe.c.
+!  astRegBaseMesh(Box): Distance around box perimeter is zero (internal AST programming error).
+status 233933410
+== box_corners_simplify
+class Box
+points 2 inf inf 0.5 1
+== box_corners_dump
+ Begin Box 	# Axis intervals
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   System = "Cartesian" 	# Coordinate system type
+ IsA Frame 	# Coordinate system description
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Points = 	# Points defining the shape
+       Begin PointSet 	# Container for a set of points
+          Npoint = 2 	# Number of points
+          Ncoord = 2 	# Number of coordinates per point
+          X1 = inf 	# Coordinate values...
+          X2 = 0.5
+          X3 = inf
+          X4 = 1
+       End PointSet
+ IsA Region 	# An area within a coordinate system
+ End Box
+== box_corners_reload
+!! AST: Error in routine reload at line 227 in file src/test/resources/probes/region_infinite_probe.c.
+!  astRead(Channel): Illegal double precision floating point value "inf" read for "x1".
+!  Failed to read the "points" Object value.
+!  Error while reading a Box from a Channel.
+status 233933202
+== box_centre
+points 2 0 inf 0 1
+bounded 1
+bounds -inf -1 inf 1
+tran 0 0 1 1 1 1 1 1 0 1
+unc Box 0
+bounds nan -9.9999999999999995e-07 nan 9.9999999999999995e-07
+!! AST: Error in routine mesh at line 146 in file src/test/resources/probes/region_infinite_probe.c.
+!  astRegBaseMesh(Box): Distance around box perimeter is zero (internal AST programming error).
+status 233933410
+== box_centre_grid
+grid 4 nan nan nan nan -1 -1 1 1
+== box_centre_negated
+tran 1 1 0 1 0 0 0 0 1 0
+bounded 0
+== box_centre_open
+tran 0 0 1 0 1 1 1 1 0 1
+== box_centre_mask
+mask 6 9 9 9 9 9 9 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2
+mask 18 0 1 2 0 1 2 0 1 2 0 1 2 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+== box_centre_overlap_self
+overlap 5 5
+== box_centre_overlap_box
+!! AST: Error in routine overlap at line 165 in file src/test/resources/probes/region_infinite_probe.c.
+!  astOverlap(Box): The current implementation of astOverlap cannot determine the overlap between the supplied Regions (a Box and a Box).
+status 233933410
+== box_centre_overlap_far_box
+!! AST: Error in routine overlap at line 165 in file src/test/resources/probes/region_infinite_probe.c.
+!  astOverlap(Box): The current implementation of astOverlap cannot determine the overlap between the supplied Regions (a Box and a Box).
+status 233933410
+== box_centre_overlap_circle
+!! AST: Error in routine overlap at line 165 in file src/test/resources/probes/region_infinite_probe.c.
+!  astOverlap(Box): The current implementation of astOverlap cannot determine the overlap between the supplied Regions (a Box and a Circle).
+status 233933410
+== box_centre_mapped_zoom
+tran 1 0 1 1 1 1 1 1 0 1
+!! AST: Error in routine bounds at line 98 in file src/test/resources/probes/region_infinite_probe.c.
+!  astRegBaseMesh(Box): Distance around box perimeter is zero (internal AST programming error).
+status 233933410
+points 2 0 inf 0 2
+!  AST: Error in routine cases at line 306 in file src/test/resources/probes/region_infinite_probe.c.
+!  astRegBaseMesh(Box): Distance around box perimeter is zero (internal AST programming error).
+status 233933410
+== box_centre_simplify
+class Box
+points 2 0 inf 0 1
+== box_centre_dump
+ Begin Box 	# Axis intervals
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   System = "Cartesian" 	# Coordinate system type
+ IsA Frame 	# Coordinate system description
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Points = 	# Points defining the shape
+       Begin PointSet 	# Container for a set of points
+          Npoint = 2 	# Number of points
+          Ncoord = 2 	# Number of coordinates per point
+          X1 = 0 	# Coordinate values...
+          X2 = 0
+          X3 = inf
+          X4 = 1
+       End PointSet
+ IsA Region 	# An area within a coordinate system
+ End Box
+== box_centre_reload
+!! AST: Error in routine reload at line 227 in file src/test/resources/probes/region_infinite_probe.c.
+!  astRead(Channel): Illegal double precision floating point value "inf" read for "x3".
+!  Failed to read the "points" Object value.
+!  Error while reading a Box from a Channel.
+status 233933202
+== box_negative
+points 2 -inf 1 -inf 1
+bounded 1
+bounds -inf -inf nan nan
+tran 0 0 0 0 0 0 0 0 0 0
+unc Box 0
+bounds nan nan nan nan
+mesh 1 nan nan
+== box_negative_grid
+grid 4 nan nan nan nan nan nan nan nan
+== box_negative_negated
+tran 1 1 1 1 1 1 1 1 1 1
+bounded 0
+== box_negative_open
+tran 0 0 0 0 0 0 0 0 0 0
+== box_negative_mask
+mask 0 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2
+mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+== box_negative_overlap_self
+overlap 5 5
+== box_negative_overlap_box
+overlap 5 5
+== box_negative_overlap_far_box
+overlap 1 1
+== box_negative_overlap_circle
+overlap 1 1
+== box_negative_mapped_zoom
+tran 0 0 0 0 0 0 0 0 0 0
+bounds nan nan nan nan
+points 2 -inf 2 -inf 2
+class Box
+negated 0
+points 2 -inf 2 -inf 2
+tran 0 0 0 0 0 0 0 0 0 0
+== box_negative_simplify
+class Box
+points 2 -inf 1 -inf 1
+== box_negative_dump
+ Begin Box 	# Axis intervals
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   System = "Cartesian" 	# Coordinate system type
+ IsA Frame 	# Coordinate system description
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Points = 	# Points defining the shape
+       Begin PointSet 	# Container for a set of points
+          Npoint = 2 	# Number of points
+          Ncoord = 2 	# Number of coordinates per point
+          X1 = -inf 	# Coordinate values...
+          X2 = -inf
+          X3 = 1
+          X4 = 1
+       End PointSet
+ IsA Region 	# An area within a coordinate system
+ End Box
+== box_negative_reload
+!! AST: Error in routine reload at line 227 in file src/test/resources/probes/region_infinite_probe.c.
+!  astRead(Channel): Illegal double precision floating point value "-inf" read for "x1".
+!  Failed to read the "points" Object value.
+!  Error while reading a Box from a Channel.
+status 233933202
+== circle_radius
+points 2 0 nan 0 nan
+bounded 1
+bounds nan nan nan nan
+tran 0 0 0 0 0 0 0 0 0 0
+unc Box 0
+bounds nan nan nan nan
+mesh 200 nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan
+== circle_radius_grid
+!! AST: Error in routine grid at line 239 in file src/test/resources/probes/region_infinite_probe.c.
+!  astSetNpoint(PointSet): Number of points (0) is not valid.
+!  Should be in the range 1 to 4.
+status 233933586
+== circle_radius_negated
+tran 0 0 0 0 0 0 0 0 0 0
+bounded 0
+== circle_radius_open
+tran 0 0 0 0 0 0 0 0 0 0
+== circle_radius_mask
+mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+== circle_radius_overlap_self
+overlap 5 5
+== circle_radius_overlap_box
+overlap 1 1
+== circle_radius_overlap_far_box
+overlap 1 1
+== circle_radius_overlap_circle
+overlap 1 1
+== circle_radius_mapped_zoom
+tran 0 0 0 0 0 0 0 0 0 0
+bounds nan nan nan nan
+points 2 0 nan 0 nan
+class Circle
+negated 0
+points 2 0 nan 0 nan
+tran 0 0 0 0 0 0 0 0 0 0
+== circle_radius_simplify
+class Circle
+points 2 0 nan 0 nan
+== circle_radius_dump
+ Begin Circle 	# Circular or spherical region
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   System = "Cartesian" 	# Coordinate system type
+ IsA Frame 	# Coordinate system description
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Points = 	# Points defining the shape
+       Begin PointSet 	# Container for a set of points
+          Npoint = 2 	# Number of points
+          Ncoord = 2 	# Number of coordinates per point
+          X1 = 0 	# Coordinate values...
+          X2 = 0
+          X3 = nan
+          X4 = nan
+       End PointSet
+ IsA Region 	# An area within a coordinate system
+ End Circle
+== circle_radius_reload
+!! AST: Error in routine reload at line 227 in file src/test/resources/probes/region_infinite_probe.c.
+!  astRead(Channel): Illegal double precision floating point value "nan" read for "x3".
+!  Failed to read the "points" Object value.
+!  Error while reading a Circle from a Channel.
+status 233933202
+== circle_centre
+points 2 inf nan 0 nan
+bounded 1
+bounds nan nan nan nan
+tran 0 0 0 0 0 0 0 0 0 0
+unc Box 0
+bounds nan nan nan nan
+mesh 200 nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan
+== circle_centre_grid
+!! AST: Error in routine grid at line 239 in file src/test/resources/probes/region_infinite_probe.c.
+!  astSetNpoint(PointSet): Number of points (0) is not valid.
+!  Should be in the range 1 to 4.
+status 233933586
+== circle_centre_negated
+tran 0 0 0 0 0 0 0 0 0 0
+bounded 0
+== circle_centre_open
+tran 0 0 0 0 0 0 0 0 0 0
+== circle_centre_mask
+mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+== circle_centre_overlap_self
+overlap 5 5
+== circle_centre_overlap_box
+overlap 1 1
+== circle_centre_overlap_far_box
+overlap 1 1
+== circle_centre_overlap_circle
+overlap 1 1
+== circle_centre_mapped_zoom
+tran 0 0 0 0 0 0 0 0 0 0
+bounds nan nan nan nan
+points 2 inf nan 0 nan
+class Circle
+negated 0
+points 2 inf nan 0 nan
+tran 0 0 0 0 0 0 0 0 0 0
+== circle_centre_simplify
+class Circle
+points 2 inf nan 0 nan
+== circle_centre_dump
+ Begin Circle 	# Circular or spherical region
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   System = "Cartesian" 	# Coordinate system type
+ IsA Frame 	# Coordinate system description
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Points = 	# Points defining the shape
+       Begin PointSet 	# Container for a set of points
+          Npoint = 2 	# Number of points
+          Ncoord = 2 	# Number of coordinates per point
+          X1 = inf 	# Coordinate values...
+          X2 = 0
+          X3 = nan
+          X4 = nan
+       End PointSet
+ IsA Region 	# An area within a coordinate system
+ End Circle
+== circle_centre_reload
+!! AST: Error in routine reload at line 227 in file src/test/resources/probes/region_infinite_probe.c.
+!  astRead(Channel): Illegal double precision floating point value "inf" read for "x1".
+!  Failed to read the "points" Object value.
+!  Error while reading a Circle from a Channel.
+status 233933202
+== circle_point
+points 2 0 inf 0 0
+bounded 1
+bounds -inf -inf inf inf
+tran 1 1 1 1 1 1 1 1 1 1
+unc Box 0
+bounds nan nan nan nan
+mesh 200 nan inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf -inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf inf
+== circle_point_grid
+!! AST: Error in routine grid at line 239 in file src/test/resources/probes/region_infinite_probe.c.
+!  astSetNpoint(PointSet): Number of points (0) is not valid.
+!  Should be in the range 1 to 4.
+status 233933586
+== circle_point_negated
+tran 0 0 0 0 0 0 0 0 0 1
+bounded 0
+== circle_point_open
+tran 1 1 1 1 1 1 1 1 1 0
+== circle_point_mask
+mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+mask 0 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2
+== circle_point_overlap_self
+overlap 5 5
+== circle_point_overlap_box
+overlap 3 2
+== circle_point_overlap_far_box
+overlap 3 2
+== circle_point_overlap_circle
+overlap 3 2
+== circle_point_mapped_zoom
+tran 1 1 1 1 1 1 1 1 1 1
+bounds nan -inf nan nan
+points 2 0 inf 0 0
+class Circle
+negated 0
+points 2 0 inf 0 0
+tran 1 1 1 1 1 1 1 1 1 1
+== circle_point_simplify
+class Circle
+points 2 0 inf 0 0
+== circle_point_dump
+ Begin Circle 	# Circular or spherical region
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   System = "Cartesian" 	# Coordinate system type
+ IsA Frame 	# Coordinate system description
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Points = 	# Points defining the shape
+       Begin PointSet 	# Container for a set of points
+          Npoint = 2 	# Number of points
+          Ncoord = 2 	# Number of coordinates per point
+          X1 = 0 	# Coordinate values...
+          X2 = 0
+          X3 = inf
+          X4 = 0
+       End PointSet
+ IsA Region 	# An area within a coordinate system
+ End Circle
+== circle_point_reload
+!! AST: Error in routine reload at line 227 in file src/test/resources/probes/region_infinite_probe.c.
+!  astRead(Channel): Illegal double precision floating point value "inf" read for "x3".
+!  Failed to read the "points" Object value.
+!  Error while reading a Circle from a Channel.
+status 233933202
+== ellipse_axis
+points 3 0 nan 1 0 inf 6.123233995736766e-17
+bounded 1
+bounds 1.7976931348623157e+308 1.7976931348623157e+308 -1.7976931348623157e+308 -1.7976931348623157e+308
+tran 0 0 0 0 0 0 0 0 0 0
+unc Box 0
+bounds nan nan nan nan
+mesh 200 nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan
+== ellipse_axis_grid
+!! AST: Error in routine grid at line 239 in file src/test/resources/probes/region_infinite_probe.c.
+!  astInitBox(Box): The value of axis 1 is undefined at point 2 of the box.
+status 233933202
+== ellipse_axis_negated
+tran 0 0 0 0 0 0 0 0 0 0
+bounded 0
+== ellipse_axis_open
+tran 0 0 0 0 0 0 0 0 0 0
+== ellipse_axis_mask
+mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+== ellipse_axis_overlap_self
+overlap 5 5
+== ellipse_axis_overlap_box
+overlap 1 1
+== ellipse_axis_overlap_far_box
+overlap 1 1
+== ellipse_axis_overlap_circle
+overlap 1 1
+== ellipse_axis_mapped_zoom
+tran 0 0 0 0 0 0 0 0 0 0
+bounds nan nan nan nan
+points 3 0 nan 2 0 inf 1.2246467991473532e-16
+class Ellipse
+negated 0
+points 3 0 nan 2 0 inf 1.2246467991473532e-16
+tran 0 0 0 0 0 0 0 0 0 0
+== ellipse_axis_simplify
+class Ellipse
+points 3 0 nan 1 0 inf 6.123233995736766e-17
+== ellipse_axis_dump
+ Begin Ellipse 	# Elliptical region
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   System = "Cartesian" 	# Coordinate system type
+ IsA Frame 	# Coordinate system description
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Points = 	# Points defining the shape
+       Begin PointSet 	# Container for a set of points
+          Npoint = 3 	# Number of points
+          Ncoord = 2 	# Number of coordinates per point
+          X1 = 0 	# Coordinate values...
+          X2 = 0
+          X3 = nan
+          X4 = inf
+          X5 = 1
+          X6 = 6.123233995736766e-17
+       End PointSet
+ IsA Region 	# An area within a coordinate system
+ End Ellipse
+== ellipse_axis_reload
+!! AST: Error in routine reload at line 227 in file src/test/resources/probes/region_infinite_probe.c.
+!  astRead(Channel): Illegal double precision floating point value "nan" read for "x3".
+!  Failed to read the "points" Object value.
+!  Error while reading a Ellipse from a Channel.
+status 233933202
+== ellipse_point
+points 3 0 inf 0 0 0 1
+bounded 1
+bounds 1.7976931348623157e+308 1.7976931348623157e+308 -1.7976931348623157e+308 -1.7976931348623157e+308
+tran 0 0 0 0 0 0 0 0 0 0
+unc Box 0
+bounds nan nan nan nan
+mesh 200 nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan
+== ellipse_point_grid
+!! AST: Error in routine grid at line 239 in file src/test/resources/probes/region_infinite_probe.c.
+!  astInitBox(Box): The value of axis 1 is undefined at point 2 of the box.
+status 233933202
+== ellipse_point_negated
+tran 0 0 0 0 0 0 0 0 0 0
+bounded 0
+== ellipse_point_open
+tran 0 0 0 0 0 0 0 0 0 0
+== ellipse_point_mask
+mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+== ellipse_point_overlap_self
+overlap 5 5
+== ellipse_point_overlap_box
+overlap 1 1
+== ellipse_point_overlap_far_box
+overlap 1 1
+== ellipse_point_overlap_circle
+overlap 1 1
+== ellipse_point_mapped_zoom
+tran 0 0 0 0 0 0 0 0 0 0
+bounds nan nan nan nan
+points 3 0 inf 0 0 0 2
+class Ellipse
+negated 0
+points 3 0 inf 0 0 0 2
+tran 0 0 0 0 0 0 0 0 0 0
+== ellipse_point_simplify
+class Ellipse
+points 3 0 inf 0 0 0 1
+== ellipse_point_dump
+ Begin Ellipse 	# Elliptical region
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   System = "Cartesian" 	# Coordinate system type
+ IsA Frame 	# Coordinate system description
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Points = 	# Points defining the shape
+       Begin PointSet 	# Container for a set of points
+          Npoint = 3 	# Number of points
+          Ncoord = 2 	# Number of coordinates per point
+          X1 = 0 	# Coordinate values...
+          X2 = 0
+          X3 = inf
+          X4 = 0
+          X5 = 0
+          X6 = 1
+       End PointSet
+ IsA Region 	# An area within a coordinate system
+ End Ellipse
+== ellipse_point_reload
+!! AST: Error in routine reload at line 227 in file src/test/resources/probes/region_infinite_probe.c.
+!  astRead(Channel): Illegal double precision floating point value "inf" read for "x3".
+!  Failed to read the "points" Object value.
+!  Error while reading a Ellipse from a Channel.
+status 233933202
+== ellipse_centre
+points 3 inf inf inf 0 0.95533648912560598 -0.14776010333066977
+bounded 1
+bounds inf 1.7976931348623157e+308 inf -1.7976931348623157e+308
+tran 0 0 0 0 0 0 0 0 0 0
+unc Box 0
+bounds nan nan nan nan
+mesh 200 nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan nan
+== ellipse_centre_grid
+!! AST: Error in routine grid at line 239 in file src/test/resources/probes/region_infinite_probe.c.
+!  astInitBox(Box): The value of axis 2 is undefined at point 2 of the box.
+status 233933202
+== ellipse_centre_negated
+tran 0 0 0 0 0 0 0 0 0 0
+bounded 0
+== ellipse_centre_open
+tran 0 0 0 0 0 0 0 0 0 0
+== ellipse_centre_mask
+mask 0 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2
+mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+== ellipse_centre_overlap_self
+overlap 5 5
+== ellipse_centre_overlap_box
+overlap 1 1
+== ellipse_centre_overlap_far_box
+overlap 1 1
+== ellipse_centre_overlap_circle
+overlap 1 1
+== ellipse_centre_mapped_zoom
+tran 0 0 0 0 0 0 0 0 0 0
+bounds nan nan nan nan
+points 3 inf inf inf 0 1.910672978251212 -0.29552020666133955
+class Ellipse
+negated 0
+points 3 inf inf inf 0 1.910672978251212 -0.29552020666133955
+tran 0 0 0 0 0 0 0 0 0 0
+== ellipse_centre_simplify
+class Ellipse
+points 3 inf inf inf 0 0.95533648912560598 -0.14776010333066977
+== ellipse_centre_dump
+ Begin Ellipse 	# Elliptical region
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   System = "Cartesian" 	# Coordinate system type
+ IsA Frame 	# Coordinate system description
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Points = 	# Points defining the shape
+       Begin PointSet 	# Container for a set of points
+          Npoint = 3 	# Number of points
+          Ncoord = 2 	# Number of coordinates per point
+          X1 = inf 	# Coordinate values...
+          X2 = 0
+          X3 = inf
+          X4 = 0.95533648912560598
+          X5 = inf
+          X6 = -0.14776010333066977
+       End PointSet
+ IsA Region 	# An area within a coordinate system
+ End Ellipse
+== ellipse_centre_reload
+!! AST: Error in routine reload at line 227 in file src/test/resources/probes/region_infinite_probe.c.
+!  astRead(Channel): Illegal double precision floating point value "inf" read for "x1".
+!  Failed to read the "points" Object value.
+!  Error while reading a Ellipse from a Channel.
+status 233933202
+== pair_circle_radius_ellipse_axis
+overlap 1
+overlap 1
+== pair_box_whole_circle_radius
+overlap 1
+overlap 1
+== pair_box_corners_circle_radius
+!! AST: Error in routine pair at line 370 in file src/test/resources/probes/region_infinite_probe.c.
+!  astOverlap(Box): The current implementation of astOverlap cannot determine the overlap between the supplied Regions (a Box and a Circle).
+status 233933410
+!! AST: Error in routine pair at line 372 in file src/test/resources/probes/region_infinite_probe.c.
+!  astOverlap(Circle): The current implementation of astOverlap cannot determine the overlap between the supplied Regions (a Circle and a Box).
+status 233933410
+== pair_box_corners_circle_point
+!! AST: Error in routine pair at line 370 in file src/test/resources/probes/region_infinite_probe.c.
+!  astOverlap(Box): The current implementation of astOverlap cannot determine the overlap between the supplied Regions (a Box and a Circle).
+status 233933410
+!! AST: Error in routine pair at line 372 in file src/test/resources/probes/region_infinite_probe.c.
+!  astOverlap(Circle): The current implementation of astOverlap cannot determine the overlap between the supplied Regions (a Circle and a Box).
+status 233933410
+== pair_box_corners_box_centre
+!! AST: Error in routine pair at line 370 in file src/test/resources/probes/region_infinite_probe.c.
+!  astOverlap(Region): Neither of the two supplied Regions (classes Box and Box) has a finite boundary.
+!  The current implementation of astOverlap cannot determine the overlap between two Regions unless at least one of them has a finite boundary.
+status 233933410
+!! AST: Error in routine pair at line 372 in file src/test/resources/probes/region_infinite_probe.c.
+!  astOverlap(Region): Neither of the two supplied Regions (classes Box and Box) has a finite boundary.
+!  The current implementation of astOverlap cannot determine the overlap between two Regions unless at least one of them has a finite boundary.
+status 233933410
+== maskzoom_box_whole
+mask 0 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2
+== maskzoom_box_corners
+!! AST: Error in routine maskzoom at line 385 in file src/test/resources/probes/region_infinite_probe.c.
+!  astRegBaseMesh(Box): Distance around box perimeter is zero (internal AST programming error).
+status 233933410
+== maskzoom_circle_radius
+mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+== prism_circle_radius
+bounds nan nan 0 nan nan 1
+== prism_box_whole
+bounds nan nan 0 nan nan 1

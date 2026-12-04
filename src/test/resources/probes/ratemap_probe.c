@@ -345,3 +345,10 @@ int main( void ) {
    astEnd;
    return 0;
 }
+
+/* The recipe tools/probes.sh reads:
+ * probes.sh cflags: -std=c11
+ * probes.sh source: name
+ * probes.sh stderr: merged
+ * probes.sh output: ratemap_probe.out build-ast-nofma
+ */

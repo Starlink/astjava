@@ -16,6 +16,12 @@ import java.util.Arrays;
  */
 final class PointSet extends AstObject {
 
+    /**
+     * The most values a dump can name (C's {@code MXLOADVAL}, pointset.c): a dump names the values
+     * {@code X1}, {@code X2} and so on, and a name has at most eight characters.
+     */
+    static final int MXLOADVAL = 9_999_999;
+
     /** The number of points. */
     private final int npoint;
 
@@ -69,12 +75,23 @@ final class PointSet extends AstObject {
      *
      * <p>C sets the accuracies of the axes before the first one given only up to the axis before
      * last, leaving that axis's accuracy uninitialised; here every axis without one has none.
+     *
+     * @throws AstException with status {@code AST__LDERR} if Npoint and Ncoord need more than
+     *     {@code MXLOADVAL} (9999999) values, more than a dump can name
      */
     PointSet(NativeNode node) {
         super(node);
         NativeNode part = node.section("PointSet");
         npoint = Math.max(1, part.readInt("Npoint", 1));
         ncoord = Math.max(1, part.readInt("Ncoord", 1));
+        if (ncoord > MXLOADVAL || npoint > MXLOADVAL / ncoord) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoadPointSet(" + node.className + "): The PointSet read has " + npoint + " points with "
+                            + ncoord
+                            + " coordinates each, but a dump cannot hold more than " + MXLOADVAL
+                            + " coordinate values.");
+        }
         for (int coord = 0; coord < ncoord; coord++) {
             double a = part.readDouble("Acc" + (coord + 1), AST__BAD);
             if (acc == null && a != AST__BAD) {

@@ -10,9 +10,7 @@ package uk.ac.starlink.ast;
  * is the FluxFrame's Label, then {@code versus} and the SpecFrame's Label (as {@code Flux density
  * versus Frequency}), and that when it is aligned with another SpecFluxFrame the flux values are
  * converted as the spectral positions they are densities in change, as well as with the flux
- * System and Unit. A conversion between a SpecFluxFrame and a FluxFrame or SpecFrame that do not
- * match directly (a FluxFrame in another flux System, say) is made as in C, which casts the
- * CmpFrame its match gives into a SpecFluxFrame and converts between SpecFluxFrames.
+ * System and Unit.
  *
  * <p>Ported from C {@code specfluxframe.c}, with Rust {@code frames/specfluxframe.rs}.
  */
@@ -30,17 +28,6 @@ public class SpecFluxFrame extends CmpFrame {
     }
 
     /**
-     * Creates a SpecFluxFrame of any two Frames, marking them shared if {@code share}, for {@link
-     * CmpFrame#castCopy}: C's {@code astCastCopy} of a CmpFrame into a SpecFluxFrame keeps the
-     * CmpFrame's components whatever their classes. Such a SpecFluxFrame is used only as the
-     * template of a match against a SpecFluxFrame, which reads its axes and attributes, not its
-     * SpecFrame and FluxFrame.
-     */
-    SpecFluxFrame(Frame frame1, Frame frame2, boolean share) {
-        super(frame1, frame2, share);
-    }
-
-    /**
      * Loads a SpecFluxFrame from its description, as C's {@code astLoadSpecFluxFrame} does: as the
      * CmpFrame it is, with no values of its own.
      *
@@ -51,25 +38,8 @@ public class SpecFluxFrame extends CmpFrame {
     SpecFluxFrame(NativeNode node) {
         super(node);
         node.section("SpecFluxFrame");
-        checkLoadedComponents(this);
-    }
-
-    /**
-     * Checks that a loaded SpecFluxFrame holds a SpecFrame and a FluxFrame. C keeps components of
-     * any class; here they must be the classes this class reads them as.
-     *
-     * @throws AstException with status {@code AST__LDERR} if they are not
-     */
-    private static void checkLoadedComponents(SpecFluxFrame sff) {
-        Frame frame1 = sff.firstFrame();
-        Frame frame2 = sff.secondFrame();
-        if (!(frame1 instanceof SpecFrame) || !(frame2 instanceof FluxFrame)) {
-            throw Ast.err(
-                    AstException.AST__LDERR,
-                    "astLoadSpecFluxFrame(SpecFluxFrame): The components of a SpecFluxFrame are a "
-                            + frame1.astClass() + " and a " + frame2.astClass()
-                            + ", not a SpecFrame and a FluxFrame.");
-        }
+        checkLoaded(firstFrame(), SpecFrame.class, true, node.className, "first component Frame");
+        checkLoaded(secondFrame(), FluxFrame.class, true, node.className, "second component Frame");
     }
 
     @Override

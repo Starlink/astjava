@@ -1519,207 +1519,207 @@ x.or.1 @ -1.0000000000000001e+300 = 1
 x.or.1 @ -1.7976931348623157e+308 = 1
 == expression_errors
 -- 1.or.0
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operator in the expression "1.o".
 !  Error in forward transformation function 1.
 status 233933938
 -- 1 .and. 1
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operator in the expression "1.a".
 !  Error in forward transformation function 1.
 status 233933938
 -- x .not. 1
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operator in the expression "x.".
 !  Error in forward transformation function 1.
 status 233933938
 -- 2x
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operator in the expression "2x".
 !  Error in forward transformation function 1.
 status 233933938
 -- x(1)
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operator in the expression "x(".
 !  Error in forward transformation function 1.
 status 233933938
 -- x!
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operator in the expression "x!".
 !  Error in forward transformation function 1.
 status 233933938
 -- (x)(x)
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operator in the expression "(x)(".
 !  Error in forward transformation function 1.
 status 233933938
 -- 2.eq.2
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Invalid constant syntax in the expression "2.e".
 !  Error in forward transformation function 1.
 status 233933906
 -- .eq.x
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Invalid constant syntax in the expression ".e".
 !  Error in forward transformation function 1.
 status 233933906
 -- 1.e
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Invalid constant syntax in the expression "1.e".
 !  Error in forward transformation function 1.
 status 233933906
 -- 1.0.5
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Invalid constant syntax in the expression "1.0.".
 !  Error in forward transformation function 1.
 status 233933906
 -- x<bad>
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Undefined variable or function in the expression "x<bad".
 !  Error in forward transformation function 1.
 status 233933978
 -- sin
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Undefined variable or function in the expression "sin".
 !  Error in forward transformation function 1.
 status 233933978
 -- q
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Undefined variable or function in the expression "q".
 !  Error in forward transformation function 1.
 status 233933978
 -- *x
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operand in the expression "*".
 !  Error in forward transformation function 1.
 status 233933930
 -- max(1,)
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operand in the expression "max(1,)".
 !  Error in forward transformation function 1.
 status 233933930
 -- x,1
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Spurious comma encountered in the expression "x,".
 !  Error in forward transformation function 1.
 status 233933898
 -- (x,1)
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Spurious comma encountered in the expression "(x,".
 !  Error in forward transformation function 1.
 status 233933898
 -- sin((x,1))
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Spurious comma encountered in the expression "sin((x,".
 !  Error in forward transformation function 1.
 status 233933898
 -- max(x,(1,2))
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Spurious comma encountered in the expression "max(x,(1,".
 !  Error in forward transformation function 1.
 status 233933898
 -- x,1)+(
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Spurious comma encountered in the expression "x,".
 !  Error in forward transformation function 1.
 status 233933898
 -- x)
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing left parenthesis in the expression "x)".
 !  Error in forward transformation function 1.
 status 233933954
 -- x)+(
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing left parenthesis in the expression "x)".
 !  Error in forward transformation function 1.
 status 233933954
 -- sin(x,1)
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Wrong number of function arguments in the expression "sin(x,1)".
 !  Error in forward transformation function 1.
 status 233933994
 -- atan2(x)
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Wrong number of function arguments in the expression "atan2(x)".
 !  Error in forward transformation function 1.
 status 233933994
 -- atan2(x,1,2)
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Wrong number of function arguments in the expression "atan2(x,1,2)".
 !  Error in forward transformation function 1.
 status 233933994
 -- qif(1,2)
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Wrong number of function arguments in the expression "qif(1,2)".
 !  Error in forward transformation function 1.
 status 233933994
 -- max(x)
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Insufficient function arguments in the expression "max(x)".
 !  Error in forward transformation function 1.
 status 233933994
 -- max(x)+(
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Insufficient function arguments in the expression "max(x)".
 !  Error in forward transformation function 1.
 status 233933994
 -- min(x,)
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operand in the expression "min(x,)".
 !  Error in forward transformation function 1.
 status 233933930
 -- x+
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operand in the expression "x+".
 !  Error in forward transformation function 1.
 status 233933930
 -- x+)
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operand in the expression "x+)".
 !  Error in forward transformation function 1.
 status 233933930
 -- (,x)
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operand in the expression "(,".
 !  Error in forward transformation function 1.
 status 233933930
 -- )
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operand in the expression ")".
 !  Error in forward transformation function 1.
 status 233933930
 -- (x
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing right parenthesis in the expression "(x".
 !  Error in forward transformation function 1.
 status 233933962
 -- sin(x
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing right parenthesis in the expression "sin(x".
 !  Error in forward transformation function 1.
 status 233933962
 -- 1e
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Invalid constant syntax in the expression "1e".
 !  Error in forward transformation function 1.
 status 233933906
 -- 1e+
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Invalid constant syntax in the expression "1e+".
 !  Error in forward transformation function 1.
 status 233933906
 -- 1.5e-x
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Invalid constant syntax in the expression "1.5e-".
 !  Error in forward transformation function 1.
 status 233933906
 -- x y
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Undefined variable or function in the expression "xy".
 !  Error in forward transformation function 1.
 status 233933978
 -- x**
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operand in the expression "x**".
 !  Error in forward transformation function 1.
 status 233933930
@@ -1734,22 +1734,22 @@ made
 -- x*-1
 made
 -- .5.
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Invalid constant syntax in the expression ".5.".
 !  Error in forward transformation function 1.
 status 233933906
 -- 1d5d
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Invalid constant syntax in the expression "1d5d".
 !  Error in forward transformation function 1.
 status 233933906
 -- <pi
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operand in the expression "<".
 !  Error in forward transformation function 1.
 status 233933930
 -- <pie>
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operand in the expression "<".
 !  Error in forward transformation function 1.
 status 233933930
@@ -1776,82 +1776,82 @@ status 233933930
 -0
 == function_errors
 -- varin_expression
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Variable name is invalid: "x+1".
 !  Error in inverse transformation function 1.
 status 233933986
 -- varin_relational
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Variable name is invalid: "x<".
 !  Error in inverse transformation function 1.
 status 233933986
 -- varin_lhs
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Variable name is invalid: "x+1".
 !  Error in inverse transformation function 1.
 status 233933986
 -- varin_underscore
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Variable name is invalid: "_x".
 !  Error in inverse transformation function 1.
 status 233933986
 -- varin_digit
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Variable name is invalid: "1x".
 !  Error in inverse transformation function 1.
 status 233933986
 -- duvar_inverse
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Duplicate definition of variable name: "x".
 !  Conflict between inverse function 2 and inverse function 1.
 status 233933914
 -- duvar_input_output
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Duplicate definition of variable name: "y".
 !  Conflict between forward function 1 and inverse function 1.
 status 233933914
 -- misvn_no_lhs
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): No left hand side in expression: "=y-1".
 !  Error in inverse transformation function 1.
 status 233933946
 -- misvn_empty
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap: Transformation function contains no variable name.
 !  Error in inverse transformation function 1.
 status 233933946
 -- misvn_blank
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap: Transformation function contains no variable name.
 !  Error in inverse transformation function 1.
 status 233933946
 -- miopa_double_equals
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operand in the expression "=".
 !  Error in forward transformation function 1.
 status 233933930
 -- miopa_equals_equals
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operand in the expression "=".
 !  Error in forward transformation function 1.
 status 233933930
 -- norhs_empty
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing right hand side in expression: "y=".
 !  Error in forward transformation function 1.
 status 233933970
 -- norhs_mixed
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing right hand side in function: "t".
 !  Error in forward transformation function 1.
 status 233933970
 -- udvof_third_function
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Undefined variable or function in the expression "b+c".
 !  Error in forward transformation function 3.
 status 233933978
 -- inverse_second_function
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Missing or invalid operand in the expression "t+<".
 !  Error in inverse transformation function 2.
 status 233933930
@@ -1860,43 +1860,43 @@ made
 -- extra_forward_ok
 made
 -- extra_forward_varin
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Variable name is invalid: "y-2".
 !  Error in forward transformation function 2.
 status 233933986
 -- extra_inverse_varin
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Undefined variable or function in the expression "y".
 !  Error in inverse transformation function 2.
 status 233933978
 -- misvn_primary
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): No left hand side in expression: "=1".
 !  Error in inverse transformation function 2.
 status 233933946
 == count_errors
 -- nin_zero
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Bad number of input coordinates (0).
 !  This number should be one or more.
 status 233933210
 -- nout_zero
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Bad number of output coordinates (0).
 !  This number should be one or more.
 status 233933210
 -- nin_negative
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Bad number of input coordinates (-1).
 !  This number should be one or more.
 status 233933210
 -- too_few_forward
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Too few forward transformation functions given (1).
 !  At least 2 forward transformation functions must be supplied.
 status 233933922
 -- too_few_inverse
-!! AST: Error in routine make at line 82 in file mathmap_probe.c.
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
 !  astInitMathMap(MathMap): Too few inverse transformation functions given (1).
 !  At least 2 inverse transformation functions must be supplied.
 status 233933922
@@ -1906,7 +1906,7 @@ TranForward 1 TranInverse 0
 fwd 3 4 -> 10.5 13.999999999999998
 fwd -1 0.5 -> -1.125 0.56250000000000022
 fwd -1.7976931348623157e+308 0.5 -> -1.7976931348623157e+308 -1.7976931348623157e+308
-!! AST: Error in routine tran2 at line 149 in file mathmap_probe.c.
+!! AST: Error in routine tran2 at line 154 in file mathmap_probe.c.
 !  astTran2(MathMap): An inverse coordinate transformation is not defined by the MathMap supplied.
 status 233933698
 TranForward 0 TranInverse 1
@@ -1917,7 +1917,7 @@ inv 5 0.92729521800161219 -> 3 3.9999999999999996
 fwd 5 0.92729521800161219 -> 3 3.9999999999999996
 made
 TranForward 0 TranInverse 1
-!! AST: Error in routine main at line 340 in file mathmap_probe.c.
+!! AST: Error in routine main at line 345 in file mathmap_probe.c.
 !  astTran1(MathMap): A forward coordinate transformation is not defined by the MathMap supplied.
 status 233933698
 inv 6
@@ -2103,13 +2103,13 @@ SimpFI 0 test 0
 SimpIF 0 test 0
 Seed test 0
 -- shared
-!! AST: Error in routine main at line 446 in file mathmap_probe.c.
+!! AST: Error in routine main at line 451 in file mathmap_probe.c.
 !  astSet(MathMap): The Seedattribute of the supplied MathMap cannot be changed because the MathMap has been cloned (programming error).
 status 233934418
-!! AST: Error in routine main at line 448 in file mathmap_probe.c.
+!! AST: Error in routine main at line 453 in file mathmap_probe.c.
 !  astSet(MathMap): The SimpFIattribute of the supplied MathMap cannot be changed because the MathMap has been cloned (programming error).
 status 233934418
-!! AST: Error in routine main at line 450 in file mathmap_probe.c.
+!! AST: Error in routine main at line 455 in file mathmap_probe.c.
 !  astClear(MathMap): The SimpIFattribute of the supplied MathMap cannot be cleared because the MathMap has been cloned (programming error).
 status 233934418
 == dump_default
@@ -2533,4 +2533,80 @@ Seed 77 test 1
              End ZoomMap
        End CmpMap
  End CmpMap
+== constructor_messages
+-- y=sqrt(q
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
+!  astInitMathMap(MathMap): Undefined variable or function in the expression "sqrt(q".
+!  Error in forward transformation function 1.
+status 233933978
+-- y=sqrt(x
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
+!  astInitMathMap(MathMap): Missing right parenthesis in the expression "sqrt(x".
+!  Error in forward transformation function 1.
+status 233933962
+-- y=x+
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
+!  astInitMathMap(MathMap): Missing or invalid operand in the expression "x+".
+!  Error in forward transformation function 1.
+status 233933930
+-- y=x)
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
+!  astInitMathMap(MathMap): Missing left parenthesis in the expression "x)".
+!  Error in forward transformation function 1.
+status 233933954
+-- y=sin(x,x)
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
+!  astInitMathMap(MathMap): Wrong number of function arguments in the expression "sin(x,x)".
+!  Error in forward transformation function 1.
+status 233933994
+-- y=max(x)
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
+!  astInitMathMap(MathMap): Insufficient function arguments in the expression "max(x)".
+!  Error in forward transformation function 1.
+status 233933994
+-- y=x x
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
+!  astInitMathMap(MathMap): Undefined variable or function in the expression "xx".
+!  Error in forward transformation function 1.
+status 233933978
+-- =x
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
+!  astInitMathMap(MathMap): No left hand side in expression: "=x".
+!  Error in forward transformation function 1.
+status 233933946
+-- y=
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
+!  astInitMathMap(MathMap): Missing right hand side in expression: "y=".
+!  Error in forward transformation function 1.
+status 233933970
+-- nin_zero
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
+!  astInitMathMap(MathMap): Bad number of input coordinates (0).
+!  This number should be one or more.
+status 233933210
+-- nout_zero
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
+!  astInitMathMap(MathMap): Bad number of output coordinates (0).
+!  This number should be one or more.
+status 233933210
+-- too_few_forward
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
+!  astInitMathMap(MathMap): Too few forward transformation functions given (1).
+!  At least 2 forward transformation functions must be supplied.
+status 233933922
+-- too_few_inverse
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
+!  astInitMathMap(MathMap): Too few inverse transformation functions given (1).
+!  At least 2 inverse transformation functions must be supplied.
+status 233933922
+-- duplicate
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
+!  astInitMathMap(MathMap): Duplicate definition of variable name: "y".
+!  Conflict between forward function 1 and inverse function 1.
+status 233933914
+-- invalid_name
+!! AST: Error in routine make at line 87 in file mathmap_probe.c.
+!  astInitMathMap(MathMap): Variable name is invalid: "q+".
+!  Error in inverse transformation function 1.
+status 233933986
 == end status 0

@@ -84,7 +84,8 @@ public class Frame extends Mapping {
      * Creates a Frame with the given number of axes, each with default attributes.
      *
      * @param naxes the number of axes, which may be zero
-     * @throws AstException with status {@code AST__NAXIN} if {@code naxes} is negative
+     * @throws AstException with status {@code AST__NAXIN} if {@code naxes} is negative or more
+     *     than 65536
      */
     // The error names the class with astClass, which is final and reads only the class.
     @SuppressWarnings("this-escape")
@@ -95,6 +96,11 @@ public class Frame extends Mapping {
                     AstException.AST__NAXIN,
                     "astInitFrame(" + astClass() + "): Number of axes (" + naxes
                             + ") is invalid - this number should not be negative.");
+        } else if (naxes > MXAXES) {
+            throw Ast.err(
+                    AstException.AST__NAXIN,
+                    "astInitFrame(" + astClass() + "): Number of axes (" + naxes
+                            + ") is invalid - this number should not exceed " + MXAXES + ".");
         }
         this.naxes = naxes;
         axes = new Axis[naxes];
@@ -119,6 +125,10 @@ public class Frame extends Mapping {
      * Besselian before 1984 and Julian from then on.
      *
      * @param node the description
+     * @throws AstException with status {@code AST__LDERR} if an Axis object is not an Axis or the
+     *     variant Mappings are not a FrameSet, {@code AST__PRMIN} if the permutation is not one of
+     *     the axes, {@code AST__ATTIN} if a System or AlignSystem is not a known one, or {@code
+     *     AST__NAXIN} if Naxes is more than {@link #MXAXES}
      */
     // C's loader reads the System names through the vtab (astSystemCode), so a subclass reads its own.
     @SuppressWarnings("PMD.ConstructorCallsOverridableMethod")
@@ -126,23 +136,19 @@ public class Frame extends Mapping {
         super(node);
         NativeNode part = node.section("Frame");
         naxes = Math.max(0, part.readInt("Naxes", 0));
+        if (naxes > MXAXES) {
+            throw Ast.err(
+                    AstException.AST__NAXIN,
+                    "astLoadFrame(" + node.className + "): Number of axes (" + naxes
+                            + ") read from the dump is invalid - this number should not exceed " + MXAXES + ".");
+        }
         axes = new Axis[naxes];
         perm = new int[naxes];
         for (int axis = 0; axis < naxes; axis++) {
             int n = axis + 1;
-            NativeNode desc = part.readObject("Ax" + n);
-            Axis ax;
-            if (desc == null) {
+            Axis ax = checkLoaded(part.loadObject("Ax" + n), Axis.class, false, node.className, "Axis");
+            if (ax == null) {
                 ax = new Axis();
-            } else {
-                AstObject obj = ObjectRegistry.loadNested(desc, "Ax" + n);
-                if (!(obj instanceof Axis)) {
-                    throw Ast.err(
-                            AstException.AST__LDERR,
-                            "astLoadFrame(" + astClass() + "): Axis " + n + " is a " + obj.astClass()
-                                    + ", not an Axis.");
-                }
-                ax = (Axis) obj;
             }
             axes[axis] = ax;
             String sval = part.getStringIfSet("Lbl" + n);
@@ -177,9 +183,9 @@ public class Frame extends Mapping {
             if (ival != null) {
                 ax.setAxisDigits((int) (long) ival);
             }
-            perm[axis] = part.readInt("Prm" + n, n) - 1;
+            perm[axis] = loadedIndex(part.readInt("Prm" + n, n));
         }
-        checkLoadedPerm(perm, "astLoadFrame(" + astClass() + ")");
+        checkPermArray(perm, naxes, "astLoadFrame");
         // C's loader passes each value read through the Frame class's own setter.
         title = part.getStringIfSet("Title");
         domain = part.getStringIfSet("Domain");
@@ -214,31 +220,14 @@ public class Frame extends Mapping {
         activeUnit = flagValue(part.getIntIfSet("ActUnt"));
         String sval = part.getStringIfSet("System");
         if (sval != null) {
-            system = systemCode(sval);
-            if (system == AST__BADSYSTEM) {
-                throw Ast.err(
-                        AstException.AST__ATTIN, "astRead(Channel): Invalid System description \"" + sval + "\".");
-            }
+            system = loadedSystemCode(sval, "System", part.channelClass);
         }
         sval = part.getStringIfSet("AlSys");
         if (sval != null) {
-            alignSystem = systemCode(sval);
-            if (alignSystem == AST__BADSYSTEM) {
-                throw Ast.err(
-                        AstException.AST__ATTIN, "astRead(Channel): Invalid AlignSystem description \"" + sval + "\".");
-            }
+            alignSystem = loadedSystemCode(sval, "AlignSystem", part.channelClass);
         }
-        NativeNode vdesc = part.readObject("Vrnts");
-        if (vdesc != null) {
-            AstObject obj = ObjectRegistry.loadNested(vdesc, "Vrnts");
-            if (!(obj instanceof FrameSet)) {
-                throw Ast.err(
-                        AstException.AST__LDERR,
-                        "astLoadFrame(" + astClass() + "): The variant Frames are held in a " + obj.astClass()
-                                + ", not a FrameSet.");
-            }
-            variants = (FrameSet) obj;
-        }
+        variants = checkLoaded(
+                part.loadObject("Vrnts"), FrameSet.class, false, node.className, "FrameSet of variant Mappings");
     }
 
     /** A flag read from a description: 0 or 1, or unset if absent. */
@@ -250,25 +239,58 @@ public class Frame extends Mapping {
     }
 
     /**
-     * Checks that an axis permutation read by a loader holds each axis once. C's loaders (frame.c
-     * {@code astLoadFrame}, cmpframe.c {@code astLoadCmpFrame}) do not check, and a Frame with
-     * another permutation makes C index its axes out of range; this check has no counterpart in C.
+     * The System code of a value the loader read, as {@code astLoadFrame} finds it with {@code
+     * astSystemCode}: a value not recognised is an error, which follows any error the class
+     * reported while looking it up, as C's error status lets it.
      *
-     * @param perm the permutation, numbered from 0
-     * @param loader the loader, for the error message
-     * @throws AstException with status {@code AST__BADIN} if it is not a permutation
+     * @param sval the value read
+     * @param what the attribute, System or AlignSystem, for the message
+     * @param channelClass the class of the Channel reading the value, for the message
+     * @throws AstException with status {@code AST__ATTIN} if the value is not recognised
      */
-    static void checkLoadedPerm(int[] perm, String loader) {
-        boolean[] seen = new boolean[perm.length];
-        for (int axis = 0; axis < perm.length; axis++) {
-            int p = perm[axis];
-            if (p < 0 || p >= perm.length || seen[p]) {
-                throw Ast.err(
-                        AstException.AST__BADIN,
-                        loader + ": The axis permutation is invalid - axis " + (axis + 1) + " is given axis " + (p + 1)
-                                + ", where each axis from 1 to " + perm.length + " should be given once.");
-            }
-            seen[p] = true;
+    private int loadedSystemCode(String sval, String what, String channelClass) {
+        int code;
+        String earlier = null;
+        try {
+            code = systemCode(sval);
+        } catch (AstException e) {
+            code = AST__BADSYSTEM;
+            earlier = e.getMsgText();
+        }
+        if (code == AST__BADSYSTEM) {
+            String msg = "astRead(" + channelClass + "): Invalid " + what + " description \"" + sval + "\".";
+            throw Ast.err(AstException.AST__ATTIN, earlier == null ? msg : earlier + "\n" + msg);
+        }
+        return code;
+    }
+
+    /**
+     * An index read by a loader, numbered from 1, numbered from 0 as the loaded Object holds it:
+     * an axis of a Frame's or CmpFrame's permutation, or a FrameSet's node or link. Anything not a
+     * valid index numbered from 1 becomes -1, which the loader's own check ({@link
+     * #checkPermArray}, or the FrameSet's check of its nodes and links) rejects, so that the
+     * subtraction cannot overflow (frame.c {@code astLoadFrame}, cmpframe.c {@code
+     * astLoadCmpFrame}, frameset.c {@code astLoadFrameSet}).
+     */
+    static int loadedIndex(int ival) {
+        return ival > 0 ? ival - 1 : -1;
+    }
+
+    /**
+     * Checks that a loaded Frame of a class that always has {@code want} axes was read with that
+     * many, as C's {@code astCheckLoadedNaxes} (frame.c) does.
+     *
+     * @param name the class being loaded, for the message
+     * @param want the number of axes the class has
+     * @throws AstException with status {@code AST__LDERR} if it has another number
+     */
+    final void checkLoadedNaxes(String name, int want) {
+        int n = getNaxes();
+        if (n != want) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoad(" + name + "): The " + name + " read has " + n + " axes, but a " + name + " must have "
+                            + want + ".");
         }
     }
 
@@ -1010,7 +1032,17 @@ public class Frame extends Mapping {
      * @throws AstException with status {@code AST__PRMIN} if it does not
      */
     void checkPerm(int[] p, String method) {
-        int numAxes = getNaxes();
+        checkPermArray(p, getNaxes(), method);
+    }
+
+    /**
+     * Checks that a permutation of {@code numAxes} axes, numbered from 0, holds each axis once (C's
+     * {@code astCheckPermArray}, which takes the number of axes from its caller so that a loader can
+     * check a permutation before the Frame can report its number of axes).
+     *
+     * @throws AstException with status {@code AST__PRMIN} if it does not
+     */
+    final void checkPermArray(int[] p, int numAxes, String method) {
         int[] there = new int[numAxes];
         boolean valid = true;
         for (int axis = 0; axis < numAxes; axis++) {
@@ -1424,7 +1456,7 @@ public class Frame extends Mapping {
         double sla = 0.0;
         double slc = 0.0;
         for (int axis = 0; axis < numAxes; axis++) {
-            if (isBad(a[axis]) || isBad(b[axis]) || isBad(c[axis])) {
+            if (isCBad(a[axis]) || isCBad(b[axis]) || isCBad(c[axis])) {
                 return AST__BAD;
             }
             ab[axis] = a[axis] - b[axis];
@@ -1472,7 +1504,7 @@ public class Frame extends Mapping {
         double[] aa = new double[numAxes];
         double mxab = 0.0;
         for (int iaxis = 0; iaxis < numAxes; iaxis++) {
-            if (isBad(a[iaxis]) || isBad(b[iaxis])) {
+            if (isCBad(a[iaxis]) || isCBad(b[iaxis])) {
                 return AST__BAD;
             }
             aa[iaxis] = a[iaxis];
@@ -1565,7 +1597,7 @@ public class Frame extends Mapping {
         int numAxes = getNaxes();
         double result = 0.0;
         for (int axis = 0; axis < numAxes; axis++) {
-            if (isBad(point1[axis]) || isBad(point2[axis])) {
+            if (isCBad(point1[axis]) || isCBad(point2[axis])) {
                 return AST__BAD;
             }
             double delta = point1[axis] - point2[axis];
@@ -1591,9 +1623,9 @@ public class Frame extends Mapping {
         int numAxes = getNaxes();
         double[] point3 = new double[numAxes];
         double dist = 0.0;
-        boolean bad = isBad(offset);
+        boolean bad = isCBad(offset);
         for (int axis = 0; axis < numAxes && !bad; axis++) {
-            if (isBad(point1[axis]) || isBad(point2[axis])) {
+            if (isCBad(point1[axis]) || isCBad(point2[axis])) {
                 bad = true;
             } else {
                 double delta = point1[axis] - point2[axis];
@@ -1636,7 +1668,7 @@ public class Frame extends Mapping {
         checkPoint("astOffset2", point2);
         point2[0] = AST__BAD;
         point2[1] = AST__BAD;
-        if (isBad(point1[0]) || isBad(point1[1]) || isBad(angle) || isBad(offset)) {
+        if (isCBad(point1[0]) || isCBad(point1[1]) || isCBad(angle) || isCBad(offset)) {
             return AST__BAD;
         }
         point2[0] = point1[0] + Math.sin(angle) * offset;
@@ -1664,14 +1696,14 @@ public class Frame extends Mapping {
         checkPoint("astIntersect", b1);
         checkPoint("astIntersect", b2);
         double[] cross = {AST__BAD, AST__BAD};
-        if (isBad(a1[0])
-                || isBad(a1[1])
-                || isBad(a2[0])
-                || isBad(a2[1])
-                || isBad(b1[0])
-                || isBad(b1[1])
-                || isBad(b2[0])
-                || isBad(b2[1])) {
+        if (isCBad(a1[0])
+                || isCBad(a1[1])
+                || isCBad(a2[0])
+                || isCBad(a2[1])
+                || isCBad(b1[0])
+                || isCBad(b1[1])
+                || isCBad(b2[0])
+                || isCBad(b2[1])) {
             return cross;
         }
         double dxa = a2[0] - a1[0];
@@ -1800,7 +1832,7 @@ public class Frame extends Mapping {
         boolean ok = true;
         for (int axis = 0; axis < numAxes; axis++) {
             point4[axis] = AST__BAD;
-            if (isBad(point1[axis]) || isBad(point2[axis]) || isBad(point3[axis])) {
+            if (isCBad(point1[axis]) || isCBad(point2[axis]) || isCBad(point3[axis])) {
                 ok = false;
             }
         }
@@ -1865,7 +1897,7 @@ public class Frame extends Mapping {
         boolean ok = true;
         double bv = 0.0;
         for (int axis = 0; axis < numAxes; axis++) {
-            if (isBad(point1[axis]) || isBad(point2[axis])) {
+            if (isCBad(point1[axis]) || isCBad(point2[axis])) {
                 ok = false;
                 break;
             }
@@ -1887,7 +1919,7 @@ public class Frame extends Mapping {
             double dp = 0.0;
             for (int axis = 0; axis < numAxes; axis++) {
                 double d = in[axis][ipoint] - point1[axis];
-                if (isBad(d)) {
+                if (isCBad(d)) {
                     good = false;
                     break;
                 }
@@ -1985,7 +2017,7 @@ public class Frame extends Mapping {
                     "astLineDef(" + astClass() + "): The supplied " + astClass() + " is not 2 dimensional "
                             + "(internal AST proramming error)."); // codespell:ignore proramming
         }
-        if (isBad(start[0]) || isBad(start[1]) || isBad(end[0]) || isBad(end[1])) {
+        if (isCBad(start[0]) || isCBad(start[1]) || isCBad(end[0]) || isCBad(end[1])) {
             return null;
         }
         double length = distance(start, end);
@@ -2089,7 +2121,7 @@ public class Frame extends Mapping {
      */
     boolean lineContains(LineDef l, int def, double[] point) {
         checkLine("astLineContains", l, "The");
-        if (isBad(point[0]) || isBad(point[1])) {
+        if (isCBad(point[0]) || isCBad(point[1])) {
             return false;
         }
         double dx = point[0] - l.start[0];
@@ -2138,27 +2170,37 @@ public class Frame extends Mapping {
      * @param lbnd the lower bound of the box on each axis
      * @param ubnd the upper bound of the box on each axis
      * @return the points, {@code [naxes][npoint]}
-     * @throws AstException with status {@code AST__ATTIN} if both bounds of an axis are bad or
-     *     {@code size} is less than 1, or {@code AST__NPTIN} if the product of the counts, which
-     *     wraps as C's {@code int} product does, is less than 1
+     * @throws AstException with status {@code AST__ATTIN} if both bounds of an axis are bad,
+     *     {@code size} is less than 1, or the grid would have more points than a PointSet can hold
      */
     double[][] frameGrid(int size, double[] lbnd, double[] ubnd) {
         int numAxes = getNaxes();
         double[] gmean = new double[numAxes];
         int[] nsame = new int[numAxes];
         boolean bad = false;
+        // An axis of zero length is left out of the geometric means, since it would make the
+        // product zero whatever the lengths of the other axes.
         for (int iax = 0; iax < numAxes; iax++) {
-            nsame[iax] = 1;
-            if (isBad(ubnd[iax]) && isBad(lbnd[iax])) {
+            if (isCBad(ubnd[iax]) && isCBad(lbnd[iax])) {
                 bad = true;
                 break;
             }
-            gmean[iax] = ubnd[iax] - lbnd[iax];
+            double width = ubnd[iax] - lbnd[iax];
+            if (width != 0.0) {
+                nsame[iax] = 1;
+                gmean[iax] = width;
+            } else {
+                nsame[iax] = 0;
+                gmean[iax] = 1.0;
+            }
             String unit = getUnit(iax + 1);
             for (int jax = 0; jax < numAxes; jax++) {
                 if (jax != iax && unit.equals(getUnit(jax + 1))) {
-                    nsame[iax]++;
-                    gmean[iax] *= ubnd[jax] - lbnd[jax];
+                    width = ubnd[jax] - lbnd[jax];
+                    if (width != 0.0) {
+                        nsame[iax]++;
+                        gmean[iax] *= width;
+                    }
                 }
             }
         }
@@ -2174,27 +2216,36 @@ public class Frame extends Mapping {
                     "astFrameGrid(" + astClass() + "): The supplied grid size (" + size
                             + ") is invalid (programming error).");
         }
-        // C assigns each count to an int, truncating; a value beyond the range of an int (an
-        // axis of zero width makes one infinite) or a NaN is converted as Java does, saturating
-        // and giving 0 for a NaN, as the pinned library on AArch64 does, and the product of the
-        // counts wraps as it does there.
         int ntick0 = (int) Math.pow(size, 1.0 / numAxes);
         if (ntick0 < 2) {
             ntick0 = 2;
         }
         for (int iax = 0; iax < numAxes; iax++) {
-            gmean[iax] = Math.pow(Math.abs(gmean[iax]), 1.0 / nsame[iax]);
-        }
-        int[] ntick = new int[numAxes];
-        int np = 1;
-        for (int iax = 0; iax < numAxes; iax++) {
-            ntick[iax] = (int) (ntick0 * (ubnd[iax] - lbnd[iax]) / gmean[iax]);
-            if (ntick[iax] < 2) {
-                ntick[iax] = 2;
+            if (nsame[iax] > 0) {
+                gmean[iax] = Math.pow(Math.abs(gmean[iax]), 1.0 / nsame[iax]);
             }
-            np *= ntick[iax];
         }
-        double[][] ptr = newPoints(numAxes, np);
+        // The counts and their product are found as doubles, so that a count too large for an
+        // int, or one that is not a number, is recognised; an axis of zero length, or one whose
+        // count is not a number, gets two ticks.
+        int[] ntick = new int[numAxes];
+        double dnp = 1.0;
+        for (int iax = 0; iax < numAxes; iax++) {
+            double width = ubnd[iax] - lbnd[iax];
+            double dtick = width != 0.0 ? ntick0 * width / gmean[iax] : 0.0;
+            if (Double.isNaN(dtick) || dtick < 2.0) {
+                ntick[iax] = 2;
+            } else if (dtick < Integer.MAX_VALUE) {
+                ntick[iax] = (int) dtick;
+            } else {
+                ntick[iax] = Integer.MAX_VALUE;
+            }
+            dnp *= ntick[iax];
+        }
+        if (dnp > Integer.MAX_VALUE) {
+            throw gridTooLarge(size);
+        }
+        double[][] ptr = newPoints(numAxes, (int) dnp);
         double[] step = new double[numAxes];
         int[] pi = new int[numAxes];
         for (int iax = 0; iax < numAxes; iax++) {
@@ -2219,6 +2270,18 @@ public class Frame extends Mapping {
             }
         }
         return ptr;
+    }
+
+    /**
+     * C's error for a grid of more points than a PointSet can hold ({@code astFrameGrid}).
+     *
+     * @param size the number of points asked for
+     */
+    final AstException gridTooLarge(int size) {
+        return Ast.err(
+                AstException.AST__ATTIN,
+                "astFrameGrid(" + astClass() + "): The supplied bounds and grid size (" + size
+                        + ") need a grid of more points than can be created.");
     }
 
     /**
@@ -3428,6 +3491,15 @@ public class Frame extends Mapping {
         return super.getAttrib(original != null ? original : attrib);
     }
 
+    /** frame.c {@code SetAttrib} compares the start of a setting with {@code normunit} and {@code internalunit}. */
+    @Override
+    void checkSettingWithoutValue(String setting) {
+        if (setting.startsWith("normunit") || setting.startsWith("internalunit")) {
+            throw readOnlySetting(setting);
+        }
+        super.checkSettingWithoutValue(setting);
+    }
+
     /**
      * The generic per-axis branch of C's {@code GetAttrib}: the attribute of the Axis object;
      * failing that, the attribute of the Frame that holds the axis, with that Frame's axis number
@@ -3465,6 +3537,34 @@ public class Frame extends Mapping {
     @Override
     void setAttrib(String attrib, String value) {
         setAttrib(attrib, value, null);
+    }
+
+    /**
+     * Whether {@link #setOneAxisAttrib} is in progress on this Frame, so that a second visit, which
+     * in C would begin a cycle with no end, is recognised.
+     */
+    private boolean inOneAxisSetting;
+
+    /**
+     * The setting of an axis attribute given without an axis index on a Frame class of one axis
+     * that takes such names (C's SpecFrame and TimeFrame {@code SetAttrib}): the setting is made
+     * on axis 1 by the Frame class. A value the Frame class cannot read (a Top that is not a
+     * number) goes to the Axis object, which refuses it, and then back here through the primary
+     * Frame of the axis, which is this Frame, so in C the two call each other until the stack
+     * overflows. As in the Rust port, the second visit reports the Axis object's error, as a plain
+     * Frame of one axis does.
+     */
+    final void setOneAxisAttrib(String attrib, String value) {
+        if (inOneAxisSetting) {
+            getAxis(1).setAttrib(attrib, value);
+            return;
+        }
+        inOneAxisSetting = true;
+        try {
+            setAttrib(attrib + "(1)", value, null);
+        } finally {
+            inOneAxisSetting = false;
+        }
     }
 
     /**
@@ -3569,10 +3669,7 @@ public class Frame extends Mapping {
         } else if ("dut1".equals(attrib) && dval != null) {
             setDut1(dval);
         } else if ("naxes".equals(attrib) || attrib.startsWith("normunit") || attrib.startsWith("internalunit")) {
-            throw Ast.err(
-                    AstException.AST__NOWRT,
-                    "astSet: The setting \"" + attrib + "=" + value + "\" is invalid for a " + astClass()
-                            + ".\nThis is a read-only attribute.");
+            throw readOnlySetting(attrib + "=" + value);
         } else {
             if (original == null && aa != null) {
                 setAxisAttrib(aa, value);

@@ -833,4 +833,21 @@ class LutMapTest {
         AstException e = assertThrows(AstException.class, () -> k.clear("LutInterp"));
         assertEquals(AstException.AST__IMMUT, e.getStatus());
     }
+
+    /**
+     * Rust {@code a_loaded_table_of_fewer_than_two_good_values_has_no_inverse}: a table read from a
+     * dump with fewer than two good values has no inverse, whatever its Inv flag says, as C reads
+     * it, since the inverse would interpolate between two good values (testloaderhardening.c).
+     */
+    @Test
+    void aLoadedTableOfFewerThanTwoGoodValuesHasNoInverse() {
+        for (String dump : new String[] {
+            " Begin LutMap\n Nin = 1\n IsA Mapping\n Nlut = 2\n L1 = 1\n End LutMap\n",
+            " Begin LutMap\n Nin = 1\n IsA Mapping\n Nlut = 2\n End LutMap\n"
+        }) {
+            Mapping map = (Mapping) ChannelText.read(dump);
+            assertFalse(map.getTranInverse(), dump);
+            assertTrue(map.getTranForward(), dump);
+        }
+    }
 }

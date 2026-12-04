@@ -105,10 +105,10 @@ class FitsChanWriteTest {
     }
 
     @Test
-    void aFailedWriteLosesACardItReplaced() {
-        // C probe ovr.c: FITS-PC stores CRVAL1, replacing the card of that keyword, before it
-        // refuses the TPN projection; the write returns 0 and removes the cards it wrote, so the
-        // card it replaced is gone, and the current card is as it was.
+    void aFailedWriteKeepsACardItReplaced() {
+        // C probe: FITS-PC stores CRVAL1, replacing the card of that keyword, before it refuses
+        // the TPN projection; the write returns 0, removes the cards it wrote and puts back the
+        // card it replaced, and the current card is as it was.
         FrameSet fs = FitsHeaders.readFrameSet(FitsHeaders.chan(
                 "NAXIS   = 2",
                 "NAXIS1  = 100",
@@ -132,6 +132,7 @@ class FitsChanWriteTest {
         assertEquals(
                 "card 2\n" + card("AAA", "1") + "\n"
                         + "CTYPE1  = 'XXX     '           / mine                                           \n"
+                        + "CRVAL1  =                    5 / mine                                           \n"
                         + card("ZZZ", "1"),
                 state(fc));
     }
@@ -317,7 +318,6 @@ class FitsChanWriteTest {
                 "wcsconv/inputs/offset-sky.head",
                 "wcsconv/inputs/offset-sref.head",
                 "wcsconv/inputs/scp.head",
-                "wcsconv/inputs/skyref-alt.head",
                 "wcsconv/inputs/vopt-f2w.head",
                 "wcsconv/inputs/vopt-geo.head",
                 "wcsconv/inputs/vrad-v2f.head",
@@ -325,6 +325,9 @@ class FitsChanWriteTest {
             m.put(h, DIFFERS);
         }
         m.put("wcsconv/inputs/skyref.head", READ_FAILS);
+        // The descriptions of absolute coordinates of its two offset sky systems take letters B
+        // and C, and C's own write of them does not read back either.
+        m.put("wcsconv/inputs/skyref-alt.head", READ_FAILS);
         return Collections.unmodifiableMap(m);
     }
 

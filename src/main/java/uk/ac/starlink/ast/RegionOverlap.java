@@ -68,8 +68,6 @@ final class RegionOverlap {
         double[][] ps1 = null;
         Mapping mapReg1 = null;
         Mapping map = null;
-        double[] lbnd = null;
-        double[] ubnd = null;
         while (true) {
             double[][] mesh;
             try {
@@ -83,21 +81,11 @@ final class RegionOverlap {
                 mapReg1 = reg1.getRegFS().getMapping(FrameSet.AST__CURRENT, FrameSet.AST__BASE);
                 map = new CmpMap(cmap, mapReg1, true);
                 ps1 = map.transform(mesh, mesh[0].length, true);
-                int nc = ps1.length;
-                lbnd = new double[nc];
-                ubnd = new double[nc];
-                for (int i = 0; i < nc; i++) {
-                    lbnd[i] = Double.MAX_VALUE;
-                    ubnd[i] = -Double.MAX_VALUE;
+                for (int i = 0; i < ps1.length && !good; i++) {
                     for (double v : ps1[i]) {
                         if (v != AstObject.AST__BAD) {
                             good = true;
-                            if (v > ubnd[i]) {
-                                ubnd[i] = v;
-                            }
-                            if (v < lbnd[i]) {
-                                lbnd[i] = v;
-                            }
+                            break;
                         }
                     }
                 }
@@ -189,16 +177,27 @@ final class RegionOverlap {
             }
             if (ps3 == null) {
                 // A mesh of the part of the boundary of reg1 inside a box twice the size of the
-                // bounding box of the reg2 mesh. C doubles as many bounds as reg1 has current
-                // Frame axes, in arrays with one for each base Frame axis.
-                if (nc2 > lbnd.length) {
-                    throw Ast.err(
-                            AstException.AST__INTER,
-                            "astOverlap(" + thisRegion.astClass() + "): The " + reg1.astClass() + " has more"
-                                    + " current Frame axes (" + nc2 + ") than base Frame axes (" + lbnd.length
-                                    + "), so its bounds cannot be widened (internal AST programming error).");
-                }
-                for (int i = 0; i < nc2; i++) {
+                // bounding box of the reg2 mesh in the current Frame of reg1, where the box is
+                // needed.
+                int nmesh = reg2Mesh[0].length;
+                double[][] ps6 = cmap.transform(reg2Mesh, nmesh, true);
+                int nc6 = ps6.length;
+                double[] lbnd = new double[nc6];
+                double[] ubnd = new double[nc6];
+                for (int i = 0; i < nc6; i++) {
+                    lbnd[i] = Double.MAX_VALUE;
+                    ubnd[i] = -Double.MAX_VALUE;
+                    for (int j = 0; j < nmesh; j++) {
+                        double v = ps6[i][j];
+                        if (v != AstObject.AST__BAD) {
+                            if (v > ubnd[i]) {
+                                ubnd[i] = v;
+                            }
+                            if (v < lbnd[i]) {
+                                lbnd[i] = v;
+                            }
+                        }
+                    }
                     lbnd[i] *= 2.0;
                     ubnd[i] *= 2.0;
                 }
@@ -254,14 +253,38 @@ final class RegionOverlap {
      * (which is in the CmpRegion's base Frame, the Region's current Frame, as in C); otherwise a
      * single point with every coordinate bad, one for each base Frame axis of the Region.
      *
-     * @throws AstException with status {@code AST__INTER} if the CmpRegion is needed and the Region
-     *     has no mesh of its own, where C recurses until the stack overflows ({@link
-     *     CmpRegion#baseMeshInsideBox})
+     * <p>The CmpRegion's mesh needs a mesh of the Region's own ({@link Region#hasMesh}).
+     *
+     * <p>{@link #overlap} asks for this mesh of a Region whose own boundary mesh it cannot make, so
+     * when the overlap of such a Region and the box is tested here by {@link #overlap}, it asks
+     * again for the same Region, with a box of twice the bounds of the first's mesh. In C each visit
+     * asks again: a Region that has a mesh of its own never comes back here, and one that has none
+     * can give no mesh from any box, since the CmpRegion's mesh needs the Region's own, so every
+     * visit fails in the end; C recurses until the box is infinite, or, for a box about the origin,
+     * which never grows, until the stack overflows. The second visit for the same Region is refused
+     * here instead ({@link Region#isInBndBaseMesh}), which gives the first visit the failure C's
+     * would end in.
+     *
+     * @throws AstException with status {@code AST__INTER} if neither the Region nor its negation is
+     *     bounded, or this is a second visit for the same Region
      */
     static double[][] bndBaseMesh(Region reg, double[] lbnd, double[] ubnd) {
-        Box box = new Box(reg, 1, lbnd, ubnd, null);
-        if (reg.overlap(box) > Region.OVERLAP_OUTSIDE) {
-            return CmpRegion.baseMeshInsideBox(reg, box);
+        String cls = reg.astClass();
+        if (!reg.hasMesh()) {
+            throw Ast.err(
+                    AstException.AST__INTER,
+                    "astBndBaseMesh(" + cls + "): The part of the boundary of the " + cls + " that is within a box"
+                            + " cannot be found, since neither the " + cls + " nor its negation is bounded.");
+        }
+        if (reg.isInBndBaseMesh()) {
+            throw Ast.err(
+                    AstException.AST__INTER,
+                    "astBndBaseMesh(" + cls + "): The part of the boundary of the " + cls + " that is within a box"
+                            + " cannot be found, since the " + cls + " has no boundary mesh of its own.");
+        }
+        Box box = Box.internal(reg, 1, lbnd, ubnd, null);
+        if (reg.overlapForBndBaseMesh(box) > Region.OVERLAP_OUTSIDE) {
+            return new CmpRegion(reg, box, CmpRegion.AST__AND).regBaseMesh();
         }
         int nc = reg.getRegFS().getNin();
         double[][] result = new double[nc][1];

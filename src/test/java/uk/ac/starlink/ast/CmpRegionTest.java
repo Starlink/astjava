@@ -303,14 +303,14 @@ class CmpRegionTest {
     }
 
     @Test
-    void andOfNestedUnboundedRegionsReportsBoundedAsCDoes() {
+    void andOfNestedUnboundedRegionsIsUnbounded() {
         Interval a = new Interval(new Frame(2), new double[] {0.0, BAD}, new double[] {BAD, BAD}, null);
         Interval b = new Interval(new Frame(2), new double[] {1.0, BAD}, new double[] {BAD, BAD}, null);
         assertFalse(a.getBounded());
         assertFalse(b.getBounded());
         assertEquals(Region.OVERLAP_OUTSIDE, a.overlap(b));
         CmpRegion and = cmp(a, b, CmpRegion.AST__AND);
-        assertTrue(and.getBounded());
+        assertFalse(and.getBounded());
         assertTrue(and.pointInRegion(new double[] {1.0e30, 1.0e30}));
     }
 
@@ -449,7 +449,7 @@ class CmpRegionTest {
         Interval b = new Interval(new Frame(2), new double[] {1.0, BAD}, new double[] {BAD, BAD}, null);
         String t = bounded(a) + bounded(b) + "overlap " + a.overlap(b) + "\n";
         CmpRegion r = cmp(a, b, CmpRegion.AST__AND);
-        t += bounded(r) + tran(r, 2, 1.0e30, 1.0e30) + error(r::getRegionBounds);
+        t += bounded(r) + tran(r, 2, 1.0e30, 1.0e30) + bounds(r);
         check("and_nested_unbounded", t);
     }
 
@@ -497,8 +497,8 @@ class CmpRegionTest {
 
     /**
      * A CmpRegion with a PointList component asks the PointList whether points on the boundary of
-     * another Region are on its own boundary (C's {@code astRegPins}); C's values come from the
-     * probe linked with pointlist.c's mask allocation corrected.
+     * another Region are on its own boundary (C's {@code astRegPins}); C's values come from {@code
+     * probes/region_compound_probe.c}.
      */
     @Test
     void pointListComponentMatchesC() {
@@ -517,11 +517,9 @@ class CmpRegionTest {
 
     /**
      * When every point of another Region's mesh is near a point of a PointList component but there
-     * are more of them than the PointList has points, pointlist.c {@code RegPins} reads beyond the
-     * PointList's points in checking that each of them is near a point given; Java checks every
-     * PointList point, which is C's stated intent and gives C's answer (see {@code
-     * docs/rust-c-differences.md}). The mesh of the second CmpRegion is the PointList's two points
-     * and the corner of the Box that coincides with one of them.
+     * are more of them than the PointList has points, pointlist.c {@code RegPins} checks that each
+     * of the PointList's points is near a point given. The mesh of the second CmpRegion is the
+     * PointList's two points and the corner of the Box that coincides with one of them.
      */
     @Test
     void pointListComponentGivenMorePointsThanItHasMatchesC() {

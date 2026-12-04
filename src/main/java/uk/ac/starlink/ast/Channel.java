@@ -331,10 +331,19 @@ public class Channel extends AstObject {
         }
         if (fdIn != null) {
             String line = fileReturned.pollFirst();
-            return line != null ? line : readFileLine(fdIn);
+            return line != null ? line : endAtNul(readFileLine(fdIn));
         }
         String line = input.returned.pollFirst();
-        return line != null ? line : source();
+        return line != null ? line : endAtNul(source());
+    }
+
+    /** {@code line} up to its first NUL, or null if it is null: C reads each line as a C string, which ends there. */
+    private static String endAtNul(String line) {
+        if (line == null) {
+            return null;
+        }
+        int end = line.indexOf('\0');
+        return end < 0 ? line : line.substring(0, end);
     }
 
     /** Hands {@code lines} back to the text being read, to be read again, in order, first. */
@@ -402,7 +411,8 @@ public class Channel extends AstObject {
      *     Skip is not set, an Object does not start with a {@code Begin} line, its classes are out
      *     of order, its {@code End} line is missing, or Strict is set and an item is not
      *     recognised; {@code AST__EOCHN} if the text ends within an Object; {@code AST__LDERR} if
-     *     an Object's {@code End} line comes before the data of all of its classes; {@code
+     *     an Object's {@code End} line comes before the data of all of its classes or Objects are
+     *     nested more than 130 deep; {@code
      *     AST__OCLUK} if an Object's class is unknown; {@code AST__RDERR} if the SourceFile cannot
      *     be opened; or the error of making the Object from its description
      */
@@ -455,15 +465,11 @@ public class Channel extends AstObject {
             // channel.c:2672
             throw Ast.withContext(e, "Error while reading a " + object.node.className + " from a " + cls + ".");
         }
-        // C loads every nested Object it reads, so one no loader read is loaded here for its
-        // reports. A class that cannot be loaded on its own here is left.
-        NativeStream.Failure failure = reader.reportObject(object, node -> {
-            try {
-                ObjectRegistry.load(node);
-            } catch (AstException e) {
-                if (e.getStatus() != AstException.AST__LDERR) {
-                    throw e;
-                }
+        // C loads every nested Object it reads, so one no loader read is loaded here, and an
+        // error loading it fails the read. A class this library cannot load is left.
+        NativeStream.Failure failure = reader.reportObject(object, (node, key) -> {
+            if (ObjectRegistry.isRegistered(node.className)) {
+                ObjectRegistry.loadNested(node, key);
             }
         });
         if (failure != null) {

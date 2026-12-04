@@ -35,8 +35,8 @@ final class FitsMapTab {
      * number of pixels on the grid axis is known, when C samples the Mapping; either way C stores
      * the table in a FitsTable.
      *
-     * <p>When the inverse split gives more than one grid axis, C returns the split Mapping as it
-     * is, with no table columns; that is kept.
+     * <p>When the inverse split gives more than one grid axis no table columns are made and no
+     * Mapping is returned.
      *
      * @param map the pixel to WCS Mapping; its Invert attribute is changed while it is split, and
      *     restored
@@ -154,9 +154,10 @@ final class FitsMapTab {
                 throw new UnsupportedOperationException("IsMapTab1D(FitsChan): the look-up table for FITS-WCS axis "
                         + (iwcs + 1) + " (unit '" + colunit + "') needs FitsTable");
             }
-            ret = null;
         }
-        return ret;
+        // A Mapping is returned only together with its table columns, so an output fed by more
+        // than one grid axis, for which none are added, gives none.
+        return null;
     }
 
     /** The split of output {@code iax} from the inverse of {@code map}, which is left as it was. */

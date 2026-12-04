@@ -71,7 +71,27 @@ public class Ellipse extends Region {
      *     fewer values than needed, or the error of {@link #setUnc} for the uncertainty
      */
     public Ellipse(Frame frame, int form, double[] centre, double[] point1, double[] point2, Region unc) {
-        super(frame, ellipsePoints(frame, form, centre, point1, point2), unc);
+        this(frame, form, centre, point1, point2, unc, true);
+    }
+
+    /**
+     * Creates an Ellipse, refusing a coordinate that is {@code AST__BAD}, as C's {@code
+     * astInitEllipse} does, and also one that is not a number if {@code nanBad}.
+     */
+    private Ellipse(
+            Frame frame, int form, double[] centre, double[] point1, double[] point2, Region unc, boolean nanBad) {
+        super(frame, ellipsePoints(frame, form, centre, point1, point2, nanBad), unc);
+    }
+
+    /**
+     * An Ellipse the library makes for its own use, as C's {@code astEllipse} makes one: only a
+     * coordinate equal to {@code AST__BAD} is refused (C's {@code astInitEllipse}), so that an
+     * Ellipse worked out from values at infinity, whose points may then not be numbers, is made as
+     * C makes it. The public constructor also refuses a coordinate that is not a number, as the
+     * Rust port does.
+     */
+    static Ellipse internal(Frame frame, int form, double[] centre, double[] point1, double[] point2, Region unc) {
+        return new Ellipse(frame, form, centre, point1, point2, unc, false);
     }
 
     /**
@@ -79,7 +99,8 @@ public class Ellipse extends Region {
      * end of the primary axis and another point on the circumference, found from the half-lengths
      * and angle as the ends of the two axes ({@code astOffset2}).
      */
-    private static double[][] ellipsePoints(Frame frame, int form, double[] centre, double[] point1, double[] point2) {
+    private static double[][] ellipsePoints(
+            Frame frame, int form, double[] centre, double[] point1, double[] point2, boolean nanBad) {
         Objects.requireNonNull(frame, "frame");
         Objects.requireNonNull(centre, "centre");
         Objects.requireNonNull(point1, "point1");
@@ -100,6 +121,11 @@ public class Ellipse extends Region {
         checkLength("centre", centre, 2);
         checkLength("point1", point1, 2);
         checkLength("point2", point2, form == 1 ? 1 : 2);
+        if (nanBad) {
+            checkNotNaN(centre, 2, "the ellipse centre");
+            checkNotNaN(point1, 2, "point 1 on the circumference of the ellipse");
+            checkNotNaN(point2, form == 1 ? 1 : 2, "point 2 on the circumference of the ellipse");
+        }
         double[] p1;
         double[] p2;
         if (form == 1) {
@@ -113,19 +139,19 @@ public class Ellipse extends Region {
         }
         double[][] pts = new double[2][3];
         for (int i = 0; i < 2; i++) {
-            if (isBad(centre[i])) {
+            if (isCBad(centre[i])) {
                 throw Ast.err(
                         AstException.AST__BADIN,
                         "astInitEllipse(Ellipse): The value of axis " + (i + 1)
                                 + " is undefined at the ellipse centre.");
             }
-            if (isBad(p1[i])) {
+            if (isCBad(p1[i])) {
                 throw Ast.err(
                         AstException.AST__BADIN,
                         "astInitEllipse(Ellipse): The value of axis " + (i + 1)
                                 + " is undefined at point 1 on the circumference of the ellipse.");
             }
-            if (isBad(p2[i])) {
+            if (isCBad(p2[i])) {
                 throw Ast.err(
                         AstException.AST__BADIN,
                         "astInitEllipse(Ellipse): The value of axis " + (i + 1)
@@ -144,6 +170,22 @@ public class Ellipse extends Region {
                 + " axes - ellipses must have exactly 2 axes.";
     }
 
+    /**
+     * An {@code AST__BADIN} error, with C's message for a bad value, if one of the first {@code n}
+     * values given is not a number: the Rust port takes a NaN given to be bad. A point worked out
+     * from those given, such as the end of an axis of infinite length, is not checked, as C does
+     * not check it.
+     */
+    private static void checkNotNaN(double[] values, int n, String where) {
+        for (int i = 0; i < n; i++) {
+            if (Double.isNaN(values[i])) {
+                throw Ast.err(
+                        AstException.AST__BADIN,
+                        "astInitEllipse(Ellipse): The value of axis " + (i + 1) + " is undefined at " + where + ".");
+            }
+        }
+    }
+
     /** An {@code AST__DIMIN} error if {@code values} has fewer than {@code n} elements. */
     private static void checkLength(String what, double[] values, int n) {
         if (values.length < n) {
@@ -157,10 +199,14 @@ public class Ellipse extends Region {
     /**
      * Loads an Ellipse from its description, as C's {@code astLoadEllipse} does: an Ellipse has no
      * items of its own.
+     *
+     * @throws AstException with status {@code AST__LDERR} if it does not have two axes, or the
+     *     points that define it are missing or are not three
      */
     Ellipse(NativeNode node) {
         super(node);
         node.section("Ellipse");
+        checkLoadedPoints(node.className, 3, 3, 2);
     }
 
     @Override
@@ -200,9 +246,8 @@ public class Ellipse extends Region {
     /**
      * Works out the centre, the end of the primary axis, the half-lengths of the axes and the
      * angle of the primary axis in the base Frame, unless they are kept (C's {@code Cache},
-     * ellipse.c). The mesh bounds are made unbounded until the mesh is made. C marks its values
-     * up to date even when the points do not determine an ellipse; here they stay out of date, so
-     * that each use reports the error.
+     * ellipse.c). The mesh bounds are made unbounded until the mesh is made. When the points do
+     * not determine an ellipse the values stay out of date, so that each use reports the error.
      *
      * @throws AstException with status {@code AST__BADIN} if the points do not determine an
      *     ellipse
@@ -239,13 +284,17 @@ public class Ellipse extends Region {
      * the second axis towards the first (C's {@code CalcPars}, ellipse.c): the primary axis runs
      * from the centre to {@code point1}; the secondary half-length is found from the components of
      * {@code point2} along and across the primary axis ({@code astResolve}). When the primary axis
-     * has no length the other two values are 0. C also finds the end of the secondary axis, which
-     * nothing here uses.
+     * has no length the other two values are 0. When its length is not a number, as when its end
+     * or the centre is at infinity, C leaves the other two unset and its caller reads them
+     * uninitialised (a C bug, {@code docs/c-library-bugs.md}); here they are not a number either,
+     * which gives what C gives when the value it reads is positive, since every use of them is
+     * combined with the primary half-length (when it is zero or negative C refuses the Ellipse). C
+     * also finds the end of the secondary axis, which nothing here uses.
      */
     private static double[] calcPars(Frame frm, double[] centre, double[] point1, double[] point2) {
         double pa = frm.distance(centre, point1);
-        double pb = 0.0;
-        double ang = 0.0;
+        double pb = Double.isNaN(pa) ? Double.NaN : 0.0;
+        double ang = Double.isNaN(pa) ? Double.NaN : 0.0;
         if (pa > 0.0) {
             double[] point3 = new double[2];
             double[] d = frm.resolve(centre, point1, point2, point3);
@@ -405,8 +454,8 @@ public class Ellipse extends Region {
      * point is moved by the distance from the old centre to the new, along a geodesic leaving it at
      * the angle the geodesic from the old centre to the new leaves the old centre ({@code
      * astAxAngle} from the second axis). A bad value in the new centre leaves that axis where it
-     * was. C's move takes the axis and point indices of its points the wrong way round, reading
-     * beyond its points; here each point is moved, as C's comment describes.
+     * was. A new centre equal to the old one gives the offset no direction, and leaves the points
+     * alone.
      */
     @Override
     // The loops replacing bad centre values copy only some elements.
@@ -448,16 +497,18 @@ public class Ellipse extends Region {
         Frame frm = baseFrame();
         double ang = frm.axAngle(centre, bc, 2);
         double dist = frm.distance(centre, bc);
-        double[] pa = new double[2];
-        double[] pb = new double[2];
-        for (int ip = 0; ip < 3; ip++) {
-            pa[0] = rptr[0][ip];
-            pa[1] = rptr[1][ip];
-            frm.offset2(pa, ang, dist, pb);
-            rptr[0][ip] = pb[0];
-            rptr[1][ip] = pb[1];
+        if (ang != AST__BAD && dist != AST__BAD && dist != 0.0) {
+            double[] pa = new double[2];
+            double[] pb = new double[2];
+            for (int ip = 0; ip < 3; ip++) {
+                pa[0] = rptr[0][ip];
+                pa[1] = rptr[1][ip];
+                frm.offset2(pa, ang, dist, pb);
+                rptr[0][ip] = pb[0];
+                rptr[1][ip] = pb[1];
+            }
+            resetCache();
         }
-        resetCache();
         return null;
     }
 
@@ -506,7 +557,7 @@ public class Ellipse extends Region {
         cache();
         double drad = 0.5 * (l1 + l2);
         double[] ang = {angle};
-        Ellipse large = new Ellipse(frm, 1, centre, new double[] {a + 0.5 * drad, b + 0.5 * drad}, ang, null);
+        Ellipse large = internal(frm, 1, centre, new double[] {a + 0.5 * drad, b + 0.5 * drad}, ang, null);
         double[] p1 = {a - 0.5 * drad, b - 0.5 * drad};
         double lim = 1.0E-6 * drad;
         if (p1[0] < lim) {
@@ -515,7 +566,7 @@ public class Ellipse extends Region {
         if (p1[1] < lim) {
             p1[1] = lim;
         }
-        Ellipse small = new Ellipse(frm, 1, centre, p1, ang, null);
+        Ellipse small = internal(frm, 1, centre, p1, ang, null);
         small.negate();
         int np = pset[0].length;
         double[][] ps1 = large.transform(pset, np, true);
@@ -539,9 +590,8 @@ public class Ellipse extends Region {
      * @param mesh the points, {@code [2][npoint]}, in the Frame {@code unc} represents
      * @param cen the centre
      * @param unc the uncertainty of each point of the mesh
-     * @return the Ellipse, or null if the quadratic or the secondary axis cannot be found
-     * @throws AstException with status {@code AST__INTER} if every point of the mesh is bad or at
-     *     the centre, where C reads beyond its arrays
+     * @return the Ellipse, or null if no point of the mesh is good and away from the centre, or
+     *     the quadratic or the secondary axis cannot be found
      */
     static Ellipse bestEllipse(double[][] mesh, double[] cen, Region unc) {
         Frame frm = unc.regFrame();
@@ -568,7 +618,7 @@ public class Ellipse extends Region {
             double mn = smn / sw;
             double[] pb = new double[2];
             frm.offset2(cen, at + PIBY2, mn, pb);
-            return new Ellipse(frm, 0, cen, pa, pb, unc);
+            return internal(frm, 0, cen, pa, pb, unc);
         }
         return null;
     }
@@ -578,9 +628,8 @@ public class Ellipse extends Region {
      * Frame#offset2} takes it, and its half-length. A separate method so that {@code
      * RegionStcOracleTest} can bound the rounding of the fit from the half-length it used.
      *
-     * @return {@code {direction, half-length}}, or null if the quadratic cannot be found
-     * @throws AstException with status {@code AST__INTER} if every point of the mesh is bad or at
-     *     the centre
+     * @return {@code {direction, half-length}}, or null if no point of the mesh is good and away
+     *     from the centre, or the quadratic cannot be found
      */
     static double[] bestPrimaryAxis(double[][] mesh, double[] cen, Frame frm) {
         int np = mesh[0].length;
@@ -599,10 +648,7 @@ public class Ellipse extends Region {
             dist[ip] = AST__BAD;
         }
         if (ip == np) {
-            throw Ast.err(
-                    AstException.AST__INTER,
-                    "astBestEllipse(Ellipse): No point of the mesh is good and away from the centre "
-                            + "(internal AST programming error).");
+            return null;
         }
         double[] aa = new double[2];
         frm.offset2(cen, 0.0, dist[ip], aa);

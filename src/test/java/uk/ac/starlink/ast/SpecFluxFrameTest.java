@@ -779,13 +779,13 @@ class SpecFluxFrameTest {
     // ------------------------------------------------------------------
 
     /**
-     * cmpframe.c {@code Cast} makes a copy of a CmpFrame as an instance of any class of the
-     * CmpFrame family ({@code astCastCopy}): a SpecFluxFrame cast into a CmpFrame is a plain
-     * CmpFrame holding copies of its components, and a CmpFrame cast into a SpecFluxFrame is a
-     * SpecFluxFrame holding copies of the CmpFrame's, whatever their classes.
+     * cmpframe.c {@code Cast} makes a copy of a CmpFrame as an instance of the class of a CmpFrame
+     * family member only if it is of that class or of a subclass of it ({@code astCastCopy}): a
+     * SpecFluxFrame cast into a CmpFrame is a plain CmpFrame holding copies of its components, and
+     * a plain CmpFrame is not cast into a SpecFluxFrame.
      */
     @Test
-    void castWithinTheCmpFrameFamilyCopiesTheComponents() {
+    void castWithinTheCmpFrameFamilyOnlyIntoAnAncestor() {
         SpecFrame sf = new SpecFrame();
         FluxFrame ff = new FluxFrame();
         SpecFluxFrame s = new SpecFluxFrame(sf, ff);
@@ -799,17 +799,8 @@ class SpecFluxFrameTest {
         assertNotSame(sf, parts[0]);
         assertNotSame(ff, parts[1]);
 
-        Frame a = new Frame(1);
-        Frame b = new Frame(1);
-        CmpFrame cmp = new CmpFrame(a, b);
-        cmp.permAxes(new int[] {2, 1});
-        Frame asSff = cmp.cast(s);
-        assertEquals(SpecFluxFrame.class, asSff.getClass());
-        Frame[] sffParts = ((CmpFrame) asSff).decompose();
-        assertEquals(Frame.class, sffParts[0].getClass());
-        assertNotSame(a, sffParts[0]);
-        assertNotSame(b, sffParts[1]);
-        assertEquals(2, asSff.validateAxis(1, true, "test"));
+        CmpFrame cmp = new CmpFrame(new Frame(1), new Frame(1));
+        assertNull(cmp.cast(s));
     }
 
     /**
@@ -832,12 +823,10 @@ class SpecFluxFrameTest {
 
     /**
      * A FluxFrame whose System differs from a SpecFluxFrame's: the CmpFrame C's {@code PartMatch}
-     * gives is cast into a SpecFluxFrame, whose conversion {@code MakeSFMapping} builds. It
-     * converts both ways; from the SpecFluxFrame, (5000, 2) gives 239833965686.78632, and from the
-     * FluxFrame, whose spectral position is unknown, bad values.
+     * gives is not cast into a SpecFluxFrame, so no conversion is found either way.
      */
     @Test
-    void fluxFrameAndSpecFluxFrameConvert() {
+    void fluxFrameAndSpecFluxFrameDoNotConvert() {
         FluxFrame fw = flux(AstObject.AST__BAD, new SpecFrame(), "System=FLXDNW");
         SpecFluxFrame s = new SpecFluxFrame(new SpecFrame(), flux(AstObject.AST__BAD, new SpecFrame(), ""));
         assertConverts("fluxframe_to_specfluxframe", fw, s, 2.0, 0.0);
@@ -845,22 +834,19 @@ class SpecFluxFrameTest {
     }
 
     /**
-     * A SpecFrame in another Domain and a SpecFluxFrame whose SpecFrame has SpecOrigin 0: the cast
-     * reaches {@code MakeSFMapping}, whose standardised SpecFrame ({@code GetSpecFrame}) cannot
-     * re-express the origin in frequency, and C reports AST__ATSER both ways. With SpecOrigin
-     * unset C finds no conversion.
+     * A SpecFrame in another Domain and a SpecFluxFrame whose SpecFrame has SpecOrigin set, or
+     * not: neither is cast into the class of the other, so {@code MakeSFMapping} is not reached
+     * and no conversion is found either way.
      */
     @Test
-    void specFrameToSpecFluxFrameReachesMakeSFMapping() {
+    void specFrameAndSpecFluxFrameDoNotConvert() {
         SpecFrame foo = new SpecFrame();
         foo.setDomain("FOO");
         SpecFrame origin = new SpecFrame();
         origin.set("SpecOrigin=0");
         SpecFluxFrame s = new SpecFluxFrame(origin, flux(AstObject.AST__BAD, new SpecFrame(), ""));
-        AstException e = assertThrows(AstException.class, () -> foo.convert(s, ""));
-        assertEquals(AstException.AST__ATSER, e.getStatus());
-        e = assertThrows(AstException.class, () -> s.convert(foo, ""));
-        assertEquals(AstException.AST__ATSER, e.getStatus());
+        assertConverts("specframe_to_specfluxframe_origin", foo, s, 2.0, 0.0);
+        assertConverts("specfluxframe_origin_to_specframe", s, foo, 2.0, 1.0);
 
         SpecFluxFrame plain = new SpecFluxFrame(new SpecFrame(), flux(AstObject.AST__BAD, new SpecFrame(), ""));
         assertNull(foo.convert(plain, ""));

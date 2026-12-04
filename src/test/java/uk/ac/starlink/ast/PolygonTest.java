@@ -16,7 +16,6 @@ import static uk.ac.starlink.ast.RegionProbeText.unc;
 
 import java.util.Map;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.function.Executable;
 import uk.ac.starlink.ast.testsupport.ProbeOutput;
 
 /**
@@ -24,7 +23,8 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * probes/region_polygon_probe.c}: the constructor and its errors, membership (closed, open, negated,
  * and with the vertices given clockwise), Bounded, bounds, the defining points, the uncertainty, the
  * boundary mesh, the boundary test ({@code astRegPins}), masks, overlaps, SimpVertices, the dump,
- * and simplification after a mapping, against C.
+ * and simplification after a mapping, against C; and the cases of {@code
+ * probes/region_polygon_infinite_probe.c}, Polygons with a vertex at infinity.
  *
  * <p>Every value here comes from arithmetic and square roots on the vertices of Polygons in a plain
  * Frame, which give the same bits on every platform, so all are compared exactly.
@@ -448,32 +448,42 @@ class PolygonTest {
     }
 
     /**
-     * Asserts that {@code e} reports a Polygon whose vertices are all one point as the bad input it
-     * is: C finds no point inside such a Polygon and reads an unset value (polygon.c {@code Cache}
-     * and {@code Transform}).
+     * A Polygon of one vertex, and one of three vertices at that point, take the vertex as their
+     * point inside (polygon.c {@code Cache}), as a Mapping, in a mask and in overlaps; in a
+     * SkyFrame the bounds of a Polygon of one vertex are that point.
      */
-    private static void assertNoInside(Executable e) {
-        AstException ex = assertThrows(AstException.class, e);
-        assertEquals(AstException.AST__BADIN, ex.getStatus());
-        assertEquals(
-                "astTransform(Polygon): The Polygon's vertices are all the same point, so it has no inside.",
-                ex.getMsgText());
+    @Test
+    void coincidentVerticesMatchC() {
+        String[] names = {"one_point", "three_coincident"};
+        Polygon[] polys = {poly(1.0, 2.0), poly(1.0, 2.0, 1.0, 2.0, 1.0, 2.0)};
+        for (int k = 0; k < 2; k++) {
+            Polygon p = polys[k];
+            checkCase(names[k], tran(p, 1.0, 2.0, 5.0, 5.0) + mask(p, true));
+            checkCase(names[k] + "_circle", error(() -> overlap(p, circle2(1.0, 2.0, 1.0))));
+        }
+        checkCase("sky_one", bounds(poly(new SkyFrame(), null, 1.0, 0.5)));
     }
 
+    /**
+     * The overlap of a Polygon of one vertex, which has no boundary mesh, with a PointList of the
+     * origin: region.c's {@code OverlapX} asks for the part of the Polygon's boundary inside a box
+     * of twice the bounds of the PointList, and {@code BndBaseMesh} tests the Polygon against that
+     * box with {@code astOverlap}, which asks again with a box twice the size. A box about the
+     * origin keeps its size, so C calls the two without end and overflows its stack ({@code
+     * docs/c-library-bugs.md}); the second visit to {@code BndBaseMesh} is refused here, and the
+     * overlap fails as C's does when the box grows until it is infinite ({@link
+     * #coincidentVerticesMatchC}).
+     */
     @Test
-    void polygonWhoseVerticesAreOnePointHasNoInside() {
-        double[][] pts = {{1.0, 5.0}, {2.0, 5.0}};
-        Polygon[] polys = {poly(1.0, 2.0), poly(1.0, 2.0, 1.0, 2.0, 1.0, 2.0)};
-        for (Polygon p : polys) {
-            assertNoInside(() -> p.transform(pts, 2, true));
-            assertNoInside(() -> p.overlap(circle2(1.0, 2.0, 1.0)));
-            assertNoInside(() -> circle2(1.0, 2.0, 1.0).overlap(p));
-            double[] d = new double[4];
-            assertNoInside(() -> p.maskD(null, true, 2, new int[] {1, 1}, new int[] {2, 2}, d, 9.0));
-        }
-        // On the sky the bounds ask whether the Polygon holds a pole (skyframe.c NormBox).
-        Polygon sky = poly(new SkyFrame(), null, 1.0, 0.5);
-        assertNoInside(sky::getRegionBounds);
+    void overlapAskingForABoxThatCannotGrowEnds() {
+        Polygon p = poly(1.0, 2.0);
+        PointList origin = new PointList(new Frame(2), 1, new double[][] {{0.0}, {0.0}}, null);
+        AstException e = assertThrows(AstException.class, () -> p.overlap(origin));
+        assertEquals(AstException.AST__INTER, e.getStatus());
+        assertEquals(
+                "astOverlap(Polygon): The current implementation of astOverlap cannot determine the overlap between"
+                        + " the supplied Regions (a Polygon and a PointList).",
+                e.getMsgText());
     }
 
     @Test
@@ -497,13 +507,98 @@ class PolygonTest {
         checkCase("ctor_unc_circle_clockwise", unc(cw, false) + points(cw));
     }
 
+    /**
+     * A vertex that is not a number is bad, as in the Rust port, which takes a NaN to be bad on
+     * any input; C refuses only {@code AST__BAD} ({@code docs/rust-c-differences.md}, "Bad and
+     * non-finite vertices of a Polygon").
+     */
     @Test
-    void nonFiniteVertexIsBad() {
+    void nanVertexIsBad() {
         AstException e = assertThrows(AstException.class, () -> poly(0.0, 0.0, Double.NaN, 0.0, 0.0, 3.0));
         assertEquals(AstException.AST__BADIN, e.getStatus());
         assertEquals(
                 "astInitPolygon(Polygon): One or more bad axis values supplied for the vertex number 2.",
                 e.getMsgText());
+    }
+
+    // ---- Vertices at infinity, against probes/region_polygon_infinite_probe.c ----
+
+    /** The cases of {@code probes/region_polygon_infinite_probe.c}. */
+    private static final Map<String, String> INFINITE = ProbeOutput.load("region_polygon_infinite_probe");
+
+    private static final double INF = Double.POSITIVE_INFINITY;
+
+    /** The points each case tests, as x, y pairs. */
+    private static final double[] INF_TEST = {
+        1.0, 2.0, 50.0, 50.0, 0.0, 0.0, -1.0, -1.0, 0.1, 0.1, 0.5, 0.25, 0.0, 0.5, 3.0, 0.5, 0.5, 3.0, 1.0e300, 0.5
+    };
+
+    /**
+     * Every case of the probe for the Polygon of vertices {@code xy}: its points, Bounded, bounds,
+     * membership, uncertainty, boundary mesh and grid; negated and open; masks; its overlap with
+     * itself; simplified; and its dump, and the error reading it back, since C writes an infinite
+     * value as {@code inf}, which its reader refuses.
+     *
+     * <p>Its overlap with another Region is C's ({@code astOverlap( polygon, other )}, the first
+     * value of the probe's {@code _overlap_*} cases), but the overlap of the other Region with it,
+     * and its mapping by a ZoomMap, fail with {@code AST__NODEF}, where C goes on with the
+     * infinities and the NaNs they make (the second value, and the {@code _mapped_zoom} case): the
+     * Mappings of this library, like the Rust port's, take a value that is not finite to be bad,
+     * so a vertex at infinity, or the Polygon's default uncertainty, whose centre is then not a
+     * number, maps to a bad value ({@code docs/rust-c-differences.md}, "Bad and non-finite
+     * vertices of a Polygon").
+     */
+    private static void checkInfinite(String name, double... xy) {
+        Polygon p = poly(xy);
+        check(INFINITE, name, points(p) + bounded(p) + bounds(p) + tran(p, INF_TEST) + unc(p, true) + mesh(p));
+        check(INFINITE, name + "_grid", error(p::regGrid));
+        Region q = (Region) p.copy();
+        q.negate();
+        check(INFINITE, name + "_negated", tran(q, INF_TEST) + bounded(q));
+        Region open = (Region) p.copy();
+        open.setClosed(false);
+        check(INFINITE, name + "_open", tran(open, INF_TEST));
+        check(INFINITE, name + "_mask", mask(p, true) + mask(p, false));
+        check(INFINITE, name + "_overlap_self", overlap(p, p));
+        Region v = (Region) p.simplify();
+        check(INFINITE, name + "_simplify", "class " + v.astClass() + "\n" + points(v));
+        String dump = ChannelText.dump(p);
+        check(INFINITE, name + "_dump", dump);
+        check(INFINITE, name + "_reload", error(() -> ChannelText.read(dump)));
+        String[] cases = {"_overlap_box", "_overlap_far_box", "_overlap_circle"};
+        Region[] others = {box2(0.0, 0.0, 1.0, 1.0), box2(10.0, 10.0, 11.0, 11.0), circle2(0.2, 0.2, 0.1)};
+        for (int i = 0; i < cases.length; i++) {
+            Region other = others[i];
+            String line = INFINITE.get(name + cases[i]);
+            String want = line.substring("overlap ".length(), line.indexOf(' ', "overlap ".length()));
+            assertEquals(want, Integer.toString(p.overlap(other)), name + cases[i]);
+            AstException e = assertThrows(AstException.class, () -> other.overlap(p), name + cases[i]);
+            assertEquals(AstException.AST__NODEF, e.getStatus(), name + cases[i]);
+        }
+        AstException e =
+                assertThrows(AstException.class, () -> p.mapRegionInto(new ZoomMap(2, 2.0), new Frame(2)), name);
+        assertEquals(
+                "astMapRegion(Polygon): The region which results from using the supplied ZoomMap to transform the"
+                        + " supplied Polygon is undefined.",
+                e.getMsgText(),
+                name);
+    }
+
+    /**
+     * A vertex at infinity is a vertex, as in C and the Rust port, and the Polygon is taken with
+     * its infinite values as numbers, as C takes them. The first is the Rust port's {@code
+     * infinite_vertex} (its {@code polygons} hardening case), which C makes bounded, from (0, 0) to
+     * (inf, 1), and which leaves out (0.1, 0.1), though it is inside the triangle.
+     */
+    @Test
+    void infiniteVertexMatchesC() {
+        checkInfinite("right", 0.0, 0.0, INF, 0.0, 0.0, 1.0);
+        checkInfinite("left", 0.0, 0.0, 0.0, 1.0, -INF, 0.0);
+        checkInfinite("up", 0.0, 0.0, 1.0, 0.0, 0.0, INF);
+        checkInfinite("diag", 0.0, 0.0, INF, INF, 0.0, 1.0);
+        checkInfinite("corner", -INF, -INF, 1.0, 0.0, 0.0, 1.0);
+        checkInfinite("all", INF, 0.0, 0.0, INF, -INF, -INF);
+        checkInfinite("square", 0.0, 0.0, 1.0, 0.0, INF, 1.0, 0.0, 1.0);
     }
 
     @Test

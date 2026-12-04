@@ -22,7 +22,7 @@ public class ZoomMap extends Mapping {
      * @param zoom the scale factor, by which the forward transformation multiplies each
      *     coordinate; positive or negative, but not zero
      * @throws AstException with status {@code AST__ZOOMI} if {@code zoom} is zero, or {@code
-     *     AST__BADNI} if {@code ncoord} is negative
+     *     AST__BADNI} if {@code ncoord} is negative or more than 65536
      */
     public ZoomMap(int ncoord, double zoom) {
         super(checkedNcoord(ncoord, zoom), ncoord, true, true);
@@ -41,6 +41,9 @@ public class ZoomMap extends Mapping {
      * Loads a ZoomMap from its description, as C's {@code astLoadZoomMap} does: a non-zero {@code
      * Zoom} item is set through the setter, which, given the value just read, keeps the record of
      * simplification the Mapping part set up.
+     *
+     * @throws AstException with status {@code AST__LDERR} if it does not have as many outputs as
+     *     inputs
      */
     ZoomMap(NativeNode node) {
         super(node);
@@ -49,6 +52,7 @@ public class ZoomMap extends Mapping {
         if (zoom != 0.0) {
             storeZoom(zoom);
         }
+        checkLoadedCoords(node.className, loadedNin(), loadedNin());
     }
 
     @Override

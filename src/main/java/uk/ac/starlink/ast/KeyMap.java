@@ -103,6 +103,13 @@ public class KeyMap extends AstObject {
     /** The SizeGuess attribute, or null if unset. */
     private Integer sizeGuess;
 
+    /**
+     * The number of elements of the hash table of a KeyMap read from a description when its load
+     * began, which C's loader takes from the {@code MapSz} item rather than SizeGuess; -1 when the
+     * table's size comes from SizeGuess.
+     */
+    private int loadedTableSize = -1;
+
     /** The KeyCase attribute, or null if unset. */
     private Boolean keyCase;
 
@@ -149,9 +156,12 @@ public class KeyMap extends AstObject {
         if (v != null) {
             keyError = v != 0;
         }
-        // MapSz records the size of C's hash table; the size is worked out from the keys when a
-        // KeyMap is written.
-        part.markRead("MapSz");
+        // MapSz records the size of C's hash table, which C's loader makes the table, though no larger
+        // than any KeyMap a description can hold needs, so that a few bytes of input cannot use any
+        // amount of memory. The size the table then has is worked out from the keys when the KeyMap
+        // is written.
+        int mapsize = part.readInt("MapSz", KeyMapTable.MIN_TABLE_SIZE);
+        loadedTableSize = KeyMapTable.newTableSize(Math.min(mapsize, KeyMapTable.MAX_LOAD_TABLE_SIZE));
         for (int n = 1; ; n++) {
             // The loop stops at the first missing key, so a gap in the numbering ends the load.
             String key = part.getStringIfSet("Key" + n);
@@ -205,7 +215,7 @@ public class KeyMap extends AstObject {
         node.writeInt("KyErr", keyError != null, false, getKeyError() ? 1 : 0, kyErr);
         node.writeInt("MpLck", mapLocked != null, false, getMapLocked() ? 1 : 0, "Prevent addition of new entries?");
         List<String> keys = dumpKeys();
-        node.writeInt("MapSz", true, true, KeyMapTable.mapSz(keys, getSizeGuess()), "Size of hash table");
+        node.writeInt("MapSz", true, true, mapSz(keys), "Size of hash table");
         node.writeInt("MemCnt", true, true, members, "Total member count");
         for (int n = 0; n < keys.size(); n++) {
             dumpEntry(node, n + 1, keys.get(n), entries.get(keys.get(n)));
@@ -221,7 +231,14 @@ public class KeyMap extends AstObject {
 
     /** The {@code MapSz} value a dump writes. */
     int mapSzForDump() {
-        return KeyMapTable.mapSz(dumpKeys(), getSizeGuess());
+        return mapSz(dumpKeys());
+    }
+
+    /** The size of the hash table after {@code keys} are added to it, as a dump writes it. */
+    private int mapSz(List<String> keys) {
+        return loadedTableSize >= 0
+                ? KeyMapTable.mapSzFrom(keys, loadedTableSize)
+                : KeyMapTable.mapSz(keys, getSizeGuess());
     }
 
     /** Writes the items of one entry, as keymap.c {@code DumpEntry} does. */
@@ -311,6 +328,11 @@ public class KeyMap extends AstObject {
         }
         // C's read loop runs no times for a negative length, and reads no elements.
         int nel = Math.max(part.readInt("Nel" + n, 0), 0);
+        // The elements are named V<n>_1 onward, so no dump can supply more than MXLOADEL of them.
+        // A limit C does not have.
+        if (nel > NativeNode.MXLOADEL) {
+            throw NativeNode.tooManyValues("astLoadKeyMap", "KeyMap", "Entry " + n + " read has " + nel + " elements");
+        }
         List<String> names = new ArrayList<>();
         if (nel == 0) {
             names.add("Val" + n);
@@ -407,6 +429,7 @@ public class KeyMap extends AstObject {
                     "astSetAttrib(KeyMap): Illegal attempt to change the SizeGuess attribute of a non-empty KeyMap.");
         }
         sizeGuess = value;
+        loadedTableSize = -1;
     }
 
     /** Clears SizeGuess, raising {@code AST__NOWRT} if the KeyMap holds any entries. */
@@ -417,6 +440,7 @@ public class KeyMap extends AstObject {
                     "astClearAttrib(KeyMap): Illegal attempt to clear the SizeGuess attribute of a non-empty KeyMap.");
         }
         sizeGuess = null;
+        loadedTableSize = -1;
     }
 
     /**

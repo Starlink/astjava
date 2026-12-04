@@ -114,9 +114,9 @@ public class SelectorMap extends Mapping {
      * FrameSet ({@link Region#regDummyFS}), is given the first Region's FrameSet ({@link
      * Region#setRegFS}). As in C, the Regions' Frames are not compared.
      *
-     * @throws AstException with status {@code AST__LDERR} if a component is not a Region or there
-     *     is no Region; C fails on a description without Regions too, with {@code AST__OBJIN}, when
-     *     it releases the first Region's FrameSet, which it never obtained
+     * @throws AstException with status {@code AST__LDERR} if a component is not a Region, there is
+     *     no Region, or the SelectorMap does not have an input for each axis of its Regions and one
+     *     output
      */
     SelectorMap(NativeNode node) {
         super(node);
@@ -124,17 +124,15 @@ public class SelectorMap extends Mapping {
         List<Region> list = new ArrayList<>();
         FrameSet fs = null;
         while (true) {
-            String key = "Reg" + (list.size() + 1);
-            NativeNode desc = part.readObject(key);
-            if (desc == null) {
+            AstObject obj = part.loadObject("Reg" + (list.size() + 1));
+            if (obj == null) {
                 break;
             }
-            AstObject obj = ObjectRegistry.loadNested(desc, key);
             if (!(obj instanceof Region)) {
                 throw Ast.err(
                         AstException.AST__LDERR,
-                        "astLoadSelectorMap(SelectorMap): The component " + key + " is a " + obj.astClass()
-                                + ", not a Region.");
+                        "astLoad(" + node.className + "): Region number " + (list.size() + 1) + " read for a "
+                                + node.className + " is a " + obj.astClass() + ", which is not a Region.");
             }
             Region reg = (Region) obj;
             if (list.isEmpty()) {
@@ -144,11 +142,14 @@ public class SelectorMap extends Mapping {
             }
             list.add(reg);
         }
+        // A SelectorMap has an input for each axis of its Regions and one output.
         if (list.isEmpty()) {
             throw Ast.err(
-                    AstException.AST__LDERR, "astLoadSelectorMap(SelectorMap): The SelectorMap holds no Regions.");
+                    AstException.AST__LDERR,
+                    "astLoad(" + node.className + "): No Regions were read for a " + node.className + ".");
         }
         regs = list.toArray(new Region[0]);
+        checkLoadedCoords(node.className, regs[0].getNin(), 1);
         badval = part.readDouble("BadVal", AST__BAD);
     }
 

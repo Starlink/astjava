@@ -206,9 +206,8 @@ final class FitsWorldAxes {
             }
 
             // An input feeding several outputs keeps the output of the same index if that is one
-            // of them, else the first; the others take the next unused input. C reads perm[j]
-            // for every input, past the end of the array when there are more inputs than
-            // outputs; such an input has no output of the same index.
+            // of them, else the first; the others take the next unused input. An input with no
+            // output of the same index keeps the first.
             if (ret) {
                 for (int j = 0; j < nin; j++) {
                     int nused = 0;

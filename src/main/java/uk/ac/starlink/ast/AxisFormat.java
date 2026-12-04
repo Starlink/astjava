@@ -67,6 +67,9 @@ final class AxisFormat {
      * with the {@code &} flag after its first '%', the {@code &}, {@code +} and space flags
      * removed and noted; the conversion code noted as integer or not; and a {@code .*} precision
      * replaced by {@code digs}.
+     *
+     * @throws AstException with status {@code AST__FMTER} if the result asks for more than the one
+     *     axis value ({@link #validAxisFormat})
      */
     static Parsed parseAxisFormat(String fmt0, int digs) {
         boolean log = false;
@@ -148,7 +151,60 @@ final class AxisFormat {
                 result = result.substring(0, a) + "." + digs + result.substring(a + 2);
             }
         }
+        // The Format is handed to sprintf with the axis value as its only argument, and can come
+        // from a dump, so it may ask for nothing else.
+        if (!validAxisFormat(result)) {
+            throw Ast.err(
+                    AstException.AST__FMTER,
+                    "astFormat: The Format string \"" + fmt0 + "\" cannot be used to format an axis value. It"
+                            + " should have no more than one conversion specification, for a floating point or"
+                            + " integer value.");
+        }
         return new Parsed(result, log, sign, lspace, integ);
+    }
+
+    /**
+     * C's {@code ValidAxisFormat} (axis.c): whether {@code fmt} asks {@code sprintf} for nothing but
+     * the one axis value: text, {@code %%}, and at most one conversion with flags, a field width and
+     * precision given as digits, and a floating point or integer conversion code, an {@code l}
+     * allowed before a floating point one.
+     */
+    static boolean validAxisFormat(String fmt) {
+        int nconv = 0;
+        int p = 0;
+        int n = fmt.length();
+        while ((p = fmt.indexOf('%', p)) >= 0) {
+            p++;
+            if (p < n && fmt.charAt(p) == '%') {
+                p++;
+                continue;
+            }
+            while (p < n && "-+ #0'".indexOf(fmt.charAt(p)) >= 0) {
+                p++;
+            }
+            while (p < n && isDigit(fmt.charAt(p))) {
+                p++;
+            }
+            if (p < n && fmt.charAt(p) == '.') {
+                p++;
+                while (p < n && isDigit(fmt.charAt(p))) {
+                    p++;
+                }
+            }
+            if (p + 1 < n && fmt.charAt(p) == 'l' && "eEfFgGaA".indexOf(fmt.charAt(p + 1)) >= 0) {
+                p++;
+            }
+            if (p >= n || "eEfFgGaAdiuoxXc".indexOf(fmt.charAt(p)) < 0) {
+                return false;
+            }
+            p++;
+            nconv++;
+        }
+        return nconv <= 1;
+    }
+
+    private static boolean isDigit(char c) {
+        return c >= '0' && c <= '9';
     }
 
     /** C's {@code (int) x}, which saturates and gives zero for NaN, as Java's cast does. */
@@ -162,7 +218,8 @@ final class AxisFormat {
      *
      * @param cls the class of the Axis, for error messages
      * @throws AstException with status {@code AST__FMTER} if the Format cannot format one value,
-     *     or the result is longer than C's buffer
+     *     or the result is longer than C's buffer, which a field width or precision that alone makes
+     *     it so gives before the result is made
      */
     static String formatValue(String cls, String fmt, int digits, double value) {
         Parsed p = parseAxisFormat(fmt, digits);
@@ -192,8 +249,9 @@ final class AxisFormat {
         }
 
         String text;
+        int maxLen = Math.max(BUFF_LEN - buf.length(), 0);
         try {
-            text = p.integ ? CFormat.format(p.fmt, cInt(x)) : CFormat.format(p.fmt, x);
+            text = p.integ ? CFormat.format(p.fmt, cInt(x), maxLen) : CFormat.format(p.fmt, x, maxLen);
         } catch (AstException e) {
             AstException err = Ast.err(
                     AstException.AST__FMTER,
@@ -203,11 +261,15 @@ final class AxisFormat {
             err.initCause(e);
             throw err;
         }
-        buf.append(text);
-        if (log) {
-            buf.append(LOG_END);
+        // A conversion whose field width or precision makes the result too long gives no text,
+        // so that a huge width is refused without the result being made.
+        if (text != null) {
+            buf.append(text);
+            if (log) {
+                buf.append(LOG_END);
+            }
         }
-        if (buf.length() > BUFF_LEN) {
+        if (text == null || buf.length() > BUFF_LEN) {
             throw Ast.err(
                     AstException.AST__FMTER,
                     "astAxisFormat(" + cls + "): Internal buffer overflow while formatting a coordinate value of "

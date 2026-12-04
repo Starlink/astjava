@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import uk.ac.starlink.ast.testsupport.CValues;
 import uk.ac.starlink.ast.testsupport.ProbeOutput;
 
 /**
@@ -249,18 +250,22 @@ class SelectorMapProbeTest {
         assertEquals(probe("load_first_region_mapped"), sb.toString());
     }
 
-    /**
-     * C cannot load a SelectorMap without Regions: {@code astLoadSelectorMap} annuls the first
-     * Region's FrameSet pointer, which is null, and fails with AST__OBJIN. Here the load fails with
-     * AST__LDERR.
-     */
+    /** A SelectorMap without Regions is not loaded, with C's error. */
     @Test
     void aDumpWithoutRegionsDoesNotLoad() {
-        assertTrue(probe("load_no_regions").contains("status " + AstException.AST__OBJIN + "\n-- read nothing\n"));
+        String c = probe("load_no_regions");
+        assertTrue(c.contains("status " + AstException.AST__LDERR + "\n-- read nothing\n"), c);
         String text = " Begin SelectorMap\n    Nin = 2\n    Nout = 1\n    Inv = 0\n IsA Mapping\n"
                 + "    BadVal = 7\n End SelectorMap\n";
         AstException e = assertThrows(AstException.class, () -> ChannelText.read(text));
         assertEquals(AstException.AST__LDERR, e.getStatus());
+        StringBuilder want = new StringBuilder();
+        for (String l : CValues.lines(c)) {
+            if (l.startsWith("!  ")) {
+                want.append(l.substring(3)).append('\n');
+            }
+        }
+        assertEquals(want.toString(), e.getMsgText() + "\n");
     }
 
     /** testregions.c {@code checkSelectorMapEqual}. */

@@ -138,9 +138,8 @@ final class WcsMapMerge {
     /**
      * wcsmap.c {@code CanMerge}: whether two Mappings are WcsMaps that cancel: the same projection
      * type, number of axes and longitude and latitude axes, applied in opposite senses, with equal
-     * projection parameters ({@link #equal}). As in C, the parameters compared are those up to the
-     * number {@code map1} holds on each axis, each read with its default where it is not set
-     * (wcsmap.c:914 compares {@code map1}'s count with itself, so the counts are never compared).
+     * projection parameters: each axis holds the same number of parameters in both, and each
+     * parameter, read with its default where it is not set, is equal ({@link #equal}).
      */
     static boolean canMerge(Mapping map1, boolean inv1, Mapping map2, boolean inv2) {
         if (map1.getClass() != WcsMap.class || map2.getClass() != WcsMap.class) {
@@ -156,6 +155,9 @@ final class WcsMapMerge {
         }
         for (int i = 0; i < wcs1.getNin(); i++) {
             int np = wcs1.storedParamCount(i);
+            if (np != wcs2.storedParamCount(i)) {
+                return false;
+            }
             for (int m = 0; m < np; m++) {
                 if (!equal(wcs1.getPV(i, m), wcs2.getPV(i, m))) {
                     return false;
@@ -280,8 +282,8 @@ final class WcsMapMerge {
      * constant, the WcsMap becomes a UnitMap and a new PermMap gives those axes the constants
      * passed through the WcsMap. Otherwise a new WcsMap with the same projection parameters takes
      * its longitude and latitude axes from where the PermMap puts them, and is applied as the old
-     * one was; the PermMap is kept. Each Mapping is then applied with its own Invert attribute,
-     * the kept PermMap's being the one it had before the swap.
+     * one was; the PermMap is kept. Each new Mapping is then applied with its own Invert
+     * attribute, and a kept PermMap with the Invert value it was applied with before the swap.
      */
     static void wcsPerm(MergeList maps, int base, int iwm) {
         WcsMap wm = (WcsMap) maps.map(base + iwm);
@@ -291,6 +293,7 @@ final class WcsMapMerge {
         int oldWinv = wm.swapInvert(winv);
         Mapping newpm;
         Mapping newwm;
+        boolean done;
         try {
             int type = wm.getWcsType();
             int lonax = wm.getWcsAxis(1) - 1;
@@ -305,10 +308,12 @@ final class WcsMapMerge {
                 transformConstants(wm, inperm, consts, false);
                 newpm = PermMap.fromInternal(npin, inperm, npout, outperm, consts);
                 newwm = new UnitMap(npout);
+                done = true;
             } else if (iwm != 0 && outperm[lonax] < 0 && outperm[latax] < 0) {
                 transformConstants(wm, outperm, consts, true);
                 newpm = PermMap.fromInternal(npin, inperm, npout, outperm, consts);
                 newwm = new UnitMap(npin);
+                done = true;
             } else {
                 WcsMap w;
                 if (iwm == 0) {
@@ -320,12 +325,14 @@ final class WcsMapMerge {
                 w.setInvert(winv);
                 newwm = w;
                 newpm = pm;
+                done = false;
             }
         } finally {
             wm.restoreInvert(oldWinv);
             pm.restoreInvert(oldPinv);
         }
-        maps.set(base + iwm, newpm, newpm.getInvert());
+        boolean pinv = done ? newpm.getInvert() : maps.invert(base + 1 - iwm);
+        maps.set(base + iwm, newpm, pinv);
         maps.set(base + 1 - iwm, newwm, newwm.getInvert());
     }
 

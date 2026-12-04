@@ -68,6 +68,13 @@ public abstract class Mapping extends AstObject {
     static final int AST__SOMB = 12;
     static final int AST__SOMBCOS = 13;
 
+    /**
+     * The most inputs or outputs a Mapping, or axes a Frame, may have (C's {@code AST__MXAXES},
+     * mapping.h). A constructor given more, or a dump that describes more, fails with {@code
+     * AST__BADNI}, {@code AST__BADNO} or {@code AST__NAXIN}.
+     */
+    static final int MXAXES = 65536;
+
     /** The number of input coordinates of the Mapping as created (C's {@code nin}). */
     private int nin;
 
@@ -118,7 +125,7 @@ public abstract class Mapping extends AstObject {
      * @param tranForward whether the forward transformation is defined
      * @param tranInverse whether the inverse transformation is defined
      * @throws AstException with status {@code AST__BADNI} or {@code AST__BADNO} if a count is
-     *     negative
+     *     negative or more than {@link #MXAXES}
      */
     Mapping(int nin, int nout, boolean tranForward, boolean tranInverse) {
         if (nin < 0) {
@@ -131,6 +138,16 @@ public abstract class Mapping extends AstObject {
                     AstException.AST__BADNO,
                     "astInitMapping(" + astClass() + "): Bad number of output coordinates (" + nout
                             + ").\nThis number should be zero or more.");
+        } else if (nin > MXAXES) {
+            throw Ast.err(
+                    AstException.AST__BADNI,
+                    "astInitMapping(" + astClass() + "): Bad number of input coordinates (" + nin
+                            + ").\nThis number should not exceed " + MXAXES + ".");
+        } else if (nout > MXAXES) {
+            throw Ast.err(
+                    AstException.AST__BADNO,
+                    "astInitMapping(" + astClass() + "): Bad number of output coordinates (" + nout
+                            + ").\nThis number should not exceed " + MXAXES + ".");
         }
         this.nin = nin;
         this.nout = nout;
@@ -145,12 +162,25 @@ public abstract class Mapping extends AstObject {
      * its Invert item sets up.
      *
      * @param node the description
+     * @throws AstException with status {@code AST__BADNI} or {@code AST__BADNO} if Nin or Nout is
+     *     more than {@link #MXAXES}
      */
     Mapping(NativeNode node) {
         super(node);
         NativeNode part = node.section("Mapping");
         nin = Math.max(0, part.readInt("Nin", 0));
         nout = Math.max(0, part.readInt("Nout", nin));
+        if (nin > MXAXES) {
+            throw Ast.err(
+                    AstException.AST__BADNI,
+                    "astLoadMapping(" + node.className + "): Bad number of input coordinates (" + nin
+                            + ") read from the dump - this number should not exceed " + MXAXES + ".");
+        } else if (nout > MXAXES) {
+            throw Ast.err(
+                    AstException.AST__BADNO,
+                    "astLoadMapping(" + node.className + "): Bad number of output coordinates (" + nout
+                            + ") read from the dump - this number should not exceed " + MXAXES + ".");
+        }
         Long inv = part.getIntIfSet("Invert");
         invertValue = inv == null ? UNSET_FLAG : (inv != 0 ? 1 : 0);
         if (part.readInt("IsSimp", 0) != 0) {
@@ -338,6 +368,81 @@ public abstract class Mapping extends AstObject {
      */
     final int createdNout() {
         return nout;
+    }
+
+    /**
+     * Checks the numbers of inputs and outputs a Mapping was loaded with, which describe it before
+     * any inversion, as C's {@code astCheckLoadedCoords} (mapping.c) does: the loader of a class
+     * that can only have particular numbers calls it once the rest of the Object is loaded.
+     *
+     * @param name the class being loaded, for the message
+     * @param wantNin the number of inputs the Mapping must have
+     * @param wantNout the number of outputs the Mapping must have
+     * @throws AstException with status {@code AST__LDERR} if either differs
+     */
+    final void checkLoadedCoords(String name, int wantNin, int wantNout) {
+        if (nin != wantNin || nout != wantNout) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoad(" + name + "): Invalid numbers of inputs (" + nin + ") and outputs (" + nout
+                            + ") read for a " + name + " - there should be " + wantNin + " and " + wantNout + ".");
+        }
+    }
+
+    /**
+     * The number of inputs of a Mapping as its loader reads it with C's {@code astGetNin}: the
+     * number it was created with, or its number of outputs if its description inverts it. A
+     * subclass's loader runs before the subclass can change what {@link #getNin} reports.
+     */
+    final int loadedNin() {
+        return invertValue == 1 ? nout : nin;
+    }
+
+    /** The number of outputs of a Mapping as its loader reads it with C's {@code astGetNout}. */
+    final int loadedNout() {
+        return invertValue == 1 ? nin : nout;
+    }
+
+    /**
+     * Records that the inverse transformation of a Mapping being loaded is not defined, as a
+     * loader that finds it cannot be evaluated does to the flag the Mapping part read (C's {@code
+     * tran_inverse}).
+     */
+    final void clearLoadedTranInverse() {
+        tranInverse = false;
+    }
+
+    /**
+     * Checks a component Mapping an Object read from a description, as C's {@code
+     * astCheckLoadedMap} (mapping.c) does: it must be there and be a Mapping. Its numbers of inputs
+     * and outputs when used with an Invert value are {@link #loadedComponentNin} and {@link
+     * #loadedComponentNout}.
+     *
+     * @param obj the component read, or null if the description has none
+     * @param name the class being loaded, for messages
+     * @param item a description of the component, for messages
+     * @return the component
+     * @throws AstException with status {@code AST__LDERR} if it is missing or not a Mapping
+     */
+    static Mapping checkLoadedMap(AstObject obj, String name, String item) {
+        return checkLoaded(obj, Mapping.class, true, name, item);
+    }
+
+    /**
+     * The number of inputs a component Mapping read from a description has when it is used with
+     * the Invert value {@code invert}, as C's {@code astCheckLoadedMap} gives it: its own number
+     * of inputs if its Invert attribute is {@code invert}, and otherwise its number of outputs.
+     */
+    static int loadedComponentNin(Mapping map, boolean invert) {
+        return map.getInvert() == invert ? map.getNin() : map.getNout();
+    }
+
+    /**
+     * The number of outputs a component Mapping read from a description has when it is used with
+     * the Invert value {@code invert}, as C's {@code astCheckLoadedMap} gives it.
+     */
+    static int loadedComponentNout(Mapping map, boolean invert) {
+        return map.getInvert() == invert ? map.getNout() : map.getNin();
     }
 
     /** Whether the Invert attribute has been set, even to false. */
@@ -632,11 +737,11 @@ public abstract class Mapping extends AstObject {
      * of {@code pmap0}'s output count if the neighbour comes first and its input count otherwise.
      * The neighbour's Invert attribute is restored after the comparison as it was, set or unset,
      * and {@code pmap0}'s at the end, whether or not the pair cancels, since either may be shared
-     * with the Mapping being simplified and held by the caller; the pinned splinemap.c and
-     * polymap.c annul their pointer to a cancelled {@code pmap0} before the restore, leaving it
-     * with the list's value, which the hardening PR (Starlink/ast #104) corrects in polymap.c
-     * (docs/c-library-bugs.md, "Simplifying a CmpMap changes the Invert attribute of a component it
-     * holds").
+     * with the Mapping being simplified and held by the caller. polymap.c sets a cancelled {@code
+     * pmap0}'s back too, but with {@code astSetInvert}, which leaves an attribute that was unset
+     * set; splinemap.c annuls its pointer to a cancelled {@code pmap0} before the restore, leaving
+     * it with the list's value (docs/c-library-bugs.md, "Simplifying a CmpMap changes the Invert
+     * attribute of a component it holds").
      *
      * @return the index of the first entry changed: the lower of the pair if they cancel, and
      *     {@code result} otherwise
@@ -718,6 +823,17 @@ public abstract class Mapping extends AstObject {
      */
     static boolean isBad(double v) {
         return v == AST__BAD || !Double.isFinite(v);
+    }
+
+    /**
+     * Whether a coordinate value is bad as C's Frame geometry tests it: {@link #AST__BAD} and
+     * nothing else, so that an infinite value is a number, and so is the NaN that arithmetic on
+     * one gives, which passes on into the result.
+     *
+     * @param v the value
+     */
+    static boolean isCBad(double v) {
+        return v == AST__BAD;
     }
 
     /**
@@ -1418,7 +1534,7 @@ public abstract class Mapping extends AstObject {
             throw Ast.err(
                     AstException.AST__NOWRT,
                     "astSet: The setting \"" + attrib + "=" + value + "\" is invalid for a " + astClass()
-                            + ". This is a read-only attribute.");
+                            + ".\nThis is a read-only attribute.");
         } else {
             super.setAttrib(attrib, value);
         }
@@ -1450,7 +1566,7 @@ public abstract class Mapping extends AstObject {
                     throw Ast.err(
                             AstException.AST__NOWRT,
                             "astClear: Invalid attempt to clear the \"" + attrib + "\" value for a " + astClass()
-                                    + ". This is a read-only attribute.");
+                                    + ".\nThis is a read-only attribute.");
                 }
                 super.clearAttrib(attrib);
         }

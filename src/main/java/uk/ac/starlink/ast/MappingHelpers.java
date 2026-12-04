@@ -16,10 +16,15 @@ final class MappingHelpers {
      * Whether two values are equal to within a tolerance that scales with them, as C's {@code
      * astEQUALS(a, b, tol)} macro tests: {@code |a - b| <= max(tol * ((|a| + |b|) * DBL_EPSILON),
      * 1e-12)}. The operands are scaled by {@code DBL_EPSILON} before the multiplier is applied, so
-     * that operands near the top of the double range do not make the tolerance infinite. Two bad
+     * that operands near the top of the double range do not make the tolerance infinite. Two
+     * identical values are equal, as are two NaNs, before the tolerance is applied; this matters
+     * for infinite and NaN values, whose difference is a NaN and so within no tolerance. Two bad
      * values are equal; a bad value and a good one are not.
      */
     static boolean astEquals(double a, double b, double tol) {
+        if (a == b || (Double.isNaN(a) && Double.isNaN(b))) {
+            return true;
+        }
         if (a == AstObject.AST__BAD) {
             return b == AstObject.AST__BAD;
         }

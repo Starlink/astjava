@@ -86,7 +86,8 @@ final class SkyLast {
         tdbframe.set("system=mjd,timescale=tdb");
         TimeFrame lastframe = new TimeFrame();
         lastframe.set("system=mjd,timescale=last");
-        double origin = (int) epoch;
+        // C truncates the Epoch with trunc, which an Epoch beyond the range of an int needs.
+        double origin = trunc(epoch);
         tdbframe.setTimeOriginValue(origin);
         lastframe.setTimeOriginValue(origin);
         for (TimeFrame f : new TimeFrame[] {tdbframe, lastframe}) {
@@ -102,7 +103,12 @@ final class SkyLast {
         }
         FrameSet fs = tdbframe.convert(lastframe, "");
         double day = fs.tran1(1, new double[] {epoch - origin}, true)[0];
-        return (day - (int) day) * 2 * Math.PI;
+        return (day - trunc(day)) * 2 * Math.PI;
+    }
+
+    /** C's {@code trunc}: {@code x} rounded towards zero to a whole number. */
+    private static double trunc(double x) {
+        return x < 0.0 ? Math.ceil(x) : Math.floor(x);
     }
 
     /** The LAST at {@code epoch} from the table for the observer, or bad (C's {@code GetCachedLAST}). */
@@ -138,6 +144,11 @@ final class SkyLast {
             }
         }
         if (result != AstObject.AST__BAD) {
+            // Whole turns are removed first from a value far out of range, which one turn at a
+            // time would take a time in proportion to, or for ever if one turn did not change it.
+            if (Math.abs(result) > 1.0E6) {
+                result %= 2 * Math.PI;
+            }
             while (result > 2 * Math.PI) {
                 result -= 2 * Math.PI;
             }

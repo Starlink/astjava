@@ -47,19 +47,39 @@ public class Box extends Region {
      * @param point2 a corner, a value for each axis
      * @param unc the uncertainty of positions in the Box, such as a Box, Circle or Ellipse; a copy
      *     is held. Null for the default, a Box one millionth of the size of this one
-     * @throws AstException with status {@code AST__BADIN} if a coordinate is bad, {@code
-     *     AST__DIMIN} if an array has fewer values than the Frame has axes, or the error of {@link
-     *     #setUnc} for the uncertainty
+     * @throws AstException with status {@code AST__BADIN} if a coordinate is bad or not a number
+     *     (an infinite coordinate is accepted, as C and the Rust port accept it), {@code AST__DIMIN}
+     *     if an array has fewer values than the Frame has axes, or the error of {@link #setUnc} for
+     *     the uncertainty
      */
     public Box(Frame frame, int form, double[] point1, double[] point2, Region unc) {
-        super(frame, boxPoints(frame, form, point1, point2), unc);
+        this(frame, form, point1, point2, unc, true);
+    }
+
+    /**
+     * Creates a Box, refusing a coordinate that is {@code AST__BAD}, as C's {@code astInitBox}
+     * does, and also one that is not a number if {@code nanBad}.
+     */
+    private Box(Frame frame, int form, double[] point1, double[] point2, Region unc, boolean nanBad) {
+        super(frame, boxPoints(frame, form, point1, point2, nanBad), unc);
+    }
+
+    /**
+     * A Box the library makes for its own use, as C's {@code astBox} makes one: only a coordinate
+     * equal to {@code AST__BAD} is refused (C's {@code astInitBox}), so that a Box over bounds that
+     * are not a number, such as the default uncertainty of a Region with a coordinate at infinity,
+     * is made as C makes it. The public constructor also refuses a coordinate that is not a
+     * number, as the Rust port does, taking a NaN a caller gives to be bad.
+     */
+    static Box internal(Frame frame, int form, double[] point1, double[] point2, Region unc) {
+        return new Box(frame, form, point1, point2, unc, false);
     }
 
     /**
      * The defining points of a Box, as C's {@code astInitBox} makes them: the centre, then the
      * corner, the centre being the mean of the two points given when they are corners.
      */
-    private static double[][] boxPoints(Frame frame, int form, double[] point1, double[] point2) {
+    private static double[][] boxPoints(Frame frame, int form, double[] point1, double[] point2, boolean nanBad) {
         Objects.requireNonNull(frame, "frame");
         Objects.requireNonNull(point1, "point1");
         Objects.requireNonNull(point2, "point2");
@@ -73,12 +93,12 @@ public class Box extends Region {
         checkLength("point2", point2, nc);
         double[][] pts = new double[nc][2];
         for (int i = 0; i < nc; i++) {
-            if (isBad(point1[i])) {
+            if (isCBad(point1[i]) || (nanBad && Double.isNaN(point1[i]))) {
                 throw Ast.err(
                         AstException.AST__BADIN,
                         "astInitBox(Box): The value of axis " + (i + 1) + " is undefined at point 1 of the box.");
             }
-            if (isBad(point2[i])) {
+            if (isCBad(point2[i]) || (nanBad && Double.isNaN(point2[i]))) {
                 throw Ast.err(
                         AstException.AST__BADIN,
                         "astInitBox(Box): The value of axis " + (i + 1) + " is undefined at point 2 of the box.");
@@ -104,10 +124,16 @@ public class Box extends Region {
         }
     }
 
-    /** Loads a Box from its description, as C's {@code astLoadBox} does: a Box has no items of its own. */
+    /**
+     * Loads a Box from its description, as C's {@code astLoadBox} does: a Box has no items of its own.
+     *
+     * @throws AstException with status {@code AST__LDERR} if the points that define it are missing
+     *     or are a number it cannot have
+     */
     Box(NativeNode node) {
         super(node);
         node.section("Box");
+        checkLoadedPoints(node.className, 2, 2, 0);
     }
 
     @Override
@@ -647,8 +673,8 @@ public class Box extends Region {
             }
             small[i] += centre[i];
         }
-        Box largeBox = new Box(frm, 0, centre, large, null);
-        Box smallBox = new Box(frm, 0, centre, small, null);
+        Box largeBox = internal(frm, 0, centre, large, null);
+        Box smallBox = internal(frm, 0, centre, small, null);
         smallBox.negate();
         int np = pset[0].length;
         double[][] ps1 = largeBox.transform(pset, np, true);
@@ -709,7 +735,7 @@ public class Box extends Region {
             cen[i] = pts[axes[i]][0];
             cor[i] = pts[axes[i]][1];
         }
-        return new Box(frm, 0, cen, cor, u);
+        return internal(frm, 0, cen, cor, u);
     }
     // ------------------------------------------------------------------
     // Simplification
@@ -728,9 +754,9 @@ public class Box extends Region {
      *   <li>otherwise, unless the Mapping is a UnitMap, the Box that best fits the boundary mesh
      *       in the current Frame replaces it if each mesh is on the other's boundary; failing that,
      *       for two axes, the Polygon of the transformed corners (ordered so that its inside is
-     *       the Box's) replaces it if the mesh is on the Polygon's boundary; and failing that the
-     *       Box is split into a Prism of Regions of separate axes, if one of them simplifies
-     *       ({@link Prism#convertToPrism}).
+     *       the Box's, if either order gives that) replaces it if the mesh is on the Polygon's
+     *       boundary; and failing that the Box is split into a Prism of Regions of separate axes,
+     *       if one of them simplifies ({@link Prism#convertToPrism}).
      * </ul>
      *
      * <p>A new Region takes this Box's Negated, Closed, MeshSize, FillFactor and Adaptive values,
@@ -801,7 +827,7 @@ public class Box extends Region {
                 } else if (isInterval) {
                     nw = new Interval(frm, lbnd, ubnd, unc);
                 } else {
-                    nw = new Box(frm, 1, lbnd, ubnd, unc);
+                    nw = internal(frm, 1, lbnd, ubnd, unc);
                 }
                 if (neg) {
                     nw.negate();
@@ -821,7 +847,7 @@ public class Box extends Region {
                 }
             } else if (nin == 2 && nout == 2) {
                 Polygon newpoly = polygonOf((Box) nw, map, frm, unc);
-                if (newpoly.regPins(mesh, null, null)) {
+                if (newpoly != null && newpoly.regPins(mesh, null, null)) {
                     nw = newpoly;
                     simpler = true;
                 }
@@ -847,8 +873,7 @@ public class Box extends Region {
      * does not have the Box's inside as its inside, anticlockwise. In a SkyFrame the inside is the
      * side holding the transformed centre of the Box; in any other Frame it is the bounded side.
      *
-     * @throws AstException with status {@code AST__OBJIN} if neither order has the Box's inside as
-     *     its inside, where C goes on to use the Polygon pointer it has annulled
+     * @return the Polygon, or null if neither order has the Box's inside as its inside
      */
     private static Polygon polygonOf(Box box, Mapping map, Frame frm, Region unc) {
         box.cache();
@@ -893,11 +918,7 @@ public class Box extends Region {
                 return newpoly;
             }
         }
-        throw Ast.err(
-                AstException.AST__OBJIN,
-                "astSimplify(" + box.astClass() + "): The corners of the " + box.astClass() + ", transformed into "
-                        + "its current Frame, make no Polygon whose inside is the " + box.astClass()
-                        + "'s inside, in either order.");
+        return null;
     }
 
     /**
@@ -1018,7 +1039,7 @@ public class Box extends Region {
             blbnd[ic] = nLow > 0 ? sumLow / nLow : lb;
             bubnd[ic] = nUp > 0 ? sumUp / nUp : ub;
         }
-        return new Box(unc, 1, blbnd, bubnd, unc);
+        return internal(unc, 1, blbnd, bubnd, unc);
     }
 
     /** C's {@code MapMerge} (box.c): {@link RegionMerge#mapMerge} with {@link RegionMerge#mergeBox}. */

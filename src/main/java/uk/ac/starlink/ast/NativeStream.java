@@ -7,7 +7,6 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * A Channel's reader: one Object at a time from a source of data items, as channel.c {@code
@@ -44,6 +43,13 @@ import java.util.Locale;
  */
 final class NativeStream {
 
+    /**
+     * The deepest an Object may be nested inside others in the data read (Rust's {@code
+     * MAX_NATIVE_NESTING}): an Object nested deeper fails to read with {@code AST__LDERR}, rather
+     * than overflowing the stack of this recursive reader and of the loaders. C has no such limit.
+     */
+    static final int MAX_NATIVE_NESTING = 130;
+
     /** Gives the lines a Channel reads. */
     @FunctionalInterface
     interface LineSource {
@@ -70,10 +76,13 @@ final class NativeStream {
         int mark();
     }
 
-    /** Loads a nested Object that no loader read, as C loads every nested Object it reads. */
+    /**
+     * Loads a nested Object that no loader read, the value of item {@code key}, as C loads every
+     * nested Object it reads.
+     */
     @FunctionalInterface
     interface Loader {
-        void load(NativeNode node);
+        void load(NativeNode node, String key);
     }
 
     /**
@@ -230,8 +239,11 @@ final class NativeStream {
     /**
      * C's {@code Unquote}: removes the quotes of each quoted string, turning a doubled quote
      * within one into a single quote.
+     *
+     * @param s the text
+     * @throws AstException with status {@code AST__UNMQT} if a quoted string is not closed
      */
-    static String unquote(String s) {
+    private String unquote(String s) {
         StringBuilder out = new StringBuilder(s.length());
         boolean quoted = false;
         int i = 0;
@@ -248,6 +260,9 @@ final class NativeStream {
                 quoted = false;
             }
             i++;
+        }
+        if (quoted) {
+            throw error(AstException.AST__UNMQT, "Unmatched quotes in input data: " + out + ".");
         }
         return out.toString();
     }
@@ -429,6 +444,9 @@ final class NativeStream {
     /** How far C has read while the Object being read, and those nested in it, are loaded. */
     private NativeNode.Progress progress;
 
+    /** How many Objects enclose the one being read. */
+    private int depth;
+
     /** A reader of the data items {@code data} gives, for the Channel class {@code cls}. */
     NativeStream(DataSource data, String cls, boolean strict, int reportLevel) {
         this.data = data;
@@ -494,10 +512,11 @@ final class NativeStream {
     private Failure reportEvents(NativeNode node, List<Event> events, Loader loader) {
         for (Event event : events) {
             if (event.item >= 0) {
-                NativeNode child = node.items.get(event.item).value.object;
+                NativeNode.Item item = node.items.get(event.item);
+                NativeNode child = item.value.object;
                 if (!child.accessed.get()) {
                     try {
-                        loader.load(child);
+                        loader.load(child, item.key);
                     } catch (AstException e) {
                         return new Failure(e, data.mark());
                     }
@@ -560,11 +579,13 @@ final class NativeStream {
                 int[] m = matchNameEquals(line);
                 if (m != null) {
                     String key = line.substring(0, m[0]);
-                    String name = key.toLowerCase(Locale.ROOT);
+                    String name = CScan.toLower(key);
                     String value = line.substring(m[1]);
-                    return value.isEmpty()
-                            ? new Datum(name, null, key, null, comment)
-                            : new Datum(name, unquote(value), key, NativeReader.parseScalarValue(value), comment);
+                    if (value.isEmpty()) {
+                        return new Datum(name, null, key, null, comment);
+                    }
+                    String text = unquote(value);
+                    return new Datum(name, text, key, NativeReader.parseScalarValue(value), comment);
                 }
             }
             String begin = matchKeyword(line, "begin");
@@ -586,7 +607,8 @@ final class NativeStream {
 
     /**
      * C's {@code Read}: the next Object, or null at the end of the data. {@code top} is whether it
-     * is a top-level Object, before which other data are skipped when {@code skip} is set.
+     * is a top-level Object, before which other data are skipped when {@code skip} is set. An
+     * Object nested more than {@link #MAX_NATIVE_NESTING} deep is refused with {@code AST__LDERR}.
      */
     ReadObject read(boolean top, boolean skip) throws IOException {
         Datum datum = data.next(top && skip, new ArrayList<>());
@@ -601,13 +623,22 @@ final class NativeStream {
             // channel.c:2605
             throw error(AstException.AST__BADIN, "Missing \"Begin\" when expecting an Object.");
         }
-        String objClass = datum.val;
+        // A Begin item whose value is an Object has no class name. C passes the missing name to
+        // astGetLoader, whose strcmp crashes; the class is taken to be "", which no loader has, as
+        // the Rust port takes it.
+        String objClass = datum.val == null ? "" : datum.val;
         List<String> chain = classChain(objClass);
         if (chain == null) {
             // loader.c:202, through astGetLoader at channel.c:2618.
             throw Ast.err(
                     AstException.AST__OCLUK,
                     "astGetLoader: Object of unknown class \"" + objClass + "\" cannot be loaded.");
+        }
+        if (depth >= MAX_NATIVE_NESTING) {
+            // A limit C's reader does not have.
+            throw error(
+                    AstException.AST__LDERR,
+                    "Objects nested more than " + MAX_NATIVE_NESTING + " deep cannot be read.");
         }
         NativeNode node = new NativeNode(objClass, datum.comment);
         node.channelClass = cls;
@@ -616,6 +647,7 @@ final class NativeStream {
             progress = new NativeNode.Progress();
         }
         node.progress = progress;
+        depth++;
         try {
             return new ReadObject(node, readClasses(node, objClass, chain));
         } catch (AstException e) {
@@ -624,6 +656,8 @@ final class NativeStream {
                 throw Ast.withContext(e, "Error while reading a " + objClass + " from a " + cls + ".");
             }
             throw e;
+        } finally {
+            depth--;
         }
     }
 
@@ -660,13 +694,15 @@ final class NativeStream {
                         throw error(
                                 AstException.AST__EOCHN, "Unexpected end of input (missing end of " + objClass + ").");
                     }
-                    if ("isa".equals(datum.name)) {
+                    // An item called IsA or End whose value is an Object is read as the item it is:
+                    // C takes it for the keyword and passes its missing class name to strcmp.
+                    if ("isa".equals(datum.name) && datum.val != null) {
                         node.writeIsA(datum.val, datum.comment);
                         valuesOk = datum.val.equals(want);
                         valuesClass = datum.val;
                         break;
                     }
-                    if ("end".equals(datum.name)) {
+                    if ("end".equals(datum.name) && datum.val != null) {
                         endOfObject = true;
                         if (!datum.val.equals(objClass)) {
                             // channel.c:2871
@@ -721,7 +757,12 @@ final class NativeStream {
             events.add(Event.clear(values, data.mark()));
         }
         if (!endOfObject) {
-            // channel.c:2663
+            // C's Read checks for the End once the class loaders have run (channel.c:2663), so an
+            // error a loader raises from what was read comes first. A class this library cannot
+            // load raises none here.
+            if (ObjectRegistry.isRegistered(objClass)) {
+                ObjectRegistry.load(node);
+            }
             throw error(AstException.AST__BADIN, "Unexpected end of input (missing end of " + objClass + ").");
         }
         return events;

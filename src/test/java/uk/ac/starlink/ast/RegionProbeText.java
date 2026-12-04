@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.function.Executable;
 import uk.ac.starlink.ast.testsupport.ProbeOutput;
 
@@ -20,6 +21,9 @@ final class RegionProbeText {
     /** The cases of {@code region_null_interval_pointlist_probe}. */
     static final Map<String, String> PROBE = ProbeOutput.load("region_null_interval_pointlist_probe");
 
+    /** A word {@code -nan}, with the space or tab before it, if any, as group 1. */
+    private static final Pattern SIGNED_NAN = Pattern.compile("(^|[ \t\"])-nan(?=[ \t\"]|$)", Pattern.MULTILINE);
+
     private RegionProbeText() {}
 
     /**
@@ -34,10 +38,18 @@ final class RegionProbeText {
     /**
      * Checks a case of {@code probe}: {@code actual} must be C's text for {@code name}, less the
      * line C's error system writes naming the probe's own source line ({@code !! AST: Error in
-     * routine ...}).
+     * routine ...}), whatever the sign of a NaN in either ({@link #unsignedNan}).
      */
     static void check(Map<String, String> probe, String name, String actual) {
-        assertEquals(want(probe, name), actual, name);
+        assertEquals(unsignedNan(want(probe, name)), unsignedNan(actual), name);
+    }
+
+    /**
+     * Checks that {@code actual} is {@code want}, a text made from C's probe output or a text Java
+     * is pinned to give, whatever the sign of a NaN in either ({@link #unsignedNan}).
+     */
+    static void checkText(String want, String actual, String name) {
+        assertEquals(unsignedNan(want), unsignedNan(actual), name);
     }
 
     /**
@@ -51,11 +63,12 @@ final class RegionProbeText {
 
     /**
      * Checks that {@code actual} is {@code want}, except that a word of each line that reads as a
-     * number in both texts need only be within {@code tol} of {@code want}'s.
+     * number in both texts need only be within {@code tol} of {@code want}'s, and the sign of a NaN
+     * is not compared ({@link #unsignedNan}).
      */
     static void checkCloseText(String want, String actual, double tol, String name) {
-        String[] wantLines = want.split("\n", -1);
-        String[] gotLines = actual.split("\n", -1);
+        String[] wantLines = unsignedNan(want).split("\n", -1);
+        String[] gotLines = unsignedNan(actual).split("\n", -1);
         assertEquals(wantLines.length, gotLines.length, name + ": number of lines\n" + actual);
         for (int i = 0; i < wantLines.length; i++) {
             String[] w = wantLines[i].split("[ \t]", -1);
@@ -73,6 +86,19 @@ final class RegionProbeText {
         }
     }
 
+    /**
+     * The text with each word {@code -nan} (between spaces, tabs, line ends and the double quotes
+     * an error message puts round a value it read) written {@code nan}, so that the sign of a NaN
+     * is not compared. IEEE 754 leaves the sign of the NaN an
+     * invalid operation gives, such as infinity less infinity, to the platform: x86-64 sets it and
+     * AArch64 clears it. C's {@code printf}, and {@link CFormat} as it does, write the sign, so the
+     * same arithmetic is written {@code -nan} on x86-64 and {@code nan} on AArch64, in C's probe
+     * output and in the text made here alike. No other word is changed.
+     */
+    static String unsignedNan(String text) {
+        return SIGNED_NAN.matcher(text).replaceAll("$1nan");
+    }
+
     /** The word as a number, or null if it is not one. */
     private static Double number(String word) {
         if (word.isEmpty() || !Character.isDigit(word.charAt(word.length() - 1))) {
@@ -85,13 +111,17 @@ final class RegionProbeText {
         }
     }
 
-    /** C's text for a case, less the lines naming the probe's source line. */
+    /**
+     * C's text for a case, less the lines naming the probe's source line: the first line of an
+     * error report ({@code !! AST: Error in routine ...}), or the same line within one when a call
+     * reports a second error ({@code !  AST: Error in routine ...}).
+     */
     private static String want(Map<String, String> probe, String name) {
         String want = probe.get(name);
         assertNotNull(want, "no probe case " + name);
         StringBuilder sb = new StringBuilder();
         for (String line : want.split("\n", -1)) {
-            if (!line.isEmpty() && !line.startsWith("!! ")) {
+            if (!line.isEmpty() && !line.startsWith("!! ") && !line.startsWith("!  AST: Error in routine ")) {
                 sb.append(line).append('\n');
             }
         }

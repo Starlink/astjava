@@ -16,7 +16,7 @@
  * Each case starts with a line "== <name>"; error reports, which the error
  * module writes to standard error, are merged in order (stdout unbuffered).
  * The probe is built from the repository root against two builds of the C
- * library at 3d3f255f on macOS AArch64 (Apple clang 21), made with
+ * library at 51123135 on macOS AArch64 (Apple clang 21), made with
  *   cmake -S reference/starlink-ast -B <build> -DCMAKE_BUILD_TYPE=Release
  *         -DBUILD_TESTING=OFF [-DCMAKE_C_FLAGS=-ffp-contract=off]
  * The first, with the compiler's default flags, contracts a*b+c into a
@@ -759,3 +759,11 @@ int main( void ) {
    astEnd;
    return 0;
 }
+
+/* The recipe tools/probes.sh reads:
+ * probes.sh cflags: -std=c11
+ * probes.sh source: path
+ * probes.sh stderr: merged
+ * probes.sh output: chebymap_probe.json build-ast-o3
+ * probes.sh output: chebymap_probe_nocontract.json build-ast-nofma
+ */

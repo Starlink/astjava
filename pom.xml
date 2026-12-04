@@ -39,6 +39,13 @@
     <checkstyle-plugin.version>3.6.0</checkstyle-plugin.version>
     <pmd.version>7.29.0</pmd.version>
     <pmd-plugin.version>3.28.0</pmd-plugin.version>
+
+    <!-- The heap of the forked test JVM, whatever JVM runs the tests (-Djvm=...) and whatever its
+         default heap: the fuzz replay writes back a FrameSet of three Frames of 65536 axes, whose
+         description needs about 0.9 GB under G1 and more than 1 GB under the parallel collector,
+         Java 8's default, on which FuzzRegressionTest skips it. 2 GB is the Rust port's fuzzing
+         bound. -DargLine=... replaces it. -->
+    <argLine>-Xmx2g</argLine>
   </properties>
 
   <dependencies>

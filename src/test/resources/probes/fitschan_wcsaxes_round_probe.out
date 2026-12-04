@@ -1,12 +1,14 @@
 == 0
 !  AST: Error in routine run at line 46 in file fitschan_wcsaxes_round_probe.c.
-!  astInitMatrixMap(MatrixMap): NULL matrix supplied.
-status 233933490
+!  astRead(FitsChan): The FITS keyword WCSAXES  has an invalid value (0) - it should be an integer between 1 and 999.
+status 233933266
 == 0.49999999999999994
 !  AST: Error in routine run at line 46 in file fitschan_wcsaxes_round_probe.c.
-!  astInitMatrixMap(MatrixMap): NULL matrix supplied.
-status 233933490
+!  astRead(FitsChan): The FITS keyword WCSAXES  has an invalid value (0.5) - it should be an integer between 1 and 999.
+status 233933266
 == 0.5
-read FrameSet 1 1
+!  AST: Error in routine run at line 46 in file fitschan_wcsaxes_round_probe.c.
+!  astRead(FitsChan): The FITS keyword WCSAXES  has an invalid value (0.5) - it should be an integer between 1 and 999.
+status 233933266
 == 1
 read FrameSet 1 1

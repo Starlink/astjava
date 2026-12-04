@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -348,5 +350,81 @@ class CmpFrameTest {
             assertEquals(b2[0][axis + 1], b1[0][axis], 1.0e-10, "sky axis " + (axis + 1));
             assertEquals(b2[1][axis + 1], b1[1][axis], 1.0e-10, "sky axis " + (axis + 1));
         }
+    }
+
+    // ---- testcmpframe.c check_match_no_axes and check_region_components_equal ----
+
+    private static Frame frame1(String domain) {
+        Frame f = new Frame(1);
+        if (!domain.isEmpty()) {
+            f.setDomain(domain);
+        }
+        return f;
+    }
+
+    /**
+     * testcmpframe.c {@code check_match_no_axes} (Rust {@code match_with_a_selection_of_no_axes}):
+     * a 1-D Frame matched against a CmpFrame holding a CmpFrame gives the inner CmpFrame no axes
+     * in one of the selections tried; there is no conversion either way. A 1-D Frame of Domain A
+     * converts to the first axis, the others bad, as {@code probes/frame_checks_probe.c} shows.
+     */
+    @Test
+    void matchWithASelectionOfNoAxes() {
+        Frame one = frame1("");
+        CmpFrame nested = new CmpFrame(new CmpFrame(frame1("A"), frame1("B")), frame1("C"));
+        assertNull(one.convert(nested, ""));
+        assertNull(nested.convert(one, ""));
+
+        FrameSet fs = frame1("A").convert(nested, "");
+        assertNotNull(fs);
+        assertArrayEquals(new double[] {5.0, BAD, BAD}, fs.tranN(1, 1, new double[] {5.0}, true, 3));
+    }
+
+    private static Box pixelBox(double lo, double hi) {
+        return new Box(frame1("PIXEL"), 1, new double[] {lo}, new double[] {hi}, null);
+    }
+
+    /**
+     * testcmpframe.c {@code check_region_components_equal} (Rust {@code
+     * region_components_compare_by_component}): CmpFrames of Regions compare equal to one built
+     * from the same components, to a copy and to their dump read back, and unequal to one whose
+     * Region differs or whose components are swapped; CmpFrames of plain Frames still compare by
+     * conversion.
+     */
+    @Test
+    void regionComponentsCompareByComponent() {
+        Box ba = pixelBox(70.0, 120.0);
+        Box bb = pixelBox(750.0, 1200.0);
+        Box bc = pixelBox(750.0, 1300.0);
+        CmpFrame cf1 = new CmpFrame(ba, bb);
+        CmpFrame cf2 = new CmpFrame(ba, bb);
+        CmpFrame cf3 = new CmpFrame(ba, bc);
+        AstObject copy = cf1.copy();
+        AstObject reread = ChannelText.read(ChannelText.dump(cf1));
+        assertTrue(cf1.astEqual(cf2), "19");
+        assertTrue(cf1.astEqual(copy), "20");
+        assertTrue(cf1.astEqual(reread), "21");
+        assertFalse(cf1.astEqual(cf3), "22");
+        assertFalse(cf1.astEqual(new CmpFrame(bb, ba)), "23");
+        Frame fa = frame1("PIXEL");
+        Frame fb = frame1("PIXEL");
+        assertTrue(new CmpFrame(fa, fb).astEqual(new CmpFrame(fa, fb)), "24");
+    }
+
+    /**
+     * Rust {@code a_frameset_maps_through_a_cmpframe_holding_a_region}: a CmpFrame holding a
+     * Region is the Mapping between that Frame and itself, so positions outside the Region are bad
+     * on its axes, and a Title set through the FrameSet keeps it ({@code
+     * probes/frame_checks_probe.c}).
+     */
+    @Test
+    void aFrameSetMapsThroughACmpFrameHoldingARegion() {
+        CmpFrame cf = new CmpFrame(pixelBox(70.0, 120.0), frame1("PIXEL"));
+        FrameSet fs = new FrameSet(cf);
+        double[][] out = fs.tran2(2, new double[] {100.0, 130.0}, new double[] {5.0, 5.0}, true);
+        assertArrayEquals(new double[] {100.0, BAD}, out[0]);
+        assertArrayEquals(new double[] {5.0, 5.0}, out[1]);
+        fs.setTitle("x");
+        assertEquals("x", fs.getTitle());
     }
 }

@@ -2,8 +2,8 @@
  * an inverted copy of it does to the Invert attributes of the two PolyMaps,
  * which the CmpMap shares, in the pinned C library (polymap.c MapMerge sets
  * the Invert attribute of the PolyMap it nominates to the value the list
- * applies it with, and of the neighbour it compares; it sets back the
- * neighbour's and, unless the pair cancels, the nominee's).
+ * applies it with, and of the neighbour it compares, and sets both back
+ * with astSetInvert, so an attribute that was unset is left set).
  *
  * The PolyMap has one input and one output: forward 1.0*x*x + 3.0*x, inverse
  * 0.5*x. For each case the probe writes the class of the simplified Mapping
@@ -11,7 +11,7 @@
  * the PolyMap and of its copy and whether each is set.
  *
  * Each case starts with a line "== <name>".
- * Built against the C library at 3d3f255f with its static libraries:
+ * Built against the C library at 51123135 with its static libraries:
  *   cc -std=c11 -I<build> -o polymap_cancel_probe polymap_cancel_probe.c
  *      <build>/libast.a <build>/libast_pal.a <build>/libast_err.a
  *      <build>/libast_grf3d.a <build>/libast_grf_2.0.a
@@ -58,3 +58,10 @@ int main( void ) {
    cancel( "inverted_series", 1 );
    return 0;
 }
+
+/* The recipe tools/probes.sh reads:
+ * probes.sh cflags: -std=c11
+ * probes.sh source: path
+ * probes.sh stderr: merged
+ * probes.sh output: polymap_cancel_probe.out build-ast-nofma
+ */

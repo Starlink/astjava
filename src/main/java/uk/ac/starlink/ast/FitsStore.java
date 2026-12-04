@@ -1,7 +1,6 @@
 package uk.ac.starlink.ast;
 
 import java.util.Arrays;
-import java.util.Locale;
 
 /**
  * The FITS-WCS keyword values of one axis description, extracted from a header in a structured
@@ -415,7 +414,7 @@ final class FitsStore {
         int latAxis = -1;
         for (int i = 0; i < ctype.length; i++) {
             if (ctype[i] != null) {
-                String upper = ctype[i].toUpperCase(Locale.ROOT);
+                String upper = FitsCard.upperAscii(ctype[i]);
                 if (isLongitudeCtype(upper)) {
                     lonAxis = i;
                 } else if (isLatitudeCtype(upper)) {
@@ -623,7 +622,7 @@ final class FitsStore {
      * {@code AWAV} or {@code BETA}, in any case.
      */
     static boolean isSpectralCtype(String ctype) {
-        String ct = FitsCard.trim(ctype).toUpperCase(Locale.ROOT);
+        String ct = FitsCard.upperAscii(FitsCard.trim(ctype));
         String prefix = ct.length() >= 4 ? ct.substring(0, 4) : ct;
         // MODERN-JAVA(21): switch expression
         switch (prefix) {

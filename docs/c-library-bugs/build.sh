@@ -4,6 +4,10 @@
 # directory BUILD (a CMake build tree holding ast.h, libast and the static
 # libast_err and libast_grf* archives), writing the programs to OUTDIR
 # (default: the current directory).  CC overrides the compiler (clang).
+# SANITIZE overrides the sanitiser options; SANITIZE= (empty) builds without
+# them, for timing: the AddressSanitizer runtime replaces malloc and free for
+# the whole program, the library included, which makes AST several times
+# slower.
 #
 # The sanitizers see inside the library only when AST itself was built with
 # them: cmake -DCMAKE_BUILD_TYPE=Debug -DAST_ENABLE_SANITIZERS=ON.
@@ -37,7 +41,7 @@ for src in "$here"/*.c; do
     # $whole is split into words on purpose.
     # shellcheck disable=SC2086
     "${CC:-clang}" -std=gnu11 -g -O0 -fno-omit-frame-pointer \
-        -fsanitize=address,undefined -Wall \
+        ${SANITIZE-"-fsanitize=address,undefined"} -Wall \
         -I"$build" -o "$out/$name" "$src" \
         -L"$build" -last $whole -Wl,-rpath,"$build" -lm
     echo "built $out/$name"

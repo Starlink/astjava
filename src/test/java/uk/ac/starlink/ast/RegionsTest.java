@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.CValues;
@@ -1626,5 +1627,65 @@ class RegionsTest {
         assertEquals(DUMP_PROBE.get("pointlist"), "Closed " + pl.getI("Closed") + "\n" + show(pl));
         pl.set("Negated=1,Closed=1");
         assertEquals(DUMP_PROBE.get("pointlist_negated"), "Closed " + pl.getI("Closed") + "\n" + show(pl));
+    }
+
+    /**
+     * region.c {@code Equal} is the one equality of a Region, whether the Region is compared as a
+     * Frame or as a Mapping (Rust {@code a_region_compares_as_a_frame_as_it_does_as_a_mapping}):
+     * equal Boxes compare equal, Boxes of different extents do not, and a Box is not equal to a
+     * plain Frame.
+     */
+    @Test
+    void aRegionComparesAsAFrameAsItDoesAsAMapping() {
+        Box b1 = pixelBox(120.0);
+        Box b2 = pixelBox(120.0);
+        Box b3 = pixelBox(130.0);
+        assertTrue(b1.astEqual(b2));
+        assertFalse(b1.astEqual(b3));
+        assertFalse(b2.astEqual(b3));
+        Frame frame = new Frame(1);
+        frame.setDomain("PIXEL");
+        assertFalse(b1.astEqual(frame));
+    }
+
+    /** The Box from 70 to {@code upper} in a 1-D Frame with Domain PIXEL. */
+    private static Box pixelBox(double upper) {
+        Frame frame = new Frame(1);
+        frame.setDomain("PIXEL");
+        return new Box(frame, 1, new double[] {70.0}, new double[] {upper}, null);
+    }
+
+    /**
+     * Picking axes of a Box gives a Box whose Frames carry the ActiveUnit flag C's {@code
+     * astPickAxes} sets on a picked Frame (Rust {@code
+     * picking_axes_of_a_box_sets_active_unit_as_c_does}). C's value is the {@code Frm2} of the XY
+     * Plot in C's {@code plot3d/expected/region_plot.dump}, which C's Plot3D makes by picking axes
+     * 1 and 2 of the Box in {@code plot3d/inputs/box3d.ast}; that dump was written by {@code
+     * astToString}, so the section is compared byte for byte.
+     */
+    @Test
+    void pickingAxesOfABoxSetsActiveUnitAsCDoes() {
+        Box box = (Box) ChannelText.read(Fixtures.read("plot3d/inputs/box3d.ast"));
+        Frame picked = box.pickAxes(2, new int[] {1, 2}, null);
+        assertInstanceOf(Box.class, picked);
+        String got = ChannelText.toCString(picked);
+        assertTrue(got.contains(" ActUnt = 0\n"), got);
+        String xy = dumpSection(Fixtures.read("plot3d/expected/region_plot.dump"), " PlotXY =", " End Plot");
+        assertEquals(dumpSection(xy, " Frm2 =", " End Box"), got);
+    }
+
+    /** The lines of {@code dump} after the line {@code start} through the first line {@code end} after it. */
+    private static String dumpSection(String dump, String start, String end) {
+        String[] lines = dump.split("\n", -1);
+        int from = Arrays.asList(lines).indexOf(start);
+        assertTrue(from >= 0, start + " not found");
+        StringBuilder out = new StringBuilder();
+        for (int i = from + 1; i < lines.length; i++) {
+            out.append(lines[i]).append('\n');
+            if (lines[i].equals(end)) {
+                return out.toString();
+            }
+        }
+        throw new AssertionError(end + " not found after " + start);
     }
 }

@@ -17,7 +17,9 @@ import static uk.ac.starlink.ast.RegionProbeText.tran;
 import static uk.ac.starlink.ast.RegionProbeText.tranValues;
 import static uk.ac.starlink.ast.RegionProbeText.unc;
 
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import uk.ac.starlink.ast.testsupport.ProbeOutput;
 
 /**
  * Translation of Rust {@code tests/test_pointlist.rs} (ancestor: C {@code
@@ -43,6 +45,9 @@ import org.junit.jupiter.api.Test;
 class PointListTest {
 
     private static final double BAD = AstObject.AST__BAD;
+
+    /** The cases of {@code probes/region_grid_probe.c}. */
+    private static final Map<String, String> GRID = ProbeOutput.load("region_grid_probe");
 
     /** A PointList of points given point by point. */
     private static PointList pointList(int naxes, Region unc, double[]... pts) {
@@ -341,10 +346,11 @@ class PointListTest {
     }
 
     @Test
-    void regPinsLooksAtAsManyOfItsPointsAsAreGiven() {
+    void regPinsLooksAtEachOfItsPoints() {
         PointList pl = pointList(2, null, new double[] {1, 2}, new double[] {3, 4}, new double[] {5, 6});
-        assertTrue(pl.regPins(rows(new double[] {1, 2}, new double[] {3, 4}), pointUnc(1e-6), null));
-        assertFalse(pl.regPins(rows(new double[] {1, 2}, new double[] {5, 6}), pointUnc(1e-6), null));
+        assertFalse(pl.regPins(rows(new double[] {1, 2}, new double[] {3, 4}), pointUnc(1e-6), null));
+        assertTrue(
+                pl.regPins(rows(new double[] {1, 2}, new double[] {3, 4}, new double[] {5, 6}), pointUnc(1e-6), null));
     }
 
     @Test
@@ -450,20 +456,19 @@ class PointListTest {
     @Test
     void overlapsMatchC() {
         check("pointlist_same", overlap(pl12(), pl12()));
-        check("pointlist_subset", overlap(pl12(), pointList(2, null, new double[] {1.0, 2.0})));
+        // The mesh of the second PointList is all on the boundary of the first, which is not all
+        // on the second's, and the mesh points off the boundary make a PointSet of no points.
+        check("pointlist_subset", error(() -> overlap(pl12(), pointList(2, null, new double[] {1.0, 2.0}))));
         check("pointlist_null", overlap(pl12(), new NullRegion(new Frame(2), null)));
         check("pointlist_in_box", overlap(pl12(), box2(0, 0, 5, 5)));
         check("pointlist_across_box", overlap(pl12(), box2(0, 0, 2, 3)));
         check("pointlist_beside_box", overlap(pl12(), box2(10, 10, 11, 11)));
         PointList dup = pointList(2, null, new double[] {1.0, 2.0}, new double[] {1.0, 2.0}, new double[] {3.0, 4.0});
-        // C gives 5 in both orders, the second through pointlist.c RegPins reading beyond its points.
         check("pointlist_duplicated_point", overlap(dup, pl12()));
     }
 
     @Test
     void regPinsWithMorePointsThanThePointListHasChecksEachOfItsPoints() {
-        // pointlist.c RegPins reads as many of this PointList's points as there are points
-        // given, beyond its own when there are more; this library checks each of its own.
         PointList pl = pointList(2, null, new double[] {1.0, 2.0});
         assertTrue(pl.regPins(rows(new double[] {1, 2}, new double[] {1, 2}), pointUnc(1e-6), null));
     }
@@ -492,5 +497,69 @@ class PointListTest {
         assertEquals(2, back.getListSize());
         assertTrue(back.pointInRegion(new double[] {3.0, 4.0}));
         assertFalse(back.pointInRegion(new double[] {0.0, 0.0}));
+    }
+
+    /**
+     * The grid of a PointList and the uncertainty it is left with, against {@code
+     * probes/region_grid_probe.c}, as C's {@code astGetRegionMesh} gives the grid: the grid's
+     * count and a 64-bit FNV-1a hash of its values' bytes, axis by axis, and the uncertainty's
+     * points.
+     */
+    private static String gridAndUnc(PointList pl) {
+        double[][] grid = pl.regGrid();
+        double[][] g = pl.normalPoints(grid, grid[0].length, true);
+        long h = 0xcbf29ce484222325L;
+        for (double[] axis : g) {
+            for (double v : axis) {
+                long b = Double.doubleToRawLongBits(v);
+                for (int k = 0; k < 8; k++) {
+                    h ^= (b >>> (8 * k)) & 0xff;
+                    h *= 0x100000001b3L;
+                }
+            }
+        }
+        String hex = String.format("%016x", h);
+        return "grid " + g[0].length + " " + hex + "\n" + "unc"
+                + points(pl.getUnc(true)).substring("points".length());
+    }
+
+    /**
+     * A grid point at the edge of the uncertainty: the first grid of the PointList (0, 0), (-99,
+     * -99) at MeshSize 10000 is 100 by 100 points at whole numbers, and its Box uncertainty, of
+     * half-width a little more than a whole number, is left with the whole number by the first
+     * transformation, which moves it to (-99, -99) and back. C tests the whole grid with the
+     * uncertainty as it was set, so the grid points at that distance from (0, 0), near the end of
+     * the grid, are inside it.
+     */
+    @Test
+    void gridWithAPointAtTheEdgeOfTheUncertaintyMatchesC() {
+        for (double w : new double[] {Math.nextUp(2.0), Math.nextUp(3.0)}) {
+            Box unc = new Box(new Frame(2), 0, new double[] {0.0, 0.0}, new double[] {w, w}, null);
+            PointList pl = pointList(2, unc, new double[] {0.0, 0.0}, new double[] {-99.0, -99.0});
+            pl.setMeshSize(10000);
+            check(GRID, "edge_" + (int) w, gridAndUnc(pl));
+        }
+    }
+
+    /**
+     * The grids of PointLists with the default uncertainty, which grow to about two million
+     * points, and the uncertainty each is left with, which the transformations change in the last
+     * bit as C's do.
+     */
+    @Test
+    void gridWithTheDefaultUncertaintyMatchesC() {
+        double[][][] lists = {
+            {{1.0, 1.0}, {2.0, 2.0}},
+            {{0.1, 0.3}, {0.7, 0.9}},
+            {{1000.0, -7.3}, {1001.0, -6.3}},
+            {{0.0, 0.0}, {1.0, 1.0}, {0.5, 0.5}},
+            {{3.3, 1.7}, {5.9, 2.2}}
+        };
+        String[] names = {"default_a", "default_b", "default_c", "default_d", "default_e"};
+        for (int i = 0; i < lists.length; i++) {
+            PointList pl = pointList(2, null, lists[i]);
+            pl.setMeshSize(200);
+            check(GRID, names[i], gridAndUnc(pl));
+        }
     }
 }

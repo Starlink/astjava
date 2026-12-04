@@ -125,9 +125,8 @@ final class AnalysePoly {
                 map3 = new MatrixMap(2, 2, MatrixMap.FULL, new double[] {a, b, c, d});
 
                 // w0 = 1*x0 + f'(x0, x1) and w1 = 1*x1 + g'(x0, x1), with f' = (d*f - b*g)/det
-                // and g' = -(c*f - a*g)/det. C sets the output index of the next group before
-                // testing whether a coefficient is used, past the end of its array after the
-                // last group; it is set here only for a group that is used.
+                // and g' = -(c*f - a*g)/det. The output index of a coefficient is set only for a
+                // coefficient that is used.
                 double[] coeffsNew = new double[4 * (2 * nhigh + 2)];
                 int pw = 0;
                 coeffsNew[pw] = 1.0;

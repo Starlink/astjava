@@ -477,7 +477,7 @@ final class FitsSpecTrans {
 
     /** C's {@code Ustrcmp( a, b ) == 0}: equal ignoring case, trailing spaces included. */
     private static boolean ustrEq(String a, String b) {
-        return a != null && a.equalsIgnoreCase(b);
+        return a != null && FitsCard.equalsIgnoreAsciiCase(a, b);
     }
 
     /** C's {@code strncmp( s + from, prefix, strlen( prefix ) ) == 0}. */
@@ -586,7 +586,7 @@ final class FitsSpecTrans {
          * whose cards with the keyword are then consumed.
          */
         private FitsCardValue.Got getValue2(String keyword, FitsCardValue.Want want, boolean report) {
-            String k = keyword.toUpperCase(Locale.ROOT);
+            String k = FitsCard.upperAscii(keyword);
             FitsCard t = cards.findTranslation(k);
             if (t != null) {
                 FitsCardValue.Got g = FitsCardValue.cnvType(t.value, want, 10, k);
@@ -706,6 +706,12 @@ final class FitsSpecTrans {
             lontype = null;
             lattype = null;
             celestialAxes(s);
+            // The projection translations change the CTYPE values of both celestial axes and use
+            // other keywords of both, so without a longitude and a latitude axis there is no
+            // projection to translate.
+            if (axlon == -1 || axlat == -1) {
+                prj = "";
+            }
             if (s == ' ') {
                 // RADECSYS and LONGPOLE are read under every encoding, and translated only for
                 // FITS-PC and FITS-IRAF (fitschan.c:31656-31675).
@@ -761,11 +767,8 @@ final class FitsSpecTrans {
          * frame the VELO-xxx keyword names, and ZSOURCE.
          *
          * <p>The spectral axis is the one of the first three that is not celestial (axis 2 when
-         * there are no celestial axes). C reads the reference frequency of the radio velocity
-         * from a variable it sets only when that axis has a CTYPE of FREQ and a CRVAL; otherwise
-         * the variable is not initialised, which here is 0, the value C's recorded outputs of the
-         * {@code class-spec} and {@code class-spec-hel} wcsconv fixtures, whose one axis is not
-         * axis 2, encode.
+         * there are no celestial axes). The reference frequency of the radio velocity is that
+         * axis's frequency when it has a CTYPE of FREQ and a CRVAL, and otherwise zero.
          *
          * @throws AstException with status {@code AST__BDFTS} if there is neither RESTFRQ nor
          *     RESTFREQ, if the spectral CTYPE is not FREQ, or if its CRVAL is absent
@@ -791,8 +794,7 @@ final class FitsSpecTrans {
                 axspec = 1;
             }
 
-            // A FREQ axis, whose CRVAL is made the frequency. C leaves crval unset when this does
-            // not set it; see the method description.
+            // A FREQ axis, whose CRVAL is made the frequency; the frequency is zero without one.
             double crval = 0.0;
             String ctypeKey = key("CTYPE", axspec + 1, ' ');
             String cval = getString2(ctypeKey);
@@ -946,9 +948,11 @@ final class FitsSpecTrans {
         }
 
         /**
-         * A zero CDELT becomes 1.0E-6 times the CDELT, which is still zero, and so 1.0, so that the
-         * matrix stays invertible (fitschan.c:31678-31716). The comment in C says 1.0E-6 of the
-         * CRVAL, but the code uses the CDELT.
+         * A zero CDELT becomes 1.0E-6 of the axis's CRVAL, or 1.0 if CRVAL is zero, absent, bad or
+         * not finite, so that the matrix stays invertible: C's "Zero CDELT values" of {@code
+         * SpecTrans}. An axis with no CDELT, or one whose value is not a number, is left alone. A
+         * CRVAL that is not wholly a number does not convert, as {@code CnvType}'s prologue says;
+         * C leaves the number its {@code sscanf} read from the start of the text.
          */
         private void zeroCdelt(char s) {
             FitsCardList.KeyFields kf = src.keyFields(versioned("CDELT%d", s), 1);
@@ -956,11 +960,10 @@ final class FitsSpecTrans {
                 return;
             }
             for (int j = 0; j < kf.hi[0]; j++) {
-                // An absent CDELT leaves C's value from the row before, which is not zero (or, for
-                // the first row, uninitialised).
                 Double cdeltj = getFloat2(key("CDELT", j + 1, s), false);
                 if (cdeltj != null && cdeltj == 0.0) {
-                    double dval = getFloat2(key("CDELT", j + 1, s), true);
+                    Double crval = getFloat2(key("CRVAL", j + 1, s), false);
+                    double dval = crval == null || crval == AstObject.AST__BAD || !Double.isFinite(crval) ? 0.0 : crval;
                     double fixed = 1.0E-6 * dval;
                     if (fixed == 0.0) {
                         fixed = 1.0;
@@ -1484,7 +1487,7 @@ final class FitsSpecTrans {
             FitsCardValue.Got naxis = getValue(src, key("NAXIS", axlon + 1, ' '), FitsCardValue.Want.INT, false);
             int dim = naxis == null ? 0 : (int) naxis.i;
             if (cdelti != 0.0) {
-                double offset = 0.5 * (dim + 1);
+                double offset = 0.5 * (dim + 1.0);
                 double dval = offset + AST__DR2D * Pal.drange(AST__DD2R * (crpix - offset) * cdelti) / cdelti;
                 setFloat(key("CRPIX", axlon + 1, ' '), dval, commentOf(key("CRPIX", axlon + 1, ' ')));
             }

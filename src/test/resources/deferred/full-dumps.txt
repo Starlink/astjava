@@ -1,3 +1,5 @@
 # Native fixtures whose Full = 1 dump differs from C's:
 # <path relative to ast_tester/fixtures> | <reason>
 # Rewritten by FixtureFullDumpOracleTest with -Dast.writeDeferred=true.
+programs/testmocchan/backcompat_json.ast | needs MocChan
+programs/testmocchan/backcompat_string.ast | needs MocChan

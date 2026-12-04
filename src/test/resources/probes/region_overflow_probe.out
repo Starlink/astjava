@@ -1,0 +1,133 @@
+== box_make
+bounds -1.6999999999999999e+308 -1.6999999999999999e+308 1.6999999999999999e+308 1.6999999999999999e+308
+== box_unc
+unc Box 0
+bounds nan nan nan nan
+== box_overlap_unit
+overlap 3
+== box_unit_overlap
+overlap 2
+== box_overlap_self
+overlap 5
+== box_mapped
+class Box
+bounds -inf -inf nan nan
+== box_simplify
+class Box
+bounds -1.6999999999999999e+308 -1.6999999999999999e+308 1.6999999999999999e+308 1.6999999999999999e+308
+== box0_make
+bounds -1.6999999999999999e+308 -1.6999999999999999e+308 1.6999999999999999e+308 1.6999999999999999e+308
+== box0_unc
+unc Box 0
+bounds nan nan nan nan
+== box0_overlap_unit
+overlap 3
+== box0_unit_overlap
+overlap 2
+== box0_overlap_self
+overlap 5
+== box0_mapped
+class Box
+bounds -inf -inf nan nan
+== box0_simplify
+class Box
+bounds -1.6999999999999999e+308 -1.6999999999999999e+308 1.6999999999999999e+308 1.6999999999999999e+308
+== interval_make
+bounds -1.6999999999999999e+308 -1.6999999999999999e+308 1.6999999999999999e+308 1.6999999999999999e+308
+== interval_unc
+unc Box 0
+bounds nan nan nan nan
+== interval_overlap_unit
+overlap 3
+== interval_unit_overlap
+overlap 2
+== interval_overlap_self
+overlap 5
+== interval_mapped
+class Box
+bounds -inf -inf nan nan
+== interval_simplify
+class Box
+bounds -1.6999999999999999e+308 -1.6999999999999999e+308 1.6999999999999999e+308 1.6999999999999999e+308
+== pointlist_make
+bounds -1.6999999999999999e+308 -1.6999999999999999e+308 inf inf
+== pointlist_unc
+unc Box 0
+bounds nan nan nan nan
+== pointlist_overlap_unit
+overlap 1
+== pointlist_unit_overlap
+overlap 1
+== pointlist_overlap_self
+overlap 5
+== pointlist_mapped
+class PointList
+bounds -inf -inf nan nan
+== pointlist_simplify
+class PointList
+bounds -1.6999999999999999e+308 -1.6999999999999999e+308 inf inf
+== polygon_make
+bounds -1.6999999999999999e+308 -inf 1.6999999999999999e+308 1.6999999999999999e+308
+== polygon_unc
+unc Box 0
+bounds nan nan nan nan
+== polygon_overlap_unit
+overlap 1
+== polygon_unit_overlap
+overlap 1
+== polygon_overlap_self
+overlap 5
+== polygon_mapped
+class Polygon
+bounds -inf -inf nan nan
+== polygon_simplify
+class Polygon
+bounds -1.6999999999999999e+308 -inf 1.6999999999999999e+308 1.6999999999999999e+308
+== ellipse_make
+bounds 1.7976931348623157e+308 1.7976931348623157e+308 -1.7976931348623157e+308 -1.7976931348623157e+308
+== ellipse_unc
+unc Box 0
+bounds nan nan nan nan
+== ellipse_overlap_unit
+overlap 1
+== ellipse_unit_overlap
+overlap 1
+== ellipse_overlap_self
+overlap 5
+== ellipse_mapped
+class Ellipse
+bounds nan nan nan nan
+== ellipse_simplify
+class Ellipse
+bounds 1.7976931348623157e+308 1.7976931348623157e+308 -1.7976931348623157e+308 -1.7976931348623157e+308
+== prism_make
+bounds -1.6999999999999999e+308 -1.6999999999999999e+308 -1.6999999999999999e+308 1.6999999999999999e+308 1.6999999999999999e+308 1.6999999999999999e+308
+== prism_unc
+unc Prism 0
+bounds nan nan nan nan nan nan
+== prism_overlap_unit
+overlap 3
+== prism_unit_overlap
+overlap 2
+== prism_overlap_self
+overlap 5
+== prism_simplify
+class Box
+bounds -1.6999999999999999e+308 -1.6999999999999999e+308 -1.6999999999999999e+308 1.6999999999999999e+308 1.6999999999999999e+308 1.6999999999999999e+308
+== zoomed_make
+bounds -inf -inf nan nan
+== zoomed_unc
+unc Box 0
+bounds -1e+303 -1e+303 1e+303 1e+303
+== zoomed_overlap_unit
+overlap 3
+== zoomed_unit_overlap
+overlap 2
+== zoomed_overlap_self
+overlap 5
+== zoomed_mapped
+class Box
+bounds -inf -inf nan nan
+== zoomed_simplify
+class Box
+bounds -inf -inf nan nan

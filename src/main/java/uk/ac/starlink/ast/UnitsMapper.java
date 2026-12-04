@@ -184,8 +184,8 @@ final class UnitsMapper {
             throw context(e, "astUnitMapper: Error parsing axis label '" + inLab + "'.");
         }
         if (labtree == null) {
-            // C goes on to dereference the missing tree of a blank label; no label results.
-            return new Units.LabelledMapping(result, null);
+            // A blank label has no tree, and nothing in it to change.
+            return new Units.LabelledMapping(result, inLab);
         }
         Node totlabtree = UnitsConcat.concatTree(labtree, testtree);
         UnitsSimplify.simplifyTree(totlabtree, true);

@@ -585,6 +585,21 @@ class ChannelTest {
         assertEquals("The value \"bogus = 3\" was not recognised as valid input.", w.mapGet0C("Warning_1"));
     }
 
+    /**
+     * C lower-cases an item's name with {@code tolower} in the C locale (channel.c GetNextData),
+     * which changes only ASCII letters: a Kelvin sign and an É stay as they are, as C at
+     * {@code 51123135} reports them for this dump.
+     */
+    @Test
+    void anItemNameIsLowerCasedInAsciiOnly() throws IOException {
+        String text = ChannelText.dump(twoKeys()).replace(" End KeyMap", "    KXÉ = 3\n End KeyMap");
+        Channel ch = ChannelText.reader(text);
+        ch.read();
+        KeyMap w = ch.warnings();
+        assertNotNull(w);
+        assertEquals("The value \"KxÉ = 3\" was not recognised as valid input.", w.mapGet0C("Warning_1"));
+    }
+
     @Test
     void anUnrecognisedItemIsAnErrorWhenStrict() {
         // channel.c:486: with Strict set, astAddWarning reports AST__BADIN instead.

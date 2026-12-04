@@ -427,8 +427,7 @@ class UnitNormMapTest {
 
     /**
      * A description with no inputs is refused with C's message, and one without one more output
-     * than inputs is refused too: the pinned C stores two inputs and four outputs, and its forward
-     * transformation then leaves the third output unwritten.
+     * than inputs is refused too, as C refuses it.
      */
     @Test
     void loadingRefusesBadCounts() {
@@ -442,6 +441,9 @@ class UnitNormMapTest {
                 () -> ChannelText.read(
                         text.replace("    Nin = 2", "    Nin = 0").replace("    Nout = 3", "    Nout = 1")));
         assertEquals(AstException.AST__LDERR, e.getStatus());
-        assertTrue(e.getMsgText().contains("The UnitNormMap has 0 axes - it must have at least one."), e.getMsgText());
+        assertEquals(
+                "astLoadUnitNormMap(UnitNormMap): The UnitNormMap read has 0 axes - it must have at least one."
+                        + "\nError while reading a UnitNormMap from a Channel.",
+                e.getMsgText());
     }
 }

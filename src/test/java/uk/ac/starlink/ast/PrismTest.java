@@ -288,7 +288,7 @@ class PrismTest {
         AstException e = assertThrows(AstException.class, r::regBaseMesh);
         assertEquals(AstException.AST__INTER, e.getStatus());
         assertEquals(
-                "astRegBaseMesh(Prism): No mesh can be produced for the Prism bacause one of its component Regions is " // codespell:ignore bacause
+                "astRegBaseMesh(Prism): No mesh can be produced for the Prism because one of its component Regions is "
                         + "unbounded.",
                 e.getMsgText());
     }

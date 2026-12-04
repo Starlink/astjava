@@ -1303,7 +1303,7 @@ class TransformOracleTest {
         for (String oracle : ORACLES) {
             total += parseOracle(oracle).size();
         }
-        assertEquals(2261, total);
+        assertEquals(2265, total);
     }
 
     // ------------------------------------------------------------------
@@ -1761,7 +1761,7 @@ class TransformOracleTest {
      * Every other section: the rest of the simplify corpus and every native dump. Rust's gate
      * leaves out the 24 sections of the 12 fixtures its port cannot transform (11 bare Frames, and
      * a FrameSet with a Frame in a Mapping slot); here a Frame is a Mapping, as in C, so the gate
-     * covers 1848 sections, and the round trip pairs the 12 inverse sections of those fixtures
+     * covers 1852 sections, and the round trip pairs the 12 inverse sections of those fixtures
      * besides Rust's 162.
      */
     @Test
@@ -1769,9 +1769,9 @@ class TransformOracleTest {
         List<String> problems = gate(
                 Arrays.asList("simplify_fixtures", "framesets"),
                 TransformOracleTest::isSimplifySection,
-                1848,
+                1852,
                 RTRIP_SIMPLIFY,
-                304);
+                305);
         assertTrue(problems.isEmpty(), "simplify gate:\n" + String.join("\n", problems));
     }
 
@@ -1790,7 +1790,7 @@ class TransformOracleTest {
             }
         }
         assertTrue(ungated.isEmpty(), "sections no gate covers: " + ungated);
-        assertEquals(2261, total);
+        assertEquals(2265, total);
     }
 
     /**

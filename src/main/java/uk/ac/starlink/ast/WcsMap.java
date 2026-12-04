@@ -201,34 +201,51 @@ public class WcsMap extends Mapping {
      * before the Mapping is initialised, with zero-based axes.
      */
     private static int checkedNcoord(int ncin, int type, int lonax, int latax) {
-        if (type != AST__WCSBAD) {
-            String name = "astInitWcsMap(WcsMap): ";
-            if (ncin < 2) {
-                throw Ast.err(
-                        AstException.AST__WCSNC, name + "Too few axes (" + ncin + ") specified. Must be at least 2.");
-            } else if (lonax < 0 || lonax >= ncin) {
-                throw Ast.err(
-                        AstException.AST__WCSAX,
-                        name + "Specified longitude axis (" + (lonax + 1) + ") does not exist within a " + ncin
-                                + " dimensional coordinate system. ");
-            } else if (latax < 0 || latax >= ncin) {
-                throw Ast.err(
-                        AstException.AST__WCSAX,
-                        name + "Specified latitude axis (" + (latax + 1) + ") does not exist within a " + ncin
-                                + " dimensional coordinate system. ");
-            } else if (lonax == latax) {
-                throw Ast.err(
-                        AstException.AST__WCSAX,
-                        name + "The same axis (" + (lonax + 1)
-                                + ") has been given for both the longitude and the latitude axis.");
-            } else if (type < 1 || type >= AST__WCSBAD) {
-                throw Ast.err(
-                        AstException.AST__WCSTY,
-                        name + "Projection type " + type + " is undefined. Projection types must be in the range 1 to "
-                                + (AST__WCSBAD - 1) + ".");
-            }
+        checkAxes("astInitWcsMap", "WcsMap", type, ncin, lonax, latax);
+        if (type != AST__WCSBAD && (type < 1 || type >= AST__WCSBAD)) {
+            throw Ast.err(
+                    AstException.AST__WCSTY,
+                    "astInitWcsMap(WcsMap): Projection type " + type
+                            + " is undefined. Projection types must be in the range 1 to " + (AST__WCSBAD - 1) + ".");
         }
         return ncin;
+    }
+
+    /**
+     * Checks the number of axes and the longitude and latitude axes, numbered from 0, of a WcsMap
+     * with a genuine projection, as C's {@code CheckAxes} (wcsmap.c) does for the constructor and
+     * the loader.
+     *
+     * @param method the function, for messages
+     * @param name the class, for messages
+     * @param type the projection type, {@code AST__WCSBAD} for none, when nothing is checked
+     * @throws AstException with status {@code AST__WCSNC} for fewer than two axes, or {@code
+     *     AST__WCSAX} for an axis that does not exist or the same axis given twice
+     */
+    private static void checkAxes(String method, String name, int type, int ncoord, int lonax, int latax) {
+        if (type == AST__WCSBAD) {
+            return;
+        }
+        String pre = method + "(" + name + "): ";
+        if (ncoord < 2) {
+            throw Ast.err(
+                    AstException.AST__WCSNC, pre + "Too few axes (" + ncoord + ") specified. Must be at least 2.");
+        } else if (lonax < 0 || lonax >= ncoord) {
+            throw Ast.err(
+                    AstException.AST__WCSAX,
+                    pre + "Specified longitude axis (" + (lonax + 1) + ") does not exist within a " + ncoord
+                            + " dimensional coordinate system. ");
+        } else if (latax < 0 || latax >= ncoord) {
+            throw Ast.err(
+                    AstException.AST__WCSAX,
+                    pre + "Specified latitude axis (" + (latax + 1) + ") does not exist within a " + ncoord
+                            + " dimensional coordinate system. ");
+        } else if (lonax == latax) {
+            throw Ast.err(
+                    AstException.AST__WCSAX,
+                    pre + "The same axis (" + (lonax + 1)
+                            + ") has been given for both the longitude and the latitude axis.");
+        }
     }
 
     /** The projection of C's type number {@code type}, which has been checked. */
@@ -240,7 +257,13 @@ public class WcsMap extends Mapping {
      * Loads a WcsMap from its description, as C's {@code astLoadWcsMap} does: FITSProj, LonCheck
      * and TPNTan, the projection type and axes, then the parameters, first from the {@code
      * ProjP<m>} keys of old dumps, then from the {@code PVi_m} keys, each up to the largest index
-     * its axis takes (0 for an axis that is neither longitude nor latitude).
+     * its axis takes (0 for an axis that is neither longitude nor latitude). The axes of a WcsMap
+     * with no projection are not checked, and are kept as read.
+     *
+     * @throws AstException with status {@code AST__LDERR} if the numbers of inputs and outputs
+     *     differ, or, for a WcsMap with a projection, {@code AST__WCSNC} for fewer than two axes or
+     *     {@code AST__WCSAX} for a longitude or latitude axis it does not have or the same axis
+     *     given for both
      */
     WcsMap(NativeNode node) {
         super(node);
@@ -260,16 +283,28 @@ public class WcsMap extends Mapping {
         String text = part.readString("Type", " ");
         proj = " ".equals(text) ? WcsProjection.UNKNOWN : wcsPrjType("-" + firstChars(text, 8));
         for (int axis = 0; axis < 2; axis++) {
-            axes[axis] = part.readInt("WcsAx" + (axis + 1), axis + 1) - 1;
+            // Anything that is not a valid axis numbered from 1 becomes -1, which the checks reject,
+            // so that the subtraction cannot overflow.
+            int i = part.readInt("WcsAx" + (axis + 1), axis + 1);
+            axes[axis] = i > 0 ? i - 1 : -1;
         }
-        int ncoord = createdNin();
-        // C uses the axes unchecked; they are checked as the constructor checks them, so that a
-        // malformed description gives an error rather than an index out of range.
-        checkedNcoord(ncoord, proj == WcsProjection.UNKNOWN ? AST__WCSBAD : 1, axes[0], axes[1]);
-        if (axes[0] < 0 || axes[0] >= ncoord || axes[1] < 0 || axes[1] >= ncoord) {
-            axes[0] = 0;
-            axes[1] = 1;
+        // The transformation copies each input to the output of the same number, so the numbers of
+        // inputs and outputs are the same; the axes are checked as the constructor checks them.
+        int ncoord = loadedNin();
+        int nout = loadedNout();
+        if (ncoord != nout) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoadWcsMap(" + node.className + "): The number of inputs (" + ncoord + ") and outputs (" + nout
+                            + ") read for a " + node.className + " differ.");
         }
+        checkAxes(
+                "astLoadWcsMap",
+                node.className,
+                proj == WcsProjection.UNKNOWN ? AST__WCSBAD : 1,
+                ncoord,
+                axes[0],
+                axes[1]);
         initPrjPrm();
         for (int m = 0; m < AST__WCSMX; m++) {
             double val = part.readDouble("ProjP" + m, AST__BAD);
@@ -748,14 +783,24 @@ public class WcsMap extends Mapping {
     }
 
     /**
+     * The parameters stored for the zero-based axis {@code i}, or null if it has none. The axes of
+     * a WcsMap with no projection are kept as read, so they may lie outside the WcsMap, and such an
+     * axis has no parameters; C's {@code InitPrjPrm} reads past its arrays for one, and the Rust
+     * port finds no parameters for it.
+     */
+    private double[] axisPV(int i) {
+        return pv == null || i < 0 || i >= pv.length ? null : pv[i];
+    }
+
+    /**
      * C's {@code InitPrjPrm}: sets the projection up from the stored parameters and TPNTan, with
      * defaults applied. NCP and GLS are performed by SIN and SFL with the parameters the WcsMap
      * gives them; a WcsMap of a bad type is the identity and never consults its projection, which
      * is CAR as a placeholder.
      */
     private void initPrjPrm() {
-        double[] lat = pv == null ? null : pv[axes[1]];
-        double[] lon = pv == null ? null : pv[axes[0]];
+        double[] lat = axisPV(axes[1]);
+        double[] lon = axisPV(axes[0]);
         WcsProjection underlying;
         // MODERN-JAVA(21): switch expression over the enum
         switch (proj) {
@@ -941,7 +986,7 @@ public class WcsMap extends Mapping {
             throw Ast.err(
                     AstException.AST__NOWRT,
                     "astSet: The setting \"" + attrib + "=" + value + "\" is invalid for a " + astClass()
-                            + ". This is a read-only attribute.");
+                            + ".\nThis is a read-only attribute.");
         } else {
             super.setAttrib(attrib, value);
         }
@@ -975,7 +1020,7 @@ public class WcsMap extends Mapping {
             throw Ast.err(
                     AstException.AST__NOWRT,
                     "astClear: Invalid attempt to clear the \"" + attrib + "\" value for a " + astClass()
-                            + ". This is a read-only attribute.");
+                            + ".\nThis is a read-only attribute.");
         } else {
             super.clearAttrib(attrib);
         }
@@ -1135,11 +1180,13 @@ public class WcsMap extends Mapping {
                 break;
             }
         }
-        // The projection is cyclic if [90, bb] and [450, bb] project to the same place.
+        // The projection is cyclic if [90, bb] and [450, bb] project to the same place, and is not
+        // if either cannot be projected.
         double[] o1 = new double[2];
-        prj.fwdRaw(90.0, bb, o);
-        prj.fwdRaw(450.0, bb, o1);
-        boolean cyclic = Math.abs(o[0] - o1[0]) < 1.0e-10 && Math.abs(o[1] - o1[1]) < 1.0e-10;
+        boolean cyclic = prj.fwdRaw(90.0, bb, o) == Prj.Status.OK
+                && prj.fwdRaw(450.0, bb, o1) == Prj.Status.OK
+                && Math.abs(o[0] - o1[0]) < 1.0e-10
+                && Math.abs(o[1] - o1[1]) < 1.0e-10;
         return new LonRange(getLonCheck() && !cyclic, lo, hi, proj.tableTol());
     }
 
@@ -1282,8 +1329,8 @@ public class WcsMap extends Mapping {
         out.pv = null;
         if (in.pv != null) {
             out.pv = new double[out.createdNin()][];
-            double[] lon = in.pv[in.axes[0]];
-            double[] lat = in.pv[in.axes[1]];
+            double[] lon = in.axisPV(in.axes[0]);
+            double[] lat = in.axisPV(in.axes[1]);
             out.pv[out.axes[0]] = lon == null ? null : lon.clone();
             out.pv[out.axes[1]] = lat == null ? null : lat.clone();
         }

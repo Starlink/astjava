@@ -3,7 +3,6 @@ package uk.ac.starlink.ast;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static uk.ac.starlink.ast.RegionProbeText.checkClose;
 import static uk.ac.starlink.ast.RegionProbeText.points;
 
@@ -216,12 +215,11 @@ class RegionBestFitTest {
     }
 
     @Test
-    void aMeshWithNoPointAwayFromTheCentreIsAnError() {
-        // C reads beyond its arrays when every mesh point is bad or at the centre.
+    void aMeshWithNoPointAwayFromTheCentreFitsNoEllipse() {
+        // astBestEllipse returns NULL when every mesh point is bad or at the centre.
         double[][] mesh = {{1.0, 1.0}, {2.0, 2.0}};
         Region u = circle().getUncFrm(FrameSet.AST__CURRENT);
-        AstException e = assertThrows(AstException.class, () -> Ellipse.bestEllipse(mesh, new double[] {1.0, 2.0}, u));
-        assertEquals(AstException.AST__INTER, e.getStatus());
+        assertNull(Ellipse.bestEllipse(mesh, new double[] {1.0, 2.0}, u));
     }
 
     @Test

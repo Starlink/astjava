@@ -32,7 +32,7 @@ public class WinMap extends Mapping {
      * @param outa the coordinates of corner A of the window in the output coordinate system
      * @param outb the coordinates of corner B of the window in the output coordinate system
      * @throws AstException with status {@code AST__DIMIN} if an array holds fewer than {@code
-     *     ncoord} values, or {@code AST__BADNI} if {@code ncoord} is negative
+     *     ncoord} values, or {@code AST__BADNI} if {@code ncoord} is negative or more than 65536
      */
     public WinMap(int ncoord, double[] ina, double[] inb, double[] outa, double[] outb) {
         super(checkedNcoord(ncoord, ina, inb, outa, outb), ncoord, true, true);
@@ -97,6 +97,9 @@ public class WinMap extends Mapping {
     /**
      * Loads a WinMap from its description, as C's {@code astLoadWinMap} does: the shift and scale
      * of axis {@code i} are the items {@code Sft<i>} and {@code Scl<i>}, zero and one if absent.
+     *
+     * @throws AstException with status {@code AST__LDERR} if it does not have as many outputs as
+     *     inputs
      */
     WinMap(NativeNode node) {
         super(node);
@@ -109,6 +112,7 @@ public class WinMap extends Mapping {
             shifts[axis] = part.readDouble("Sft" + (axis + 1), 0.0);
             scales[axis] = part.readDouble("Scl" + (axis + 1), 1.0);
         }
+        checkLoadedCoords(node.className, loadedNin(), loadedNin());
     }
 
     @Override

@@ -225,7 +225,7 @@ public class TimeMap extends Mapping {
      * included, as written, a missing value being {@link #AST__BAD}.
      *
      * @throws AstException with status {@code AST__BADIN} if a conversion's string is missing or
-     *     names no conversion
+     *     names no conversion, or {@code AST__LDERR} if the TimeMap does not have one input and one output
      */
     TimeMap(NativeNode node) {
         super(node);
@@ -237,14 +237,15 @@ public class TimeMap extends Mapping {
             if (sval == null) {
                 throw Ast.err(
                         AstException.AST__BADIN,
-                        "astRead(Channel): A time coordinate conversion type is missing from the input TimeMap"
-                                + " data.");
+                        "astRead(" + part.channelClass
+                                + "): A time coordinate conversion type is missing from the input TimeMap" + " data.");
             }
             Cvt cvt = Cvt.fromCode(sval);
             if (cvt == null) {
                 throw Ast.err(
                         AstException.AST__BADIN,
-                        "astRead(Channel): Invalid time conversion type \"" + sval + "\" in TimeMap data.");
+                        "astRead(" + part.channelClass + "): Invalid time conversion type \"" + sval
+                                + "\" in TimeMap data.");
             }
             int[] order = cvt.order();
             double[] args = new double[cvt.szargs()];
@@ -254,6 +255,7 @@ public class TimeMap extends Mapping {
             }
             steps.add(new Step(cvt, args));
         }
+        checkLoadedCoords(node.className, 1, 1);
     }
 
     /** The letter that follows a conversion's key for argument {@code i}, C's {@code ALPHABET}. */
@@ -704,6 +706,7 @@ public class TimeMap extends Mapping {
         if (pair(c1, c2, Cvt.TAITOTT, Cvt.TTTOTAI)
                 || pair(c1, c2, Cvt.UTTOGMST, Cvt.GMSTTOUT)
                 || pair(c1, c2, Cvt.TTTOTCG, Cvt.TCGTOTT)
+                || pair(c1, c2, Cvt.TDBTOTCB, Cvt.TCBTOTDB)
                 || pair(c1, c2, Cvt.UTTOUTC, Cvt.UTCTOUT)
                 || pair(c1, c2, Cvt.LTTOUTC, Cvt.UTCTOLT)) {
             return MappingHelpers.astEqual(a1[0], a2[0]);
@@ -713,13 +716,6 @@ public class TimeMap extends Mapping {
                 || pair(c1, c2, Cvt.MJDTOJEP, Cvt.JEPTOMJD)) {
             return MappingHelpers.astEqual(a1[0], a2[1]) && MappingHelpers.astEqual(a1[1], a2[0]);
         } else if (pair(c1, c2, Cvt.TAITOUTC, Cvt.UTCTOTAI)) {
-            return equalArgs(a1, a2, 2);
-        } else if (pair(c1, c2, Cvt.TDBTOTCB, Cvt.TCBTOTDB)) {
-            // C compares three values here as for the LMST conversions (timemap.c:2327-2335), but
-            // these conversions store two (timemap.c:1202-1219), so its third comparison reads an
-            // element its gather loop (timemap.c:2180-2182) does not set for them: uninitialised
-            // memory, or a value left in the row by another conversion. The two values stored are
-            // compared.
             return equalArgs(a1, a2, 2);
         } else if (pair(c1, c2, Cvt.GMSTTOLMST, Cvt.LMSTTOGMST) || pair(c1, c2, Cvt.LASTTOLMST, Cvt.LMSTTOLAST)) {
             return equalArgs(a1, a2, 3);

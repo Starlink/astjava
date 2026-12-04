@@ -192,18 +192,18 @@ public class Axis extends AstObject {
 
     /**
      * The increment from {@code v1} to {@code v2} on this axis (C's {@code AxisDistance}): their
-     * difference, or {@link #AST__BAD} if either is bad ({@link Mapping#isBad}).
+     * difference, or {@link #AST__BAD} if either is that value ({@link Mapping#isCBad}).
      */
     double axisDistance(double v1, double v2) {
-        return Mapping.isBad(v1) || Mapping.isBad(v2) ? AST__BAD : v2 - v1;
+        return Mapping.isCBad(v1) || Mapping.isCBad(v2) ? AST__BAD : v2 - v1;
     }
 
     /**
      * The value {@code dist} from {@code v1} on this axis (C's {@code AxisOffset}): their sum, or
-     * {@link #AST__BAD} if either is bad ({@link Mapping#isBad}).
+     * {@link #AST__BAD} if either is that value ({@link Mapping#isCBad}).
      */
     double axisOffset(double v1, double dist) {
-        return Mapping.isBad(v1) || Mapping.isBad(dist) ? AST__BAD : v1 + dist;
+        return Mapping.isCBad(v1) || Mapping.isCBad(dist) ? AST__BAD : v1 + dist;
     }
 
     /**
@@ -510,7 +510,7 @@ public class Axis extends AstObject {
             throw Ast.err(
                     AstException.AST__NOWRT,
                     "astSet: The setting \"" + attrib + "=" + value + "\" is invalid for a " + astClass()
-                            + ". This is a read-only attribute.");
+                            + ".\nThis is a read-only attribute.");
         } else {
             super.setAttrib(attrib, value);
         }
@@ -576,7 +576,7 @@ public class Axis extends AstObject {
                     throw Ast.err(
                             AstException.AST__NOWRT,
                             "astClear: Invalid attempt to clear the \"" + attrib + "\" value for a " + astClass()
-                                    + ". This is a read-only attribute.");
+                                    + ".\nThis is a read-only attribute.");
                 }
                 super.clearAttrib(attrib);
         }

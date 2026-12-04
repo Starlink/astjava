@@ -197,7 +197,7 @@ class SerialisationCorpusTest {
 
     @Test
     void nativeByteExactRoundTripSimplifyFixtures() {
-        List<String> problems = sweep(simplifyFixtures(), 880);
+        List<String> problems = sweep(simplifyFixtures(), 882);
         assertTrue(problems.isEmpty(), "simplify_fixtures:\n" + String.join("\n", problems));
     }
 

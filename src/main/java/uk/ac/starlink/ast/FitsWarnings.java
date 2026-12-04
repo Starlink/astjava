@@ -175,7 +175,7 @@ final class FitsWarnings {
             if (end > i) {
                 String option = list.substring(i, end);
                 String word = option.substring(0, FitsCard.chrLen(option));
-                if (word.equalsIgnoreCase(condition)) {
+                if (FitsCard.equalsIgnoreAsciiCase(word, condition)) {
                     return true;
                 }
             }

@@ -1,9 +1,7 @@
 package uk.ac.starlink.ast;
 
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
 
 /**
  * Parses AST's native text format into a {@link NativeNode}, class by class, without loading it.
@@ -22,12 +20,6 @@ import java.util.regex.Pattern;
  * parser reads a whole description at once. Ported from Rust {@code serial/native_read.rs}.
  */
 final class NativeReader {
-
-    /** A decimal number as Rust's {@code f64} parser accepts it. */
-    private static final Pattern DECIMAL = Pattern.compile("[+-]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?");
-
-    /** An integer as Rust's {@code i64} parser accepts it. */
-    private static final Pattern INTEGER = Pattern.compile("[+-]?[0-9]+");
 
     private NativeReader() {}
 
@@ -167,11 +159,11 @@ final class NativeReader {
         if ("<bad>".equals(s)) {
             return NativeNode.Value.ofDouble(AstObject.AST__BAD);
         }
-        if (INTEGER.matcher(s).matches()) {
+        if (isInteger(s)) {
             // An integer too large for a long is read as a double, as Rust's i64 parse fails.
-            BigInteger big = new BigInteger(s.startsWith("+") ? s.substring(1) : s);
-            if (big.bitLength() < 64) {
-                return NativeNode.Value.ofInt(big.longValue());
+            Long v = CScan.exactLong(s, 0, s.length());
+            if (v != null) {
+                return NativeNode.Value.ofInt(v);
             }
         }
         if (!equalsIgnoreAsciiCase(s, "inf")
@@ -185,10 +177,60 @@ final class NativeReader {
         return NativeNode.Value.ofString(s);
     }
 
+    /** The number of ASCII digits in {@code s} from index {@code from}. */
+    private static int digits(String s, int from) {
+        int k = from;
+        while (k < s.length() && s.charAt(k) >= '0' && s.charAt(k) <= '9') {
+            k++;
+        }
+        return k - from;
+    }
+
+    /** The index after an optional sign at {@code from}. */
+    private static int skipSign(String s, int from) {
+        return from < s.length() && (s.charAt(from) == '+' || s.charAt(from) == '-') ? from + 1 : from;
+    }
+
+    /** Whether {@code s} is an integer as Rust's {@code i64} parser accepts it: a sign, then digits. */
+    private static boolean isInteger(String s) {
+        int i = skipSign(s, 0);
+        int n = digits(s, i);
+        return n > 0 && i + n == s.length();
+    }
+
+    /**
+     * Whether {@code s} is a decimal number as Rust's {@code f64} parser accepts it: an optional
+     * sign, digits with an optional point and at least one digit, then an optional exponent of
+     * {@code e} or {@code E}, an optional sign and at least one digit. Each character is looked at
+     * once.
+     */
+    private static boolean isDecimal(String s) {
+        int i = skipSign(s, 0);
+        int mantissa = digits(s, i);
+        i += mantissa;
+        if (i < s.length() && s.charAt(i) == '.') {
+            int fraction = digits(s, i + 1);
+            mantissa += fraction;
+            i += 1 + fraction;
+        }
+        if (mantissa == 0) {
+            return false;
+        }
+        if (i < s.length() && (s.charAt(i) == 'e' || s.charAt(i) == 'E')) {
+            i = skipSign(s, i + 1);
+            int exponent = digits(s, i);
+            if (exponent == 0) {
+                return false;
+            }
+            i += exponent;
+        }
+        return i == s.length();
+    }
+
     /** Rust's {@code str::parse::<f64>}: a decimal number, or a signed infinity or NaN. */
     private static Double parseRustDouble(String s) {
-        if (DECIMAL.matcher(s).matches()) {
-            return Double.parseDouble(s);
+        if (isDecimal(s)) {
+            return CScan.parseDecimal(s, 0, s.length());
         }
         String body = s;
         boolean neg = false;

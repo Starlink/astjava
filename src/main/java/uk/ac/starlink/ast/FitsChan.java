@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 
@@ -71,7 +70,7 @@ public class FitsChan extends Channel {
         /** The encoding called {@code name}, ignoring case, or null. */
         static Encoding fromName(String name) {
             for (Encoding e : values()) {
-                if (e.text.equalsIgnoreCase(name)) {
+                if (FitsCard.equalsIgnoreAsciiCase(e.text, name)) {
                     return e;
                 }
             }
@@ -262,7 +261,7 @@ public class FitsChan extends Channel {
         if (name != null && !"UNKNOWN".equals(name)) {
             Encoding e = Encoding.fromName(name);
             if (e == null) {
-                throw illegal(name, "the FitsChan component 'Encod'");
+                throw illegal(name, "the FitsChan component 'Encod'", part.channelClass);
             }
             encodingSet = e;
         }
@@ -271,12 +270,12 @@ public class FitsChan extends Channel {
         if (name != null) {
             int code = -1;
             for (int k = 0; k < ALT_AXES.length; k++) {
-                if (ALT_AXES[k].equalsIgnoreCase(name)) {
+                if (FitsCard.equalsIgnoreAsciiCase(ALT_AXES[k], name)) {
                     code = k;
                 }
             }
             if (code < 0) {
-                throw illegal(name, "the FitsChan component 'AltAx'");
+                throw illegal(name, "the FitsChan component 'AltAx'", part.channelClass);
             }
             altAxes = code;
         }
@@ -344,7 +343,7 @@ public class FitsChan extends Channel {
             }
             FitsCard.CardType type = FitsCard.CardType.fromDumpName(ty);
             if (type == null) {
-                throw illegal(ty, "a FitsChan keyword data type");
+                throw illegal(ty, "a FitsChan keyword data type", part.channelClass);
             }
             cardList.push(readCard(part, n, type));
         }
@@ -362,9 +361,10 @@ public class FitsChan extends Channel {
     }
 
     /** The error C's {@code FindString} reports for an unknown name read from a dump. */
-    private static AstException illegal(String name, String what) {
+    private static AstException illegal(String name, String what, String channelClass) {
         return Ast.err(
-                AstException.AST__RDERR, "astRead(Channel): Illegal value '" + name + "' supplied for " + what + ".");
+                AstException.AST__RDERR,
+                "astRead(" + channelClass + "): Illegal value '" + name + "' supplied for " + what + ".");
     }
 
     /** Card {@code n} of type {@code type} from a dump, each missing item taking C's default. */
@@ -670,7 +670,7 @@ public class FitsChan extends Channel {
         List<String> lines = new ArrayList<>();
         for (FitsCard card : cardList.cards()) {
             if (!card.isConsumed()) {
-                lines.add(card.formatWithDigitsAndRounding(fitsDigits, getFitsRounding()));
+                lines.add(card.formatWithDigitsAndRounding(fitsDigits, getFitsRounding(), "astFindFits"));
             }
         }
         return lines;
@@ -697,7 +697,13 @@ public class FitsChan extends Channel {
         }
         try (OutputStream out = fd) {
             readFromSource();
-            for (String line : cardLines()) {
+            // Each card is formatted as it is written, so a card that cannot be formatted stops
+            // the writing after the cards before it, as C's loop of astFindFits calls does.
+            for (FitsCard card : cardList.cards()) {
+                if (card.isConsumed()) {
+                    continue;
+                }
+                String line = card.formatWithDigitsAndRounding(fitsDigits, getFitsRounding(), "astFindFits");
                 if (out != null) {
                     out.write((line + "\n").getBytes(StandardCharsets.UTF_8));
                 } else {
@@ -887,8 +893,11 @@ public class FitsChan extends Channel {
      * current; a card already present with the keyword of a card written is replaced where it is.
      * When a FrameSet is written, the FitsChan is left at end-of-file.
      *
-     * <p>A write that writes nothing, or fails, leaves the cards and the current card as they were,
-     * except that a card the write replaced before it failed is lost, as in C.
+     * <p>A write that writes nothing, or fails, leaves the cards and the current card as they were:
+     * a card the write replaced is put back. A FITS header may hold only printable ASCII
+     * characters, so a write whose cards would hold any other character, from an Object's text
+     * such as a Title, fails and leaves the FitsChan as it was (the Rust port's rule; C writes the
+     * text as it is).
      *
      * <p>An Object that implements {@link NeedsChannelizing} has its {@code channelize} and {@code
      * unChannelize} methods called before and after it is written, as for a {@link Channel}; an
@@ -898,6 +907,8 @@ public class FitsChan extends Channel {
      *
      * @param obj the Object to write
      * @return the number of Objects written: 1, or 0 if the Object could not be written
+     * @throws AstException with status {@code AST__BDFTS} if a card written would hold a character
+     *     that is not printable ASCII
      */
     @Override
     public int write(AstObject obj) {
@@ -909,6 +920,7 @@ public class FitsChan extends Channel {
         int card0 = cardList.position();
         cardList.beginMarkingNew();
         int ret = 0;
+        boolean wrote = false;
         try {
             Encoding enc = encoding();
             if (enc == Encoding.NATIVE) {
@@ -918,14 +930,23 @@ public class FitsChan extends Channel {
                 ret = 1;
                 cardList.setCard(Integer.MAX_VALUE);
             }
+            // A FITS header may hold only printable ASCII characters, which an Object's text, such
+            // as a Title, need not be (the Rust port's rule, not C's).
+            for (FitsCard card : cardList.cards()) {
+                if (card.flags.newWrite) {
+                    card.checkCharacters("astWrite");
+                }
+            }
+            wrote = ret > 0;
         } finally {
-            // C's FixNew: the cards a write that wrote nothing added are removed, and the card that
-            // was current is current again. A write that throws has its new cards removed in the
-            // same way.
-            boolean remove = ret == 0;
+            // C's FixNew: the cards a write that wrote nothing added are removed, each card one of
+            // them replaced is put back, and the card that was current is current again. A write
+            // that throws is undone in the same way.
+            boolean remove = !wrote;
             cardList.fixNew(FitsCardList.NewScope.WRITE, remove);
             cardList.fixNew(FitsCardList.NewScope.VERSION, remove);
             cardList.endMarkingNew();
+            cardList.fixReplaced(true, true, false);
             if (remove) {
                 cardList.setPosition(card0);
             }
@@ -940,7 +961,7 @@ public class FitsChan extends Channel {
      * describe the FrameSet. The axis descriptions are made from the FrameSet ({@link
      * FitsFsetToStore#fsetToStore}), raising their warnings, and written as cards by the encoding's
      * writer ({@link #fitsFromStore}). {@link #write} removes the cards a write that gives false
-     * wrote, as C's {@code FixNew} does, which does not bring back a card one of them replaced,
+     * wrote, as C's {@code FixNew} does, putting back each card one of them replaced,
      * and leaves end-of-file current after one that gives true.
      *
      * @throws UnsupportedOperationException where describing the FrameSet needs a class this
@@ -1052,39 +1073,38 @@ public class FitsChan extends Channel {
 
     /**
      * The keyword and comment C's {@code Split} finds when it reads a setter's or getter's keyword
-     * name as a card: the first 8 characters, in their own case, and any text after them. As for
-     * any card, an illegal name or value is warned of.
+     * name as a card: its keyword name, in its own case ({@link FitsCard#rawKeyword}), and any text
+     * after it. As for any card, an illegal name or value is warned of.
      */
     private String[] splitName(String name, String method) {
         FitsCard.Split split = FitsCard.split(name, method);
-        splitWarnings(name, split.badValue, method);
+        String text = FitsCard.checkFitsName(name);
+        if (text != null) {
+            issueWarning(new FitsWarnings.Warning("badkeyname", text), method);
+        }
+        if (split.badValue) {
+            issueWarning(new FitsWarnings.Warning("badkeyvalue", FitsCard.badValueWarning(name)), method);
+        }
         String com = split.card.value.kind == FitsCard.Kind.COMMENT
                 ? FitsCard.trim(split.card.value.s)
                 : (split.card.comment == null ? "" : split.card.comment);
-        String raw = name.length() > FitsCard.FITS_NAME_LEN ? name.substring(0, FitsCard.FITS_NAME_LEN) : name;
-        return new String[] {FitsCard.trimEnd(raw), com};
+        return new String[] {FitsCard.rawKeyword(name), com};
     }
 
     /**
      * A FitsChan holding the cards of header text, one per line, with the first card current, made
-     * as {@link #FitsChan()} makes one. A line that cannot be read as a card (one whose keyword name
-     * holds an '=') is left out; the warnings for illegal keyword names and values are stored as
-     * {@link #putFits} stores them.
+     * as {@link #FitsChan()} makes one. Each line is stored by {@link #putFits}, with its warnings; a
+     * line that cannot be read as a card (one whose keyword name holds an '=') is left out.
      */
     static FitsChan fromHeader(String text) {
         FitsChan fc = new FitsChan();
         for (String line : FitsCardList.lines(text)) {
-            FitsCard.Split split;
             try {
-                split = FitsCard.split(line);
+                FitsCard.split(line);
             } catch (AstException e) {
                 continue;
             }
-            fc.cardList.setPosition(Integer.MAX_VALUE);
-            fc.splitWarnings(line, split.badValue, "astPutFits");
-            // The setter PutFits hands the card to splits its keyword name again and warns again.
-            fc.splitWarnings(line, false, "astPutFits");
-            fc.cardList.push(split.card);
+            fc.putFits(line, false);
         }
         fc.cardList.clearCard();
         return fc;
@@ -1136,14 +1156,16 @@ public class FitsChan extends Channel {
         FitsCard.Split split = FitsCard.split(card);
         splitWarnings(card, split.badValue, "astPutFits");
         if (split.card.value.kind == FitsCard.Kind.COMMENT) {
-            // PutFits hands a commentary card to SetFitsCom.
-            String name = card.length() > FitsCard.FITS_NAME_LEN ? card.substring(0, FitsCard.FITS_NAME_LEN) : card;
-            setFitsCom(name, split.card.value.s, overwrite);
+            // PutFits hands a commentary card to SetFitsCom with the keyword name it split, which
+            // SetFitsCom splits again.
+            setFitsCom(FitsCard.rawKeyword(card), split.card.value.s, overwrite, false);
         } else {
-            // The setter the card is handed to splits its keyword name again, warning again.
-            splitWarnings(card, false, "astPutFits");
+            // The setter the card is handed to splits its keyword name again, which drops the
+            // non-printing characters that end it, and warns again of an illegal name.
+            String name = FitsCard.setterName(card);
+            splitWarnings(name, false, "astPutFits");
             storeCard(
-                    split.card.keyword,
+                    FitsCard.upperAscii(name),
                     split.card.value,
                     split.card.comment == null ? "" : split.card.comment,
                     overwrite);
@@ -1152,16 +1174,20 @@ public class FitsChan extends Channel {
 
     /**
      * Deletes every card and stores {@code cards}, then makes the first card current. The cards
-     * are concatenated, 80 characters each with nothing between them, the last perhaps shorter, as
-     * CFITSIO's {@code fits_hdr2str} gives them.
+     * are concatenated, 80 columns each with nothing between them, the last perhaps shorter, as
+     * CFITSIO's {@code fits_hdr2str} gives them. A column is a byte of the text's UTF-8 form, as it
+     * is in C, so a card holding a character outside ASCII has fewer than 80 characters; a
+     * character cut by the end of a card is replaced by U+FFFD in each card holding part of it.
      *
      * @param cards the cards
      * @throws AstException as {@link #putFits}; the cards before the one in error are stored
      */
     public void putCards(String cards) {
         emptyFits();
-        for (int i = 0; i < cards.length(); i += FitsCard.FITS_CARD_LEN) {
-            putFits(cards.substring(i, Math.min(cards.length(), i + FitsCard.FITS_CARD_LEN)), true);
+        byte[] bytes = cards.getBytes(StandardCharsets.UTF_8);
+        for (int i = 0; i < bytes.length; i += FitsCard.FITS_CARD_LEN) {
+            int n = Math.min(bytes.length - i, FitsCard.FITS_CARD_LEN);
+            putFits(new String(bytes, i, n, StandardCharsets.UTF_8), true);
         }
         cardList.clearCard();
     }
@@ -1202,7 +1228,7 @@ public class FitsChan extends Channel {
         if (!found) {
             return null;
         }
-        String text = cardList.current().formatWithDigitsAndRounding(fitsDigits, getFitsRounding());
+        String text = cardList.current().formatWithDigitsAndRounding(fitsDigits, getFitsRounding(), "astFindFits");
         if (inc) {
             cardList.moveCard(1);
         }
@@ -1424,19 +1450,46 @@ public class FitsChan extends Channel {
      * any text after them is the comment.
      */
     private void setValue(String name, FitsCard.Value value, String comment, boolean overwrite, String method) {
+        setValue(name, value, comment, overwrite, method, true);
+    }
+
+    /**
+     * {@link #setValue(String, FitsCard.Value, String, boolean, String)} for a card a write makes,
+     * which is not checked here: {@link #write} checks every card it adds.
+     */
+    void storeValue(String name, FitsCard.Value value, String comment, boolean overwrite, String method) {
+        setValue(name, value, comment, overwrite, method, false);
+    }
+
+    /**
+     * C's {@code MAKE_FSET}, with {@code checked} set for a setter, which refuses to make a card
+     * holding a character a FITS header may not hold: in the keyword name, the text value, or the
+     * comment as the card keeps it (the Rust port's rule, not C's).
+     */
+    private void setValue(
+            String name, FitsCard.Value value, String comment, boolean overwrite, String method, boolean checked) {
         readFromSource();
+        if (checked) {
+            FitsCard.checkCardText(name, method);
+        }
         String[] lname = splitName(name, method);
+        if (checked && (value.kind == FitsCard.Kind.STRING || value.kind == FitsCard.Kind.CONTINUE)) {
+            FitsCard.checkCardField(value.s, method);
+        }
         String com = comment == null || FitsCard.isBlank(comment) ? lname[1] : comment;
+        String stored = FitsCard.cardComment(com);
+        if (checked && stored != null) {
+            FitsCard.checkCardField(stored, method);
+        }
         storeCard(lname[0], value, com, overwrite);
     }
 
     /**
-     * Stores a card as {@link FitsCardList#put} stores one, its comment without leading and
-     * trailing blanks, as C's {@code NewCard} keeps it for a card with a value.
+     * Stores a card as {@link FitsCardList#put} stores one, its comment without white space at
+     * either end, as C's {@code NewCard} keeps it without blanks for a card with a value.
      */
     private void storeCard(String keyword, FitsCard.Value value, String comment, boolean overwrite) {
-        String com = FitsCard.trim(comment);
-        cardList.put(new FitsCard(keyword.toUpperCase(Locale.ROOT), value, com.isEmpty() ? null : com), overwrite);
+        cardList.put(new FitsCard(FitsCard.upperAscii(keyword), value, FitsCard.cardComment(comment)), overwrite);
     }
 
     /**
@@ -1477,11 +1530,17 @@ public class FitsChan extends Channel {
      * card after it becomes current. At end-of-file the card is appended. A keyword name with an
      * illegal character gives a {@code BadKeyName} warning.
      *
+     * <p>A FITS header may hold only printable ASCII characters, so a keyword name, a string value
+     * or a comment, as the card would keep it, holding any other character is refused, and nothing
+     * is stored (the Rust port's rule; C stores the text as it is). The same text in a card given
+     * to {@link #putFits}, or in a header read, is stored.
+     *
      * @param name the keyword
      * @param value the value
      * @param comment the comment
      * @param overwrite whether to replace the current card rather than insert in front of it
-     * @throws AstException with status {@code AST__BDFTS} if the keyword name holds an '='
+     * @throws AstException with status {@code AST__BDFTS} if the keyword name holds an '=', or the
+     *     card would hold a character that is not printable ASCII
      */
     public void setFits(String name, double value, String comment, boolean overwrite) {
         setValue(name, FitsCard.Value.ofFloat(value), comment, overwrite, "astSetFitsF");
@@ -1557,29 +1616,46 @@ public class FitsChan extends Channel {
 
     /** C's {@code astSetFitsCM}: stores a commentary card with a blank keyword. */
     void setFitsCM(String comment, boolean overwrite) {
-        setFitsCom("", comment, overwrite);
+        setFitsCom("", comment, overwrite, true);
     }
 
     /**
      * C's {@code SetFitsCom}: stores a commentary card with keyword {@code name}. When overwriting
      * a card with the same keyword, the card keeps its type and value and takes the new comment.
+     *
+     * <p>With {@code checked}, for a setter, a card holding a character a FITS header may not hold
+     * is refused: the keyword name, and the text as the card would keep it, the whole of it for a
+     * commentary card (the Rust port's rule, not C's). A card read, or made by a write, which
+     * checks the cards it adds, is not checked here.
+     *
+     * @throws AstException with status {@code AST__BDFTS} for such a character
      */
-    void setFitsCom(String name, String comment, boolean overwrite) {
+    void setFitsCom(String name, String comment, boolean overwrite, boolean checked) {
         readFromSource();
+        if (checked) {
+            FitsCard.checkCardText(name, "astSetFitsCom");
+        }
         String lname = splitName(name, "astSetFitsCom")[0];
         String com = comment == null || FitsCard.isBlank(comment) ? null : comment;
         FitsCard cur = cardList.current();
         boolean same = cur != null && cur.keyword.equals(lname);
         FitsCard card;
         if (!overwrite || !same) {
-            card = new FitsCard(lname.toUpperCase(Locale.ROOT), FitsCard.Value.ofComment(com == null ? "" : com), null);
+            card = new FitsCard(FitsCard.upperAscii(lname), FitsCard.Value.ofComment(com == null ? "" : com), null);
         } else if (cur.value.kind == FitsCard.Kind.COMMENT) {
             card = cur.copy();
             card.value = FitsCard.Value.ofComment(com == null ? "" : com);
         } else {
             card = cur.copy();
-            String t = com == null ? null : FitsCard.trim(com);
-            card.comment = t == null || t.isEmpty() ? null : t;
+            card.comment = FitsCard.cardComment(com);
+        }
+        if (checked) {
+            if (card.value.kind == FitsCard.Kind.COMMENT) {
+                FitsCard.checkCardField(card.value.s, "astSetFitsCom");
+            }
+            if (card.comment != null) {
+                FitsCard.checkCardField(card.comment, "astSetFitsCom");
+            }
         }
         cardList.insCard(card, overwrite);
     }
@@ -1946,7 +2022,7 @@ public class FitsChan extends Channel {
     /** Whether {@code value} (its trailing blanks ignored) abbreviates {@code name}, ignoring case. */
     private static boolean abbreviates(String value, String name) {
         int nc = FitsCard.chrLen(value);
-        return nc <= name.length() && name.substring(0, nc).equalsIgnoreCase(value.substring(0, nc));
+        return nc <= name.length() && FitsCard.equalsIgnoreAsciiCase(name.substring(0, nc), value.substring(0, nc));
     }
 
     @Override
@@ -2159,7 +2235,7 @@ public class FitsChan extends Channel {
                     throw Ast.err(
                             AstException.AST__NOWRT,
                             "astSet: The setting \"" + attrib + "=" + value + "\" is invalid for a " + astClass()
-                                    + ". This is a read-only attribute.");
+                                    + ".\nThis is a read-only attribute.");
                 }
                 break;
             default:
@@ -2288,7 +2364,7 @@ public class FitsChan extends Channel {
                 throw Ast.err(
                         AstException.AST__NOWRT,
                         "astClear: Invalid attempt to clear the \"" + attrib + "\" value for a " + astClass()
-                                + ". This is a read-only attribute.");
+                                + ".\nThis is a read-only attribute.");
             default:
                 super.clearAttrib(attrib);
         }
@@ -2348,7 +2424,7 @@ public class FitsChan extends Channel {
                 throw new NoSuchElementException();
             }
             last = cardList.cards().get(index++);
-            return last.formatWithDigitsAndRounding(fitsDigits, getFitsRounding());
+            return last.formatWithDigitsAndRounding(fitsDigits, getFitsRounding(), "astFindFits");
         }
 
         @Override

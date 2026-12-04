@@ -18,7 +18,9 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * selection, a full permuted one, an index out of range, an index of 0, a repeated index and an
  * empty selection. The base MapSplit and the classes that call it first refuse an index out of
  * range with {@code AST__AXIIN}; the others give no split. A split is compared by its outputs and
- * its dump, byte for byte.
+ * its dump, byte for byte. Three CmpMaps exercise the decomposition of a CmpMap into the Mappings
+ * it applies: an inverted series of three, a series holding a series CmpMap with {@code Ident}
+ * set, which is split as one Mapping, and a nested parallel CmpMap split on unsorted inputs.
  *
  * <p>Rust compares {@code tranmap_full_permuted}
  * and {@code ratemap_full_permuted} without their {@code IsSimp} cards, for one card C writes on a
@@ -57,6 +59,16 @@ class MapSplitOracleTest {
         return m;
     }
 
+    /** The probe's 2-D ShiftMap. */
+    private static Mapping shift2() {
+        return new ShiftMap(new double[] {1.0, 2.0});
+    }
+
+    /** The probe's MatrixMap that swaps the two axes and scales them. */
+    private static Mapping swap() {
+        return new MatrixMap(2, 2, new double[][] {{0.0, 2.0}, {3.0, 0.0}});
+    }
+
     /** The probe's Mapping for a case, by the case name's prefix. */
     private static Mapping mapping(String name) {
         if (name.startsWith("unitmap_")) {
@@ -74,6 +86,17 @@ class MapSplitOracleTest {
             return new PermMap(3, p, 3, p, null);
         } else if (name.startsWith("matrixmap_inverted_")) {
             return inverted(new MatrixMap(2, 2, new double[][] {{2.0, 1.0}, {0.0, 3.0}}));
+        } else if (name.startsWith("cmpmap_series_inverted_")) {
+            CmpMap first = new CmpMap(new ZoomMap(2, 2.0), shift2(), true);
+            return inverted(new CmpMap(first, swap(), true));
+        } else if (name.startsWith("cmpmap_series_ident_")) {
+            CmpMap inner = new CmpMap(shift2(), swap(), true);
+            inner.setIdent("nested");
+            return new CmpMap(new ZoomMap(2, 2.0), inner, true);
+        } else if (name.startsWith("cmpmap_nested_parallel_")) {
+            CmpMap ab = new CmpMap(new ZoomMap(1, 2.0), new ShiftMap(new double[] {1.0}), false);
+            WinMap c = new WinMap(1, new double[] {0.0}, new double[] {1.0}, new double[] {1.0}, new double[] {3.0});
+            return new CmpMap(ab, c, false);
         } else if (name.startsWith("cmpmap_parallel_")) {
             return new CmpMap(new ZoomMap(1, 2.0), new ShiftMap(new double[] {1.0, 2.0}), false);
         } else if (name.startsWith("wcsmap_")) {
@@ -144,7 +167,7 @@ class MapSplitOracleTest {
             ran++;
         }
         assertTrue(failures.isEmpty(), String.join("\n", failures));
-        assertEquals(66, ran, "cases run");
+        assertEquals(71, ran, "cases run");
     }
 
     /**

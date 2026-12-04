@@ -450,23 +450,26 @@ class FitsFsetToStoreTest {
     }
 
     @Test
-    void theAbsoluteDescriptionsLetterIsNotCheckedAgainstIdentLetters() {
-        // C probe offset_sky_collide: the absolute description of the offset primary takes the
-        // letter after the last one handed out, A, which frame 3 also has as its Ident; both
-        // descriptions are stored as version A, the second overwriting what both store.
+    void theAbsoluteDescriptionTakesALetterNoIdentHas() {
+        // testfitswrite.c test_versions: the absolute description of the offset primary takes the
+        // first letter no Frame has, B, since frame 3 has A as its Ident; version A describes frame
+        // 3 alone.
         FrameSet fs = offsetSky();
         fs.addFrame(FrameSet.AST__BASE, new ZoomMap(2, 3.0), frame(2, "Domain=A3,Ident=A"));
         fs.setCurrent(2);
-        FitsStore a = fsetToStore(new FitsChan(), fs, 100, 100).get('A');
+        FitsPlaneStores stores = fsetToStore(new FitsChan(), fs, 100, 100);
+        FitsStore a = stores.get('A');
         assertEquals("A3", a.wcsname);
         assertArrayEquals(new Double[] {50.0, 50.0}, a.crpix);
         assertUlp(new double[] {150.0, 150.0}, a.crval);
         assertArrayEquals(new String[] {"A31", "A32"}, a.ctype);
         assertUlp(new double[] {3.0, 3.0}, a.cdelt);
-        // Left by the absolute sky description.
-        assertEquals("ORIGIN", a.skyrefis);
-        assertEquals("FK5", a.radesys);
-        assertEquals(2000.0, a.equinox);
+        assertNull(a.skyrefis);
+        assertNull(a.radesys);
+        FitsStore b = stores.get('B');
+        assertEquals("RA---TAN", b.ctype[0]);
+        assertEquals("FK5", b.radesys);
+        assertEquals(2000.0, b.equinox);
     }
 
     @Test

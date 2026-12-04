@@ -191,19 +191,21 @@ class MalformedHeaderTest {
     }
 
     /**
-     * C's FitsStore holds the keywords of intermediate axes 0 to 98 only, and the read fails with
-     * AST__INTER when it asks for the 100th axis (fitschan.c:13869-13872); the pinned C library
-     * reports that for WCSAXES = 1000. For WCSAXES = 2147483647 it first makes a Frame of that
-     * many axes, until its memory runs out.
+     * C refuses a WCSAXES that is not a number of axes FITS can describe, 1 to 999 (fitschan.c
+     * GetWcsAxes); its FitsStore holds the keywords of intermediate axes 0 to 98 only, so the read
+     * of a header with from 100 to 999 WCS axes fails with AST__INTER when it asks for the 100th
+     * axis (fitschan.c GetItemC).
      */
     @Test
     void moreWcsAxesThanAFitsStoreHolds() {
         for (String n : Arrays.asList("2147483647", "1000")) {
             AstException e = wcsaxesError(n);
-            assertEquals(AstException.AST__INTER, e.getStatus(), n + ": " + e.getMessage());
-            assertTrue(
-                    e.getMsgText().contains("AST internal error; intermediate axis index 99 is invalid."),
-                    e.getMsgText());
+            assertEquals(AstException.AST__BDFTS, e.getStatus(), n + ": " + e.getMessage());
+            assertTrue(e.getMsgText().contains("it should be an integer between 1 and 999."), e.getMsgText());
         }
+        AstException e = wcsaxesError("999");
+        assertEquals(AstException.AST__INTER, e.getStatus(), e.getMessage());
+        assertTrue(
+                e.getMsgText().contains("AST internal error; intermediate axis index 99 is invalid."), e.getMsgText());
     }
 }

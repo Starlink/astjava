@@ -251,7 +251,12 @@ final class Simplifier {
                     }
                 }
                 if (wlen1 > 0) {
-                    list.map(modified).setFrozen();
+                    // A merge that removed the modified element, as a UnitMap in series removes
+                    // itself from the end of the list, leaves nothing at that index to freeze, and
+                    // C's astSetFrozen of the emptied slot does nothing.
+                    if (modified < list.size()) {
+                        list.map(modified).setFrozen();
+                    }
                 } else {
                     improved = true;
                     any = true;
@@ -315,20 +320,37 @@ final class Simplifier {
     /**
      * C's {@code astMapMerge}: offers the list to the nominated Mapping's own {@link
      * Mapping#mapMerge}, unless the Mapping must keep its identity ({@link
-     * Mapping#doNotSimplify}). When the nominated Mapping has the AllowSimplify flag, the Mappings
-     * the merge creates get the flag if every Mapping it removed from the list had it.
+     * Mapping#doNotSimplify}). A list in series whose Mappings do not fit together is refused
+     * before the class sees it, and a list the merge returns must have the numbers of inputs and
+     * outputs of the one supplied and, in series, still fit together. When the nominated Mapping
+     * has the AllowSimplify flag, the Mappings the merge creates get the flag if every Mapping it
+     * removed from the list had it.
      *
      * @return the index of the first entry changed, or -1 if nothing changed
+     * @throws AstException with status {@code AST__INNCO} if the Mappings of a list in series do
+     *     not fit together, or {@code AST__INTER} if the list the merge returns has other numbers
+     *     of inputs or outputs, or does not fit together
      */
     static int dispatchMapMerge(Mapping nominee, MergeList list, int where, boolean series) {
         if (nominee.doNotSimplify()) {
             return -1;
         }
+        int[] axesOld = new int[2];
+        if (!listAxes(list, series, axesOld)) {
+            throw Ast.err(
+                    AstException.AST__INNCO,
+                    "astMapMerge(" + nominee.astClass() + "): The Mappings to be merged in series do not fit"
+                            + " together; the number of inputs of one is not the number of outputs of the one"
+                            + " before it.");
+        }
         if (!nominee.getAllowSimplify()) {
-            return nominee.mapMerge(list, where, series);
+            int result = nominee.mapMerge(list, where, series);
+            checkMergedAxes(nominee, list, series, result, axesOld);
+            return result;
         }
         List<Mapping> before = new ArrayList<>(list.asList());
         int result = nominee.mapMerge(list, where, series);
+        checkMergedAxes(nominee, list, series, result, axesOld);
         if (result >= 0) {
             boolean allset = true;
             for (Mapping in : before) {
@@ -346,6 +368,68 @@ final class Simplifier {
             }
         }
         return result;
+    }
+
+    /**
+     * C's {@code ListAxes} (mapping.c): the numbers of inputs and outputs of the Mappings of {@code
+     * list} applied in series or in parallel, each applied with its entry's Invert value, which
+     * {@code axes} receives at indices 0 and 1. In series the inputs are the first Mapping's and
+     * the outputs the last's; in parallel both are totals.
+     *
+     * @return whether the list fits together: in series, whether each Mapping has as many inputs
+     *     as the one before it has outputs; a list in parallel always does
+     */
+    static boolean listAxes(MergeList list, boolean series, int[] axes) {
+        boolean fits = true;
+        int nin = 0;
+        int nout = 0;
+        for (int i = 0; i < list.size(); i++) {
+            // The Mapping gives its numbers of inputs and outputs for its own Invert value, which
+            // may not be the list's.
+            Mapping m = list.map(i);
+            boolean swap = m.getInvert() != list.invert(i);
+            int ni = swap ? m.getNout() : m.getNin();
+            int no = swap ? m.getNin() : m.getNout();
+            if (series) {
+                if (i == 0) {
+                    nin = ni;
+                } else if (ni != nout) {
+                    fits = false;
+                }
+                nout = no;
+            } else {
+                nin += ni;
+                nout += no;
+            }
+        }
+        axes[0] = nin;
+        axes[1] = nout;
+        return fits;
+    }
+
+    /**
+     * The check C's {@code astMapMerge} makes of the list a merge returns, when the merge changed
+     * it ({@code result} is not negative): it must have the numbers of inputs and outputs {@code
+     * axesOld} of the list supplied and, in series, still fit together.
+     *
+     * @throws AstException with status {@code AST__INTER} if it does not
+     */
+    static void checkMergedAxes(Mapping nominee, MergeList list, boolean series, int result, int[] axesOld) {
+        if (result < 0) {
+            return;
+        }
+        int[] axesNew = new int[2];
+        boolean fits = listAxes(list, series, axesNew);
+        if (!fits || axesNew[0] != axesOld[0] || axesNew[1] != axesOld[1]) {
+            String cls = nominee.astClass();
+            throw Ast.err(
+                    AstException.AST__INTER,
+                    "astMapMerge(" + cls + "): The Mappings returned by the " + (series ? "series" : "parallel")
+                            + " merger of a " + cls + " have " + axesNew[0] + " inputs and " + axesNew[1] + " outputs"
+                            + (fits ? "" : " and do not feed one another") + ", but those supplied have "
+                            + axesOld[0] + " inputs and " + axesOld[1]
+                            + " outputs (internal AST programming error).");
+        }
     }
 
     /** Whether {@code maps} holds {@code m} itself. */

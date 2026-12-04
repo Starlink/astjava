@@ -4,3 +4,7 @@
 *.fits binary
 *.fit binary
 *.jar binary
+
+# Fuzz inputs are kept byte for byte, line endings included.
+src/test/resources/fuzz/regressions/** -text
+src/test/resources/fuzz/open/** -text

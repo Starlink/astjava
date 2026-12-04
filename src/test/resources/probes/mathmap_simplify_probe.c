@@ -8,7 +8,7 @@
  *
  * Each case starts with a line "== <name>"; error reports, which the error
  * module writes to standard error, are merged in order (stdout unbuffered).
- * Built against the C library at 3d3f255f with its static libraries:
+ * Built against the C library at 51123135 with its static libraries:
  *   cc -I<build> -o mathmap_simplify_probe mathmap_simplify_probe.c
  *      <build>/libast.a <build>/libast_pal.a <build>/libast_err.a
  *      <build>/libast_grf3d.a <build>/libast_grf_2.0.a
@@ -340,3 +340,10 @@ int main( void ) {
    printf( "== end status %d\n", status );
    return 0;
 }
+
+/* The recipe tools/probes.sh reads:
+ * probes.sh cflags:
+ * probes.sh source: path
+ * probes.sh stderr: merged
+ * probes.sh output: mathmap_simplify_probe.out build-ast-nofma
+ */

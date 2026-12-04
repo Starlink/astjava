@@ -40,8 +40,8 @@ final class FitsFsetToStore {
      * absolute coordinates if the current Frame is an offset SkyFrame, and for each other Frame in
      * turn that is given a version letter ({@link FitsPlaneStores#versionLetters}) its description
      * and, if it is an offset SkyFrame, one of absolute coordinates. Each description of absolute
-     * coordinates takes the letter after the last one taken, which C does not check against the
-     * letters Frames take from their Ident.
+     * coordinates takes the next letter after the last one taken that no Frame has, from its Ident
+     * or otherwise.
      *
      * <p>The SkyRefIs attribute of an offset SkyFrame is cleared through the FrameSet while its
      * absolute description is made, and set back, so the FrameSet is remapped twice.
@@ -70,10 +70,15 @@ final class FitsFsetToStore {
         if (primok && altaxes != 2) {
             FitsPlaneStores.Letters letters = FitsPlaneStores.versionLetters(fset, ibase, icurr, altaxes);
             char[] sid = letters.sid;
+            int[] frms = letters.frms;
             char s = letters.last;
 
-            if (isoff != 0 && ++s <= 'Z') {
-                addVersion(fc, fset, ibase, icurr, ret, dim, s, enc, -1, method, cls);
+            if (isoff != 0) {
+                s = FitsPlaneStores.freeVersion(frms, s);
+                if (s <= 'Z') {
+                    frms[s] = icurr;
+                    addVersion(fc, fset, ibase, icurr, ret, dim, s, enc, -1, method, cls);
+                }
             }
 
             for (int ifrm = 1; ifrm <= fset.getNframe(); ifrm++) {
@@ -81,8 +86,12 @@ final class FitsFsetToStore {
                 if (s0 != 0 && s0 != 1) {
                     isoff = FitsSkySys.isSkyOff(fset, ifrm);
                     addVersion(fc, fset, ibase, ifrm, ret, dim, s0, enc, isoff, method, cls);
-                    if (isoff != 0 && ++s <= 'Z') {
-                        addVersion(fc, fset, ibase, ifrm, ret, dim, s, enc, -1, method, cls);
+                    if (isoff != 0) {
+                        s = FitsPlaneStores.freeVersion(frms, s);
+                        if (s <= 'Z') {
+                            frms[s] = ifrm;
+                            addVersion(fc, fset, ibase, ifrm, ret, dim, s, enc, -1, method, cls);
+                        }
                     }
                 }
             }
@@ -132,9 +141,9 @@ final class FitsFsetToStore {
             icurr = fs.getCurrent();
             fs.setCurrent(iwcs);
             oldSkyrefis = fs.getC("SkyRefIs");
-            if ("POLE".equalsIgnoreCase(oldSkyrefis)) {
+            if (FitsCard.equalsIgnoreAsciiCase("POLE", oldSkyrefis)) {
                 jsoff = -1;
-            } else if ("ORIGIN".equalsIgnoreCase(oldSkyrefis)) {
+            } else if (FitsCard.equalsIgnoreAsciiCase("ORIGIN", oldSkyrefis)) {
                 jsoff = -2;
             } else {
                 jsoff = -3;
@@ -189,8 +198,7 @@ final class FitsFsetToStore {
         // Only FITS-WCS writes SIP coefficients.
         boolean sipok = enc == FitsChan.Encoding.FITS_WCS && fc.getSipOK() != 0;
 
-        boolean ret =
-                FitsMakeIntWorld.makeIntWorld(pixiwcmap, wcsfrm, wperm, s, store, dim, fitstol, sipok, method, cls);
+        boolean ret = FitsMakeIntWorld.makeIntWorld(pixiwcmap, wcsfrm, wperm, s, store, dim, fitstol, sipok);
 
         if (ret) {
             if (wcsfrm.testDomain()) {

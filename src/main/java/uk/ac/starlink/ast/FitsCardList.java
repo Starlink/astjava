@@ -3,7 +3,6 @@ package uk.ac.starlink.ast;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -66,6 +65,24 @@ final class FitsCardList {
 
     /** Whether cards added now are flagged new, C's {@code mark_new}. */
     private boolean markNew;
+
+    /**
+     * Copies of the cards a write replaced while marking cards new, most recent last, so that a
+     * failed write can put them back: C's {@code replaced_cards}, which C keeps for each thread and
+     * this list for each FitsChan, as the Rust port keeps it.
+     */
+    private final List<ReplacedCard> replaced = new ArrayList<>();
+
+    /** A card a write replaced, and which "new" flags its replacement still carries (C's {@code ReplacedCard}). */
+    private static final class ReplacedCard {
+        final FitsCard card;
+        boolean pendingWrite = true;
+        boolean pendingVersion = true;
+
+        ReplacedCard(FitsCard card) {
+            this.card = card;
+        }
+    }
 
     /** An empty list. */
     FitsCardList() {}
@@ -157,7 +174,7 @@ final class FitsCardList {
     }
 
     private static boolean isAstwarnHolding(FitsCard card, String want) {
-        return "ASTWARN".equalsIgnoreCase(card.keyword)
+        return FitsCard.equalsIgnoreAsciiCase("ASTWARN", card.keyword)
                 && card.value.kind == FitsCard.Kind.STRING
                 && card.value.s.equals(want);
     }
@@ -202,7 +219,7 @@ final class FitsCardList {
     /** The first card not consumed with {@code keyword}, ignoring case, or null. */
     FitsCard find(String keyword) {
         for (FitsCard c : list) {
-            if (!c.isConsumed() && c.keyword.equalsIgnoreCase(keyword)) {
+            if (!c.isConsumed() && FitsCard.equalsIgnoreAsciiCase(c.keyword, keyword)) {
                 return c;
             }
         }
@@ -216,7 +233,7 @@ final class FitsCardList {
      */
     FitsCard findNext(String keyword) {
         for (int k = pos; k < list.size(); k++) {
-            if (list.get(k).keyword.equalsIgnoreCase(keyword)) {
+            if (FitsCard.equalsIgnoreAsciiCase(list.get(k).keyword, keyword)) {
                 pos = k + 1;
                 return list.get(k);
             }
@@ -228,7 +245,7 @@ final class FitsCardList {
     FitsCard findNextVisible(String keyword) {
         for (int k = pos; k < list.size(); k++) {
             FitsCard c = list.get(k);
-            if (!c.isConsumed() && c.keyword.equalsIgnoreCase(keyword)) {
+            if (!c.isConsumed() && FitsCard.equalsIgnoreAsciiCase(c.keyword, keyword)) {
                 pos = k + 1;
                 return c;
             }
@@ -330,7 +347,7 @@ final class FitsCardList {
     private FitsCardValue.Got lastConverted(String keyword, FitsCardValue.Want want, int fitsrnd) {
         FitsCardValue.Got got = null;
         for (FitsCard c : list) {
-            if (!c.isConsumed() && c.keyword.equalsIgnoreCase(keyword)) {
+            if (!c.isConsumed() && FitsCard.equalsIgnoreAsciiCase(c.keyword, keyword)) {
                 FitsCardValue.Got g;
                 try {
                     g = FitsCardValue.cnvType(c.value, want, fitsrnd, c.keyword);
@@ -388,7 +405,7 @@ final class FitsCardList {
     String getStoredComment(String keyword) {
         String com = null;
         for (FitsCard c : list) {
-            if (!c.isConsumed() && c.keyword.equalsIgnoreCase(keyword) && c.cComment() != null) {
+            if (!c.isConsumed() && FitsCard.equalsIgnoreAsciiCase(c.keyword, keyword) && c.cComment() != null) {
                 com = c.cComment();
             }
         }
@@ -418,7 +435,7 @@ final class FitsCardList {
 
     private void noteWritten(String keyword) {
         if (writtenNames != null) {
-            writtenNames.add(keyword.toUpperCase(Locale.ROOT));
+            writtenNames.add(FitsCard.upperAscii(keyword));
         }
     }
 
@@ -440,7 +457,7 @@ final class FitsCardList {
      */
     void markCard(String keyword) {
         for (FitsCard c : list) {
-            if (c.keyword.equalsIgnoreCase(keyword) && markable(c)) {
+            if (FitsCard.equalsIgnoreAsciiCase(c.keyword, keyword) && markable(c)) {
                 c.flags.consumption = FitsCard.Consumption.PROVISIONAL;
                 return;
             }
@@ -450,7 +467,7 @@ final class FitsCardList {
     /** Marks every card with {@code keyword} that is neither used nor retained, C's {@code MarkAllCards}. */
     void markAllCards(String keyword) {
         for (FitsCard c : list) {
-            if (c.keyword.equalsIgnoreCase(keyword) && markable(c)) {
+            if (FitsCard.equalsIgnoreAsciiCase(c.keyword, keyword) && markable(c)) {
                 c.flags.consumption = FitsCard.Consumption.PROVISIONAL;
             }
         }
@@ -546,7 +563,7 @@ final class FitsCardList {
     /** Retains the first card with {@code keyword}; whether there was one. */
     boolean setProtected(String keyword) {
         for (FitsCard c : list) {
-            if (c.keyword.equalsIgnoreCase(keyword)) {
+            if (FitsCard.equalsIgnoreAsciiCase(c.keyword, keyword)) {
                 c.flags.retained = true;
                 return true;
             }
@@ -567,7 +584,7 @@ final class FitsCardList {
     boolean delete(String keyword) {
         for (int idx = 0; idx < list.size(); idx++) {
             FitsCard c = list.get(idx);
-            if (!c.flags.translation && c.keyword.equalsIgnoreCase(keyword)) {
+            if (!c.flags.translation && FitsCard.equalsIgnoreAsciiCase(c.keyword, keyword)) {
                 list.remove(idx);
                 if (pos > idx && pos > 0) {
                     pos--;
@@ -655,11 +672,13 @@ final class FitsCardList {
     }
 
     /**
-     * Resolves the cards flagged new, C's {@code FixNew} (fitschan.c:16472): with {@code remove}
-     * they are deleted, otherwise the flag is cleared. When a card is removed the list is left at
-     * end-of-file, and otherwise the position is kept.
+     * Resolves the cards flagged new, C's {@code FixNew}: first the cards they replaced are dealt
+     * with ({@link #fixReplaced}); then with {@code remove} the flagged cards are deleted,
+     * otherwise the flag is cleared. When a card is removed the list is left at end-of-file, and
+     * otherwise the position is kept.
      */
     void fixNew(NewScope scope, boolean remove) {
+        fixReplaced(scope == NewScope.WRITE, scope == NewScope.VERSION, remove);
         if (remove) {
             int before = list.size();
             list.removeIf(c -> scope == NewScope.WRITE ? c.flags.newWrite : c.flags.newVersion);
@@ -677,6 +696,60 @@ final class FitsCardList {
             }
         }
         pos = Math.min(pos, list.size());
+    }
+
+    /**
+     * C's {@code FixReplaced}: deals with the cards replaced by cards that carry the {@code write}
+     * (C's NEW1) or {@code version} (NEW2) flag, most recent first. With {@code restore} the
+     * replacement, the first card with the keyword that carries the flag, is changed back into the
+     * card it replaced; if no card holds the keyword any more, the card is appended at the end;
+     * if cards hold the keyword but none carries the flag, the card was not in fact replaced and
+     * nothing is put back. Without {@code restore} the replacement is only noted as no longer
+     * carrying the flag. A copy whose replacement carries neither flag is forgotten. The current
+     * card is left as it was.
+     */
+    void fixReplaced(boolean write, boolean version, boolean restore) {
+        boolean atEnd = pos >= list.size();
+        for (int i = replaced.size() - 1; i >= 0; i--) {
+            ReplacedCard rep = replaced.get(i);
+            if (!((write && rep.pendingWrite) || (version && rep.pendingVersion))) {
+                continue;
+            }
+            if (restore) {
+                int nkey = 0;
+                int newcard = -1;
+                for (int k = 0; k < list.size(); k++) {
+                    FitsCard c = list.get(k);
+                    if (c.keyword.equals(rep.card.keyword)) {
+                        nkey++;
+                        if ((write && c.flags.newWrite) || (version && c.flags.newVersion)) {
+                            newcard = k;
+                            break;
+                        }
+                    }
+                }
+                if (newcard >= 0) {
+                    list.set(newcard, rep.card.copy());
+                } else if (nkey == 0) {
+                    list.add(rep.card.copy());
+                }
+                rep.pendingWrite = false;
+                rep.pendingVersion = false;
+            } else {
+                if (write) {
+                    rep.pendingWrite = false;
+                }
+                if (version) {
+                    rep.pendingVersion = false;
+                }
+            }
+            if (!rep.pendingWrite && !rep.pendingVersion) {
+                replaced.remove(i);
+            }
+        }
+        if (atEnd) {
+            pos = list.size();
+        }
     }
 
     // ------------------------------------------------------------------
@@ -831,7 +904,7 @@ final class FitsCardList {
     /** The first card not consumed with keyword {@code keyword}, ignoring case, or null. */
     FitsCard firstVisible(String keyword) {
         for (FitsCard c : list) {
-            if (!c.isConsumed() && c.cName().equalsIgnoreCase(keyword)) {
+            if (!c.isConsumed() && FitsCard.equalsIgnoreAsciiCase(c.cName(), keyword)) {
                 return c;
             }
         }
@@ -934,7 +1007,7 @@ final class FitsCardList {
             String a = c.cName();
             a = a.length() > 8 ? a.substring(0, 8) : a;
             String b = name.length() > 8 ? name.substring(0, 8) : name;
-            if (a.equalsIgnoreCase(b)) {
+            if (FitsCard.equalsIgnoreAsciiCase(a, b)) {
                 return true;
             }
         }
@@ -949,11 +1022,12 @@ final class FitsCardList {
      * null if there is none. The current card is not changed.
      */
     FitsCard searchCardAnyUse(String keyword) {
-        if (pos + 1 < list.size() && list.get(pos + 1).cName().equalsIgnoreCase(keyword)) {
+        if (pos + 1 < list.size()
+                && FitsCard.equalsIgnoreAsciiCase(list.get(pos + 1).cName(), keyword)) {
             return list.get(pos + 1);
         }
         for (FitsCard c : list) {
-            if (c.cName().equalsIgnoreCase(keyword)) {
+            if (FitsCard.equalsIgnoreAsciiCase(c.cName(), keyword)) {
                 return c;
             }
         }
@@ -1028,10 +1102,6 @@ final class FitsCardList {
         return pos >= list.size();
     }
 
-    private static String nullIfEmpty(String comment) {
-        return comment.isEmpty() ? null : comment;
-    }
-
     /**
      * Stores a translation as C's {@code SpecTrans} stores one, with {@code SetValue} in its
      * FitsChan of translations ({@code ret}), which C's {@code WcsToStore} reads after every card
@@ -1046,7 +1116,7 @@ final class FitsCardList {
     void setTranslation(String keyword, FitsCard.Value value, String comment) {
         checkNotBad(keyword, value);
         noteWritten(keyword);
-        FitsCard card = new FitsCard(keyword.toUpperCase(Locale.ROOT), value, null);
+        FitsCard card = new FitsCard(FitsCard.upperAscii(keyword), value, null);
         card.flags.translation = true;
         String com = commentToStore(value, comment);
         int found = -1;
@@ -1073,7 +1143,7 @@ final class FitsCardList {
     /** The translation {@link #setTranslation} stored for {@code keyword}, or null. */
     FitsCard findTranslation(String keyword) {
         for (FitsCard c : list) {
-            if (c.flags.translation && c.keyword.equalsIgnoreCase(keyword)) {
+            if (c.flags.translation && FitsCard.equalsIgnoreAsciiCase(c.keyword, keyword)) {
                 return c;
             }
         }
@@ -1114,24 +1184,30 @@ final class FitsCardList {
     void setValueAsWriter(String keyword, FitsCard.Value value, String comment, int fitsRounding) {
         checkNotBad(keyword, value);
         String com = commentToStore(value, comment);
-        FitsCard card = new FitsCard(keyword.toUpperCase(Locale.ROOT), value, null);
+        FitsCard card = new FitsCard(FitsCard.upperAscii(keyword), value, null);
         if (markNew) {
             card.flags.newWrite = true;
             card.flags.newVersion = true;
         }
         int found = -1;
-        if (pos + 1 < list.size() && list.get(pos + 1).keyword.equalsIgnoreCase(card.keyword)) {
+        if (pos + 1 < list.size() && FitsCard.equalsIgnoreAsciiCase(list.get(pos + 1).keyword, card.keyword)) {
             found = pos + 1;
         } else {
             for (int k = 0; k < list.size(); k++) {
-                if (list.get(k).keyword.equalsIgnoreCase(card.keyword)) {
+                if (FitsCard.equalsIgnoreAsciiCase(list.get(k).keyword, card.keyword)) {
                     found = k;
                     break;
                 }
             }
         }
         if (found >= 0) {
-            card.comment = trimComment(keptComment(list.get(found), value, com, fitsRounding));
+            FitsCard old = list.get(found);
+            // C's SaveReplaced: a card that was there before the axis descriptions now being
+            // written is kept, so that it can be put back if they are abandoned.
+            if (markNew && !old.flags.newVersion) {
+                replaced.add(new ReplacedCard(old.copy()));
+            }
+            card.comment = trimComment(keptComment(old, value, com, fitsRounding));
             list.set(found, card);
         } else {
             card.comment = trimComment(com);
@@ -1176,7 +1252,7 @@ final class FitsCardList {
 
     /** A comment trimmed as C's {@code NewCard} trims one, or null if none is left. */
     private static String trimComment(String com) {
-        return com == null ? null : nullIfEmpty(FitsCard.trim(com));
+        return FitsCard.cardComment(com);
     }
 
     /** The type C's {@code CnvValue} converts a card's value to, to compare it with {@code kind}. */
@@ -1225,18 +1301,13 @@ final class FitsCardList {
     }
 
     /**
-     * C's {@code Similar}: whether two strings are alike, ignoring case, leading and trailing
-     * blanks, and any blank after a blank. C compares the strings only up to the last character
-     * before the last that is not blank, so two strings that differ only in that character are
-     * alike (C-library quirk, kept). Two blank strings, for which C reads past the end of both, are
-     * alike.
+     * C's {@code Similar}: whether two strings are alike, ignoring the case of ASCII letters,
+     * leading and trailing blanks, and any blank after a blank. Two blank strings are alike.
      */
     static boolean similar(String str1, String str2) {
-        int ea = FitsCard.trimEnd(str1).length() - 1;
-        int eb = FitsCard.trimEnd(str2).length() - 1;
-        if (ea < 0 && eb < 0) {
-            return true;
-        }
+        // The ends are after the last character of each that C's ChrLen keeps.
+        int ea = FitsCard.chrLen(str1);
+        int eb = FitsCard.chrLen(str2);
         int a = 0;
         int b = 0;
         boolean ss = true;
@@ -1252,9 +1323,8 @@ final class FitsCardList {
             } else if (b == eb && a == ea) {
                 return true;
             }
-            char ca = a < str1.length() ? str1.charAt(a) : '\0';
-            char cb = b < str2.length() ? str2.charAt(b) : '\0';
-            if (Character.toLowerCase(ca) != Character.toLowerCase(cb)) {
+            char ca = str1.charAt(a);
+            if (FitsCard.lowerAscii(ca) != FitsCard.lowerAscii(str2.charAt(b))) {
                 return false;
             }
             ss = ca == ' ';
@@ -1266,17 +1336,14 @@ final class FitsCardList {
     /**
      * Parses header text, one card per line; a line that cannot be read as a card is left out. A
      * card whose keyword name holds an illegal character, or whose value cannot be typed, is
-     * preceded by {@code ASTWARN} cards describing the problem.
+     * preceded by {@code ASTWARN} cards describing the problem. Only the first check of the name is
+     * made here. {@link FitsChan#putFits}, as C's {@code PutFits}, also hands the card to a setter,
+     * which reads the name again without the non-printing characters that end it and warns again of
+     * an illegal one; that warning adds no cards when its text is the first one's, but for {@code
+     * A\x02B\x01    = 1} (in C's escapes) it quotes the shorter name, so {@code putFits} stores a
+     * second block where this stores one.
      */
     static FitsCardList fromHeader(String text) {
-        return fromHeaderWithWarnings(text, new ArrayList<>());
-    }
-
-    /**
-     * {@link #fromHeader}, adding to {@code warnings} the text of each {@code ASTWARN} block stored,
-     * in order, as C's {@code Warn} adds it to the Channel's warnings.
-     */
-    static FitsCardList fromHeaderWithWarnings(String text, List<String> warnings) {
         FitsCardList list = new FitsCardList();
         for (String line : lines(text)) {
             FitsCard.Split split;
@@ -1289,18 +1356,10 @@ final class FitsCardList {
             if (nameWarning != null) {
                 list.pos = list.list.size();
                 list.pushAstwarn(nameWarning);
-                warnings.add(nameWarning);
             }
             if (split.badValue) {
-                String t = FitsCard.badValueWarning(line);
                 list.pos = list.list.size();
-                list.pushAstwarn(t);
-                warnings.add(t);
-            }
-            // The setter PutFits hands the card to warns again of an illegal name; that block
-            // matches the first, so adds no cards.
-            if (nameWarning != null) {
-                warnings.add(nameWarning);
+                list.pushAstwarn(FitsCard.badValueWarning(line));
             }
             list.push(split.card);
         }

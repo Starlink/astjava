@@ -505,14 +505,20 @@ class StcProbeTest {
         assertEquals(probe("obs_loc"), sb.toString());
     }
 
-    /** An {@code ObsLoc} of another class than PointList, a ZoomMap, is read as it is, as C reads it. */
+    /** An {@code ObsLoc} of another class than PointList, a ZoomMap, is refused with C's error. */
     @Test
-    void anObservatoryPositionOfAnyClassIsRead() {
-        String text = textRead("obs_loc_any_class");
-        AstObject back = ChannelText.read(text);
-        String got = "set obs status 0\n-- text\n" + text + "-- end text\n-- read " + back.astClass() + "\n"
-                + show(back) + "-- copy\n" + show(back.copy());
-        assertEquals(probe("obs_loc_any_class"), got);
+    void anObservatoryPositionThatIsNotAPointListIsRefused() {
+        String c = probe("obs_loc_any_class");
+        assertTrue(c.contains("status " + AstException.AST__LDERR + "\n-- read nothing\n"), c);
+        AstException e = assertThrows(AstException.class, () -> ChannelText.read(textRead("obs_loc_any_class")));
+        assertEquals(AstException.AST__LDERR, e.getStatus());
+        StringBuilder want = new StringBuilder();
+        for (String l : CValues.lines(c)) {
+            if (l.startsWith("!  ")) {
+                want.append(l.substring(3)).append('\n');
+            }
+        }
+        assertEquals(want.toString(), e.getMsgText() + "\n");
     }
 
     // ------------------------------------------------------------------

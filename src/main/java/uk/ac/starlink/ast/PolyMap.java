@@ -26,9 +26,9 @@ import uk.ac.starlink.ast.internal.pal.Pal;
  * is given (for {@code y = x*x}, {@code y = 4} gives 2). The iterative inverse is used in
  * preference to any inverse coefficients. "Inverse", "input" and "output" here refer to the
  * PolyMap as created, ignoring any later inversion; the other transformation cannot be made
- * iterative. The default is true if no inverse coefficients were supplied and the PolyMap has as
- * many inputs as outputs, and false otherwise; it cannot be set true for a PolyMap with unequal
- * numbers of inputs and outputs.
+ * iterative. The default is true if forward coefficients but no inverse coefficients were supplied
+ * and the PolyMap has as many inputs as outputs, and false otherwise; it cannot be set true for a
+ * PolyMap with unequal numbers of inputs and outputs, or one created without forward coefficients.
  *
  * <p>NiterInverse: the maximum number of iterations the iterative inverse makes for each
  * position. Default 4.
@@ -126,6 +126,7 @@ public class PolyMap extends Mapping {
      * @throws AstException with status {@code AST__BADCI} if a coefficient names an output that
      *     does not exist, {@code AST__BADPW} if it has a negative power, {@code AST__DIMIN} if an
      *     array is too short, or {@code AST__BADNI} or {@code AST__BADNO} if a count is negative
+     *     or more than 65536
      */
     public PolyMap(int nin, int nout, int ncoeffF, double[] coeffF, int ncoeffI, double[] coeffI) {
         this("PolyMap", nin, nout, ncoeffF, coeffF, ncoeffI, coeffI);
@@ -159,29 +160,38 @@ public class PolyMap extends Mapping {
      * coefficient is read from {@code CF<n>}, numbered through all the outputs, or, if that is
      * absent, from the older {@code CF<i>_<j>}, and is bad if neither is present; each power from
      * {@code PF<n>} or, if that is zero, {@code PF<i>_<j>_<k>}; likewise {@code CI} and {@code PI}
-     * for the inverse. A negative count or power is taken as zero. The iterative inverse
-     * attributes are read raw and, when set, applied again through their setters.
+     * for the inverse. The iterative inverse attributes are read raw and, when set, applied again
+     * through their setters.
+     *
+     * @throws AstException with status {@code AST__LDERR} if a maximum power or number of
+     *     coefficients is negative or needs more values than a dump can name, or {@code
+     *     AST__BADPW} if a power is negative or above its axis's maximum
      */
     PolyMap(NativeNode node) {
         super(node);
         NativeNode part = node.section("PolyMap");
         int nin = createdNin();
         int nout = createdNout();
+        String name = node.className;
         int[] mx = readCounts(part, "MPF", nin);
         int[] nc = mx == null ? null : readCounts(part, "NCF", nout);
         if (nc != null) {
+            checkLoadedCounts(name, "forward", nc, mx);
             mxpowF = mx;
             ncoeffF = nc;
             coeffF = readCoeffs(part, "CF", nc);
             powerF = readPowers(part, "PF", nc, nin);
+            checkLoadedPowers(name, nc, powerF, mx);
         }
         mx = readCounts(part, "MPI", nout);
         nc = mx == null ? null : readCounts(part, "NCI", nin);
         if (nc != null) {
+            checkLoadedCounts(name, "inverse", nc, mx);
             mxpowI = mx;
             ncoeffI = nc;
             coeffI = readCoeffs(part, "CI", nc);
             powerI = readPowers(part, "PI", nc, nout);
+            checkLoadedPowers(name, nc, powerI, mx);
         }
         iterInverse = part.readInt("IterInv", UNSET);
         if (iterInverse != UNSET) {
@@ -210,11 +220,84 @@ public class PolyMap extends Mapping {
         return v;
     }
 
+    /**
+     * Checks the maximum powers and numbers of coefficients of one direction of a PolyMap read from
+     * a description before they size any array, as C's {@code CheckLoadedCounts} (polymap.c) does,
+     * and that they need no more values than a dump can name ({@link NativeNode#MXLOADEL}).
+     *
+     * @throws AstException with status {@code AST__LDERR} if one is negative or needs too many
+     *     values
+     */
+    private static void checkLoadedCounts(String name, String dir, int[] ncoeff, int[] mxpow) {
+        for (int iax = 0; iax < mxpow.length; iax++) {
+            if (mxpow[iax] < 0) {
+                throw Ast.err(
+                        AstException.AST__LDERR,
+                        "astLoadPolyMap(" + name + "): Illegal maximum power (" + mxpow[iax] + ") read for axis "
+                                + (iax + 1) + " of the " + dir + " transformation - it should not be negative.");
+            }
+        }
+        for (int ipoly = 0; ipoly < ncoeff.length; ipoly++) {
+            if (ncoeff[ipoly] < 0) {
+                throw Ast.err(
+                        AstException.AST__LDERR,
+                        "astLoadPolyMap(" + name + "): Illegal number of coefficients (" + ncoeff[ipoly]
+                                + ") read for polynomial " + (ipoly + 1) + " of the " + dir
+                                + " transformation - it should not be negative.");
+            }
+        }
+        // The coefficients are named C<dir><n> and their powers P<dir><n>, and a power sizes a
+        // table of that many values, so none of them can be more than a dump can name. A limit C
+        // does not have.
+        for (int iax = 0; iax < mxpow.length; iax++) {
+            if (mxpow[iax] > NativeNode.MXLOADEL) {
+                throw NativeNode.tooManyValues(
+                        "astLoadPolyMap",
+                        name,
+                        "The maximum power read for axis " + (iax + 1) + " of the " + dir + " transformation is "
+                                + mxpow[iax]);
+            }
+        }
+        long total = 0;
+        for (int n : ncoeff) {
+            total += n;
+        }
+        int nvar = mxpow.length;
+        if (nvar > 0 && total > NativeNode.MXLOADEL / nvar) {
+            throw NativeNode.tooManyValues(
+                    "astLoadPolyMap",
+                    name,
+                    "The " + dir + " transformation read has " + total + " coefficients of " + nvar + " powers each");
+        }
+    }
+
+    /**
+     * Checks each power of a direction of a PolyMap read from a description against the maximum
+     * power of its axis, as C's {@code CheckLoadedPowers} (polymap.c) does.
+     *
+     * @throws AstException with status {@code AST__BADPW} if one is negative or above the maximum
+     */
+    private static void checkLoadedPowers(String name, int[] ncoeff, int[][][] power, int[] mxpow) {
+        for (int ipoly = 0; ipoly < ncoeff.length; ipoly++) {
+            for (int icoeff = 0; icoeff < ncoeff[ipoly]; icoeff++) {
+                for (int iax = 0; iax < mxpow.length; iax++) {
+                    int pow = power[ipoly][icoeff][iax];
+                    if (pow < 0 || pow > mxpow[iax]) {
+                        throw Ast.err(
+                                AstException.AST__BADPW,
+                                "astLoadPolyMap(" + name + "): Illegal power (" + pow + ") read for axis " + (iax + 1)
+                                        + " of coefficient " + (icoeff + 1) + " - it should be in the range 0 to "
+                                        + mxpow[iax] + ".");
+                    }
+                }
+            }
+        }
+    }
+
     private static double[][] readCoeffs(NativeNode part, String prefix, int[] ncoeff) {
         double[][] c = new double[ncoeff.length][];
         int iv = 0;
         for (int i = 0; i < ncoeff.length; i++) {
-            ncoeff[i] = Math.max(0, ncoeff[i]);
             c[i] = new double[ncoeff[i]];
             for (int j = 0; j < ncoeff[i]; j++) {
                 iv++;
@@ -240,7 +323,7 @@ public class PolyMap extends Mapping {
                     if (v == 0) {
                         v = part.readInt(prefix + (i + 1) + "_" + (j + 1) + "_" + (k + 1), 0);
                     }
-                    p[i][j][k] = Math.max(0, v);
+                    p[i][j][k] = v;
                 }
             }
         }
@@ -779,7 +862,7 @@ public class PolyMap extends Mapping {
     /** The IterInverse attribute (see the class description). */
     boolean getIterInverse() {
         if (iterInverse == UNSET) {
-            return ncoeffI == null && createdNin() == createdNout();
+            return ncoeffI == null && ncoeffF != null && createdNin() == createdNout();
         }
         return iterInverse != 0;
     }
@@ -791,7 +874,7 @@ public class PolyMap extends Mapping {
      *
      * @throws AstException with status {@code AST__IMMUT} if the PolyMap is shared, or {@code
      *     AST__ATTIN} if {@code value} is true and the PolyMap has unequal numbers of inputs and
-     *     outputs, leaving the value unchanged
+     *     outputs or was created without a forward transformation, leaving the value unchanged
      */
     void setIterInverse(boolean value) {
         storeIterInverse(value);
@@ -800,7 +883,7 @@ public class PolyMap extends Mapping {
     /** C's {@code SetIterInverse}, an {@code astMAKE_SET1} attribute (polymap.c). */
     private void storeIterInverse(boolean value) {
         checkSet1("IterInverse");
-        if (createdNin() == createdNout() || !value) {
+        if ((createdNin() == createdNout() && ncoeffF != null) || !value) {
             int v = value ? 1 : 0;
             if (v != iterInverse) {
                 clearIsSimple();
@@ -809,8 +892,10 @@ public class PolyMap extends Mapping {
         } else {
             throw Ast.err(
                     AstException.AST__ATTIN,
-                    "astSetIterInverse(" + astClass() + "):Cannot use an iterative inverse because the " + astClass()
-                            + " has unequal numbers of inputs and outputs.");
+                    "astSetIterInverse(" + astClass() + "): Cannot use an iterative inverse because the " + astClass()
+                            + (ncoeffF != null
+                                    ? " has unequal numbers of inputs and outputs."
+                                    : " was created without a forward transformation."));
         }
     }
 
@@ -1719,6 +1804,11 @@ public class PolyMap extends Mapping {
                     "astTransform(" + astClass() + "): Supplied " + astClass() + " has unequal numbers of inputs "
                             + "and outputs and therefore an iterative inverse cannot be used (internal AST "
                             + "Programming errpr)."); // codespell:ignore errpr
+        } else if (ncoeffF == null) {
+            throw Ast.err(
+                    AstException.AST__INTER,
+                    "astTransform(" + astClass() + "): Supplied " + astClass() + " has no forward transformation "
+                            + "and therefore an iterative inverse cannot be used (internal AST Programming error).");
         }
         PolyMap[] jacob = getJacobian();
         double[][] res = result.length == ncoord ? result : Arrays.copyOf(result, ncoord);

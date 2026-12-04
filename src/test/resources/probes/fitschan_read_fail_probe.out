@@ -1,0 +1,158 @@
+== cd primary default
+!! AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'CD2_2' has an undefined value.
+status 233934218
+== cd primary FITS-WCS
+!! AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'CD2_2' has an undefined value.
+status 233934218
+== cd primary FITS-PC
+!! AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'CD2_2' has an undefined value.
+status 233934218
+== cd primary FITS-IRAF
+!! AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'CD2_2' has an undefined value.
+status 233934218
+== cd primary FITS-AIPS
+!! AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'CD2_2' has an undefined value.
+status 233934218
+== cd primary FITS-AIPS++
+!! AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'CD2_2' has an undefined value.
+status 233934218
+== cd primary FITS-CLASS
+!! AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'CD2_2' has an undefined value.
+status 233934218
+== cd alternate default
+!! AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'CD2_1B' has an undefined value.
+status 233934218
+== cd alternate FITS-WCS
+!! AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'CD2_1B' has an undefined value.
+status 233934218
+== cd alternate FITS-PC
+!! AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'CD2_1B' has an undefined value.
+status 233934218
+== cd alternate FITS-IRAF
+!! AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'CD2_1B' has an undefined value.
+status 233934218
+== cd alternate FITS-AIPS
+!! AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'CD2_1B' has an undefined value.
+status 233934218
+== cd alternate FITS-AIPS++
+!! AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'CD2_1B' has an undefined value.
+status 233934218
+== cd alternate FITS-CLASS
+!! AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): Keyword RESTFREQ not found in CLASS FITS header.
+status 233933266
+== wcsaxes 2147483647
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): The FITS keyword WCSAXES  has an invalid value (2.14748e+09) - it should be an integer between 1 and 999.
+status 233933266
+== wcsaxes 1000
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): The FITS keyword WCSAXES  has an invalid value (1000) - it should be an integer between 1 and 999.
+status 233933266
+== wcsaxes 1.0E300
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): The FITS keyword WCSAXES  has an invalid value (1e+300) - it should be an integer between 1 and 999.
+status 233933266
+== wcsaxes 0
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): The FITS keyword WCSAXES  has an invalid value (0) - it should be an integer between 1 and 999.
+status 233933266
+== wcsaxes -3
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): The FITS keyword WCSAXES  has an invalid value (-3) - it should be an integer between 1 and 999.
+status 233933266
+== wcsaxes 999.6
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): The FITS keyword WCSAXES  has an invalid value (999.6) - it should be an integer between 1 and 999.
+status 233933266
+== wcsaxes 0.4
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): The FITS keyword WCSAXES  has an invalid value (0.4) - it should be an integer between 1 and 999.
+status 233933266
+== wcsaxes 100
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  GetItemC(fitschan): AST internal error; intermediate axis index 99 is invalid.
+status 233933410
+== wcsaxes 2
+read FrameSet
+== wcsaxes 1.6
+read FrameSet
+== wcsaxes 99
+read FrameSet
+== wcsaxesA
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): The FITS keyword WCSAXESA has an invalid value (2.14748e+09) - it should be an integer between 1 and 999.
+status 233933266
+== lone DEC--GLS
+read FrameSet
+== lone DEC--GLS full
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): A latitude axis ('DEC--GLS') was found without a corresponding longitude axis.
+status 233933266
+== lone RA---GLS
+read FrameSet
+== lone RA---GLS full
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): A longitude axis ('RA---GLS') was found without a corresponding latitude axis.
+status 233933266
+== lone DEC--ATF
+read FrameSet
+== lone DEC--ATF full
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): FITS keyword 'CTYPE3' refers to an unknown projection type '-ATF'.
+status 233933266
+== lone RA---NCP
+read FrameSet
+== lone RA---NCP full
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): A longitude axis ('RA---NCP') was found without a corresponding latitude axis.
+status 233933266
+== lone DEC--NCP
+read FrameSet
+== lone DEC--NCP full
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): A latitude axis ('DEC--NCP') was found without a corresponding longitude axis.
+status 233933266
+== lone DEC--CAR
+read FrameSet
+== lone DEC--CAR full
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): A latitude axis ('DEC--CAR') was found without a corresponding longitude axis.
+status 233933266
+== lone RA---CAR
+read FrameSet
+== lone RA---CAR full
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): A longitude axis ('RA---CAR') was found without a corresponding latitude axis.
+status 233933266
+== lone DEC--ZPX
+read FrameSet
+== lone DEC--ZPX full
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): FITS keyword 'CTYPE3' refers to an unknown projection type '-ZPX'.
+status 233933266
+== lone RA---TNX
+read FrameSet
+== lone RA---TNX full
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): FITS keyword 'CTYPE3' refers to an unknown projection type '-TNX'.
+status 233933266
+== lone DEC--TPV
+read FrameSet
+== lone DEC--TPV full
+!  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): FITS keyword 'CTYPE3' refers to an unknown projection type '-TPV'.
+status 233933266

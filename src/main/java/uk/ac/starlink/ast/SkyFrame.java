@@ -142,12 +142,25 @@ public class SkyFrame extends Frame {
      * part by an old version, used only if the Frame's are not set.
      *
      * @param node the description
-     * @throws AstException with status {@code AST__INTER} if SRefIs is not a known value
+     * @throws AstException with status {@code AST__LDERR} if the SkyFrame does not have two axes,
+     *     or {@code AST__INTER} if SRefIs is not a known value
      */
     // C's loader passes some values through the class's own setters.
     @SuppressWarnings("PMD.ConstructorCallsOverridableMethod")
     SkyFrame(NativeNode node) {
         super(node);
+        // A SkyFrame always has two axes, each a SkyAxis. The Frame part supplies a plain Axis for
+        // an axis the description does not describe, which is replaced by a SkyAxis with the same
+        // attributes, as the constructor replaces the axes of the Frame it starts with.
+        checkLoadedNaxes(node.className, 2);
+        for (int axis = 1; axis <= 2; axis++) {
+            Axis ax = getAxis(axis);
+            if (!(ax instanceof SkyAxis)) {
+                SkyAxis skyax = new SkyAxis();
+                ax.axisOverlay(skyax);
+                setAxis(axis, skyax);
+            }
+        }
         NativeNode part = node.section("SkyFrame");
         Long ival = part.getIntIfSet("AlOff");
         if (ival != null) {
@@ -168,12 +181,6 @@ public class SkyFrame extends Frame {
                                 + ").");
             }
         }
-        // C's loader passes each SkyRef value to TestSkyRef for the axis its inverse permutation
-        // gives (skyframe.c astLoadSkyFrame), whose ValidateAxis rejects a second axis when the
-        // Frame part gave one; C forms that permutation from two elements of the axis permutation
-        // array whatever its length, which here are the axes 1 and 2 validated directly.
-        validateAxis(1, true, "astTestSkyRef");
-        validateAxis(2, true, "astTestSkyRef");
         skyRef[0] = part.readDouble("SRef1", AST__BAD);
         skyRef[1] = part.readDouble("SRef2", AST__BAD);
         skyRefP[0] = part.readDouble("SRefP1", AST__BAD);
@@ -1588,7 +1595,7 @@ public class SkyFrame extends Frame {
         checkPoint("astAngle", a);
         checkPoint("astAngle", b);
         checkPoint("astAngle", c);
-        if (isBad(a[0]) || isBad(a[1]) || isBad(b[0]) || isBad(b[1]) || isBad(c[0]) || isBad(c[1])) {
+        if (isCBad(a[0]) || isCBad(a[1]) || isCBad(b[0]) || isCBad(b[1]) || isCBad(c[0]) || isCBad(c[1])) {
             return AST__BAD;
         }
         int[] perm = getPerm();
@@ -1612,7 +1619,7 @@ public class SkyFrame extends Frame {
     public double distance(double[] point1, double[] point2) {
         checkPoint("astDistance", point1);
         checkPoint("astDistance", point2);
-        if (isBad(point1[0]) || isBad(point1[1]) || isBad(point2[0]) || isBad(point2[1])) {
+        if (isCBad(point1[0]) || isCBad(point1[1]) || isCBad(point2[0]) || isCBad(point2[1])) {
             return AST__BAD;
         }
         int[] perm = getPerm();
@@ -1632,14 +1639,14 @@ public class SkyFrame extends Frame {
         checkPoint("astIntersect", b1);
         checkPoint("astIntersect", b2);
         double[] cross = {AST__BAD, AST__BAD};
-        if (isBad(a1[0])
-                || isBad(a1[1])
-                || isBad(a2[0])
-                || isBad(a2[1])
-                || isBad(b1[0])
-                || isBad(b1[1])
-                || isBad(b2[0])
-                || isBad(b2[1])) {
+        if (isCBad(a1[0])
+                || isCBad(a1[1])
+                || isCBad(a2[0])
+                || isCBad(a2[1])
+                || isCBad(b1[0])
+                || isCBad(b1[1])
+                || isCBad(b2[0])
+                || isCBad(b2[1])) {
             return cross;
         }
         int[] perm = getPerm();
@@ -1687,8 +1694,8 @@ public class SkyFrame extends Frame {
         double[] v = internal(perm, value);
         double skyLong = v[0];
         double skyLat = v[1];
-        boolean badLong = isBad(skyLong);
-        boolean badLat = isBad(skyLat);
+        boolean badLong = isCBad(skyLong);
+        boolean badLat = isCBad(skyLat);
         if (!badLong && !badLat) {
             skyLong = Pal.dranrm(skyLong);
             skyLat = Pal.drange(skyLat);
@@ -1713,7 +1720,7 @@ public class SkyFrame extends Frame {
         if (Math.abs(skyLong - 2.0 * PI) <= 2.0 * PI * (2.0 * Math.ulp(1.0))) {
             skyLong = 0.0;
         }
-        if (!isBad(skyLong) && getNegLon()) {
+        if (!isCBad(skyLong) && getNegLon()) {
             skyLong = Pal.drange(skyLong);
         }
         v[0] = skyLong;
@@ -1735,7 +1742,7 @@ public class SkyFrame extends Frame {
             double[] lon = result[perm[0]];
             long[] hist = new long[360];
             for (int point = 0; point < npoint; point++) {
-                if (!isBad(lon[point])) {
+                if (!isCBad(lon[point])) {
                     int ihist = (int) (lon[point] * AST__DR2D);
                     if (ihist >= 0 && ihist < 360) {
                         hist[ihist]++;
@@ -1780,7 +1787,12 @@ public class SkyFrame extends Frame {
             double lo = (centre - 180) * AST__DD2R;
             double hi = lo + 2 * PI;
             for (int point = 0; point < npoint; point++) {
-                if (!isBad(lon[point])) {
+                if (!isCBad(lon[point])) {
+                    // Whole turns are removed first from a value far out of range, which one turn
+                    // at a time would take a time in proportion to, or for ever.
+                    if (Math.abs(lon[point]) > 1.0E6) {
+                        lon[point] %= 2 * PI;
+                    }
                     while (lon[point] < lo) {
                         lon[point] += 2 * PI;
                     }
@@ -1809,7 +1821,7 @@ public class SkyFrame extends Frame {
         checkPoint("astOffset", point1);
         checkPoint("astOffset", point2);
         double[] point3 = new double[2];
-        if (isBad(point1[0]) || isBad(point1[1]) || isBad(point2[0]) || isBad(point2[1]) || isBad(offset)) {
+        if (isCBad(point1[0]) || isCBad(point1[1]) || isCBad(point2[0]) || isCBad(point2[1]) || isCBad(offset)) {
             point3[0] = AST__BAD;
             point3[1] = AST__BAD;
             return point3;
@@ -1851,7 +1863,7 @@ public class SkyFrame extends Frame {
     public double offset2(double[] point1, double angle, double offset, double[] point2) {
         checkPoint("astOffset2", point1);
         checkPoint("astOffset2", point2);
-        if (isBad(point1[0]) || isBad(point1[1]) || isBad(angle) || isBad(offset)) {
+        if (isCBad(point1[0]) || isCBad(point1[1]) || isCBad(angle) || isCBad(offset)) {
             point2[0] = AST__BAD;
             point2[1] = AST__BAD;
             return AST__BAD;
@@ -1944,12 +1956,12 @@ public class SkyFrame extends Frame {
         point4[1] = AST__BAD;
         double d1 = AST__BAD;
         double d2 = AST__BAD;
-        if (!isBad(point1[0])
-                && !isBad(point1[1])
-                && !isBad(point2[0])
-                && !isBad(point2[1])
-                && !isBad(point3[0])
-                && !isBad(point3[1])) {
+        if (!isCBad(point1[0])
+                && !isCBad(point1[1])
+                && !isCBad(point2[0])
+                && !isCBad(point2[1])
+                && !isCBad(point3[0])
+                && !isCBad(point3[1])) {
             int[] perm = getPerm();
             double[] p1 = internal(perm, point1);
             double[] p2 = internal(perm, point2);
@@ -2007,7 +2019,7 @@ public class SkyFrame extends Frame {
         for (int ipoint = 0; ipoint < npoint; ipoint++) {
             d1[ipoint] = AST__BAD;
             d2[ipoint] = AST__BAD;
-            if (!ok || isBad(in[0][ipoint]) || isBad(in[1][ipoint])) {
+            if (!ok || isCBad(in[0][ipoint]) || isCBad(in[1][ipoint])) {
                 continue;
             }
             double[] p3 = internal(perm, new double[] {in[0][ipoint], in[1][ipoint]});
@@ -2037,7 +2049,7 @@ public class SkyFrame extends Frame {
      */
     @Override
     LineDef lineDef(double[] start, double[] end) {
-        if (isBad(start[0]) || isBad(start[1]) || isBad(end[0]) || isBad(end[1])) {
+        if (isCBad(start[0]) || isCBad(start[1]) || isCBad(end[0]) || isCBad(end[1])) {
             return null;
         }
         int[] perm = getPerm();
@@ -2076,10 +2088,17 @@ public class SkyFrame extends Frame {
      * LineIncludes}). A line of zero length includes only its start, and an infinite line every
      * point.
      *
+     * <p>A point up to 1e-10 radians behind the start is taken to be at the start, and so on the
+     * line; a point within 1e-10 radians of the end is likewise taken to be at the end, and so off
+     * it, so that where lines join end to start, as the edges of a Polygon do, a point at the join
+     * is on exactly one of them however its distances were rounded. A line of 2e-10 radians or
+     * less is tested without that margin.
+     *
      * @param dist null, or an array in which to return that distance, in radians
      */
     private static boolean lineIncludes(LineDef l, double[] point, double[] dist) {
-        double t1 = Pal.dvdv(l.start, point);
+        // Rounding can put the cosine just outside -1 to 1 for a point at the start or opposite it.
+        double t1 = Math.max(-1.0, Math.min(1.0, Pal.dvdv(l.start, point)));
         double t2 = Math.acos(t1);
         // A point more than 90 degrees from the quarter point is on the half of the great circle
         // behind the start.
@@ -2093,7 +2112,8 @@ public class SkyFrame extends Frame {
         if (l.infinite) {
             return true;
         }
-        return l.length > 0 ? t2 < l.length : t2 == 0.0;
+        double tol = l.length > 2.0E-10 ? 1.0E-10 : 0.0;
+        return l.length > 0 ? t2 < l.length - tol : t2 == 0.0;
     }
 
     /**
@@ -2149,7 +2169,7 @@ public class SkyFrame extends Frame {
     @Override
     boolean lineContains(LineDef l, int def, double[] point) {
         checkLine("astLineContains", l, "The");
-        if (isBad(point[0]) || isBad(point[1])) {
+        if (isCBad(point[0]) || isCBad(point[1])) {
             return false;
         }
         double[] b;
@@ -2222,9 +2242,9 @@ public class SkyFrame extends Frame {
             y[1] = 0.0;
         }
         double[] xo = reg.tran2(2, x, y, true)[0];
-        if (!isBad(xo[0])) {
+        if (!isCBad(xo[0])) {
             double t;
-            if (!isBad(ub[1]) && !isBad(lb[1])) {
+            if (!isCBad(ub[1]) && !isCBad(lb[1])) {
                 t = Pal.drange(ub[1]);
                 double t2 = Pal.drange(lb[1]);
                 if (t2 < t) {
@@ -2238,9 +2258,9 @@ public class SkyFrame extends Frame {
             lb[0] = 0;
             ub[0] = 2 * PI;
         }
-        if (!isBad(xo[1])) {
+        if (!isCBad(xo[1])) {
             double t;
-            if (!isBad(ub[1]) && !isBad(lb[1])) {
+            if (!isCBad(ub[1]) && !isCBad(lb[1])) {
                 t = Pal.drange(ub[1]);
                 double t2 = Pal.drange(lb[1]);
                 if (t2 > t) {
@@ -2292,7 +2312,7 @@ public class SkyFrame extends Frame {
                     "astFrameGrid(" + astClass() + "): The supplied grid size (" + size
                             + ") is invalid (programming error).");
         }
-        if (isBad(lolat) || isBad(hilat) || isBad(lolon) || isBad(hilon)) {
+        if (isCBad(lolat) || isCBad(hilat) || isCBad(lolon) || isCBad(hilon)) {
             throw Ast.err(
                     AstException.AST__ATTIN,
                     "astFrameGrid(" + astClass() + "): One of more of the supplied bounds is AST__BAD "
@@ -2306,12 +2326,23 @@ public class SkyFrame extends Frame {
         double dlon = hilon - lolon;
         double boxArea = Math.abs(dlon * (Math.sin(hilat) - Math.sin(lolat)));
         double latSize = Math.sqrt(boxArea / size);
-        // C assigns each count to an int, truncating; a value beyond the range of an int or a NaN
-        // is converted as Java does, saturating and giving 0 for a NaN, as the pinned library on
-        // AArch64 does.
-        int npar = (int) (0.5 + (hilat - lolat) / latSize);
-        if (npar < 2) {
+        // The number of parallels is found as a double: it is not a number for a box with no
+        // height and unlimited for a box with no area. The samples are shared between the
+        // parallels in proportion to the cosines of their latitudes, whose mean is at least half
+        // the largest, so no parallel gets a sample if there are more than twice as many parallels
+        // as samples, and no more than that are used.
+        double dpar = 0.5 + (hilat - lolat) / latSize;
+        double maxpar = 2.0 * size + 2.0;
+        if (maxpar > Integer.MAX_VALUE) {
+            maxpar = Integer.MAX_VALUE;
+        }
+        int npar;
+        if (Double.isNaN(dpar) || dpar < 2.0) {
             npar = 2;
+        } else if (dpar < maxpar) {
+            npar = (int) dpar;
+        } else {
+            npar = (int) maxpar;
         }
         latSize = (hilat - lolat) / npar;
         double totlen = 0.0;
@@ -2322,20 +2353,27 @@ public class SkyFrame extends Frame {
         }
         double lonSize = totlen / size;
         // Room for the points the truncations add.
-        int ipmax = 2 * size;
+        int ipmax = size <= Integer.MAX_VALUE / 2 ? 2 * size : Integer.MAX_VALUE;
         double[][] ptr = newPoints(2, ipmax);
         int ip = 0;
         lat = lolat + 0.5 * latSize;
         for (int ipar = 0; ipar < npar; ipar++) {
             double cl = Math.cos(lat);
             double inclon = cl != 0.0 ? lonSize / cl : 0.0;
-            int nmer = (int) (dlon / inclon);
-            // C adds in int; the sum is taken as a long here so that a count near the limit of an
-            // int does not wrap past the end of the array.
-            if ((long) ip + nmer >= ipmax) {
+            // A parallel with no length (at a pole, or any of a box with no width) has a zero
+            // increment and gets no samples.
+            double dmer = inclon != 0.0 ? dlon / inclon : 0.0;
+            int nmer;
+            if (Double.isNaN(dmer) || dmer < 1.0) {
+                nmer = 0;
+            } else if (dmer < ipmax - ip) {
+                nmer = (int) dmer;
+            } else {
                 nmer = ipmax - ip;
             }
-            inclon = dlon / nmer;
+            if (nmer > 0) {
+                inclon = dlon / nmer;
+            }
             double lon = lolon + 0.5 * inclon;
             for (int imer = 0; imer < nmer; imer++) {
                 ptr[ilon][ip] = lon;
@@ -2754,6 +2792,15 @@ public class SkyFrame extends Frame {
         return null;
     }
 
+    /** skyframe.c {@code SetAttrib} compares the start of a setting with {@code islataxis} and {@code islonaxis}. */
+    @Override
+    void checkSettingWithoutValue(String setting) {
+        if (setting.startsWith("islataxis") || setting.startsWith("islonaxis")) {
+            throw readOnlySetting(setting);
+        }
+        super.checkSettingWithoutValue(setting);
+    }
+
     /** The length of a string without trailing white space (C's {@code astChrLen}). */
     private static int chrLen(String s) {
         int n = s.length();
@@ -2834,10 +2881,7 @@ public class SkyFrame extends Frame {
         } else if (attrib.startsWith("islataxis")
                 || attrib.startsWith("islonaxis")
                 || (("lataxis".equals(attrib) || "lonaxis".equals(attrib)) && hasValue)) {
-            throw Ast.err(
-                    AstException.AST__NOWRT,
-                    "astSet: The setting \"" + attrib + "=" + value + "\" is invalid for a " + astClass()
-                            + ".\nThis is a read-only attribute.");
+            throw readOnlySetting(attrib + "=" + value);
         } else {
             super.setAttrib(attrib, value);
         }

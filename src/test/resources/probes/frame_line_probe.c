@@ -27,14 +27,14 @@
  * The functions are protected, so their prototypes are declared here and
  * they are called with the pointers astMakePointer gives.
  *
- * Built against the C library at 3d3f255f with its static libraries:
- *   cc -std=c11 -ffp-contract=off -I<build> -o frame_line_probe
- *      frame_line_probe.c <build>/libast.a <build>/libast_pal.a
- *      <build>/libast_err.a <build>/libast_grf3d.a <build>/libast_grf_2.0.a
- *      <build>/libast_grf_3.2.a <build>/libast_grf_5.6.a
- *      <build>/libast_cminpack.a -lyaml -lm
- * and run as ./frame_line_probe > frame_line_probe.out 2>&1, then trailing
- * white space removed from every line. */
+ * Built by tools/probes.sh against the C library at 51123135 (its
+ * build-ast-nofma, an optimised build, in which a sin and a cos of one angle
+ * are made by one call of __sincos, whose sine of 0.51 is 1 ulp from sin's:
+ * the SkyFrame line of zero length, whose pole comes from a cross product of
+ * vectors 0.01 apart, differs in its last digits from an unoptimised
+ * build's), with its static libraries; the recipe at the end of this file
+ * gives the command, and the output has trailing white space removed from
+ * every line. */
 #include <float.h>
 #include <math.h>
 #include <stdio.h>
@@ -664,3 +664,10 @@ int main( void ) {
    astEnd;
    return 0;
 }
+
+/* The recipe tools/probes.sh reads:
+ * probes.sh cflags: -std=c11 -ffp-contract=off
+ * probes.sh source: path
+ * probes.sh stderr: merged
+ * probes.sh output: frame_line_probe.out build-ast-nofma
+ */

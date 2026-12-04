@@ -46,7 +46,7 @@ bounded 1
 negated 1
 points 1 1 2
 bounds 1 2 1 2
-!! AST: Error in routine mesh at line 181 in file src/test/resources/probes/region_polygon_probe.c.
+!! AST: Error in routine mesh at line 186 in file src/test/resources/probes/region_polygon_probe.c.
 !  astRegBaseMesh(Polygon): The boundary of the supplied Polygon has an undefined length.
 status 233933202
 == line3
@@ -56,32 +56,32 @@ points 3 0 1 2 0 0 0
 tran 1 1 1 1 1
 bounds 0 0 2 0
 == ctor_naxes3
-!! AST: Error in routine frame at line 81 in file src/test/resources/probes/region_polygon_probe.c.
+!! AST: Error in routine frame at line 86 in file src/test/resources/probes/region_polygon_probe.c.
 !  astInitPolygon(Polygon): The supplied Frame has 3 axes - polygons must have exactly 2 axes.
 status 233933202
 == ctor_naxes1
-!! AST: Error in routine frame at line 81 in file src/test/resources/probes/region_polygon_probe.c.
+!! AST: Error in routine frame at line 86 in file src/test/resources/probes/region_polygon_probe.c.
 !  astInitPolygon(Polygon): The supplied Frame has 1 axes - polygons must have exactly 2 axes.
 status 233933202
 == ctor_empty
-!! AST: Error in routine frame at line 81 in file src/test/resources/probes/region_polygon_probe.c.
+!! AST: Error in routine frame at line 86 in file src/test/resources/probes/region_polygon_probe.c.
 !  astInitPointSet(PointSet): Number of points (0) is not valid.
 status 233933586
 == ctor_bad_x
-!! AST: Error in routine poly at line 94 in file src/test/resources/probes/region_polygon_probe.c.
+!! AST: Error in routine poly at line 99 in file src/test/resources/probes/region_polygon_probe.c.
 !  astInitPolygon(Polygon): One or more bad axis values supplied for the vertex number 2.
 status 233933202
 == ctor_bad_xy
-!! AST: Error in routine poly at line 94 in file src/test/resources/probes/region_polygon_probe.c.
+!! AST: Error in routine poly at line 99 in file src/test/resources/probes/region_polygon_probe.c.
 !  astInitPolygon(Polygon): One or more bad axis values supplied for the vertex number 3.
 status 233933202
 == ctor_unc_dims
-!! AST: Error in routine poly at line 94 in file src/test/resources/probes/region_polygon_probe.c.
+!! AST: Error in routine poly at line 99 in file src/test/resources/probes/region_polygon_probe.c.
 !  astSetUnc(Polygon): Bad 3 dimensional uncertainty Frame ( 3-d coordinate system) supplied.
 !  Cannot convert it to the Frame of the new Polygon.
 status 233933522
 == ctor_unc_shape
-!! AST: Error in routine poly at line 94 in file src/test/resources/probes/region_polygon_probe.c.
+!! AST: Error in routine poly at line 99 in file src/test/resources/probes/region_polygon_probe.c.
 !  astSetUnc(Polygon): Bad uncertainty shape (Polygon) supplied.
 !  The uncertainty Region must be an instance of a centro-symetric subclass of Region (e.g. Box, Circle, Ellipse, etc).
 status 233933522
@@ -236,3 +236,19 @@ class Polygon
 negated 1
 points 3 3 0 0 0 4 0
 tran 0 0 1 1 1 1 1 1 1 1
+== one_point
+tran 0 0
+mask 10 0 1 2 0 9 9 0 1 2 0 9 9 0 1 2 0 9 9 0 1 2 0 9 9 0 1 2 0 9 9
+== one_point_circle
+!! AST: Error in routine overlap at line 211 in file src/test/resources/probes/region_polygon_probe.c.
+!  astOverlap(Polygon): The current implementation of astOverlap cannot determine the overlap between the supplied Regions (a Polygon and a Circle).
+status 233933410
+== three_coincident
+tran 0 0
+mask 10 0 1 2 0 9 9 0 1 2 0 9 9 0 1 2 0 9 9 0 1 2 0 9 9 0 1 2 0 9 9
+== three_coincident_circle
+!! AST: Error in routine overlap at line 211 in file src/test/resources/probes/region_polygon_probe.c.
+!  astOverlap(Polygon): The current implementation of astOverlap cannot determine the overlap between the supplied Regions (a Polygon and a Circle).
+status 233933410
+== sky_one
+bounds 1 0.5 1 0.5

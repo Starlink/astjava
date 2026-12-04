@@ -8,7 +8,7 @@
  *
  * Each case starts with a line "== <name>"; error reports, which the error
  * module writes to standard error, are merged in order (stdout unbuffered).
- * Built against the C library at 3d3f255f with its static libraries:
+ * Built against the C library at 51123135 with its static libraries:
  *   cc -I<build> -o mathmap_probe mathmap_probe.c <build>/libast.a
  *      <build>/libast_pal.a <build>/libast_err.a <build>/libast_grf3d.a
  *      <build>/libast_grf_2.0.a <build>/libast_grf_3.2.a
@@ -553,7 +553,45 @@ int main( void ) {
       s = astAnnul( s );
    }
 
+   /* The cases of the Rust port's MathMap constructor tests
+      (test_corruptinput.rs): a malformed forward function, the numbers of
+      inputs, outputs and functions, and malformed variable names, each
+      with functions written without blanks. */
+   head( "constructor_messages" );
+   {
+      static const char *fwds[] = { "y=sqrt(q", "y=sqrt(x", "y=x+", "y=x)",
+         "y=sin(x,x)", "y=max(x)", "y=x x", "=x", "y=", NULL };
+      const char *i[] = { "x=y", NULL };
+      const char *f[] = { "y=x", NULL };
+      const char *iy[] = { "y=y", NULL };
+      const char *iq[] = { "q+", NULL };
+      for( int k = 0; fwds[ k ]; k++ ) {
+         const char *fk[] = { fwds[ k ], NULL };
+         printf( "-- %s\n", fwds[ k ] );
+         make( 1, 1, fk, i );
+      }
+      printf( "-- nin_zero\n" );
+      make( 0, 1, f, i );
+      printf( "-- nout_zero\n" );
+      make( 1, 0, f, i );
+      printf( "-- too_few_forward\n" );
+      make( 1, 2, f, i );
+      printf( "-- too_few_inverse\n" );
+      make( 2, 1, f, i );
+      printf( "-- duplicate\n" );
+      make( 1, 1, f, iy );
+      printf( "-- invalid_name\n" );
+      make( 1, 1, f, iq );
+   }
+
    astEnd;
    printf( "== end status %d\n", status );
    return 0;
 }
+
+/* The recipe tools/probes.sh reads:
+ * probes.sh cflags:
+ * probes.sh source: name
+ * probes.sh stderr: merged
+ * probes.sh output: mathmap_probe.out build-ast-nofma
+ */

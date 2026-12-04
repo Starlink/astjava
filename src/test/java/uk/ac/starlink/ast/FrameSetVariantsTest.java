@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.Fixtures;
@@ -76,6 +78,30 @@ class FrameSetVariantsTest {
     private static Mapping fp3Map(FrameSet fs) {
         Mapping p2fmap3 = window(new double[] {-100.0, -100.0}, new double[] {-200.0, -200.0});
         return new CmpMap(fs.getMapping(CURRENT, BASE), p2fmap3, true).simplify();
+    }
+
+    /**
+     * AllVariants joins the names of every variant, however long: C joins them in a buffer of 200
+     * characters and fails with {@code AST__INTER} when the next would not fit, a limit the Rust
+     * port deliberately does not mirror (its quirks entry "{@code astGetAllVariants} fails when the
+     * joined Domains pass 200 characters"), nor does this library.
+     */
+    @Test
+    void allVariantsJoinsNamesBeyondCsBuffer() {
+        FrameSet fs = baseFs();
+        List<String> names = new ArrayList<>();
+        for (char c = 'A'; c <= 'F'; c++) {
+            StringBuilder name = new StringBuilder();
+            while (name.length() < 40) {
+                name.append(c);
+            }
+            names.add(name.toString());
+        }
+        fs.addVariant(null, names.get(0));
+        for (String name : names.subList(1, names.size())) {
+            fs.addVariant(new UnitMap(2), name);
+        }
+        assertEquals(String.join(" ", names), fs.getAllVariants());
     }
 
     @Test

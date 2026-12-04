@@ -18,6 +18,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.function.BiFunction;
+import java.util.function.BiPredicate;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.Fixtures;
 import uk.ac.starlink.ast.testsupport.ProbeOutput;
@@ -759,8 +761,10 @@ class MathMapTest {
     }
 
     /**
-     * The numbers of inputs, outputs and functions are checked as C checks them; a bad number of
-     * outputs is reported with C's status for a bad number of inputs, AST__BADNI.
+     * The numbers of inputs, outputs and functions are checked as C checks them, with C's
+     * messages; a bad number of outputs is reported with AST__BADNO, as the Rust port reports it,
+     * where C replaces it with AST__BADNI (docs/rust-c-differences.md, "The status of a MathMap
+     * with no outputs").
      */
     @Test
     void countErrorsGiveCsMessages() {
@@ -768,7 +772,13 @@ class MathMapTest {
         String[] f = {"y = x"};
         String[] i = {"x = y"};
         assertEquals(withoutErrorOrigin(parts.get("nin_zero")), made(0, 1, f, i));
-        assertEquals(withoutErrorOrigin(parts.get("nout_zero")), made(1, 0, f, i));
+        String cNoutZero = withoutErrorOrigin(parts.get("nout_zero"));
+        String badni = "status " + AstException.AST__BADNI + "\n";
+        assertTrue(cNoutZero.endsWith(badni), cNoutZero);
+        assertEquals(
+                cNoutZero.substring(0, cNoutZero.length() - badni.length()) + "status " + AstException.AST__BADNO
+                        + "\n",
+                made(1, 0, f, i));
         assertEquals(withoutErrorOrigin(parts.get("nin_negative")), made(-1, 1, f, i));
         assertEquals(withoutErrorOrigin(parts.get("too_few_forward")), made(1, 2, f, new String[] {"x = y", "w = y"}));
         assertEquals(withoutErrorOrigin(parts.get("too_few_inverse")), made(2, 1, new String[] {"y = x", "z = x"}, i));
@@ -1378,11 +1388,32 @@ class MathMapTest {
         sb.append(name).append(' ').append(a.astEqual(b) ? 1 : 0).append('\n');
     }
 
-    /** A loaded description with fewer functions than outputs is refused. */
+    /** A loaded description with fewer functions than outputs is refused, with C's error. */
     @Test
     void loadingTooFewFunctionsIsRefused() {
         String text = " Begin MathMap\n    Nin = 1\n IsA Mapping\n    Nfwd = 0\n    Inv1 = \"x\"\n End MathMap\n";
         AstException e = assertThrows(AstException.class, () -> ChannelText.read(text));
-        assertEquals(AstException.AST__INNTF, e.getStatus());
+        assertEquals(AstException.AST__LDERR, e.getStatus());
+        assertEquals(
+                "astLoadMathMap(MathMap): Too few forward transformation functions (0) read for a MathMap - at least 1"
+                        + " are needed.\nError while reading a MathMap from a Channel.",
+                e.getMsgText());
+    }
+
+    /**
+     * MathMaps are equal when their functions compile to the same operations and constants in the
+     * directions they are used, whatever the names of their variables; the values are C's.
+     * Translation of Rust {@code equality_compares_compiled_operations}.
+     */
+    @Test
+    void equalityComparesCompiledOperations() {
+        BiFunction<String, String, MathMap> mm = (f, i) -> new MathMap(1, 1, new String[] {f}, new String[] {i});
+        BiPredicate<MathMap, MathMap> eq = (a, b) -> a.astEqual(b) && b.astEqual(a);
+        assertTrue(eq.test(mm.apply("b=a+1", "a=b-1"), mm.apply("y=x+1", "x=y-1")));
+        assertTrue(eq.test(mm.apply("y=x+1", "x=y-1"), mm.apply("y=x+1.0000000000001", "x=y-1")));
+        assertFalse(eq.test(mm.apply("y=x+1", "x=y-1"), mm.apply("y=x+1.000001", "x=y-1")));
+        MathMap inverted = mm.apply("y=x+1", "x=y-1");
+        inverted.invert();
+        assertFalse(eq.test(mm.apply("y=x+1", "x=y-1"), inverted));
     }
 }

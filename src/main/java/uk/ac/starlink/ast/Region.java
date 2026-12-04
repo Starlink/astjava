@@ -54,6 +54,9 @@ public abstract class Region extends Frame {
     /** The Ident of the FrameSet a Region read without a Frame holds (C's {@code DUMMY_FS}). */
     static final String DUMMY_FS = "ASTREGION-DUMMY";
 
+    /** The number of grid points {@link #regBaseGrid} transforms at a time. */
+    private static final int GRID_BLOCK = 4096;
+
     /** The attribute names that are read-only on a Region. */
     private static final String[] READ_ONLY = {
         "class", "nin", "nobject", "bounded", "nout", "refcount", "tranforward", "traninverse"
@@ -79,6 +82,15 @@ public abstract class Region extends Frame {
 
     /** A negated copy of the Region, kept once made (C's {@code negation}), or null. */
     private Region negation;
+
+    /**
+     * Whether region.c's generic {@code BndBaseMesh} is testing the overlap of this Region with its
+     * box ({@link #overlapForBndBaseMesh}), so that a second visit is recognised: in C it begins a
+     * chain of visits that can only fail, after about 1000 visits when the box grows until it is
+     * infinite, and never for a box about the origin, which keeps its size; a copy starts without
+     * it.
+     */
+    private boolean inBndBaseMesh;
 
     /** The Negated attribute: 0, 1 or {@link #UNSET}. */
     private int negated = UNSET;
@@ -144,9 +156,11 @@ public abstract class Region extends Frame {
      * ({@code FrmSet}) with RegFS. A description with neither gets a FrameSet of a plain Frame
      * marked as a stand-in, which the Region holding this one replaces.
      *
-     * @throws AstException with status {@code AST__REGIN} if the points are not a PointSet, the
-     *     uncertainty is not a Region, the Frame or FrameSet is not one, or the points do not have
-     *     a coordinate for each axis; or {@code AST__ATSER} for a FillFactor outside 0 to 1
+     * @throws AstException with status {@code AST__REGIN} if the points are not a PointSet or do
+     *     not have a coordinate for each axis; {@code AST__LDERR} if the uncertainty is not a Region
+     *     or does not have the axes of the base Frame, or the Frame or FrameSet is not one, or for a
+     *     MeshSize of more points than a dump can name ({@link NativeNode#MXLOADEL}); or {@code
+     *     AST__ATSER} for a FillFactor outside 0 to 1
      */
     Region(NativeNode node) {
         super(node);
@@ -162,6 +176,11 @@ public abstract class Region extends Frame {
         ival = part.readInt("MeshSz", UNSET);
         if (ival != UNSET) {
             meshSize = ival > 5 ? ival : 5;
+            // A mesh of more points than a dump can name is refused rather than sized. A limit C
+            // does not have.
+            if (meshSize > NativeNode.MXLOADEL) {
+                throw NativeNode.tooManyValues("astLoadRegion", node.className, "The MeshSize read is " + meshSize);
+            }
         }
         ival = part.readInt("Closed", UNSET);
         if (ival != UNSET) {
@@ -187,41 +206,17 @@ public abstract class Region extends Frame {
         } else {
             naxpt = part.readInt("RegAxes", 0);
         }
-        desc = part.readObject("Unc");
-        if (desc != null) {
-            AstObject obj = ObjectRegistry.loadNested(desc, "Unc");
-            if (!(obj instanceof Region)) {
-                throw Ast.err(
-                        AstException.AST__REGIN,
-                        "astLoadRegion(" + astClass() + "): Corrupt " + astClass()
-                                + " specifies its uncertainty using a " + obj.astClass() + " (should be a Region).");
-            }
-            unc = (Region) obj;
-        }
+        String name = node.className;
+        unc = checkLoaded(part.loadObject("Unc"), Region.class, false, name, "uncertainty Region");
         int numAxes;
-        desc = part.readObject("Frm");
-        if (desc != null) {
-            AstObject obj = ObjectRegistry.loadNested(desc, "Frm");
-            if (!(obj instanceof Frame)) {
-                throw Ast.err(
-                        AstException.AST__REGIN,
-                        "astLoadRegion(" + astClass() + "): Corrupt " + astClass() + " specifies its Frame using a "
-                                + obj.astClass() + " (should be a Frame).");
-            }
+        Frame f1 = checkLoaded(part.loadObject("Frm"), Frame.class, false, name, "Frame");
+        if (f1 != null) {
             regionFs = 1;
-            numAxes = ((Frame) obj).getNaxes();
-            storeRegFS((Frame) obj);
+            numAxes = f1.getNaxes();
+            storeRegFS(f1);
         } else {
-            desc = part.readObject("FrmSet");
-            if (desc != null) {
-                AstObject obj = ObjectRegistry.loadNested(desc, "FrmSet");
-                if (!(obj instanceof FrameSet)) {
-                    throw Ast.err(
-                            AstException.AST__REGIN,
-                            "astLoadRegion(" + astClass() + "): Corrupt " + astClass()
-                                    + " specifies its FrameSet using a " + obj.astClass() + " (should be a FrameSet).");
-                }
-                frameset = (FrameSet) obj;
+            frameset = checkLoaded(part.loadObject("FrmSet"), FrameSet.class, false, name, "FrameSet");
+            if (frameset != null) {
                 numAxes = frameset.getNin();
                 regionFs = part.readInt("RegFS", 1) != 0 ? 1 : 0;
                 if (unc != null && !unc.getRegionFS()) {
@@ -243,6 +238,47 @@ public abstract class Region extends Frame {
                     "astLoadRegion(" + astClass() + "): Corrupt " + astClass()
                             + " contains  incorrect number of coordinate values per point (" + naxpt + ").\nThe "
                             + astClass() + " requires " + numAxes + " coordinate value(s) for each point.");
+        }
+        if (unc != null && unc.getNaxes() != numAxes) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoadRegion(" + name + "): The uncertainty Region read for a " + name + " has " + unc.getNaxes()
+                            + " axes, but the " + name + " has " + numAxes + ".");
+        }
+    }
+
+    /**
+     * Checks the points that define a Region read from a description, as C's {@code
+     * astCheckLoadedPoints} (region.c) does: the loader of a class that needs a particular number
+     * of points or axes calls it before it uses them.
+     *
+     * @param name the class being loaded, for messages
+     * @param minpt the fewest points the class can have
+     * @param maxpt the most points the class can have, or a negative value for no limit
+     * @param naxes the number of axes the class must have, or 0 for any number
+     * @throws AstException with status {@code AST__LDERR} if the Region has the wrong number of
+     *     axes, or the points are missing or of a number the class cannot have
+     */
+    final void checkLoadedPoints(String name, int minpt, int maxpt, int naxes) {
+        int baseAxes = frameset.getNin();
+        if (naxes > 0 && baseAxes != naxes) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoad(" + name + "): The " + name + " read has " + baseAxes + " axes, but a " + name
+                            + " must have " + naxes + ".");
+        }
+        if (points == null) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoad(" + name + "): The points that define the " + name + " are missing from the " + name
+                            + " read.");
+        }
+        int np = points.length == 0 ? 0 : points[0].length;
+        if (np < minpt || (maxpt >= 0 && np > maxpt)) {
+            throw Ast.err(
+                    AstException.AST__LDERR,
+                    "astLoad(" + name + "): The " + name + " read is defined by " + np
+                            + " points, which is not a number that a " + name + " can have.");
         }
     }
 
@@ -335,6 +371,7 @@ public abstract class Region extends Frame {
             defunc = (Region) defunc.copy();
         }
         regionFs = UNSET;
+        inBndBaseMesh = false;
     }
 
     /** A deep copy of {@code [ncoord][npoint]} values, or null. */
@@ -697,7 +734,10 @@ public abstract class Region extends Frame {
                             + ".\nThis is a read-only attribute.");
         } else if (!isFrameSetAttrib(attrib)) {
             if (getAdaptive()) {
-                frameset.set(attrib + "=" + value);
+                // The setting is passed on as the value of astSet's "%s", with each comma made a
+                // carriage return and the value quoted, as astSetC does, so that astSet reads it
+                // as one setting and gives the FrameSet the value as it is.
+                frameset.vset("", attrib + "=\"" + value.replace(',', '\r') + "\"");
             } else {
                 regSetAttrib(attrib, value);
             }
@@ -969,6 +1009,11 @@ public abstract class Region extends Frame {
         return frameset.getFrame(FrameSet.AST__BASE);
     }
 
+    /** The number of axes of the base Frame of the encapsulated FrameSet. */
+    final int baseNaxes() {
+        return frameset.getNin();
+    }
+
     /**
      * The simplified Mapping from the base Frame to the current Frame, or a UnitMap while the two
      * are taken to be the same (C's {@code astRegMapping}).
@@ -993,8 +1038,21 @@ public abstract class Region extends Frame {
         storeRegFS(frm);
     }
 
-    /** region.c's own {@code SetRegFS}, which the constructor and loader use. */
+    /**
+     * region.c's own {@code SetRegFS}, which the constructor and loader use.
+     *
+     * @throws AstException with status {@code AST__REGIN} if the Frame does not have an axis for
+     *     each coordinate of the points: a Region read without its Frame is given the Frame of the
+     *     Region that holds it, which a corrupt description can make the wrong one
+     */
     private void storeRegFS(Frame frm) {
+        if (points != null && points.length != frm.getNaxes()) {
+            throw Ast.err(
+                    AstException.AST__REGIN,
+                    "astSetRegFS(" + astClass() + "): The " + astClass() + " is defined by points with "
+                            + points.length + " coordinate value(s), so it cannot be given a " + frm.astClass()
+                            + " with " + frm.getNaxes() + " axes.");
+        }
         Frame f1 = (Frame) frm.copy();
         Frame f2 = (Frame) f1.copy();
         FrameSet fs = new FrameSet(f1);
@@ -1224,7 +1282,7 @@ public abstract class Region extends Frame {
                 lbnd[i] = 0.0;
             }
         }
-        return new Box(bfrm, 1, lbnd, ubnd, null);
+        return Box.internal(bfrm, 1, lbnd, ubnd, null);
     }
 
     /** Whether an uncertainty has been set (C's {@code astTestUnc}). */
@@ -1264,17 +1322,15 @@ public abstract class Region extends Frame {
         resetRegionCache();
     }
 
-    /** region.c's own {@code ResetCache}. */
-    private void resetRegionCache() {
+    /**
+     * region.c's own {@code ResetCache}, which discards the boundary mesh, grid and negation the
+     * Region keeps; a class that moves its Region calls it as C calls its parent's {@code
+     * ResetCache}.
+     */
+    final void resetRegionCache() {
         keptMesh = null;
         keptGrid = null;
         negation = null;
-    }
-
-    /** Discards the kept boundary mesh and grid, as a class does when it moves the Region. */
-    final void discardMeshAndGrid() {
-        keptMesh = null;
-        keptGrid = null;
     }
 
     // ------------------------------------------------------------------
@@ -1373,6 +1429,12 @@ public abstract class Region extends Frame {
      * Region, and adjusts the Box's grid size by the ratio by which the count missed MeshSize,
      * until the count is within 5% of MeshSize or three grids have been made. Box has its own.
      *
+     * <p>Where few points of the Box's grid are inside, as for a PointList, the grid grows by that
+     * ratio twice, to tens of millions of points. C transforms the whole grid with the Region at
+     * once into a second PointSet and copies the points inside into a third as large; here {@link
+     * #gridInside} transforms it a block at a time and keeps only the points inside, giving the
+     * points C gives and leaving the Region as C leaves it.
+     *
      * @return the grid, or null if the Region is not bounded
      * @throws AstException with status {@code AST__NPTIN} if no grid point lies in the Region
      */
@@ -1388,7 +1450,7 @@ public abstract class Region extends Frame {
         double[] lbnd = new double[naxb];
         double[] ubnd = new double[naxb];
         regBaseBox(lbnd, ubnd);
-        Box box = new Box(frameset.getFrame(FrameSet.AST__BASE), 1, lbnd, ubnd, null);
+        Box box = Box.internal(frameset.getFrame(FrameSet.AST__BASE), 1, lbnd, ubnd, null);
         int ipr = 0;
         int np = meshsize;
         int ntry = 0;
@@ -1398,22 +1460,8 @@ public abstract class Region extends Frame {
             box.setMeshSizeValue(np);
             double[][] ps1 = box.regBaseGrid();
             npnt2 = ps1[0].length;
-            double[][] ps2 = bTransform(ps1, npnt2);
-            result = new double[naxb][npnt2];
-            ipr = 0;
-            for (int ip = 0; ip < npnt2; ip++) {
-                boolean good = true;
-                for (int ic = 0; ic < naxb; ic++) {
-                    if (ps2[ic][ip] == AST__BAD) {
-                        good = false;
-                        break;
-                    }
-                    result[ic][ipr] = ps2[ic][ip];
-                }
-                if (good) {
-                    ipr++;
-                }
-            }
+            result = gridInside(ps1, npnt2);
+            ipr = result[0].length;
             if (Math.abs(ipr - meshsize) / (double) meshsize < 0.05) {
                 break;
             }
@@ -1431,12 +1479,166 @@ public abstract class Region extends Frame {
                     "astSetNpoint(PointSet): Number of points (" + ipr + ") is not valid.\nShould be in the range 1 to "
                             + npnt2 + ".");
         }
-        double[][] trimmed = new double[naxb][];
-        for (int ic = 0; ic < naxb; ic++) {
-            trimmed[ic] = Arrays.copyOf(result[ic], ipr);
-        }
-        keptGrid = trimmed;
+        keptGrid = result;
         return keptGrid;
+    }
+
+    /**
+     * The points of a grid in the base Frame that are inside the Region, in their order: those
+     * that {@link #bTransform} leaves with no bad value, as region.c {@code RegBaseGrid} keeps
+     * them after transforming the whole grid with one call. The grid is transformed {@link
+     * #GRID_BLOCK} points at a time, so that no copy of the whole grid is made.
+     *
+     * <p>Transforming points can change the Region in the last bit: a PointList moves its
+     * uncertainty to each of its points and back (pointlist.c {@code Transform}), and the move
+     * back can leave the uncertainty different in the last bit; a Region holding a PointList, as
+     * a component or a negation, does the same through it. C's single call tests every grid point
+     * with the Region as it was when the call began, so each block is given that state ({@link
+     * #transformState}): every block but the last is transformed with copies of the uncertainties
+     * a transformation moves, made from the Region's own, which are left untouched, and the last
+     * with the Region's own, which leaves it as C's call leaves it, since what a transformation
+     * moves does not depend on the points transformed. Transforming every block with the Region's
+     * own would test the points of the first block with one uncertainty and those of the later
+     * blocks with another, and a grid point within the change of an uncertainty's edge would then
+     * be decided differently from C. Only what a transformation moves is copied, so a block costs
+     * no more than its transformation. Two caches a transformation makes when first needed depend
+     * on the points (an Interval's default uncertainty, made only for a point on an axis of zero
+     * width, and a Polygon's edges, made only for a good point), but each is made the same
+     * whenever it is made and is not moved, so no block sees it differently.
+     *
+     * @param grid the grid, {@code [naxes][npoint or more]}
+     * @param npoint the number of grid points
+     * @return the points inside, {@code [naxes][count]}
+     */
+    private double[][] gridInside(double[][] grid, int npoint) {
+        int naxb = grid.length;
+        double[][] result = new double[naxb][Math.min(npoint, GRID_BLOCK)];
+        int ipr = 0;
+        double[][] block = new double[naxb][];
+        BlockState state = transformState();
+        boolean own = true;
+        try {
+            for (int start = 0; start < npoint; start += GRID_BLOCK) {
+                int n = Math.min(GRID_BLOCK, npoint - start);
+                if (state != null) {
+                    own = start + n >= npoint;
+                    state.prepare(own);
+                }
+                for (int ic = 0; ic < naxb; ic++) {
+                    block[ic] = Arrays.copyOfRange(grid[ic], start, start + n);
+                }
+                double[][] out = bTransform(block, n);
+                if (result[0].length < ipr + n) {
+                    int size = (int) Math.min(npoint, Math.max(2L * result[0].length, (long) ipr + n));
+                    for (int ic = 0; ic < naxb; ic++) {
+                        result[ic] = Arrays.copyOf(result[ic], size);
+                    }
+                }
+                for (int ip = 0; ip < n; ip++) {
+                    boolean good = true;
+                    for (int ic = 0; ic < naxb; ic++) {
+                        if (out[ic][ip] == AST__BAD) {
+                            good = false;
+                            break;
+                        }
+                    }
+                    if (good) {
+                        for (int ic = 0; ic < naxb; ic++) {
+                            result[ic][ipr] = out[ic][ip];
+                        }
+                        ipr++;
+                    }
+                }
+            }
+        } finally {
+            if (!own) {
+                state.prepare(true);
+            }
+        }
+        if (result[0].length != ipr) {
+            for (int ic = 0; ic < naxb; ic++) {
+                result[ic] = Arrays.copyOf(result[ic], ipr);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * What a transformation of a Region moves, for {@link #gridInside} to give each block of a
+     * grid the Region as it was before the first.
+     */
+    @FunctionalInterface
+    interface BlockState {
+        /**
+         * Gives the Region what the next block is to be transformed with: copies of what a
+         * transformation moves, made from the Region's own as they were when this state was taken,
+         * for a block before the last, and the Region's own for the last.
+         *
+         * @param last whether the next block is the last
+         */
+        void prepare(boolean last);
+    }
+
+    /**
+     * What a transformation of this Region moves, or null if it moves nothing a later
+     * transformation reads: what its class moves ({@link #movedState}), and what its negated copy
+     * moves, if it has one. A Region that moves something and has no negated copy is given none
+     * again for each block, so that one made in a block, from the Region as it was, and then moved,
+     * is not used by the next.
+     */
+    final BlockState transformState() {
+        BlockState own = movedState();
+        Region n = negation;
+        BlockState ns = n == null ? null : n.transformState();
+        if (own == null && ns == null) {
+            return null;
+        }
+        return last -> {
+            if (own != null) {
+                own.prepare(last);
+            }
+            negation = n;
+            if (ns != null) {
+                ns.prepare(last);
+            }
+        };
+    }
+
+    /**
+     * What a transformation of this Region's class moves, or null. This version, for a class whose
+     * transformation moves nothing, is null; a PointList, which moves its uncertainty, and a class
+     * holding other Regions override it.
+     */
+    BlockState movedState() {
+        return null;
+    }
+
+    /** The state of both {@code a} and {@code b}, either of which may be null, or null if both are. */
+    static BlockState bothStates(BlockState a, BlockState b) {
+        if (a == null) {
+            return b;
+        }
+        if (b == null) {
+            return a;
+        }
+        return last -> {
+            a.prepare(last);
+            b.prepare(last);
+        };
+    }
+
+    /** The negated copy kept by {@link #getNegation}, or null. */
+    final Region negationCache() {
+        return negation;
+    }
+
+    /**
+     * Gives the Region the uncertainty and default uncertainty given, keeping what it has worked
+     * out about its boundary, which neither changes; for {@link BlockState}.
+     */
+    final void setUncertainties(Region u, Region d) {
+        unc = u;
+        defunc = d;
     }
 
     /** The grid kept by the class's {@link #regBaseGrid}, or null. */
@@ -1802,7 +2004,8 @@ public abstract class Region extends Frame {
      * FrameSet gains {@code frame0}, reached by {@code map0} from the current Frame, as its new
      * current Frame in place of the old, without simplification. When {@code frame0} has fewer
      * axes than the Region, base Frame axes the Mapping's inverse does not need are dropped, unless
-     * the defining points give them good values.
+     * the defining points give them good values, if the axes kept make a Region; if they make only
+     * a Frame, the whole Region and Mapping are used. The caller's Mapping is not changed.
      */
     Region mapRegionInto(Mapping map0, Frame frame0) {
         Mapping map = map0 instanceof FrameSet
@@ -1895,15 +2098,23 @@ public abstract class Region extends Frame {
                         }
                     }
                 }
+                // The axes picked need not be a Region (one axis of a Circle is not), in which
+                // case the Region and the Mapping are used as they are.
                 if (ntotal == nkept) {
-                    usethis = pickedRegion(nkept, outax);
-                    usemap = split.map;
-                    usemap.invert();
+                    Frame picked = pickedAxes(nkept, outax);
+                    if (picked instanceof Region) {
+                        usethis = (Region) picked;
+                        usemap = split.map;
+                        usemap.invert();
+                    }
                 } else if (ntotal > nkept) {
                     MapSplit split2 = map.mapSplit(Arrays.copyOf(keep, ntotal));
                     if (split2 != null) {
-                        usethis = pickedRegion(ntotal, keep);
-                        usemap = split2.map;
+                        Frame picked = pickedAxes(ntotal, keep);
+                        if (picked instanceof Region) {
+                            usethis = (Region) picked;
+                            usemap = split2.map;
+                        }
                     }
                 }
             }
@@ -1918,26 +2129,13 @@ public abstract class Region extends Frame {
         return result;
     }
 
-    /**
-     * The Region of the first {@code n} of {@code axes}, numbered from 0, that {@link #pickAxes}
-     * makes.
-     *
-     * @throws AstException with status {@code AST__INTER} if it makes a Frame that is not a
-     *     Region, which C would go on to use as a Region
-     */
-    private Region pickedRegion(int n, int[] axes) {
+    /** What {@link #pickAxes} makes of the first {@code n} of {@code axes}, numbered from 0. */
+    private Frame pickedAxes(int n, int[] axes) {
         int[] axes1 = new int[n];
         for (int i = 0; i < n; i++) {
             axes1[i] = axes[i] + 1;
         }
-        Frame picked = pickAxes(n, axes1, null);
-        if (!(picked instanceof Region)) {
-            throw Ast.err(
-                    AstException.AST__INTER,
-                    "astMapRegion(" + astClass() + "): The axes of the " + astClass() + " picked are a "
-                            + picked.astClass() + ", not a Region (internal AST programming error).");
-        }
-        return (Region) picked;
+        return pickAxes(n, axes1, null);
     }
 
     // ------------------------------------------------------------------
@@ -2134,8 +2332,7 @@ public abstract class Region extends Frame {
      * it, null for a Region of any other class, and otherwise the current Frame cast into the class
      * of {@code obj}. The copy keeps this Region's own class; since jniast's Stc is abstract, no
      * concrete Region class of this library is a subclass of another, so the copy is always of the
-     * class of {@code obj}. C's {@code Cast} differs for a Region {@code obj}; see {@code
-     * docs/rust-c-differences.md}.
+     * class of {@code obj}.
      */
     @Override
     Frame cast(Frame obj) {
@@ -2199,6 +2396,45 @@ public abstract class Region extends Frame {
      */
     double[][] bndBaseMesh(double[] lbnd, double[] ubnd) {
         return RegionOverlap.bndBaseMesh(this, lbnd, ubnd);
+    }
+
+    /**
+     * Whether region.c's generic {@code BndBaseMesh} is testing the overlap of this Region with its
+     * box ({@link #overlapForBndBaseMesh}).
+     */
+    final boolean isInBndBaseMesh() {
+        return inBndBaseMesh;
+    }
+
+    /**
+     * How this Region and {@code box} overlap ({@link #overlap}), as region.c's generic {@code
+     * BndBaseMesh} tests them, recording for the while that the test is in progress ({@link
+     * #isInBndBaseMesh}).
+     */
+    final int overlapForBndBaseMesh(Box box) {
+        inBndBaseMesh = true;
+        try {
+            return overlap(box);
+        } finally {
+            inBndBaseMesh = false;
+        }
+    }
+
+    /**
+     * Whether this Region has a mesh: whether it or its negation is bounded. The Region is negated
+     * in place and back again to find out, as C does where it needs to know (region.c {@code
+     * BndBaseMesh}, cmpregion.c {@code RegBaseMesh}, prism.c {@code RegBaseMesh}).
+     */
+    final boolean hasMesh() {
+        if (getBounded()) {
+            return true;
+        }
+        negate();
+        try {
+            return getBounded();
+        } finally {
+            negate();
+        }
     }
 
     /**
@@ -2473,13 +2709,9 @@ public abstract class Region extends Frame {
     @Override
     public int getNaxes() {
         if (frameset == null) {
-            // Only while the Frame part of a description is loaded, before the FrameSet is read, when
-            // that part holds a value whose loading asks the current Frame. C's loader then reads
-            // the FrameSet before it exists; this check has no counterpart in C.
-            throw Ast.err(
-                    AstException.AST__BADIN,
-                    "astLoadRegion(" + astClass() + "): The Frame part of the description holds a value that needs "
-                            + "the current Frame, which has not yet been read.");
+            // A Region has no FrameSet only while the Frame part of its description is loaded, and
+            // nothing that part's loader does asks for the number of axes.
+            throw Ast.err(AstException.AST__INTER, "Region.getNaxes: the " + astClass() + " has no FrameSet.");
         }
         return frameset.getNaxes();
     }
@@ -2857,8 +3089,10 @@ public abstract class Region extends Frame {
 
     @Override
     int systemCode(String name) {
+        // A Region has no FrameSet only while the Frame part of its description is loaded, which
+        // holds no System value in a valid description, so one found there is not recognised.
         if (frameset == null) {
-            getNaxes();
+            return AST__BADSYSTEM;
         }
         return frameset.systemCode(name);
     }

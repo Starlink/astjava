@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static uk.ac.starlink.ast.MappingTestData.point;
 import static uk.ac.starlink.ast.MappingTestData.transformRows;
@@ -16,6 +17,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -437,5 +439,25 @@ class CmpMapTest {
     @Test
     void nestedSeriesTransformIntoNanHoldsNoFullSizeIntermediates() throws IOException, InterruptedException {
         assertFitsTheHeap("transformIntoNan");
+    }
+
+    /**
+     * Rust {@code nested_cmpmap_counts_axes_quickly}: the numbers of inputs and outputs of a
+     * deeply nested CmpMap are found within 10 s. Each level adds one input and two outputs, then
+     * swaps them by inverting, so a count that confused inputs with outputs is caught.
+     */
+    @Test
+    void nestedCmpMapCountsAxesQuickly() {
+        int[] counts = assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+            Mapping map = new PermMap(2, new int[] {1, 2}, 3, new int[] {1, 2, -1}, new double[] {0.0});
+            for (int i = 0; i < 60; i++) {
+                CmpMap inverted =
+                        new CmpMap(map, new PermMap(1, new int[] {1}, 2, new int[] {1, -1}, new double[] {0.0}), false);
+                inverted.invert();
+                map = inverted;
+            }
+            return new int[] {map.getNin(), map.getNout()};
+        });
+        assertArrayEquals(new int[] {92, 93}, counts);
     }
 }

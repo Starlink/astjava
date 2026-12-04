@@ -272,7 +272,7 @@ public class SpecMap extends Mapping {
      * correction factor included, as written, a missing value being {@link #AST__BAD}.
      *
      * @throws AstException with status {@code AST__BADIN} if a conversion's string is missing or
-     *     names no conversion
+     *     names no conversion, or {@code AST__LDERR} if the SpecMap does not have one input and one output, or three of each
      */
     SpecMap(NativeNode node) {
         super(node);
@@ -284,14 +284,16 @@ public class SpecMap extends Mapping {
             if (sval == null) {
                 throw Ast.err(
                         AstException.AST__BADIN,
-                        "astRead(Channel): A spectral coordinate conversion type is missing from the input SpecMap"
+                        "astRead(" + part.channelClass
+                                + "): A spectral coordinate conversion type is missing from the input SpecMap"
                                 + " data.");
             }
             Cvt cvt = Cvt.fromCode(sval);
             if (cvt == null) {
                 throw Ast.err(
                         AstException.AST__BADIN,
-                        "astRead(Channel): Invalid spectral conversion type \"" + sval + "\" in SpecMap data.");
+                        "astRead(" + part.channelClass + "): Invalid spectral conversion type \"" + sval
+                                + "\" in SpecMap data.");
             }
             double[] args = new double[cvt.szargs()];
             for (int iarg = 0; iarg < args.length; iarg++) {
@@ -299,6 +301,9 @@ public class SpecMap extends Mapping {
             }
             steps.add(new Step(cvt, args));
         }
+        // A SpecMap has one input and one output, or three of each.
+        int ncoord = loadedNin() == 3 ? 3 : 1;
+        checkLoadedCoords(node.className, ncoord, ncoord);
     }
 
     /** The letter that follows a conversion's key for argument {@code i}, C's {@code ALPHABET}. */

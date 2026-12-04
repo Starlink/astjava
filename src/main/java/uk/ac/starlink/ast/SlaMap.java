@@ -215,7 +215,7 @@ public class SlaMap extends Mapping {
      * #AST__BAD}.
      *
      * @throws AstException with status {@code AST__BADIN} if a conversion's string is missing or
-     *     names no conversion
+     *     names no conversion, or {@code AST__LDERR} if the SlaMap does not have two inputs and two outputs
      */
     SlaMap(NativeNode node) {
         super(node);
@@ -227,14 +227,16 @@ public class SlaMap extends Mapping {
             if (sval == null) {
                 throw Ast.err(
                         AstException.AST__BADIN,
-                        "astRead(Channel): An SLALIB sky coordinate conversion type is missing from the input"
+                        "astRead(" + part.channelClass
+                                + "): An SLALIB sky coordinate conversion type is missing from the input"
                                 + " SlaMap data.");
             }
             Cvt cvt = Cvt.fromCode(sval);
             if (cvt == null) {
                 throw Ast.err(
                         AstException.AST__BADIN,
-                        "astRead(Channel): Invalid SLALIB sky conversion type \"" + sval + "\" in SlaMap data.");
+                        "astRead(" + part.channelClass + "): Invalid SLALIB sky conversion type \"" + sval
+                                + "\" in SlaMap data.");
             }
             double[] args = new double[cvt.nargs()];
             for (int iarg = 0; iarg < args.length; iarg++) {
@@ -242,6 +244,7 @@ public class SlaMap extends Mapping {
             }
             steps.add(new Step(cvt, args));
         }
+        checkLoadedCoords(node.className, 2, 2);
     }
 
     /** The letter that follows a conversion's key for argument {@code i}, C's {@code ALPHABET}. */

@@ -7,13 +7,13 @@
  *
  * Each case starts with a line "== <name>"; error reports, which the error
  * module writes to standard error, are merged in order (stdout unbuffered).
- * Built against the C library at 3d3f255f with its static libraries:
- *   cc -std=c11 -I<build> -o specflux_probe specflux_probe.c <build>/libast.a
- *      <build>/libast_pal.a <build>/libast_err.a <build>/libast_grf3d.a
- *      <build>/libast_grf_2.0.a <build>/libast_grf_3.2.a
- *      <build>/libast_grf_5.6.a <build>/libast_cminpack.a -lyaml -lm
- * and run as ./specflux_probe > specflux_probe.out 2>&1, then trailing white
- * space removed from every line (SpecFluxFrameTest compares lines without
+ * Built and run by tools/probes.sh against the C library at 51123135, with
+ * its static libraries, as the recipe at the end says: the probe is
+ * compiled with -std=c11 against the library built with -ffp-contract=off,
+ * so that no multiplication and addition are fused into one operation, as
+ * Java never fuses them. Standard error is merged into the output, and
+ * trailing white space is then removed from every line of
+ * specflux_probe.out (SpecFluxFrameTest compares lines without
  * it). */
 #include <stdio.h>
 #include <stdlib.h>
@@ -185,6 +185,21 @@ int main( void ) {
    convd( "splat_freq_jy_to_wave_flxdnw", sa, sd2, "SPECTRUM-FLUX", 1.3, 2.0 );
    convd( "splat_wave_flxdnw_to_freq_jy", sd2, sa, "SPECTRUM-FLUX", 2.3e8, 1.0e-30 );
 
+   /* A SpecFrame in another Domain and a SpecFluxFrame whose SpecFrame has
+      SpecOrigin set: neither is cast into the class of the other, so no
+      conversion is found. */
+   AstSpecFrame *foo = spec( "Domain=FOO" );
+   AstSpecFluxFrame *so = astSpecFluxFrame( spec( "SpecOrigin=0" ), flux( AST__BAD, spec( "" ), "" ), " " );
+   conv( "specframe_to_specfluxframe_origin", foo, so, 2.0, 0.0 );
+   conv( "specfluxframe_origin_to_specframe", so, foo, 2.0, 1.0 );
+
    astEnd;
    return 0;
 }
+
+/* The recipe tools/probes.sh reads:
+ * probes.sh cflags: -std=c11
+ * probes.sh source: path
+ * probes.sh stderr: merged
+ * probes.sh output: specflux_probe.out build-ast-nofma
+ */

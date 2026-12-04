@@ -97,14 +97,37 @@ final class FitsPlaneStores {
         /**
          * The last letter the second pass handed out, or the character before {@code A} if it
          * handed out none; the descriptions of absolute coordinates added for offset SkyFrames
-         * take the letters after it.
+         * take the free letters after it ({@link #freeVersion}).
          */
         final char last;
 
-        Letters(char[] sid, char last) {
+        /**
+         * C's {@code frms}: for each letter from {@code A} to {@code Z}, indexed by its character
+         * code, the index of the Frame it was given to, or 0 if it is free.
+         */
+        final int[] frms;
+
+        Letters(char[] sid, char last, int[] frms) {
             this.sid = sid;
             this.last = last;
+            this.frms = frms;
         }
+    }
+
+    /**
+     * C's {@code FreeVersion}: the first letter after {@code s} (which may be the character before
+     * {@code A}) that no Frame has been given in {@code frms}, or the character after {@code Z} if
+     * every later letter has been given.
+     */
+    static char freeVersion(int[] frms, char s) {
+        char t = s;
+        while (t <= 'Z') {
+            t++;
+            if (t > 'Z' || frms[t] == 0) {
+                break;
+            }
+        }
+        return t;
     }
 
     /**
@@ -113,8 +136,7 @@ final class FitsPlaneStores {
      * that is a single upper case letter no earlier Frame has taken; then, unless AltAxes is
      * IDENT, each Frame still without one takes the next letter no Frame has, in Frame order.
      *
-     * <p>When the letters run out C reads past the end of its table of letters; here a Frame
-     * finding no free letter gets none, as C's test of the letter against {@code Z} then gives.
+     * <p>A Frame finding no free letter gets none.
      *
      * @param altaxes C's AltAxes code, 0 ALL, 1 IDENT, 2 NONE
      */
@@ -142,9 +164,7 @@ final class FitsPlaneStores {
         if (altaxes != 1) {
             for (int ifrm = 1; ifrm <= nfrm; ifrm++) {
                 if (ifrm != icurr && ifrm != ibase && sid[ifrm] == 0) {
-                    do {
-                        s++;
-                    } while (s <= 'Z' && frms[s] != 0);
+                    s = freeVersion(frms, s);
                     if (s <= 'Z') {
                         sid[ifrm] = s;
                         frms[s] = ifrm;
@@ -152,6 +172,6 @@ final class FitsPlaneStores {
                 }
             }
         }
-        return new Letters(sid, s);
+        return new Letters(sid, s, frms);
     }
 }

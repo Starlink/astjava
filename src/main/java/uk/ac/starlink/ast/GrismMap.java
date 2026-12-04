@@ -70,6 +70,8 @@ public class GrismMap extends Mapping {
      * Loads a GrismMap from its description, as C's {@code astLoadGrismMap} does: each attribute
      * read is set through its private setter, which, given the value just read, keeps the record
      * of simplification the Mapping part set up.
+     *
+     * @throws AstException with status {@code AST__LDERR} if it does not have one input and one output
      */
     GrismMap(NativeNode node) {
         super(node);
@@ -107,6 +109,7 @@ public class GrismMap extends Mapping {
             setGrismThetaValue(theta);
         }
         updateConstants();
+        checkLoadedCoords(node.className, 1, 1);
     }
 
     @Override

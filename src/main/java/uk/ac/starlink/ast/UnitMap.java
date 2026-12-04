@@ -14,15 +14,23 @@ public class UnitMap extends Mapping {
      * Creates a UnitMap.
      *
      * @param ncoord the number of input and output coordinates
-     * @throws AstException with status {@code AST__BADNI} if {@code ncoord} is negative
+     * @throws AstException with status {@code AST__BADNI} if {@code ncoord} is negative or more
+     *     than 65536
      */
     public UnitMap(int ncoord) {
         super(ncoord, ncoord, true, true);
     }
 
-    /** Loads a UnitMap from its description, as C's {@code astLoadUnitMap} does. */
+    /**
+     * Loads a UnitMap from its description, as C's {@code astLoadUnitMap} does.
+     *
+     * @throws AstException with status {@code AST__LDERR} if it does not have as many outputs as
+     *     inputs
+     */
     UnitMap(NativeNode node) {
         super(node);
+        node.section("UnitMap");
+        checkLoadedCoords(node.className, loadedNin(), loadedNin());
     }
 
     /**

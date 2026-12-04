@@ -798,4 +798,16 @@ class MapSplitTest {
                 AstException.AST__SELIN,
                 assertThrows(AstException.class, () -> split(nm, 0, 0)).getStatus());
     }
+
+    /**
+     * A CmpMap whose Ident is set may not be decomposed, so it cannot be split, as in C; without
+     * Ident it can. Translation of Rust {@code cmpmap_with_ident_is_not_split}.
+     */
+    @Test
+    void cmpmapWithIdentIsNotSplit() {
+        CmpMap map = new CmpMap(new ZoomMap(1, 2.0), new ZoomMap(1, 3.0), false);
+        assertNotNull(split(map, 1));
+        map.setIdent("keep");
+        assertNull(split(map, 1));
+    }
 }

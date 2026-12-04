@@ -2,6 +2,7 @@ package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -17,10 +18,7 @@ import uk.ac.starlink.ast.testsupport.Fixtures;
  * AstException} with a status, never another exception, either when it is read or later when the
  * Object is used.
  *
- * <p>Where C's loader checks the value, the status and message are C's (checked against the pinned C
- * library). Where it does not, C reads the dump and then reads or writes beyond its arrays (the
- * pinned library crashes on {@code Nframe}, {@code Base} and SphMap {@code Nin}, and reports
- * corrupted memory for {@code Nod3}); this port reports AST__BADIN when the dump is read.
+ * <p>The status and messages are C's (checked against the pinned C library).
  */
 class CorruptNativeTest {
 
@@ -65,6 +63,12 @@ class CorruptNativeTest {
         ChannelText.dump(obj);
     }
 
+    /** Checks that {@code e} has {@code status} and C's whole ordered list of {@code messages}. */
+    private static void assertC(AstException e, int status, String... messages) {
+        assertEquals(status, e.getStatus(), e.getMessage());
+        assertEquals(String.join("\n", messages), e.getMsgText());
+    }
+
     private static void assertBadIn(AstException e, String message) {
         assertEquals(AstException.AST__BADIN, e.getStatus(), e.getMessage());
         assertTrue(e.getMsgText().contains(message), e.getMsgText());
@@ -73,26 +77,40 @@ class CorruptNativeTest {
     @Test
     void aFrameCountBelowTheCurrentFrame() {
         AstException e = readError(corrupt("wcsconv/framesets/date-z-head.ast", 15, "Nframe", "1"));
-        assertBadIn(
+        assertC(
                 e,
-                "astLoadFrameSet(FrameSet): The current Frame index (2) is invalid - it should be in the range 1 to 1.");
+                AstException.AST__FRSIN,
+                "astLoadFrameSet(FrameSet): Invalid or corrupt FrameSet read from the dump - a Frame, node, variants"
+                        + " or Base/Current index is out of range.",
+                "Error while reading a FrameSet from a Channel.");
     }
 
     @Test
     void aSystemInTheFramePartOfAFrameSet() {
-        // The line is the commented System of the FrameSet's Frame part, made active; the pinned C
-        // library crashes on it.
+        // The line is the commented System of the FrameSet's Frame part, made active, which is
+        // looked up in a current Frame that has not yet been read.
         String text = corrupt("wcsconv/framesets/pc-sparse-head.ast", 8, "#   System", "\"FK5\"")
                 .replace("#   System = \"FK5\"", "    System = \"FK5\"");
         AstException e = readError(text);
-        assertBadIn(e, "astLoadFrameSet(FrameSet): The Frame part of the description holds a value that needs");
+        assertC(
+                e,
+                AstException.AST__ATTIN,
+                "astGetFrame(FrameSet): Invalid or corrupt FrameSet - the Current Frame index (0) is outside the range"
+                        + " 1 to 0.",
+                "astRead(Channel): Invalid System description \"FK5\".",
+                "Error while reading a FrameSet from a Channel.");
     }
 
     @Test
     void anAxisPermutationOutOfRange() {
-        // The pinned C library reads it, and its write then fails with AST__AXIIN.
         AstException e = readError(corrupt("serialisation/degen1.ast", 112, "Axp2", "-1"));
-        assertBadIn(e, "The axis permutation is invalid - axis 2 is given axis -1, where each axis from 1 to");
+        assertC(
+                e,
+                AstException.AST__PRMIN,
+                "astLoadCmpFrame(CmpFrame): Invalid axis permutation array.",
+                "Each axis index should lie in the range 1 to 3 and should occur only once.",
+                "Failed to read the \"frm4\" Object value.",
+                "Error while reading a FrameSet from a Channel.");
     }
 
     @Test
@@ -104,15 +122,24 @@ class CorruptNativeTest {
     @Test
     void aFrameOnNodeZero() {
         AstException e = readError(corrupt("wcsconv/framesets/timj-ast.ast", 21, "Nod3", "0"));
-        assertBadIn(
+        assertC(
                 e,
-                "astLoadFrameSet(FrameSet): The node index of Frame 3 (0) is invalid - it should be in the range 1 to 5.");
+                AstException.AST__FRSIN,
+                "astLoadFrameSet(FrameSet): Invalid or corrupt FrameSet read from the dump - a Frame, node, variants"
+                        + " or Base/Current index is out of range.",
+                "Error while reading a FrameSet from a Channel.");
     }
 
     @Test
     void aSphMapWithOneInput() {
         AstException e = readError(corrupt("wcsconv/framesets/ecliptic-tan-head.ast", 98, "Nin", "1"));
-        assertBadIn(e, "astLoadSphMap(SphMap): The number of input coordinates (1) is invalid - it should be 3.");
+        assertC(
+                e,
+                AstException.AST__LDERR,
+                "astLoad(SphMap): Invalid numbers of inputs (1) and outputs (2) read for a SphMap - there should be 3"
+                        + " and 2.",
+                "Failed to read the \"mapa\" Object value.",
+                "Error while reading a FrameSet from a Channel.");
     }
 
     @Test
@@ -124,14 +151,12 @@ class CorruptNativeTest {
     @Test
     void aSkyFrameWithOneAxis() {
         AstException e = readError(corrupt("wcsconv/framesets/projp-pv0only-head.ast", 40, "Naxes", "1"));
-        // C's loader tests SkyRef on the second axis, which ValidateAxis rejects.
-        assertEquals(AstException.AST__AXIIN, e.getStatus(), e.getMessage());
-        assertTrue(
-                e.getMsgText()
-                        .startsWith(
-                                "astTestSkyRef(SkyFrame): Axis index (2) invalid - it should be in the range 1 to 1."
-                                        + "\nFailed to read the \"frm2\" Object value."),
-                e.getMsgText());
+        assertC(
+                e,
+                AstException.AST__LDERR,
+                "astLoad(SkyFrame): The SkyFrame read has 1 axes, but a SkyFrame must have 2.",
+                "Failed to read the \"frm2\" Object value.",
+                "Error while reading a FrameSet from a Channel.");
     }
 
     @Test
@@ -156,6 +181,88 @@ class CorruptNativeTest {
         // As C reports it (checked against the pinned C library).
         assertBadIn(e, "astRead(FitsChan): The value \"nframe = abc\" cannot be read as an integer.");
         assertTrue(e.getMsgText().endsWith("Error while reading a FrameSet from a FitsChan."), e.getMsgText());
+    }
+
+    /**
+     * A loader names the class of the Channel reading it in its errors, as C's names {@code
+     * astGetClass(channel)}. Each Object is written to a NATIVE FitsChan, the first card of the
+     * named item is given a value the loader does not know, and the read's messages are those a
+     * scratch C program doing the same at {@code 51123135} gave.
+     */
+    @Test
+    void aLoaderErrorNamesTheClassOfTheChannel() {
+        SlaMap sla = new SlaMap();
+        sla.add("GALEQ", new double[0]);
+        FitsChan inner = new FitsChan();
+        inner.setEncoding("FITS-WCS");
+        inner.putFits("NAXIS   = 2", false);
+        Object[][] cases = {
+            {frameWith("System=Cartesian"), "SYSTEM_A", "Invalid System description \"BOGUS\".", "Frame"},
+            {dsbWith("SideBand=LSB"), "SIDEBN_A", "Invalid SideBand description \"BOGUS\".", "DSBSpecFrame"},
+            {
+                new MatrixMap(2, 2, new double[] {1.0, 2.0}),
+                "FORM_A",
+                "Illegal value 'BOGUS' supplied for the MatrixMap component 'Form'.",
+                "MatrixMap"
+            },
+            {timeMapOf("MJDTOJD"), "TIME1_A", "Invalid time conversion type \"BOGUS\" in TimeMap data.", "TimeMap"},
+            {sla, "SLA1_A", "Invalid SLALIB sky conversion type \"BOGUS\" in SlaMap data.", "SlaMap"},
+            {specMapOf("FRTOVL"), "SPEC1_A", "Invalid spectral conversion type \"BOGUS\" in SpecMap data.", "SpecMap"},
+            {timeFrameWith("TimeScale=TAI"), "TMSCL_A", "Invalid time scale description \"BOGUS\".", "TimeFrame"},
+            {specFrameWith("StdOfRest=LSRK"), "SOR_A", "Invalid standard of rest description \"BOGUS\".", "SpecFrame"},
+            {inner, "ENCOD_A", "Illegal value 'BOGUS' supplied for the FitsChan component 'Encod'.", "FitsChan"},
+            {inner, "TY1_A", "Illegal value 'BOGUS' supplied for a FitsChan keyword data type.", "FitsChan"}
+        };
+        for (Object[] c : cases) {
+            FitsChan fc = new FitsChan();
+            fc.setEncoding("NATIVE");
+            fc.write((AstObject) c[0]);
+            fc.clear("Card");
+            assertNotNull(fc.findFits((String) c[1], false), (String) c[1]);
+            fc.setFits((String) c[1], "BOGUS", null, true);
+            fc.clear("Card");
+            AstException e = assertInstanceOf(AstException.class, readFitsError(fc), (String) c[1]);
+            assertEquals(
+                    "astRead(FitsChan): " + c[2] + "\nError while reading a " + c[3] + " from a FitsChan.",
+                    e.getMsgText(),
+                    (String) c[1]);
+        }
+    }
+
+    private static Frame frameWith(String settings) {
+        Frame f = new Frame(2);
+        f.set(settings);
+        return f;
+    }
+
+    private static DSBSpecFrame dsbWith(String settings) {
+        DSBSpecFrame f = new DSBSpecFrame();
+        f.set(settings);
+        return f;
+    }
+
+    private static TimeFrame timeFrameWith(String settings) {
+        TimeFrame f = new TimeFrame();
+        f.set(settings);
+        return f;
+    }
+
+    private static SpecFrame specFrameWith(String settings) {
+        SpecFrame f = new SpecFrame();
+        f.set(settings);
+        return f;
+    }
+
+    private static TimeMap timeMapOf(String cvt) {
+        TimeMap m = new TimeMap();
+        m.timeAdd(cvt, new double[2]);
+        return m;
+    }
+
+    private static SpecMap specMapOf(String cvt) {
+        SpecMap m = new SpecMap(1, 0);
+        m.specAdd(cvt, new double[1]);
+        return m;
     }
 
     // Any exception other than an AstException is caught to report its type, as one C cannot raise.

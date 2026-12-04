@@ -105,6 +105,15 @@ class RustLiteralTest {
                 CasesToJson.toJson(m.get("C")));
     }
 
+    /** A struct declaration is skipped, and {@code Some(x,)}, as rustfmt writes it, is read as {@code x}. */
+    @Test
+    void structDeclarationsAndATrailingCommaInSome() {
+        Map<String, Object> m = RustLiteral.parse("pub struct Split {\n    pub in_axes: &'static [usize],\n}\n"
+                + "struct Unit;\nstruct Pair(u8, u8);\n"
+                + "pub const S: Split = Split { in_axes: &[0], mapping: Some(\n    \"text\",\n) };\n");
+        assertEquals("{\"in_axes\":[0],\"mapping\":\"text\"}", CasesToJson.toJson(m.get("S")));
+    }
+
     @Test
     void aTypeItemWithAnArrayTypeIsSkipped() {
         Map<String, Object> m =

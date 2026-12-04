@@ -3,6 +3,7 @@ package uk.ac.starlink.ast;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
+import java.util.Collections;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -193,6 +194,27 @@ class FitsChanEncodingsTest {
             double got = fs.tran1(1, new double[] {s}, false)[0];
             double tol = 1e-9 + 1e-9 * Math.abs(expected);
             assertEquals(expected, got, tol, "row " + row + ": S=" + s);
+        }
+    }
+
+    /**
+     * In every encoding but NATIVE only a FrameSet can be written: any other Object writes nothing
+     * and the write returns 0, without an error, as C's {@code astWrite} does. The header is left
+     * as it was.
+     */
+    @Test
+    void aForeignEncodingWritesNothingForAnObjectThatIsNotAFrameSet() {
+        ZoomMap zoom = new ZoomMap(2, 3.0);
+        for (String encoding :
+                new String[] {"FITS-WCS", "FITS-PC", "FITS-IRAF", "FITS-AIPS", "FITS-AIPS++", "FITS-CLASS", "DSS"}) {
+            FitsChan fc = FitsChan.fromHeader("NAXIS1  =                  300\n");
+            fc.setEncoding(encoding);
+            assertEquals(0, fc.write(zoom), encoding);
+            assertEquals(
+                    Collections.singletonList(
+                            "NAXIS1  =                  300                                                  "),
+                    FitsHeaders.foundCards(fc),
+                    encoding);
         }
     }
 }

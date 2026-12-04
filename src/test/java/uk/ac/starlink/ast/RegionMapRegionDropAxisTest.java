@@ -2,7 +2,6 @@ package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -13,10 +12,10 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * axis it drops bad, against C ({@code probes/region_mapregion_drop_axis_probe.c}).
  *
  * <p>region.c {@code MapRegion} then picks the Region of the axis kept and uses the Mapping {@code
- * astMapSplit} splits off. C releases that Mapping twice, so that {@code astMapRegion} fails with
- * {@code AST__OBJIN}; the probe is built with the second release guarded, and its mapped Regions
- * and masks are what {@link Region#mapRegionInto} and {@link Region#maskI} give (see
- * docs/rust-c-differences.md, "Releasing the split Mapping twice in {@code MapRegion}").
+ * astMapSplit} splits off, or, where the axis picked is not a Region, as with a Circle, keeps the
+ * whole Region and Mapping (see docs/rust-c-differences.md, "Picking axes of a Region in {@code
+ * MapRegion}"). The probe's mapped Regions and masks are what {@link Region#mapRegionInto} and
+ * {@link Region#maskI} give.
  *
  * <p>Every value compared is a count, a flag, a class name or a bound that is a whole or half
  * number, so the comparisons are exact.
@@ -90,17 +89,10 @@ class RegionMapRegionDropAxisTest {
         assertEquals(2, map.getNin());
     }
 
-    /**
-     * The axis picked from a Circle is a Frame, not a Region. C (with the second release guarded)
-     * goes on to use that Frame as a Region; Java reports {@code AST__INTER} instead, a departure
-     * from C (docs/rust-c-differences.md, "Picking axes of a Region in {@code MapRegion}").
-     */
     @Test
-    void circleReportsInternalError() {
+    void circleMatchesC() {
         Region circle = new Circle(new Frame(2), new double[] {3, 3.5}, 1.6, null);
-        AstException e = assertThrows(AstException.class, () -> circle.mapRegionInto(keepFirst(), grid()));
-        assertEquals(AstException.AST__INTER, e.getStatus());
-        AstException m = assertThrows(AstException.class, () -> maskLine(circle, keepSecond(), true));
-        assertEquals(AstException.AST__INTER, m.getStatus());
+        RegionProbeText.check(PROBE, "circle_keep_first", caseText(circle, keepFirst()));
+        RegionProbeText.check(PROBE, "circle_keep_second", caseText(circle, keepSecond()));
     }
 }

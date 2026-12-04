@@ -1,0 +1,231 @@
+== cmpframe_match_no_axes
+one_to_nested none
+nested_to_one none
+a_to_nested conv 5 -1.7976931348623157e+308 -1.7976931348623157e+308
+== cmpframe_region_components_equal
+equal 1
+equal 1
+equal 1
+equal 0
+equal 0
+equal 1
+== frameset_through_cmpframe_region
+tran 100 5 -1.7976931348623157e+308 5
+Title [x]
+== timeframe_dates
+format 55000.25 [2009-06-18 06:00:00.000000000]
+format 55000.25 [2009-06-18 06:00:00.000000000]
+format 55000.25 [2009-06-18 06:00:00.000000000]
+format 55000.123456788999 [2009-06-18T02:57:46.666569491]
+format 1.0000000000000001e+300 [<bad>]
+format -1.0000000000000001e+300 [<bad>]
+format inf [<bad>]
+format nan [<bad>]
+format 1.0000000000000001e+300 [<bad>]
+Label(1) [Modified Julian Date offset from <bad>]
+Title [Modified Julian Date offset from <bad>]
+Label(1) [Modified Julian Date (UTC+2)]
+== grid_cmpframe_too_large
+!! AST: Error in routine grids at line 332 in file src/test/resources/probes/frame_checks_probe.c.
+!  astFrameGrid(CmpFrame): The supplied bounds and grid size (30) need a grid of more points than can be created.
+status 233933170
+== fields_dates
+unformat [2012-03-05] 10 55991
+unformat [2012-03-00] 10 55986
+unformat [2012-00-01] 4 55927.5
+unformat [2012-13-01] 4 55927.5
+!! AST: Error in routine fields at line 236 in file src/test/resources/probes/frame_checks_probe.c.
+!  Month value (13) is invalid.
+!  astSetAttrib(Frame): Invalid epoch value "2012-13-01" given for coordinate system.
+status 233933170
+!! AST: Error in routine fields at line 238 in file src/test/resources/probes/frame_checks_probe.c.
+!  Year value (-4800) is invalid.
+!  astSetAttrib(Frame): Invalid epoch value "-4800-01-01" given for coordinate system.
+status 233933170
+== fields_date_formats
+format 56000.123449999999 [2012-03-14 02:57:46.079999926]
+format 56000.123449999999 [2012-03-14 02:57:46.079999926]
+format 56000.123449999999 [2012-03-14 02:57:46.079999926]
+format 56000.123449999999 [2012-03-14 02:57:46.079999926]
+format 56000.123449999999 [2012-03-14T02:57:46.079999926]
+format 1e+30 [<bad>]
+format 10000000000 [<bad>]
+format -10000000000 [<bad>]
+format -300000000 [<bad>]
+format 300000000 [823230-12-24 00:00:00.00]
+== fields_huge_sky_values
+d format 1.0000000000000001e+300 [<bad>]
+d format -1.0000000000000001e+300 [<bad>]
+dms.3 format 9.9999999999999997e+58 [<bad>]
+dms.3 format -9.9999999999999994e+57 [<bad>]
+dms.3 format 9.9999999999999994e+57 [572957795130823145056046885095140918830124262074803426426880:00:00.001]
+lhms.2 format 9.9999999999999995e+59 [<bad>]
+lhms.2 format -9.9999999999999994e+57 [-38197186342054881912256091972331846639271185633743938256896h00m00.01s]
+hms format 9.9999999999999995e+59 [3819718634205487990518902410457576390105654109539140271865856:00:01]
+dm format 1.0000000000000001e+300 [<bad>]
++d.5 format 1 [+57.29578]
+== fields_formats
+%s !! AST: Error in routine fmt at line 70 in file src/test/resources/probes/frame_checks_probe.c.
+!  astFormat: The Format string "%s" cannot be used to format an axis value. It should have no more than one conversion specification, for a floating point or integer value.
+status 233933354
+%n !! AST: Error in routine fmt at line 70 in file src/test/resources/probes/frame_checks_probe.c.
+!  astFormat: The Format string "%n" cannot be used to format an axis value. It should have no more than one conversion specification, for a floating point or integer value.
+status 233933354
+%d%d !! AST: Error in routine fmt at line 70 in file src/test/resources/probes/frame_checks_probe.c.
+!  astFormat: The Format string "%d%d" cannot be used to format an axis value. It should have no more than one conversion specification, for a floating point or integer value.
+status 233933354
+%ld !! AST: Error in routine fmt at line 70 in file src/test/resources/probes/frame_checks_probe.c.
+!  astFormat: The Format string "%ld" cannot be used to format an axis value. It should have no more than one conversion specification, for a floating point or integer value.
+status 233933354
+%hd !! AST: Error in routine fmt at line 70 in file src/test/resources/probes/frame_checks_probe.c.
+!  astFormat: The Format string "%hd" cannot be used to format an axis value. It should have no more than one conversion specification, for a floating point or integer value.
+status 233933354
+%*d !! AST: Error in routine fmt at line 70 in file src/test/resources/probes/frame_checks_probe.c.
+!  astFormat: The Format string "%*d" cannot be used to format an axis value. It should have no more than one conversion specification, for a floating point or integer value.
+status 233933354
+% !! AST: Error in routine fmt at line 70 in file src/test/resources/probes/frame_checks_probe.c.
+!  astFormat: The Format string "%" cannot be used to format an axis value. It should have no more than one conversion specification, for a floating point or integer value.
+status 233933354
+abc% !! AST: Error in routine fmt at line 70 in file src/test/resources/probes/frame_checks_probe.c.
+!  astFormat: The Format string "abc%" cannot be used to format an axis value. It should have no more than one conversion specification, for a floating point or integer value.
+status 233933354
+%Lf !! AST: Error in routine fmt at line 70 in file src/test/resources/probes/frame_checks_probe.c.
+!  astFormat: The Format string "%Lf" cannot be used to format an axis value. It should have no more than one conversion specification, for a floating point or integer value.
+status 233933354
+%p !! AST: Error in routine fmt at line 70 in file src/test/resources/probes/frame_checks_probe.c.
+!  astFormat: The Format string "%p" cannot be used to format an axis value. It should have no more than one conversion specification, for a floating point or integer value.
+status 233933354
+%10s !! AST: Error in routine fmt at line 70 in file src/test/resources/probes/frame_checks_probe.c.
+!  astFormat: The Format string "%10s" cannot be used to format an axis value. It should have no more than one conversion specification, for a floating point or integer value.
+status 233933354
+%s%s%s%s !! AST: Error in routine fmt at line 70 in file src/test/resources/probes/frame_checks_probe.c.
+!  astFormat: The Format string "%s%s%s%s" cannot be used to format an axis value. It should have no more than one conversion specification, for a floating point or integer value.
+status 233933354
+%.2f and %s !! AST: Error in routine fmt at line 70 in file src/test/resources/probes/frame_checks_probe.c.
+!  astFormat: The Format string "%.2f and %s" cannot be used to format an axis value. It should have no more than one conversion specification, for a floating point or integer value.
+status 233933354
+%.2f %.2f !! AST: Error in routine fmt at line 70 in file src/test/resources/probes/frame_checks_probe.c.
+!  astFormat: The Format string "%.2f %.2f" cannot be used to format an axis value. It should have no more than one conversion specification, for a floating point or integer value.
+status 233933354
+%.500f !! AST: Error in routine fmt at line 70 in file src/test/resources/probes/frame_checks_probe.c.
+!  astAxisFormat(Axis): Internal buffer overflow while formatting a coordinate value of 65.25 - result exceeds 127 characters.
+!  The format string was "%.500f".
+status 233933354
+%500.1f !! AST: Error in routine fmt at line 70 in file src/test/resources/probes/frame_checks_probe.c.
+!  astAxisFormat(Axis): Internal buffer overflow while formatting a coordinate value of 65.25 - result exceeds 127 characters.
+!  The format string was "%500.1f".
+status 233933354
+%200f !! AST: Error in routine fmt at line 70 in file src/test/resources/probes/frame_checks_probe.c.
+!  astAxisFormat(Axis): Internal buffer overflow while formatting a coordinate value of 65.25 - result exceeds 127 characters.
+!  The format string was "%200f".
+status 233933354
+%a format 65.25 [0x1.05p+6]
+%A format 65.25 [0X1.05P+6]
+%'d format 65.25 [65]
+%'.3f format 65.25 [65.250]
+%.1a format 65.25 [0x1.0p+6]
+%20a format 65.25 [           0x1.05p+6]
+%+a format 65.25 [+0x1.05p+6]
+%la format 65.25 [0x1.05p+6]
+%.3lf metres format 65.25 [65.250 metres]
+%5d%% format 65.25 [   65%]
+%c format 65 [A]
+%3c format 66 [  B]
+x%c format 0 [x]
+dump !! AST: Error in routine fmt at line 70 in file src/test/resources/probes/frame_checks_probe.c.
+!  astFormat: The Format string "%s%n" cannot be used to format an axis value. It should have no more than one conversion specification, for a floating point or integer value.
+status 233933354
+== specframe_unit_trailing_spaces
+Unit(1) [GHz]
+ Begin SpecFrame
+ Naxes = 1
+ System = "FREQ"
+ Ax1 =
+ Begin Axis
+ Unit = "GHz"
+ End Axis
+ IsA Frame
+ UFreq = "GHz  "
+ End SpecFrame
+== cmpframe_system_set
+System [Compound]
+ Begin CmpFrame
+ System = "Compound"
+ AlSys = "Compound"
+ IsA Frame
+ FrameA =
+ Begin Frame
+ Naxes = 1
+ Ax1 =
+ Begin Axis
+ End Axis
+ End Frame
+ FrameB =
+ Begin Frame
+ Naxes = 1
+ Ax1 =
+ Begin Axis
+ End Axis
+ End Frame
+ End CmpFrame
+== fluxframe_unusable_unit
+!! AST: Error in routine units at line 311 in file src/test/resources/probes/frame_checks_probe.c.
+!  Illegal negative or zero constant value '-0.872603' encountered.
+status 233934002
+Unit(1) [log(log(log(log(log(Jy)))))]
+!! AST: Error in routine attr at line 63 in file src/test/resources/probes/frame_checks_probe.c.
+!  Illegal negative or zero constant value '-0.872603' encountered.
+status 233934002
+== timeframe_days_outside_the_month
+unformat [2012-03-00 00:00:00] 19 55986
+unformat [2012-02-30] 10 55987
+unformat [2012-00-01] 4 55927.5
+== skyframe_long_reference_text
+SkyRef [5:43:46.48062470963537863201616146327095167545893304767616332595200, 11:27:32.96124941927118354277679283940325380617264776878251346755584]
+SkyRefP [17:11:19.44187412890357791738260643908076316331297172906017491517440, 22:55:05.92249883854236711386570518320186560384593225390325535604736]
+Title [ICRS offsets; origin at 5:43:46.48062470963537863201616146327095167545893304767616332595200 11:27:32.96124941927118354277679283940325380617264776878251346755584]
+== infinity_frame
+distance_a_b inf
+distance_b_b nan
+angle 1.5707963267948966
+axangle 0
+axdistance inf
+axoffset_0_inf inf
+axoffset_inf_1 inf
+offset_a_b nan 0
+offset_a_d inf nan
+offset2_a inf inf 0.5
+offset2_b inf 0.87758256189037276 0.5
+resolve inf nan inf nan
+norm inf 0.5
+intersect 0.5 0
+== infinity_sky
+distance_a_b nan
+distance_b_b nan
+angle nan
+axangle nan
+axdistance nan
+axoffset_0_inf nan
+axoffset_inf_1 nan
+offset_a_b nan nan
+offset_a_d nan nan
+offset2_a nan nan nan
+offset2_b nan 0.83078402334198953 nan
+resolve -1.7976931348623157e+308 -1.7976931348623157e+308 -1.7976931348623157e+308 -1.7976931348623157e+308
+norm nan 0.5
+intersect nan nan
+== infinity_cmp
+distance_a_b inf
+distance_b_b nan
+angle 1.5707963267948966
+axangle 0
+axdistance inf
+axoffset_0_inf inf
+axoffset_inf_1 inf
+offset_a_b nan 0
+offset_a_d -1.7976931348623157e+308 -1.7976931348623157e+308
+offset2_a inf inf 0.5
+offset2_b inf 0.87758256189037276 0.5
+resolve -1.7976931348623157e+308 -1.7976931348623157e+308 inf -1.7976931348623157e+308
+norm inf 0.5
+intersect 0.5 0

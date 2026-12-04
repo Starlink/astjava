@@ -117,16 +117,39 @@ public class LutMap extends Mapping {
      * entries (default 2), the start (default 0) and increment (default 1), LutInterp and
      * LutEpsilon, each re-applied through its setter when set, and each entry, a missing one being
      * {@link #AST__BAD}. Whether the inverse is defined is the Mapping's {@code Inv} item, not the
-     * table's monotonicity.
+     * table's monotonicity, unless the table has fewer than two good entries, when it is not.
+     *
+     * @throws AstException with status {@code AST__LUTIN} for fewer than two entries, {@code
+     *     AST__LUTII} for an increment of zero, or {@code AST__LDERR} for more entries than a dump
+     *     can name ({@link NativeNode#MXLOADEL}) or if the LutMap does not have one input and one
+     *     output
      */
     LutMap(NativeNode node) {
         super(node);
         NativeNode part = node.section("LutMap");
-        // A negative count gives an empty table, as the loaders of other classes treat a negative
-        // count of their items.
-        int nlut = Math.max(0, part.readInt("Nlut", 2));
+        int nlut = part.readInt("Nlut", 2);
         start = part.readDouble("Start", 0.0);
         inc = part.readDouble("Incr", 1.0);
+        // The checks the constructor makes: fewer than two entries would make the interpolation
+        // read beyond the ends of the table.
+        if (nlut < 2) {
+            throw Ast.err(
+                    AstException.AST__LUTIN,
+                    "astLoadLutMap(" + node.className + "): Invalid number of lookup table elements (" + nlut
+                            + ").\nThis value should be at least 2.");
+        }
+        if (inc == 0.0) {
+            throw Ast.err(
+                    AstException.AST__LUTII,
+                    "astLoadLutMap(" + node.className
+                            + "): An input value increment of zero between lookup table elements is not allowed.");
+        }
+        // The elements are named L1 onward, so no dump can supply more than MXLOADEL of them. A
+        // limit C does not have.
+        if (nlut > NativeNode.MXLOADEL) {
+            throw NativeNode.tooManyValues(
+                    "astLoadLutMap", node.className, "The LutMap read has " + nlut + " lookup table elements");
+        }
         lutInterp = part.readInt("LutInt", LINEAR);
         if (testLutInterp()) {
             storeLutInterp(lutInterp);
@@ -136,13 +159,26 @@ public class LutMap extends Mapping {
             storeLutEpsilon(lutEpsilon);
         }
         lut = new double[nlut];
+        int ngood = 0;
         for (int ilut = 0; ilut < nlut; ilut++) {
             lut[ilut] = part.readDouble("L" + (ilut + 1), AST__BAD);
+            if (!isBad(lut[ilut])) {
+                ngood++;
+            }
         }
         Table table = Table.getMonotonic(lut);
         luti = table.luti;
         flagsi = table.flagsi;
         indexi = table.indexi;
+        // The inverse interpolates between two good entries, so reads outside the table if there
+        // are fewer. The constructor gives such a table, which is not monotonic, no inverse, and
+        // here the flag read is cleared. Other tables that are not monotonic keep the flag read:
+        // versions of AST that took every table to be monotonic wrote an inverse for them, which
+        // can be evaluated, though its results mean nothing.
+        if (ngood < 2) {
+            clearLoadedTranInverse();
+        }
+        checkLoadedCoords(node.className, 1, 1);
     }
 
     /**

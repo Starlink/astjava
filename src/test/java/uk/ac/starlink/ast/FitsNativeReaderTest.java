@@ -122,6 +122,31 @@ class FitsNativeReaderTest {
                         .toString());
     }
 
+    /**
+     * A data item's name is the keyword in lower case as C's {@code tolower} makes it in the C
+     * locale, which changes only the ASCII letters, so a letter outside ASCII is kept as it is.
+     * Each keyword name here is illegal, so the header is read from its first card, and the
+     * ASTWARN cards of the warnings stored for them are left out.
+     */
+    @Test
+    void anItemNameIsLowerCasedInAsciiOnly() {
+        FitsCardList cards = FitsCardList.fromHeader("BEGAST_A= 'Frame   '\n"
+                + "X\u00c9_A   =                    1\n"
+                + "\u212AEY_A =                    2\n"
+                + "ENDAST_A= 'Frame   '\n");
+        cards.rewind();
+        FitsNativeReader r = new FitsNativeReader(cards, 10);
+        List<String> out = new ArrayList<>();
+        for (NativeStream.Datum d = r.next(true, new ArrayList<>());
+                d != null && !"end".equals(d.name);
+                d = r.next(false, new ArrayList<>())) {
+            if (!"astwa".equals(d.name)) {
+                out.add(d.name + "=" + d.val);
+            }
+        }
+        assertEquals("[begin=Frame, x\u00c9=1, \u212Aey=2]", out.toString());
+    }
+
     @Test
     void classifyRejectsNonNativeKeywords() {
         assertFalse(FitsNativeReader.isDataKeyword("CTYPE1"));

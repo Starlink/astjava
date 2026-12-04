@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -11,11 +13,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.Fixtures;
 
@@ -23,8 +27,9 @@ import uk.ac.starlink.ast.testsupport.Fixtures;
  * Translation of the card-handling tests of Rust {@code tests/test_fitschan.rs}: parsing a header,
  * the typed getters and setters, finding, deleting and emptying cards, the Encoding, FitsDigits
  * and FitsRounding attributes, defaults chosen from a source not yet read and the read that
- * follows them, and {@code FITSCHAN_OPTIONS}. None of its tests waits for the FITS-WCS read (Task
- * 23).
+ * follows them, and {@code FITSCHAN_OPTIONS}; and its tests of the limits C's FitsChan sets on a
+ * header (WCSAXES, axis keywords, integer values, grism orders), of the cards made as C makes
+ * them (FitsDigits, DATE-OBS, comments) and of the errors C reports for a card it cannot format.
  *
  * <p>Of the tests that write to the FitsChan, {@code native_round_trip_zoommap}, {@code
  * native_round_trip_skyframe}, {@code native_rewind_and_reread} and {@code
@@ -493,5 +498,402 @@ class FitsChanTest {
         for (String key : new String[] {"PROJP0", "PROJP1", "PROJP2"}) {
             assertTrue(out.contains(key), key + " is kept");
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Rust tests whose values the Rust port took from the C library at its pinned commit
+    // ------------------------------------------------------------------
+
+    /** The cards {@code fc} holds, rewound and listed with {@code %f}, without trailing blanks. */
+    private static List<String> trimmedCards(FitsChan fc) {
+        List<String> out = new ArrayList<>();
+        for (String card : FitsHeaders.foundCards(fc)) {
+            out.add(FitsCard.trimEnd(card));
+        }
+        return out;
+    }
+
+    /** A value is written within its card whatever FitsDigits asks for. */
+    @Test
+    void fitsDigitsOfAnySizeWritesTheCard() {
+        for (int digits : new int[] {1000, -100000, -1000, 15, -15, 73, -73, Integer.MIN_VALUE, Integer.MAX_VALUE}) {
+            FitsChan fc = new FitsChan();
+            fc.setFitsDigits(digits);
+            fc.setFits("A", 1e300, null, false);
+            fc.setFits("B", 0.1, null, false);
+            fc.setFits("C", -5.1e-4, 1e300, null, false);
+            assertEquals(
+                    Arrays.asList(
+                            "A       =             1.0E+300",
+                            "B       =                  0.1",
+                            "C       =              -5.1E-4            1.0E+300"),
+                    trimmedCards(fc),
+                    "FitsDigits " + digits);
+        }
+    }
+
+    /**
+     * DATE-OBS as C writes it from MJD-OBS: {@code DD/MM/YY} before 1999, with the year less 1900
+     * or 2000 whatever its sign, ISO 8601 from then on, and no card for a date with no calendar
+     * equivalent.
+     */
+    @Test
+    void dateObsIsWrittenAsTheCLibraryWritesIt() {
+        String[][] cases = {
+            {"55000.5", "'2009-06-18T12:00:00.000'"},
+            {"1.0E10", null},
+            {"1.0E300", null},
+            {"-2468570", "'01/03/-6800'"},
+            {"-50000.6", "'24/12/-179'"},
+            {"51179.9999999999", "'1999-01-01T24:00:00.000'"},
+            {"51178.5", "'31/12/98'"},
+            {"40000.0", "'24/05/68'"},
+            {"51179.0", "'1999-01-01T00:00:00.000'"},
+            {"-5.0", "'12/11/-42'"},
+            {"0.0", "'17/11/-42'"},
+            {"59999.123456789", "'2023-02-24T02:57:46.667'"},
+            {"-678941.0", "'01/01/-1900'"},
+            {"-2400000.5", "'24/11/-6613'"},
+            {"-2399963.5", "'31/12/-6613'"},
+            {"2973483.0", "'9999-12-31T00:00:00.000'"}
+        };
+        for (String[] c : cases) {
+            FitsChan fc = new FitsChan();
+            fc.setEncoding("FITS-WCS");
+            for (String card : new String[] {
+                "NAXIS   = 2",
+                "CTYPE1  = 'RA---TAN'",
+                "CTYPE2  = 'DEC--TAN'",
+                "CRPIX1  = 1",
+                "CRPIX2  = 1",
+                "CRVAL1  = 10",
+                "CRVAL2  = 20",
+                "CDELT1  = -0.001",
+                "CDELT2  = 0.001",
+                "MJD-OBS = " + c[0]
+            }) {
+                fc.putFits(card, false);
+            }
+            fc.clear("Card");
+            AstObject obj = fc.read();
+            assertNotNull(obj, c[0]);
+            FitsChan out = new FitsChan();
+            out.setEncoding("FITS-WCS");
+            assertEquals(1, out.write(obj), "MJD-OBS " + c[0]);
+            out.clear("Card");
+            String card = out.findFits("DATE-OBS", false);
+            String got =
+                    card == null ? null : card.substring(10).split(" /", -1)[0].trim();
+            assertEquals(c[1], got, "MJD-OBS " + c[0]);
+        }
+    }
+
+    /** A FitsChan holding {@code cards}, one each, with the encoding {@code encoding}, rewound. */
+    private static FitsChan withEncoding(String encoding, String... cards) {
+        FitsChan fc = new FitsChan();
+        fc.setEncoding(encoding);
+        for (String card : cards) {
+            fc.putFits(card, false);
+        }
+        fc.clear("Card");
+        return fc;
+    }
+
+    /** null for a read that gives an Object, or the status and message of its failure. */
+    private static String readFailure(FitsChan fc) {
+        try {
+            return fc.read() == null ? "no object read" : null;
+        } catch (AstException e) {
+            return e.getStatus() + " " + e.getMsgText();
+        }
+    }
+
+    /** WCSAXES must be from 1 to 999, and FITS keywords index at most 99 intermediate axes. */
+    @Test
+    void wcsaxesOutOfRangeIsRefusedAsCRefusesIt() {
+        String bdfts = AstException.AST__BDFTS + " astRead(FitsChan): The FITS keyword WCSAXES  has an invalid value (";
+        String tail = ") - it should be an integer between 1 and 999.";
+        String[][] cases = {
+            {"2147483647", bdfts + "2.14748e+09" + tail},
+            {"1000", bdfts + "1000" + tail},
+            {"1.0E300", bdfts + "1e+300" + tail},
+            {"0", bdfts + "0" + tail},
+            {"-3", bdfts + "-3" + tail},
+            {"999.6", bdfts + "999.6" + tail},
+            {"0.4", bdfts + "0.4" + tail},
+            {
+                "100",
+                AstException.AST__INTER
+                        + " GetItemC(fitschan): AST internal error; intermediate axis index 99 is invalid."
+            },
+            {"2", null},
+            {"1.6", null},
+            {"99", null}
+        };
+        for (String[] c : cases) {
+            FitsChan fc = withEncoding(
+                    "FITS-WCS",
+                    "CTYPE1  = 'RA---TAN'",
+                    "CTYPE2  = 'DEC--TAN'",
+                    "CRVAL1  =                180.0",
+                    "CRVAL2  =                 45.0",
+                    "CRPIX1  =                256.5",
+                    "CRPIX2  =                256.5",
+                    "CDELT1  =              -0.0003",
+                    "CDELT2  =               0.0003",
+                    "WCSAXES = " + c[0]);
+            assertEquals(
+                    c[1], assertTimeoutPreemptively(Duration.ofSeconds(10), () -> readFailure(fc)), "WCSAXES " + c[0]);
+        }
+    }
+
+    /**
+     * An axis keyword whose index C's store has no room for (an intermediate axis past 99 or below
+     * 1, a pixel axis or parameter past 100 or below its first) is refused as C refuses it, at the
+     * first such card, even when it names no axis the header describes.
+     */
+    @Test
+    void anAxisKeywordPastTheStoresLimitsIsRefusedAsCRefusesIt() {
+        String[][] cases = {
+            {"CDELT100= 1", "SetItem", "intermediate axis", "99"},
+            {"CRPIX100= 1", "GetItemC", "intermediate axis", "99"},
+            {"CRPIX101= 1", "SetItem", "pixel axis or parameter", "100"},
+            {"CRVAL100= 1", "SetItem", "intermediate axis", "99"},
+            {"CTYPE100= 'X'", "SetItemC", "intermediate axis", "99"},
+            {"PC1_100 = 1", null},
+            {"PC1_101 = 1", "SetItem", "pixel axis or parameter", "100"},
+            {"PC100_1 = 1", "SetItem", "intermediate axis", "99"},
+            {"PV1_99  = 1", null},
+            {"PV1_100 = 1", "SetItem", "pixel axis or parameter", "100"},
+            {"PV100_1 = 1", "SetItem", "intermediate axis", "99"},
+            {"CD1_101 = 1", "SetItem", "pixel axis or parameter", "100"},
+            {"CDELT99 = 1", null},
+            {"CROTA100= 1", null},
+            {"CUNIT100= 'm'", "SetItemC", "intermediate axis", "99"},
+            {"PS1_100 = 'x'", "SetItemC", "pixel axis or parameter", "100"},
+            {"CRVAL0  = 1", "SetItem", "intermediate axis", "-1"},
+            {"CRPIX0  = 1", "SetItem", "pixel axis or parameter", "-1"},
+            {"PC0_1   = 1", "SetItem", "intermediate axis", "-1"},
+            {"PC1_0   = 1", "SetItem", "pixel axis or parameter", "-1"},
+            {"PV1_0   = 1", null},
+            {"PV0_1   = 1", "SetItem", "intermediate axis", "-1"},
+            {"CRVAL01 = 1", null},
+            {"CRVAL100= 'abc'", null},
+            {"A_0_0   = 1", null},
+            {"A_99_0  = 1", "SetItem", "intermediate axis", "99"},
+            {"A_98_0  = 1", null},
+            {"A_0_99  = 1", null},
+            {"A_0_100 = 1", "SetItem", "pixel axis or parameter", "100"},
+            {"SREF100 = 1", "SetItem", "intermediate axis", "99"},
+            {"AXREF100= 1", "SetItem", "intermediate axis", "99"},
+            {"SREFP100= 1", "SetItem", "intermediate axis", "99"},
+            {"CNAME100= 'x'", "SetItemC", "intermediate axis", "99"},
+            {"CRVAL1Z = 1", null},
+            {"CDELT999= 1", "SetItem", "intermediate axis", "998"},
+            {"PC1_1000= 1", "SetItem", "pixel axis or parameter", "999"},
+            {"CTYPE0  = 'x'", "SetItemC", "intermediate axis", "-1"}
+        };
+        List<String> wrong = new ArrayList<>();
+        String[] encodings = {"FITS-WCS", "FITS-PC", "FITS-IRAF", "FITS-AIPS", "FITS-AIPS++"};
+        for (String encoding : encodings) {
+            int ncase = "FITS-WCS".equals(encoding) ? cases.length : 3;
+            for (int i = 0; i < ncase; i++) {
+                String[] c = cases[i];
+                String want = c[1] == null
+                        ? null
+                        : AstException.AST__INTER + " " + c[1] + "(fitschan): AST internal error; " + c[2] + " index "
+                                + c[3] + " is invalid.";
+                String got = readFailure(withEncoding(
+                        encoding,
+                        "NAXIS   = 2",
+                        "NAXIS1  = 100",
+                        "NAXIS2  = 200",
+                        "CRPIX1  = 50",
+                        "CRPIX2  = 100",
+                        "CRVAL1  = 10",
+                        "CRVAL2  = 20",
+                        "CTYPE1  = 'RA---TAN'",
+                        "CTYPE2  = 'DEC--TAN'",
+                        "CDELT1  = -0.001",
+                        "CDELT2  = 0.001",
+                        c[0]));
+                if (!Objects.equals(want, got)) {
+                    wrong.add(encoding + " " + c[0] + ": got " + got + ", want " + want);
+                }
+            }
+        }
+        assertTrue(wrong.isEmpty(), String.join("\n", wrong));
+    }
+
+    /** A floating value the integer type asked for cannot hold is not converted, with C's error. */
+    @Test
+    void aFloatAnIntegerCannotHoldIsNotConverted() {
+        for (String value : new String[] {"-1.0E300", "2147483648.0", "-2147483649.0"}) {
+            FitsChan fc = FitsHeaders.chan("NAXIS1  = " + value);
+            AstException e = assertThrows(AstException.class, () -> fc.getFitsI("NAXIS1"), "I " + value);
+            assertEquals(AstException.AST__FTCNV, e.getStatus(), "I " + value);
+            assertEquals(refused("astGetFitsI", "integer"), e.getMsgText(), "I " + value);
+        }
+        assertEquals(
+                Integer.MAX_VALUE, FitsHeaders.chan("NAXIS1  = 2147483647.0").getFitsI("NAXIS1"));
+        assertEquals(
+                Integer.MIN_VALUE, FitsHeaders.chan("NAXIS1  = -2147483648.0").getFitsI("NAXIS1"));
+        for (String value : new String[] {"9.3E18", "-9.3E18"}) {
+            FitsChan fc = FitsHeaders.chan("NAXIS1  = " + value);
+            AstException e = assertThrows(AstException.class, () -> fc.getFitsK("NAXIS1"), "K " + value);
+            assertEquals(AstException.AST__FTCNV, e.getStatus(), "K " + value);
+            assertEquals(refused("astGetFitsK", "64 bit integer"), e.getMsgText(), "K " + value);
+        }
+        assertEquals(
+                9_200_000_000_000_000_000L, FitsHeaders.chan("NAXIS1  = 9.2E18").getFitsK("NAXIS1"));
+        FitsChan fc = FitsHeaders.chan("NAXIS1  = 3.0E9");
+        AstException e = assertThrows(AstException.class, () -> fc.getFitsCI("NAXIS1"));
+        assertEquals(refused("astGetFitsCI", "complex integer"), e.getMsgText());
+    }
+
+    private static String refused(String method, String what) {
+        return method + "(FitsChan): Cannot convert FITS keyword 'NAXIS1' to " + what + ".\n" + method
+                + "(FitsChan): Cannot get value for FITS keyword 'NAXIS1'.";
+    }
+
+    /** A grism header with diffraction order {@code order} and reference wavelength {@code crval}. */
+    private static FitsChan grism(String order, String crval) {
+        return withEncoding(
+                "FITS-WCS",
+                "NAXIS   = 1",
+                "CTYPE1  = 'WAVE-GRI'",
+                "CRPIX1  = 1",
+                "CRVAL1  = " + crval,
+                "CDELT1  = 1.0E-10",
+                "CUNIT1  = 'm'",
+                "PV1_0   = 1.0E6",
+                "PV1_1   = " + order);
+    }
+
+    /** A grism diffraction order an {@code int} cannot hold is refused when the header is read. */
+    @Test
+    void aGrismOrderOutOfRangeIsRefused() {
+        String[][] cases = {{"1.0E10", "1e+10"}, {"-2147483647", "-2.14748e+09"}};
+        for (String[] c : cases) {
+            AstException e =
+                    assertThrows(AstException.class, () -> grism(c[0], "5.0E-7").read(), c[0]);
+            assertEquals(AstException.AST__BDFTS, e.getStatus(), c[0]);
+            assertEquals(
+                    "astRead(FitsChan): The FITS keyword PV1_1  has an invalid value (" + c[1]
+                            + ") for the diffraction order of a grism.",
+                    e.getMsgText(),
+                    c[0]);
+        }
+        assertNotNull(grism("-1", "5.0E-7").read());
+    }
+
+    /**
+     * A grism whose equation has no solution at the reference wavelength, or whose order is zero,
+     * cannot be read, with C's two messages; orders that work at the reference wavelength read.
+     */
+    @Test
+    void aGrismUnusableAtTheReferencePointIsRefused() {
+        String[][] good = {{"1", "5.0E-7"}, {"2", "5.0E-7"}, {"-2", "5.0E-7"}, {"1000", "1.0E-10"}};
+        for (String[] c : good) {
+            assertNotNull(grism(c[0], c[1]).read(), "order " + c[0] + " at " + c[1]);
+        }
+        String[][] bad = {{"3", "5.0E-7"}, {"-3", "5.0E-7"}, {"1000", "5.0E-7"}, {"2", "9.99E-7"}, {"0", "5.0E-7"}};
+        for (String[] c : bad) {
+            AstException e =
+                    assertThrows(AstException.class, () -> grism(c[0], c[1]).read());
+            assertEquals(AstException.AST__BDFTS, e.getStatus());
+            assertEquals(
+                    "astRead(FitsChan): Cannot implement spectral algorithm code '-GRI' specified in FITS keyword"
+                            + " 'CTYPE1'.\nastRead(FitsChan): Unknown algorithm code or unusable parameter values.",
+                    e.getMsgText(),
+                    "order " + c[0] + " at " + c[1]);
+        }
+    }
+
+    /**
+     * A card's comment loses its leading blanks, and leading Unicode white space, as C's cards
+     * lose leading blanks: one given to {@code setFits}, and the one written for an offset sky axis.
+     */
+    @Test
+    void aCommentLosesItsLeadingBlanks() {
+        FitsChan fc = new FitsChan();
+        fc.setFits("A", "x", "   leading blanks", false);
+        fc.clear("Card");
+        assertEquals("A       = 'x       '           / leading blanks", FitsCard.trimEnd(fc.findFits("A", false)));
+
+        FitsChan in = withEncoding(
+                "FITS-WCS",
+                "NAXIS   = 2",
+                "NAXIS1  = 100",
+                "NAXIS2  = 200",
+                "CRPIX1  = 50",
+                "CRPIX2  = 100",
+                "CRVAL1  = 10",
+                "CRVAL2  = 20",
+                "CTYPE1  = 'RA---TAN'",
+                "CTYPE2  = 'DEC--TAN'",
+                "CDELT1  = -0.001",
+                "CDELT2  = 0.001");
+        FrameSet offsetSky = (FrameSet) in.read();
+        offsetSky.setC("SkyRef", "0:40:00, 20:00:00");
+        offsetSky.setC("SkyRefIs", "Origin");
+        FrameSet fs = (FrameSet) offsetSky.copy();
+        fs.setC("Symbol(1)", "");
+        FitsChan out = withEncoding("FITS-WCS");
+        out.write(fs);
+        out.clear("Card");
+        assertEquals(
+                "CTYPE1  = 'OFLN-TAN'           / offset from 0:40:00.0, 20:00:00",
+                FitsCard.trimEnd(out.findFits("CTYPE1", false)));
+
+        FitsChan em = new FitsChan();
+        em.setFits("A", "x", "\u2003em space", false);
+        em.clear("Card");
+        assertEquals("A       = 'x       '           / em space", FitsCard.trimEnd(em.findFits("A", false)));
+        FrameSet fs2 = (FrameSet) offsetSky.copy();
+        fs2.setC("Symbol(1)", "D\u2003a");
+        FitsChan out2 = withEncoding("FITS-WCS");
+        out2.write(fs2);
+        out2.clear("Card");
+        assertEquals(
+                "CTYPE1  = 'OFLN-TAN'           / a offset from 0:40:00.0, 20:00:00",
+                FitsCard.trimEnd(out2.findFits("CTYPE1", false)));
+    }
+
+    private static final String CANNOT_FORMAT = "astFindFits(FitsChan): Cannot encode imaginary part of a complex"
+            + " floating point value [-0.333333,0.666667] into a FITS header card for keyword 'A'.";
+
+    /** A card {@code findFits} cannot format is reported as C's {@code astFindFits} reports it. */
+    @Test
+    void aCardFindFitsCannotFormatNamesTheMethod() {
+        FitsChan fc = new FitsChan();
+        fc.setFits("A", -1.0 / 3.0, 2.0 / 3.0, null, false);
+        fc.setFitsDigits(1000);
+        fc.clear("Card");
+        AstException e = assertThrows(AstException.class, () -> fc.findFits("A", false));
+        assertEquals(AstException.AST__BDFTS, e.getStatus());
+        assertEquals(CANNOT_FORMAT, e.getMsgText());
+    }
+
+    /**
+     * {@code writeFits} writes the cards before one it cannot format, then reports that card as C's
+     * {@code astWriteFits} does, and the FitsChan is left empty.
+     */
+    @Test
+    void writeFitsStopsAtACardItCannotFormat() {
+        List<String> lines = new ArrayList<>();
+        FitsChan fc = new FitsChan() {
+            @Override
+            protected void sink(String line) {
+                lines.add(FitsCard.trimEnd(line));
+            }
+        };
+        fc.setFits("B", 1.0, null, false);
+        fc.setFits("A", -1.0 / 3.0, 2.0 / 3.0, null, false);
+        fc.setFitsDigits(1000);
+        AstException e = assertThrows(AstException.class, fc::writeFits);
+        assertEquals(CANNOT_FORMAT, e.getMsgText());
+        assertEquals(Arrays.asList("B       =                  1.0"), lines);
+        assertEquals(0, fc.getNcard());
     }
 }

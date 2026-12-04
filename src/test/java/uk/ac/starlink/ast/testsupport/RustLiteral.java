@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
  * Ok(x)} and {@code Err(x)}, read as variants named {@code Ok} and {@code Err}, and struct literals
  * such as {@code Row { name: "a", n: 1 }}, and {@code concat!} of string literals, read as the
  * joined string. {@code type} and other {@code use} items,
- * {@code enum} declarations, attributes and comments are skipped. Anything else throws {@link
+ * {@code enum} and {@code struct} declarations, attributes and comments are skipped. Anything else throws {@link
  * IllegalArgumentException} naming its line.
  *
  * <p>Values are {@link Double}, {@link Long}, {@link BigInteger} (an unsigned integer too large for
@@ -106,6 +106,19 @@ public final class RustLiteral {
                     throw error("expected { after enum name");
                 }
                 skipBalanced();
+            } else if ("struct".equals(word)) {
+                skipSpace();
+                ident();
+                skipSpace();
+                if (peek() == '{') {
+                    skipBalanced();
+                } else {
+                    if (peek() == '(') {
+                        skipBalanced();
+                        skipSpace();
+                    }
+                    expect(';');
+                }
             } else {
                 throw error("unsupported item \"" + word + "\"");
             }
@@ -302,6 +315,11 @@ public final class RustLiteral {
                 expect('(');
                 Object v = expr();
                 skipSpace();
+                // rustfmt puts a comma after an argument it writes on its own line.
+                if (peek() == ',') {
+                    pos++;
+                    skipSpace();
+                }
                 expect(')');
                 return v;
             case "f64::NAN":

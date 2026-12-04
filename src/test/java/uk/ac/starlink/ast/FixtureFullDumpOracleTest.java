@@ -50,7 +50,7 @@ class FixtureFullDumpOracleTest {
     private static final String DEFERRED = "full-dumps";
 
     /** The number of fixtures the probe hashed. */
-    private static final int NFIXTURES = 1014;
+    private static final int NFIXTURES = 1057;
 
     private static final long FNV_OFFSET = 0xcbf29ce484222325L;
 

@@ -147,3 +147,11 @@ int main( void ) {
    }
    return 0;
 }
+
+/* The recipe tools/probes.sh reads:
+ * probes.sh cflags: -std=c11
+ * probes.sh source: path
+ * probes.sh env: AST_REPLACE_NAN=1
+ * probes.sh stderr: dropped
+ * probes.sh output: rebin_kernel_probe.out build-ast-nofma
+ */

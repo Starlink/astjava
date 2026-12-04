@@ -297,7 +297,8 @@ class IntervalTest {
     @Test
     void parsedCFormatPointSetPreservesBounds() {
         String s = " Begin Interval\n    Naxes = 2\n IsA Frame\n    Frm =\n       Begin Frame\n          Naxes = 2\n"
-                + "          Ax1 = Begin Axis End Axis\n          Ax2 = Begin Axis End Axis\n       End Frame\n"
+                + "          Ax1 =\n             Begin Axis\n             End Axis\n"
+                + "          Ax2 =\n             Begin Axis\n             End Axis\n       End Frame\n"
                 + "    Points =\n       Begin PointSet\n          Npoint = 2\n          Ncoord = 2\n"
                 + "          X1 = 3\n          X2 = 4\n          X3 = 7\n          X4 = 8\n       End PointSet\n"
                 + " IsA Region\n End Interval\n";
@@ -391,9 +392,9 @@ class IntervalTest {
     }
 
     @Test
-    void anIntervalUncertaintyKeepsTheBoundsItHadBeforeItWasMoved() {
-        // interval.c RegCentre moves the equivalent Box and the limits, but leaves the bounds
-        // the Interval keeps, which RegBaseBox reports, where they were.
+    void anIntervalUncertaintyIsMovedWithItsBounds() {
+        // interval.c RegCentre moves the equivalent Box, the limits and the bounds the Interval
+        // keeps, which RegBaseBox reports.
         Box b = box2(0.0, 0.0, 10.0, 10.0);
         b.setUnc(interval2(-0.1, -0.1, 0.1, 0.1));
         check("interval_unc_bounded_interval", unc(b, false));
@@ -455,22 +456,16 @@ class IntervalTest {
         check("interval_mapped", tran(r, 1, 1.0, 3.0, 4.0, 7.0) + bounded(r) + bounds(r) + points(r) + unc(r, true));
     }
 
+    /**
+     * The bounds come from the corners of the base Frame box, the largest double on the unbounded
+     * axes, through the ZoomMap: twice the largest double, infinite, and NaN once the width is
+     * taken, which C's Frame geometry, testing only for the bad value, passes on.
+     */
     @Test
     void mappedUnboundedIntervalMatchesC() {
-        // The bounds come from the corners of the base Frame box, the largest double on the
-        // unbounded axes, through the ZoomMap: twice the largest double, which C gives as
-        // infinite (and NaN once the width is taken) and the Mapping here as bad, making every
-        // corner bad. The rest of the case is compared with C.
         double[] xh = {1.0, -1.0e30, 0.5, 0.0, 2.0, 1.0e30, BAD, 1.0, 4.0, BAD};
         Region r = interval2(1.0, BAD, BAD, BAD).mapRegionInto(new ZoomMap(2, 2.0), new Frame(2));
-        String want = RegionProbeText.PROBE.get("interval_unbounded_mapped");
-        String[] lines = want.split("\n", -1);
-        assertEquals("bounds 2 inf inf nan", lines[2]);
-        assertEquals(lines[0] + "\n" + lines[1] + "\n", tran(r, 2, xh) + bounded(r));
-        assertEquals(lines[3] + "\n" + lines[4] + "\n", unc(r, true));
-        double[][] b = r.getRegionBounds();
-        assertArrayEquals(new double[] {BAD, BAD}, b[0]);
-        assertArrayEquals(new double[] {BAD, BAD}, b[1]);
+        check("interval_unbounded_mapped", tran(r, 2, xh) + bounded(r) + bounds(r) + unc(r, true));
     }
 
     @Test
@@ -482,8 +477,8 @@ class IntervalTest {
     void masksMatchC() {
         int[] lb = {1};
         int[] ub = {10};
-        // An Interval unbounded above has an upper bound of the largest double, which C's
-        // Mask<X> turns into an empty grid box (region.c Mask<X>, C bug): no pixel is inside.
+        // An Interval unbounded above has an upper bound of the largest double, which region.c
+        // Mask<X> compares with the grid's as a double, so the pixels above 3 are inside.
         check("interval_above_inside", mask(interval1(3.0, BAD), null, true, lb, ub));
         check("interval_above_outside", mask(interval1(3.0, BAD), null, false, lb, ub));
         check("interval_below_inside", mask(interval1(BAD, 7.0), null, true, lb, ub));
@@ -520,21 +515,12 @@ class IntervalTest {
     }
 
     @Test
-    void limitsEachOthersNegationOnOneOfTwoAxesAreAnError() {
-        // interval.c Overlap combines the axes' codes through a 5 by 5 table, which code 6 indexes
-        // beyond; the pinned build gives 6 though these Intervals are disjoint (probe cases
-        // interval_negation_on_first_of_two_axes and interval_negation_on_second_of_two_axes).
-        Interval[][] pairs = {
-            {interval2(2, 0, 1, 1), interval2(1, 0, 2, 1)}, {interval2(0, 2, 1, 1), interval2(0, 1, 1, 2)}
-        };
-        for (Interval[] pair : pairs) {
-            for (int i = 0; i < 2; i++) {
-                Interval a = pair[i];
-                Interval b = pair[1 - i];
-                AstException e = assertThrows(AstException.class, () -> a.overlap(b));
-                assertEquals(AstException.AST__INTER, e.getStatus());
-            }
-        }
+    void limitsEachOthersNegationOnOneOfTwoAxesMatchC() {
+        // An axis on which the limits are each other's negation, with the other axis limited the
+        // same way in both, makes the Intervals disjoint, in either order and with that axis first
+        // or second.
+        check("interval_negation_on_first_of_two_axes", overlap(interval2(2, 0, 1, 1), interval2(1, 0, 2, 1)));
+        check("interval_negation_on_second_of_two_axes", overlap(interval2(0, 2, 1, 1), interval2(0, 1, 1, 2)));
     }
 
     @Test

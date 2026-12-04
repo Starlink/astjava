@@ -11,7 +11,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.Fixtures;
@@ -23,7 +22,8 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * ones refused; the IsSimple flag after each setter and clearer; the values it gives inside, on the
  * edges of and outside the knots, with OutUnit unset and set, in both directions; positions whose
  * inverse does not converge within InvNiter, with InvTol changed; an order-1 SplineMap; a
- * SplineMap whose knots along X are not repeated at the ends; {@code splineKnots} and {@code
+ * SplineMap whose knots along X are not repeated at the ends, and positions within the knots that
+ * such splines do not cover; {@code splineKnots} and {@code
  * splineCoeffs} of each axis, also inverted; its simplification with its inverse, in both orders,
  * in the same direction, in parallel, with a WinMap, inside an inverted CmpMap and with a different
  * OutUnit; its comparisons; its rates, also inverted; a dump read back; and the FITS-WCS writes of
@@ -39,14 +39,6 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * {@code inv} lines from 0, and any other line as {@code probes/splinemap_probe/<case> other
  * <rows>}, counting the case's other lines from 0. {@link #contractionRowsAreThoseListed} checks
  * that the two builds differ in exactly those lines.
- *
- * <p>Where the pinned C reads beyond its arrays, or combines bad values arithmetically, at a
- * position its splines do not cover or on the limits of the range they cover, Java follows the PR
- * that hardens C (Starlink/ast #104), whose {@code Db2val} and {@code Dbvalu} it ports, and whose
- * library built the same way as the second gives {@code splinemap_probe_pr104.json}: the rows
- * {@link #PR104_ROWS} names take its lines, and so do its cases {@link #PR104_CASES}, which the
- * pinned C cannot evaluate. {@link #pr104DiffersOnlyInTheNamedRows} checks that the PR's library
- * differs from the pinned C's in exactly those rows.
  */
 class SplineMapProbeTest {
 
@@ -60,69 +52,6 @@ class SplineMapProbeTest {
     private static final Map<String, String> FUSED = ProbeOutput.load(PROBE);
 
     private static final Map<String, String> UNFUSED = ProbeOutput.load(PROBE + "_nocontract");
-
-    private static final Map<String, String> PR104 = ProbeOutput.load(PROBE + "_pr104");
-
-    /** The cases built only against the hardening PR's library. */
-    private static final List<String> PR104_CASES = Arrays.asList("pr_open_knots_x", "pr_open_knots_y");
-
-    /**
-     * The rows of the pinned cases where the hardening PR's lines differ from the pinned C's, and
-     * Java gives the PR's: in {@code tran_open_knots_x}, the positions within the knots along X
-     * outside the range the spline covers, x = 0, 0.5, 3.5 and 4, forward and inverse, with OutUnit
-     * set (with it unset both give bad at y = 0.5, the pinned C by chance), and the rate at x = 0.5
-     * with OutUnit set; in {@code tran_zero_width_x}, the values and rates on a range
-     * covered along X of zero width, other than the rates the order-1 spline gives as zero
-     * derivatives without evaluating it; and in {@code tran_linear_edges} and {@code order1}, the
-     * upper limit along y of a spline with a single knot interval along y, where the pinned C's
-     * {@code Db2val} gives bad and the PR's the value there.
-     */
-    private static final Map<String, Set<String>> PR104_ROWS = merged(
-            rows("tran_linear_edges", "forward 1", "forward 3", "forward 4", "forward 7", "forward 9", "forward 10"),
-            rows("order1", "forward 2"),
-            rows(
-                    "tran_open_knots_x",
-                    "forward 11",
-                    "forward 12",
-                    "forward 17",
-                    "forward 18",
-                    "inverse 6",
-                    "inverse 7",
-                    "other 0"),
-            rows(
-                    "tran_zero_width_x",
-                    "forward 0",
-                    "forward 1",
-                    "forward 2",
-                    "forward 3",
-                    "forward 4",
-                    "forward 5",
-                    "other 0",
-                    "other 1",
-                    "other 2",
-                    "other 3",
-                    "other 5",
-                    "other 7"));
-
-    private static Map<String, Set<String>> rows(String name, String... kinds) {
-        Map<String, Set<String>> m = new TreeMap<>();
-        m.put(name, new TreeSet<>(Arrays.asList(kinds)));
-        return m;
-    }
-
-    @SafeVarargs
-    private static Map<String, Set<String>> merged(Map<String, Set<String>>... parts) {
-        Map<String, Set<String>> m = new TreeMap<>();
-        for (Map<String, Set<String>> part : parts) {
-            m.putAll(part);
-        }
-        return m;
-    }
-
-    private static Set<String> named(Map<String, Set<String>> m, String name) {
-        Set<String> rows = m.get(name);
-        return rows == null ? Collections.<String>emptySet() : rows;
-    }
 
     // ------------------------------------------------------------------
     // Comparison with the probe
@@ -182,18 +111,12 @@ class SplineMapProbeTest {
 
     /**
      * What C gives for case {@code name}: the default build's lines, with the unfused build's in
-     * the rows {@code oracle-rows.txt} lists and the hardening PR's in the rows {@link #PR104_ROWS}
-     * names; for a case of {@link #PR104_CASES}, the hardening PR's lines.
+     * the rows {@code oracle-rows.txt} lists.
      */
     private static String expected(String name) {
-        if (PR104_CASES.contains(name)) {
-            return probeCase(PR104, name);
-        }
         String[] fused = probeCase(FUSED, name).split("\n", -1);
         String[] unfused = probeCase(UNFUSED, name).split("\n", -1);
-        String[] pr104 = probeCase(PR104, name).split("\n", -1);
         assertEquals(fused.length, unfused.length, name);
-        assertEquals(fused.length, pr104.length, name);
         List<String> kinds = rowKinds(probeCase(FUSED, name));
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < fused.length; i++) {
@@ -201,11 +124,7 @@ class SplineMapProbeTest {
             int space = kind.indexOf(' ');
             boolean listed =
                     listedRows(name, kind.substring(0, space)).contains(Integer.parseInt(kind.substring(space + 1)));
-            if (named(PR104_ROWS, name).contains(kind)) {
-                sb.append(pr104[i]);
-            } else {
-                sb.append(listed ? unfused[i] : fused[i]);
-            }
+            sb.append(listed ? unfused[i] : fused[i]);
             if (i < fused.length - 1) {
                 sb.append('\n');
             }
@@ -441,35 +360,6 @@ class SplineMapProbeTest {
         assertFalse(listed.isEmpty());
     }
 
-    /**
-     * The hardening PR's library differs from the pinned C's, both unfused, in exactly the rows
-     * {@link #PR104_ROWS} names, and it has every case of the pinned C's and the cases {@link
-     * #PR104_CASES}.
-     */
-    @Test
-    void pr104DiffersOnlyInTheNamedRows() {
-        Set<String> cases = new TreeSet<>(UNFUSED.keySet());
-        cases.addAll(PR104_CASES);
-        assertEquals(cases, new TreeSet<>(PR104.keySet()));
-        Set<String> differing = new TreeSet<>();
-        Set<String> named = new TreeSet<>();
-        for (String name : UNFUSED.keySet()) {
-            String[] unfused = probeCase(UNFUSED, name).split("\n", -1);
-            String[] pr104 = probeCase(PR104, name).split("\n", -1);
-            assertEquals(unfused.length, pr104.length, name);
-            List<String> kinds = rowKinds(probeCase(UNFUSED, name));
-            for (int i = 0; i < unfused.length; i++) {
-                if (!unfused[i].equals(pr104[i])) {
-                    differing.add(name + " " + kinds.get(i));
-                }
-            }
-            for (String kind : named(PR104_ROWS, name)) {
-                named.add(name + " " + kind);
-            }
-        }
-        assertEquals(named, differing);
-    }
-
     // ------------------------------------------------------------------
     // The class and its attributes
     // ------------------------------------------------------------------
@@ -619,8 +509,8 @@ class SplineMapProbeTest {
 
     /**
      * On the upper edges in X and Y of a spline with a single knot interval along each, the values
-     * are the spline's, as the hardening PR gives them ({@link #PR104_ROWS}), where the pinned C
-     * gives bad values on the upper edge in Y.
+     * are the spline's: on the upper limit of Y, {@code Db2val} steps back to the last knot interval
+     * of non-zero width, the first here.
      */
     @Test
     void transformsOnTheEdgesOfALinearSpline() {
@@ -636,7 +526,7 @@ class SplineMapProbeTest {
     /**
      * Knots along X that are not repeated at the ends: inside the box of the knots but outside the
      * interval the spline covers, the values are those outside the knots, bad, or with OutUnit set
-     * the input, as the hardening PR gives them ({@link #PR104_ROWS}).
+     * the input.
      */
     @Test
     void transformsWithKnotsNotRepeatedAtTheEnds() {
@@ -659,10 +549,9 @@ class SplineMapProbeTest {
 
     /**
      * Knots along X whose covered range has zero width, of order 2 (knots 0, 1, 1, 2) and of order
-     * 1 (knots 1, 1): on that range, x = 1, the values and rates are bad, as the hardening PR gives
-     * them ({@link #PR104_ROWS}), where the pinned C evaluates the knot interval of zero width
-     * before it, giving NaN and infinite values for order 2 and the first coefficient for order 1.
-     * The rates of the order-1 spline with respect to x are zero, its derivatives of order 1.
+     * 1 (knots 1, 1): on that range, x = 1, the values and rates are bad, since {@code Dbvalu} finds
+     * no knot interval of non-zero width to step back to. The rates of the order-1 spline with
+     * respect to x are zero, its derivatives of order 1.
      */
     @Test
     void transformsOnACoveredRangeOfZeroWidth() {
@@ -683,7 +572,7 @@ class SplineMapProbeTest {
         assertCase("tran_zero_width_x", got);
     }
 
-    /** The open_knot_cases of the probe, from the hardening PR's library. */
+    /** The open_knot_cases of the probe. */
     private static String openKnotCase(SplineMap sm, int nin, double[] in, int ninv, double[] inv, double[] rates) {
         Lines got = new Lines().add(tran(sm, nin, in, true)).add(tran(sm, ninv, inv, false));
         for (int i = 0; i < rates.length; i += 4) {
@@ -694,8 +583,7 @@ class SplineMapProbeTest {
 
     /**
      * Knots along X not repeated at the ends, at fractional y: within the knots but outside the
-     * range the spline covers along X, the values are those outside the knots, which the pinned C
-     * gives only by chance.
+     * range the spline covers along X, the values are those outside the knots.
      */
     @Test
     void transformsOutsideTheRangeCoveredAlongX() {
@@ -708,7 +596,7 @@ class SplineMapProbeTest {
                 new SplineMap(2, 2, 3, 2, tx, ty, d(1.0, 1.0, 2.0, 2.0, 3.0, 3.0), d(0.0, 1.0, 0.0, 1.0, 0.0, 1.0));
         String got = openKnotCase(sm, 9, in, 5, inv, rates);
         sm.setI("OutUnit", 1);
-        assertCase("pr_open_knots_x", got + openKnotCase(sm, 9, in, 5, inv, rates));
+        assertCase("open_knots_x", got + openKnotCase(sm, 9, in, 5, inv, rates));
     }
 
     /**
@@ -728,7 +616,7 @@ class SplineMapProbeTest {
                 new SplineMap(2, 2, 2, 3, tx, ty, d(0.0, 0.0, 0.0, 4.0, 4.0, 4.0), d(1.0, 2.0, 3.0, 1.0, 2.0, 3.0));
         String got = openKnotCase(sm, 11, in, 5, inv, rates);
         sm.setI("OutUnit", 1);
-        assertCase("pr_open_knots_y", got + openKnotCase(sm, 11, in, 5, inv, rates));
+        assertCase("open_knots_y", got + openKnotCase(sm, 11, in, 5, inv, rates));
     }
 
     @Test
@@ -1084,10 +972,10 @@ class SplineMapProbeTest {
                 "fits_lsst2_tight",
                 "fits_lsst2_default",
                 "fits_lsst2_wrapped",
-                "fits_lsst2_alternate");
+                "fits_lsst2_alternate",
+                "open_knots_x",
+                "open_knots_y");
         assertEquals(new ArrayList<>(FUSED.keySet()), read);
-        List<String> pr104 = new ArrayList<>(read);
-        pr104.addAll(PR104_CASES);
-        assertEquals(new ArrayList<>(PR104.keySet()), pr104);
+        assertEquals(new ArrayList<>(UNFUSED.keySet()), read);
     }
 }

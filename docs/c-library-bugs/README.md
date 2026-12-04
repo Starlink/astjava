@@ -9,23 +9,43 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `resample_rebin` | `spreadkernel_I_overflow.txt` | Rebinning `int` data overflows `int` addition |
 | `resample_rebin` | `spreadnearest_I_conv.txt` | Nearest-neighbour rebinning of `int` data converts out-of-range doubles to `int` |
 | `pointlist_mapped_grid` | none | The grid of a Region with more base Frame axes than current Frame axes fails |
-| `sky_polygon_vertex` | none | A sky Polygon counts a crossing at a vertex twice |
+| `pointlist_subset_overlap` | none | The overlap of a PointList and a PointList holding some of its points fails |
+| `polygon_far_vertices` | none | A Polygon with vertices near 1e308 contains positions outside it |
+| `ellipse_nan_axis` | none | An Ellipse whose primary axis has a length that is not a number reads uninitialised values |
+| `infinite_region_inter` | none, `cannot` or `neither` | A Region with a coordinate at infinity reaches `AST__INTER` |
+| `polygon_infinite_vertex` | none | The boundary mesh of a Polygon with a vertex at infinity converts NaN to `int` |
+| `polygon_infinite_vertex` | `dump` | A Channel writes an infinite value that it refuses to read |
+| `polygon_box_overlap` | none, or `circle` | The overlap of a Region with no boundary mesh and a Region about the origin recurses without end |
+| `pointlist_grid_growth` | none, or a MeshSize such as `2500` | The grid of a PointList grows to about the cube of its MeshSize |
 | `selectormap_merge` | none | Two equal 1-D SelectorMaps in series simplify to a UnitMap |
 | `tab_missing_table` | none, or `first` | Reading a `-TAB` header whose table is missing annuls a UnitMap twice |
 | `switchmap_selector` | none | SwitchMap converts selector values outside the `int` range to `int` |
 | `unitnormmap_bad_centre` | none | A UnitNormMap with a bad centre writes outside its output |
-| `xphmap_off_grid` | none | An XphMap accepts positions up to a facet left of or below its grid |
 | `chebymap_polymap_cancel` | none | A ChebyMap cancels with a PolyMap of the same coefficients |
 | `chebymap_inverted_domain` | none | `astChebyDomain` of an inverted ChebyMap with different numbers of inputs and outputs |
 | `chebymap_sip` | none | A ChebyMap is written as SIP coefficients of powers |
 | `merge_invert` | none | Simplifying a CmpMap changes the Invert attribute of a component it holds |
 | `cmpmap_equal_shared` | none | Comparing two CmpMaps that share a component gives a wrong answer and changes the component |
+| `isa_end_object_item` | none, or `isa` | An IsA or End item whose value is an Object crashes the reader |
+| `fitsdigits_int_min` | none | A FitsDigits of `INT_MIN` overflows `int` |
+| `specframe_top_recursion` | none, or `time` | A Top, Bottom or Direction that is not a number set on a SpecFrame or TimeFrame recurses without end |
+| `fuzz_entry` | `fits ../../src/test/resources/fuzz/open/fitschan_read_write/slow-write-of-ten-axes` | Writing a FITS header takes about eight times as long for each axis WCSAXES adds |
+| `fuzz_entry` | `native ../../src/test/resources/fuzz/open/native_read/polymap-niterinverse-of-two-billion` | A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours |
+| `fuzz_entry` | `fits ../../src/test/resources/fuzz/open/fitschan_read_write/write-of-a-spectral-header-of-40-axes` | Writing a FITS header with a spectral axis takes minutes for some tens of WCS axes |
+| `fuzz_entry` | `fits ../../src/test/resources/fuzz/open/fitschan_read_write/cd-keyword-with-a-last-index-of-300` | The last index of one CD keyword sets the size of the CD matrix a FITS read translates |
+| `fuzz_entry` | `native ../../src/test/resources/fuzz/regressions/native_read/begin-item-given-an-object` | A Begin item whose value is an Object crashes the reader |
+| `fuzz_entry` | `native ../../src/test/resources/fuzz/regressions/native_read/wcsmap-of-a-bad-type-with-one-axis-and-a-parameter` | A WcsMap with no projection whose latitude axis lies outside it reads past its parameters |
+| `fuzz_entry` | `fits ../../src/test/resources/fuzz/regressions/fitschan_read_write/qv-card-with-a-string-value` | A QV card with a string value crashes `SpecTrans` |
+| `frameset_chain` | none, `40000`, or `cmpmap 50000` | A FrameSet whose nodes form a long chain overflows the stack |
+| `lutmap_tree` | none, or a depth such as `2` | A dump of a few kilobytes of large LutMaps needs gigabytes of memory |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
+`fuzz_entry` does with an input what the fuzz targets of the Java tests (`FuzzEntry`) do, and prints the time of each step; it is the way to see what C does with an input the fuzz driver finds.
+For an entry about time or memory, which the sanitisers do not see, the times and sizes come from the build of the pin with the default flags (`build-ast-o3` of `tools/probes.sh build`), with the reproducer built without the sanitisers (`SANITIZE= docs/c-library-bugs/build.sh ...`): the AddressSanitizer runtime replaces `malloc` and `free` in the library too, which makes these runs three to four times slower, and uses more stack for each call.
 
 ## Building
 
-Build the C library, at the pinned commit (`3d3f255f`, the `reference/starlink-ast` submodule) or at an upstream commit, with the sanitisers, so that they see inside the library:
+Build the C library, at the pinned commit (`51123135`, the `reference/starlink-ast` submodule) or at an upstream commit, with the sanitisers, so that they see inside the library (`tools/probes.sh build <commit> <dir>` makes this build as `<dir>/build-ast-san`, with the builds the probes use):
 
 ```sh
 cmake -S reference/starlink-ast -B /path/to/build-ast-san -DCMAKE_BUILD_TYPE=Debug -DAST_ENABLE_SANITIZERS=ON
@@ -52,4 +72,4 @@ ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 /path/to/out/tab_mi
 ```
 
 AST's error messages go to standard error, and each program prints its results and the final status to standard output.
-The sanitiser reports given in the entries come from clang on macOS AArch64; the result of `sky_polygon_vertex` depends on whether the library was compiled with floating-point contraction.
+The sanitiser reports given in the entries come from clang on macOS AArch64.

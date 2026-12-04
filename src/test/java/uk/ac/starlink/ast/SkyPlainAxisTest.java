@@ -11,13 +11,13 @@ import uk.ac.starlink.ast.testsupport.CValues;
 import uk.ac.starlink.ast.testsupport.ProbeData;
 
 /**
- * Translation of Rust {@code tests/test_sky_plain_axis.rs}: a SkyFrame holding plain Axis objects,
- * as {@code astLoadFrame} gives one read from a description with no {@code Ax<n>} objects
- * (frame.c), behaves as C's does ({@code oracle/sky_plain_axis.json}, from {@code
- * tools/oracle_fixtures/sky_plain_axis_probe.c}). Format, Unit, formatting and unformatting come
- * from the plain Axis; setting AsTime replaces the axis with a SkyAxis carrying its attributes
- * (skyframe.c {@code SetAsTime}); and picking the axis out gives a SkyAxis (skyframe.c {@code
- * SubFrame}).
+ * Translation of Rust {@code tests/test_sky_plain_axis.rs}: a SkyFrame read from a description with
+ * no {@code Ax<n>} objects behaves as C's does ({@code oracle/sky_plain_axis.json}, from {@code
+ * tools/oracle_fixtures/sky_plain_axis_probe.c}). {@code astLoadFrame} (frame.c) supplies a plain
+ * Axis for each axis, which {@code astLoadSkyFrame} (skyframe.c) replaces with a SkyAxis carrying
+ * its attributes, so Format, Unit, formatting and unformatting are a SkyAxis's; setting AsTime
+ * changes the axis's format (skyframe.c {@code SetAsTime}); and picking the axis out gives a
+ * SkyAxis (skyframe.c {@code SubFrame}).
  */
 class SkyPlainAxisTest {
 
@@ -47,7 +47,7 @@ class SkyPlainAxisTest {
     }
 
     @Test
-    void aSkyframeWithPlainAxesBehavesAsCDoes() {
+    void aSkyframeReadWithoutItsAxesBehavesAsCDoes() {
         JsonNode data = ProbeData.load("sky_plain_axis");
         SkyFrame sky = assertInstanceOf(SkyFrame.class, ChannelText.read(text(data.get("TEXT"))));
         assertAxes(sky, data.get("STEPS").get(0));

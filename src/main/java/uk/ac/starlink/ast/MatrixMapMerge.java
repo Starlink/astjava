@@ -24,12 +24,14 @@ final class MatrixMapMerge {
      * matrixmap.c {@code MapMerge}. A square unit MatrixMap becomes a UnitMap, a square diagonal one
      * with equal diagonal elements a ZoomMap, and a square full one whose off-diagonal elements are
      * all zero a diagonal MatrixMap. Otherwise, in series, it merges with a neighbouring MatrixMap,
-     * ZoomMap, UnitMap or PermMap whose two directions agree, or, if it is diagonal, a neighbouring
-     * WinMap; failing that, it is swapped with a neighbouring WinMap or PermMap towards the nearer
-     * Mapping it could merge with beyond a run of WinMaps and PermMaps, or towards a PermMap the swap
-     * makes simpler, and the list after the swap is offered to a merge; and failing that each
-     * possible swap is tried on copies and kept if either swapped Mapping then simplifies to a
-     * Mapping of another class.
+     * ZoomMap, UnitMap or PermMap whose two directions agree, or, if it is diagonal and square, a
+     * neighbouring WinMap, unless the matrix it applies in the list, or a neighbouring MatrixMap's,
+     * is undefined or holds a bad value ({@link MatrixMap#fwdUsable}), or the merged Mapping would
+     * not be a faithful replacement; failing that, it is swapped with a neighbouring WinMap or
+     * PermMap towards the nearer Mapping it could merge with beyond a run of WinMaps and PermMaps,
+     * or towards a PermMap the swap makes simpler, and, if the swap can be made, the list after it
+     * is offered to a merge; and failing that each possible swap is tried on copies and kept if it
+     * can be made and either swapped Mapping then simplifies to a Mapping of another class.
      *
      * @return the index of the first entry changed, or -1 if nothing changed
      */
@@ -39,9 +41,10 @@ final class MatrixMapMerge {
         int nin = invert ? mm.createdNout() : mm.createdNin();
         int nout = invert ? mm.createdNin() : mm.createdNout();
 
-        Mapping map2 = replaceWithSimpler(mm, invert, nin, nout);
+        boolean[] inv2 = new boolean[1];
+        Mapping map2 = replaceWithSimpler(mm, invert, nin, nout, inv2);
         if (map2 != null) {
-            list.set(where, map2, false);
+            list.set(where, map2, inv2[0]);
             return where;
         }
 
@@ -70,7 +73,7 @@ final class MatrixMapMerge {
         if (nclass != null && isClass(nclass, PermMap.class) && !permOk(list.map(i1 == where ? i2 : i1))) {
             nclass = null;
         }
-        if (nclass == null && mm.storageForm() == MatrixMap.DIAGONAL) {
+        if (nclass == null && mm.storageForm() == MatrixMap.DIAGONAL && nin == nout) {
             if (lower != null && isClass(lower, WinMap.class)) {
                 nclass = lower;
                 i1 = where - 1;
@@ -79,6 +82,20 @@ final class MatrixMapMerge {
                 nclass = upper;
                 i1 = where;
                 i2 = where + 1;
+            }
+        }
+
+        // Every merger but the one with a UnitMap uses the matrix the MatrixMap applies in the list,
+        // and a merger with a MatrixMap that one's too; the merged Mapping cannot be found if such
+        // a matrix is undefined, and may itself be undefined if the matrix holds a bad value.
+        if (nclass != null && !isClass(nclass, UnitMap.class)) {
+            if (!mm.fwdUsable(invert)) {
+                nclass = null;
+            } else if (isClass(nclass, MatrixMap.class)) {
+                int i = i1 == where ? i2 : i1;
+                if (!((MatrixMap) list.map(i)).fwdUsable(list.invert(i))) {
+                    nclass = null;
+                }
             }
         }
 
@@ -91,15 +108,19 @@ final class MatrixMapMerge {
     /**
      * The first step of matrixmap.c {@code MapMerge}: the Mapping a MatrixMap applied with the
      * Invert value {@code invert}, of {@code nin} inputs and {@code nout} outputs in that
-     * orientation, can be replaced by without reference to its neighbours, applied forward; or null
-     * if there is none. A square unit matrix gives a UnitMap. A square diagonal matrix whose stored
-     * forward elements are equal to within {@code astEQUAL}, and whose first is not bad, gives a
-     * ZoomMap of the first element of the matrix the list applies, unless that is zero. A square
-     * full matrix whose stored forward off-diagonal elements are all exactly zero gives a diagonal
-     * MatrixMap of its stored forward diagonal; as in C (matrixmap.c:1896-1925) that MatrixMap is
-     * applied forward whatever {@code invert} is.
+     * orientation, can be replaced by without reference to its neighbours; or null if there is
+     * none. A square unit matrix gives a UnitMap. A square diagonal matrix whose stored forward
+     * elements are equal to within {@code astEQUAL}, and whose first is not bad, gives a ZoomMap of
+     * the first element of the matrix the list applies, unless that is zero or bad. These are
+     * applied forward. A square full matrix whose stored forward off-diagonal elements are all
+     * exactly zero, and whose diagonal elements are not all bad, gives a diagonal MatrixMap of its
+     * stored forward diagonal, which is equivalent to the full one and so is applied with {@code
+     * invert}.
+     *
+     * @param inv2 receives at index 0 the Invert value with which to apply the replacement
      */
-    static Mapping replaceWithSimpler(MatrixMap mm, boolean invert, int nin, int nout) {
+    private static Mapping replaceWithSimpler(MatrixMap mm, boolean invert, int nin, int nout, boolean[] inv2) {
+        inv2[0] = false;
         int form = mm.storageForm();
         double[] fMatrix = mm.storedForward();
         double[] iMatrix = mm.storedInverse();
@@ -119,23 +140,31 @@ final class MatrixMapMerge {
             }
             if (zoom) {
                 double factor = invert ? iMatrix[0] : fMatrix[0];
-                if (factor != 0.0) {
+                if (factor != 0.0 && factor != AstObject.AST__BAD) {
                     return new ZoomMap(nin, factor);
                 }
             }
             return null;
         } else if (form == MatrixMap.FULL && nin == nout && fMatrix != null) {
             double[] newMat = new double[nin];
+            int ngood = 0;
             int b = 0;
             for (int i = 0; i < nin; i++) {
                 for (int j = 0; j < nout; j++, b++) {
                     if (i == j) {
                         newMat[i] = fMatrix[b];
+                        if (fMatrix[b] != AstObject.AST__BAD) {
+                            ngood++;
+                        }
                     } else if (fMatrix[b] != 0.0) {
                         return null;
                     }
                 }
             }
+            if (ngood == 0) {
+                return null;
+            }
+            inv2[0] = invert;
             return new MatrixMap(nin, nout, MatrixMap.DIAGONAL, newMat);
         } else {
             return null;
@@ -173,9 +202,10 @@ final class MatrixMapMerge {
 
     /**
      * The MatrixMap at {@code where} merged with its neighbour {@code nclass}, the pair being the
-     * entries {@code i1} and {@code i2}, which the merged Mapping replaces.
+     * entries {@code i1} and {@code i2}, which the merged Mapping replaces, if there is a merged
+     * Mapping that is a faithful replacement for them.
      *
-     * @return {@code i1}
+     * @return {@code i1}, or -1 if the pair was not merged
      */
     private static int mergeDirectly(MergeList list, int where, Mapping nclass, int i1, int i2) {
         Mapping first = list.map(i1);
@@ -196,16 +226,6 @@ final class MatrixMapMerge {
                     ? matPerm((MatrixMap) first, (PermMap) second, inv1, inv2, true)
                     : matPerm((MatrixMap) second, (PermMap) first, inv2, inv1, false);
         } else if (isClass(nclass, WinMap.class)) {
-            // C's MatWin2 assumes a square MatrixMap as wide as the WinMap; a diagonal MatrixMap that
-            // is not square, or a list a C defect elsewhere has left with Mappings that do not fit,
-            // would make it read past its arrays, so such a pair is not merged.
-            int mat = matFirst ? i1 : i2;
-            int win = matFirst ? i2 : i1;
-            int matNin = Mapping.appliedNin(list.map(mat), list.invert(mat));
-            if (matNin != Mapping.appliedNout(list.map(mat), list.invert(mat))
-                    || matNin != list.map(win).createdNin()) {
-                return -1;
-            }
             newmap = matFirst
                     ? matWin2((MatrixMap) first, (WinMap) second, inv1, inv2, true)
                     : matWin2((MatrixMap) second, (WinMap) first, inv2, inv1, false);
@@ -217,6 +237,9 @@ final class MatrixMapMerge {
                     AstException.AST__INTER,
                     "astMapMerge(MatrixMap): Cannot merge a MatrixMap with a " + nclass.astClass()
                             + " (internal AST programming error).");
+        }
+        if (newmap == null) {
+            return -1;
         }
         list.replacePairWith(i1, newmap, invert);
         return i1;
@@ -282,7 +305,9 @@ final class MatrixMapMerge {
         }
 
         if (nclass != null) {
-            swapPair(list, i1, where - i1, nclass);
+            if (!swapPair(list, i1, where - i1, nclass)) {
+                return -1;
+            }
             if (where == i1 && where + 1 < list.size()) {
                 list.mergeSubrange(where + 1, 0, series);
             } else if (where - 2 >= 0) {
@@ -308,11 +333,12 @@ final class MatrixMapMerge {
                         Arrays.asList((Mapping) list.map(j1).copy(), (Mapping)
                                 list.map(j1 + 1).copy()),
                         Arrays.asList(list.invert(j1), list.invert(j1 + 1)));
-                swapPair(mc, 0, where - j1, neighbour);
+                boolean swapped = swapPair(mc, 0, where - j1, neighbour);
                 Mapping smc0 = mc.map(0).simplify();
                 Mapping smc1 = mc.map(1).simplify();
-                if (smc0.getClass() != mc.map(0).getClass()
-                        || smc1.getClass() != mc.map(1).getClass()) {
+                if (swapped
+                        && (smc0.getClass() != mc.map(0).getClass()
+                                || smc1.getClass() != mc.map(1).getClass())) {
                     list.set(j1, mc.map(0), mc.invert(0));
                     list.set(j1 + 1, mc.map(1), mc.invert(1));
                     return j1;
@@ -325,12 +351,15 @@ final class MatrixMapMerge {
     /**
      * Swaps the MatrixMap at {@code base + imm} with the Mapping {@code nclass} beside it, by the
      * function for that Mapping's class.
+     *
+     * @return whether the Mappings were swapped; a WinMap cannot always be ({@link #matWin})
      */
-    private static void swapPair(MergeList maps, int base, int imm, Mapping nclass) {
+    private static boolean swapPair(MergeList maps, int base, int imm, Mapping nclass) {
         if (isClass(nclass, WinMap.class)) {
-            matWin(maps, base, imm);
+            return matWin(maps, base, imm);
         } else if (isClass(nclass, PermMap.class)) {
             matPermSwap(maps, base, imm);
+            return true;
         } else {
             throw Ast.err(
                     AstException.AST__INTER,
@@ -345,8 +374,9 @@ final class MatrixMapMerge {
 
     /**
      * matrixmap.c {@code CanSwap}: whether two Mappings applied in series, one of them a MatrixMap,
-     * can be swapped. A WinMap can be. A PermMap can be if the MatrixMap is square and has both its
-     * matrices (or is a unit matrix), every link the PermMap makes between an input and an output
+     * can be swapped. A WinMap can be. A PermMap can be if the MatrixMap is square, both its
+     * matrices are defined and hold no bad value ({@link MatrixMap#fwdUsable}), every link the
+     * PermMap makes between an input and an output
      * works in both directions, and each axis to which the PermMap gives a constant, on the side
      * facing the MatrixMap, is a scaling row and column of the MatrixMap ({@link #scalingRowCol}).
      *
@@ -374,12 +404,12 @@ final class MatrixMapMerge {
                 mat = (MatrixMap) map2;
             }
             int naxes = mat.getNin();
-            int form = mat.storageForm();
             if (isClass(nomat, WinMap.class)) {
                 ret = true;
             } else if (isClass(nomat, PermMap.class)
                     && naxes == mat.getNout()
-                    && (form == MatrixMap.UNIT || (mat.storedInverse() != null && mat.storedForward() != null))) {
+                    && mat.fwdUsable(false)
+                    && mat.fwdUsable(true)) {
                 int nin = nomat.getNin();
                 int nout = nomat.getNout();
                 WinMapMerge.PermParts perm = WinMapMerge.permGet((PermMap) nomat);
@@ -491,38 +521,82 @@ final class MatrixMapMerge {
 
     /**
      * matrixmap.c {@code MatWin}: swaps a WinMap and a MatrixMap applied in series, the entries at
-     * {@code base} and {@code base + 1}, the MatrixMap at {@code base + imm}. The WinMap's scales go
-     * into the matrix, and its shifts, transformed by the matrix, become the shifts of a WinMap of
-     * unit scales on the other side; each new Mapping is simplified, and is applied with its own
-     * Invert attribute.
+     * {@code base} and {@code base + 1}, the MatrixMap at {@code base + imm}, if they can be. The
+     * WinMap's scales go into the matrix ({@link MatrixMap#mtrProduct}), and its shifts,
+     * transformed by the matrix, become the shifts of a WinMap of unit scales on the other side;
+     * each new Mapping is simplified, and is applied with its own Invert attribute.
+     *
+     * <p>They cannot be swapped if a term of the WinMap is not finite or is bad, if the product
+     * cannot be formed, or if a new shift is not finite or is bad. With the MatrixMap first, the new
+     * shifts come from the inverse of the new matrix, which must then be square and have an
+     * inverse. With the WinMap first and a MatrixMap of fewer outputs than inputs that has an
+     * inverse, each input the MatrixMap discards must have a zero shift and a scale other than
+     * zero, since the MatrixMap's inverse gives zero for it, to which the WinMap's inverse is
+     * applied before the swap and not after.
+     *
+     * @return whether the Mappings were swapped; if not, the list is left as it was
      */
-    static void matWin(MergeList maps, int base, int imm) {
+    static boolean matWin(MergeList maps, int base, int imm) {
         WinMap wm = (WinMap) maps.map(base + 1 - imm);
         MatrixMap mm = (MatrixMap) maps.map(base + imm);
         int oldWinv = wm.swapInvert(maps.invert(base + 1 - imm));
         int oldMinv = mm.swapInvert(maps.invert(base + imm));
-        MatrixMap m2;
-        double[][] pset2;
+        MatrixMap m2 = null;
+        double[][] pset2 = null;
+        boolean ok;
         try {
             double[][] terms = wm.winTerms();
             double[] a = terms[0];
             double[] b = terms[1];
             int nin = a.length;
-            MatrixMap m1 = new MatrixMap(nin, nin, MatrixMap.DIAGONAL, b);
-            double[][] pset1 = new double[nin][1];
-            for (int i = 0; i < nin; i++) {
-                pset1[i][0] = a[i];
+            ok = true;
+            for (int i = 0; i < nin && ok; i++) {
+                if (!usableTerm(a[i]) || !usableTerm(b[i])) {
+                    ok = false;
+                }
             }
-            if (imm == 1) {
-                m2 = m1.mtrMult(mm);
-                pset2 = mm.transform(pset1, 1, true);
-            } else {
-                m2 = mm.mtrMult(m1);
-                pset2 = m2.transform(pset1, 1, false);
+            if (ok) {
+                MatrixMap m1 = new MatrixMap(nin, nin, MatrixMap.DIAGONAL, b);
+                double[][] pset1 = new double[nin][1];
+                for (int i = 0; i < nin; i++) {
+                    pset1[i][0] = a[i];
+                }
+                if (imm == 1) {
+                    if (mm.getNin() > mm.getNout() && mm.getTranInverse()) {
+                        for (int i = mm.getNout(); i < nin; i++) {
+                            if (a[i] != 0.0 || b[i] == 0.0) {
+                                ok = false;
+                            }
+                        }
+                    }
+                    if (ok) {
+                        m2 = m1.mtrProduct(mm);
+                    }
+                    if (m2 != null) {
+                        pset2 = mm.transform(pset1, 1, true);
+                    }
+                } else {
+                    m2 = mm.mtrProduct(m1);
+                    if (m2 != null && m2.getNin() == m2.getNout() && m2.getTranInverse()) {
+                        pset2 = m2.transform(pset1, 1, false);
+                    }
+                }
+                if (pset2 != null) {
+                    for (double[] shift : pset2) {
+                        if (!usableTerm(shift[0])) {
+                            ok = false;
+                        }
+                    }
+                } else {
+                    ok = false;
+                }
             }
         } finally {
             mm.restoreInvert(oldMinv);
             wm.restoreInvert(oldWinv);
+        }
+        if (!ok) {
+            return false;
         }
         int nout = pset2.length;
         double[] aa = new double[nout];
@@ -535,6 +609,12 @@ final class MatrixMapMerge {
         maps.set(base + imm, sw1, sw1.getInvert());
         Mapping sm2 = m2.simplify();
         maps.set(base + 1 - imm, sm2, sm2.getInvert());
+        return true;
+    }
+
+    /** Whether a term of a WinMap, or a shift found for one, has a value: finite and not bad. */
+    static boolean usableTerm(double v) {
+        return Double.isFinite(v) && v != AstObject.AST__BAD;
     }
 
     /**
@@ -640,13 +720,14 @@ final class MatrixMapMerge {
 
     /**
      * matrixmap.c {@code MatMat}: the MatrixMap equal to two MatrixMaps applied in series, each with
-     * the Invert value given: their product ({@link MatrixMap#mtrMult}).
+     * the Invert value given: their product, or null if it is not usable ({@link
+     * MatrixMap#mtrProduct}).
      */
     static MatrixMap matMat(MatrixMap map1, MatrixMap map2, boolean inv1, boolean inv2) {
         int invert0 = map1.swapInvert(inv1);
         int invert1 = map2.swapInvert(inv2);
         try {
-            return map1.mtrMult(map2);
+            return map1.mtrProduct(map2);
         } finally {
             map2.restoreInvert(invert1);
             map1.restoreInvert(invert0);
@@ -656,7 +737,8 @@ final class MatrixMapMerge {
     /**
      * matrixmap.c {@code MatZoom}: the MatrixMap equal to a MatrixMap and a ZoomMap applied in
      * series, each with the Invert value given: the MatrixMap followed by a diagonal MatrixMap of
-     * the effective zoom factor, which commutes with it.
+     * the effective zoom factor, which commutes with it; or null if the product is not usable
+     * ({@link MatrixMap#mtrProduct}).
      */
     static MatrixMap matZoom(MatrixMap mm, ZoomMap zm, boolean minv, boolean zinv) {
         int oldMinv = mm.swapInvert(minv);
@@ -670,7 +752,7 @@ final class MatrixMapMerge {
             double[] matrix = new double[nrow];
             Arrays.fill(matrix, zfac);
             MatrixMap mm2 = new MatrixMap(nrow, nrow, MatrixMap.DIAGONAL, matrix);
-            return mm.mtrMult(mm2);
+            return mm.mtrProduct(mm2);
         } finally {
             zm.restoreInvert(oldZinv);
             mm.restoreInvert(oldMinv);
@@ -681,7 +763,8 @@ final class MatrixMapMerge {
      * matrixmap.c {@code MatPerm}: the MatrixMap equal to a MatrixMap and a PermMap whose two
      * directions agree ({@link #permOk}) applied in series, each with the Invert value given, the
      * MatrixMap first if {@code mat1}. The PermMap is represented by the matrix whose rows are the
-     * unit vectors transformed by its inverse.
+     * unit vectors transformed by its inverse. The result is null if the product is not usable
+     * ({@link MatrixMap#mtrProduct}).
      */
     static MatrixMap matPerm(MatrixMap mm, PermMap pm, boolean minv, boolean pinv, boolean mat1) {
         int oldMinv = mm.swapInvert(minv);
@@ -701,7 +784,7 @@ final class MatrixMapMerge {
                 }
             }
             MatrixMap mm2 = new MatrixMap(naxes, naxes, MatrixMap.FULL, matrix);
-            return mat1 ? mm.mtrMult(mm2) : mm2.mtrMult(mm);
+            return mat1 ? mm.mtrProduct(mm2) : mm2.mtrProduct(mm);
         } finally {
             pm.restoreInvert(oldPinv);
             mm.restoreInvert(oldMinv);

@@ -24,6 +24,9 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * hold C's dumps, comparisons and simplifications; the others check the constructor's and the
  * loader's refusals.
  *
+ * <p>The checks {@code testxphmap.c} makes on the cells of each grid, the poles and the order,
+ * and the Rust tests that translate them, are in {@link XphMapCTest}.
+ *
  * <p>XphMap has no public constructor, in C or here, so most XphMaps are read from a dump, as the C
  * test reads them.
  */
@@ -67,7 +70,8 @@ class XphMapTest {
 
     /**
      * testxphmap.c {@code check_transform}: an HPX12 XphMap's inverse recovers every point its
-     * forward transformation accepts, over a scan of the projection.
+     * forward transformation accepts, over a scan of the projection, or the used copy of a point in
+     * an unused copy of a cell, four facets away on both axes.
      */
     @Test
     void hpx12RoundTripsEveryGoodPoint() {
@@ -95,7 +99,14 @@ class XphMapTest {
             }
             ngood++;
             assertTrue(
-                    Math.abs(back[0][i] - xin[i]) <= 1.0e-8 && Math.abs(back[1][i] - yin[i]) <= 1.0e-8,
+                    back[0][i] != BAD && back[1][i] != BAD,
+                    "(" + xin[i] + ", " + yin[i] + ") transformed but did not come back");
+            double shift = back[0][i] - xin[i];
+            if (Math.abs(shift) != 4.0 * (1 << 8)) {
+                shift = 0.0;
+            }
+            assertTrue(
+                    Math.abs(back[0][i] - xin[i] - shift) <= 1.0e-8 && Math.abs(back[1][i] - yin[i] - shift) <= 1.0e-8,
                     "(" + xin[i] + ", " + yin[i] + ") round tripped to (" + back[0][i] + ", " + back[1][i] + ")");
         }
         assertTrue(ngood >= 20, "only " + ngood + " of " + n + " scanned points were on the sphere");
@@ -265,6 +276,24 @@ class XphMapTest {
         String want = PROBE.get("type_unknown");
         assertTrue(want.contains("!  " + e.getMsgText().split("\n", -1)[0] + "\n"), e.getMsgText() + "\n" + want);
         assertTrue(want.endsWith("status " + e.getStatus() + "\n"), want);
+    }
+
+    /**
+     * A dump whose Order and Type are both unusable gives the error for the Order, which C's loader
+     * checks first, and not the one for the Type.
+     */
+    @Test
+    void probeOrderAndTypeUnusable() {
+        AstException e = assertThrows(AstException.class, () -> load(28, "XPHQ"));
+        // The first line of C's report names the probe's routine and line, which this library
+        // cannot give.
+        String want = PROBE.get("order_and_type_unusable").replaceFirst("!! AST: Error in routine [^\n]*", "!!");
+        StringBuilder got = new StringBuilder("!!\n");
+        for (String m : e.getMsgText().split("\n", -1)) {
+            got.append("!  ").append(m).append('\n');
+        }
+        got.append("status ").append(e.getStatus()).append('\n');
+        assertEquals(want, got.toString());
     }
 
     @Test
@@ -439,43 +468,39 @@ class XphMapTest {
 
     /**
      * A position far beyond the range of an {@code int} is placed in its grid cell as any other
-     * position is: in the north-polar gore 3 of an XPH projection the difference of the cell
-     * indices of (3e9, 5e9) is far outside the gore, so the position is bad, and (3e9, 3e9) is
-     * on the gore's diagonal, so it transforms. The pinned C converts the indices to {@code int},
-     * which saturates on AArch64, and transforms (3e9, 5e9) to (4999999998, -2999999989)
-     * (docs/rust-c-differences.md, "XphMap positions far from the grid").
+     * position is, so a position in line with the north-polar gore 3 of an XPH grid but beyond the
+     * grid's corner, such as (3e9, 3e9), is bad, as is (3e9, 5e9), far outside the gore.
      */
     @Test
-    void aPositionFarFromTheGridIsPlacedInItsCell() {
+    void aPositionFarFromTheGridIsBad() {
         XphMap map = load(1, "XPHN");
         double[][] out = map.tran2(2, new double[] {3.0e9, 3.0e9}, new double[] {5.0e9, 3.0e9}, true);
-        assertEquals(BAD, out[0][0]);
-        assertEquals(BAD, out[1][0]);
-        assertEquals(3.0e9 - 2.0, out[0][1]);
-        assertEquals(11.0 - 3.0e9, out[1][1]);
+        for (double[] axis : out) {
+            assertEquals(BAD, axis[0]);
+            assertEquals(BAD, axis[1]);
+        }
         out = map.tran2(1, new double[] {-3.0e9}, new double[] {-3.0e9}, false);
         assertEquals(BAD, out[0][0]);
     }
 
     /**
-     * A position less than one facet left of or below the grid is placed in a bottom-left facet and
-     * transformed, as C does (docs/c-library-bugs.md, "An XphMap accepts positions up to a facet
-     * left of or below its grid"); the values are those of the reproducer {@code
-     * docs/c-library-bugs/xphmap_off_grid.c} run against the pinned C. One more cell out is bad.
+     * A position less than one facet left of or below an HPX grid is bad, as is one a full facet
+     * or more away: the facet index is rounded down, so such a position is in no facet of the
+     * layout.
      */
     @Test
-    void positionsUpToAFacetOffTheGridAreAccepted() {
+    void positionsOffTheLowEdgesOfAnHpxGridAreBad() {
         double[][] out = load(1, "HPX12").tran2(1, new double[] {0.0}, new double[] {4.0}, true);
-        assertEquals(0.0, out[0][0]);
-        assertEquals(4.0, out[1][0]);
+        assertEquals(BAD, out[0][0]);
+        assertEquals(BAD, out[1][0]);
         out = load(1, "HPX0").tran2(1, new double[] {0.0}, new double[] {4.0}, true);
-        assertEquals(4.0, out[0][0]);
-        assertEquals(8.0, out[1][0]);
+        assertEquals(BAD, out[0][0]);
+        assertEquals(BAD, out[1][0]);
         out = load(2, "HPX12").tran2(2, new double[] {-2.0, -3.0}, new double[] {8.5, 8.5}, true);
-        assertEquals(-2.0, out[0][0]);
-        assertEquals(8.5, out[1][0]);
-        assertEquals(BAD, out[0][1]);
-        assertEquals(BAD, out[1][1]);
+        for (double[] axis : out) {
+            assertEquals(BAD, axis[0]);
+            assertEquals(BAD, axis[1]);
+        }
     }
 
     @Test

@@ -1,0 +1,5 @@
+CTYPE1  = 'RA---TAN'
+CTYPE2  = 'DEC--TAN'
+CROTA2  =                  0.0
+CRPIX1  =              180.500
+CDELT2 é=              0.01000

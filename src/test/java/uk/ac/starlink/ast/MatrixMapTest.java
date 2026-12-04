@@ -544,20 +544,26 @@ class MatrixMapTest {
     }
 
     /**
-     * Merging a MatrixMap with a neighbour multiplies the matrices, which an inverted singular
-     * MatrixMap cannot take part in, and C passes the error up from the simplification.
+     * Merging a MatrixMap with another multiplies the matrices, which an inverted singular
+     * MatrixMap cannot take part in, so C leaves the pair as it is (since {@code b9cf680b}); a
+     * ZoomMap after one scales it without needing its forward matrix. Translation of Rust {@code
+     * merging_with_an_inverted_singular_matrix_leaves_the_pair}, whose results are the C
+     * library's.
      */
     @Test
-    void mergingWithAnInvertedSingularMatrixIsAnError() {
-        Mapping[][] pairs = {
-            {full(new double[] {1.0, 2.0}, new double[] {3.0, 4.0}), invertedSingular()},
-            {invertedSingular(), new ZoomMap(2, 3.0)}
-        };
-        for (Mapping[] p : pairs) {
-            CmpMap map = new CmpMap(p[0], p[1], true);
-            AstException e = assertThrows(AstException.class, map::simplify);
-            assertEquals(AstException.AST__MTRML, e.getStatus());
-        }
+    void mergingWithAnInvertedSingularMatrixLeavesThePair() {
+        CmpMap map = new CmpMap(full(new double[] {1.0, 2.0}, new double[] {3.0, 4.0}), invertedSingular(), true);
+        boolean[] series = new boolean[1];
+        boolean[] inverts = new boolean[2];
+        Mapping[] parts = assertInstanceOf(CmpMap.class, map.simplify()).decompose(series, inverts);
+        assertTrue(series[0]);
+        assertInstanceOf(MatrixMap.class, parts[0]);
+        assertFalse(inverts[0]);
+        assertInstanceOf(MatrixMap.class, parts[1]);
+        assertTrue(inverts[1]);
+
+        map = new CmpMap(invertedSingular(), new ZoomMap(2, 3.0), true);
+        assertInstanceOf(MatrixMap.class, map.simplify());
     }
 
     /** An inverted MatrixMap without an inverse matrix compares its forward matrices (C {@code Equal}). */

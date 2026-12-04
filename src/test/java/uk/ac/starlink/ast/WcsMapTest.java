@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static uk.ac.starlink.ast.MappingTestData.point;
 import static uk.ac.starlink.ast.MappingTestData.transformRows;
 
+import java.util.function.BiPredicate;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.CValues;
 import uk.ac.starlink.ast.testsupport.Fixtures;
@@ -305,20 +306,19 @@ class WcsMapTest {
     }
 
     /**
-     * wcsmap.c {@code CanMerge} compares the parameters up to the number the first WcsMap holds
-     * (it compares that WcsMap's count with itself, wcsmap.c:914), so a WcsMap with none cancels
-     * with the inverse of one with PV2_1 = 0.5, changing what the Mapping computes, while the
-     * other order compares PV2_1 and does not cancel. C (pinned build, cfuzz wcsprobe 1 and 2): a
-     * UnitMap, with (0.1, 1.2) going to (0.1, 1.1914111091742374) before simplification; and an
-     * unsimplified CmpMap.
+     * wcsmap.c {@code CanMerge} requires both WcsMaps to hold the same number of parameters on each
+     * axis (since {@code f0230815}), so a WcsMap with none does not cancel with the inverse of one
+     * with PV2_1 = 0.5, in either order, and simplifying keeps what the Mapping computes, (0.1,
+     * 1.2) going to (0.1, 1.1914111091742374), as C's {@code testmapmerge.c} requires.
      */
     @Test
-    void aWcsMapCancelsWithAnInverseHavingParametersItLacks() {
+    void aWcsMapDoesNotCancelWithAnInverseHavingParametersItLacks() {
         WcsMap second = azp(true);
         second.invert();
         CmpMap c = new CmpMap(azp(false), second, true);
         assertClose(tran(c, true, 0.1, 1.2)[1], 1.1914111091742374, 1e-12, "before");
-        assertInstanceOf(UnitMap.class, c.simplify());
+        Mapping simp = assertInstanceOf(CmpMap.class, c.simplify());
+        assertClose(tran(simp, true, 0.1, 1.2)[1], 1.1914111091742374, 1e-12, "after");
 
         WcsMap first = azp(false);
         first.invert();
@@ -326,53 +326,30 @@ class WcsMapTest {
     }
 
     /**
-     * wcsmap.c {@code WcsPerm} keeps the PermMap it swaps past and gives it its own Invert
-     * attribute (wcsmap.c:4726, 4744), not the value the list applies it with. A PermMap of two
-     * inputs and three outputs before a WcsMap of three axes, in a CmpMap that is then inverted,
-     * is applied inverted in the list; the swap makes it forward, so the simplified Mapping has
-     * two inputs and three outputs where the CmpMap has three and two. C (pinned build, cfuzz
-     * wcsprobe 3) gives this dump.
+     * wcsmap.c {@code WcsPerm} keeps the PermMap it swaps past and, since {@code f0230815}, applies
+     * it with the Invert value the list applied it with. A PermMap of two inputs and three outputs
+     * before a WcsMap of three axes, in a CmpMap that is then inverted, is applied inverted in the
+     * list, and stays so after the swap, so the simplified Mapping has three inputs and two
+     * outputs, as the CmpMap has: the PermMap, inverted, then the WcsMap, inverted, the shape C
+     * gives (Rust {@code tests/test_mapmerge.rs}, from the C library).
      */
     @Test
-    void aPermMapSwappedPastAWcsMapTakesItsOwnInvert() {
+    void aPermMapSwappedPastAWcsMapKeepsTheListsInvert() {
         PermMap p = new PermMap(2, new int[] {1, 2}, 3, new int[] {1, 2, -1}, new double[] {5.0});
         CmpMap c = new CmpMap(p, wcs(3, WcsMap.AST__TAN, 1, 2), true);
         c.invert();
         Mapping s = c.simplify();
-        String want = String.join(
-                "\n",
-                " Begin CmpMap \t# Compound Mapping",
-                "    Nin = 2 \t# Number of input coordinates",
-                "    Nout = 3 \t# Number of output coordinates",
-                "    IsSimp = 1 \t# Mapping has been simplified",
-                " IsA Mapping \t# Mapping between coordinate systems",
-                "    InvA = 1 \t# First Mapping used in inverse direction",
-                "    MapA = \t# First component Mapping",
-                "       Begin WcsMap \t# FITS-WCS sky projection",
-                "          Nin = 2 \t# Number of input coordinates",
-                "          Invert = 1 \t# Mapping inverted",
-                "       IsA Mapping \t# Mapping between coordinate systems",
-                "          Type = \"TAN\" \t# Gnomonic projection",
-                "       End WcsMap",
-                "    MapB = \t# Second component Mapping",
-                "       Begin PermMap \t# Coordinate permutation",
-                "          Nin = 2 \t# Number of input coordinates",
-                "          Nout = 3 \t# Number of output coordinates",
-                "       IsA Mapping \t# Mapping between coordinate systems",
-                "          Out1 = 1 \t# Output coordinate 1 = input coordinate 1",
-                "          Out2 = 2 \t# Output coordinate 2 = input coordinate 2",
-                "          Out3 = -1 \t# Output coordinate 3 = constant no. 1",
-                "          In1 = 1 \t# Input coordinate 1 = output coordinate 1",
-                "          In2 = 2 \t# Input coordinate 2 = output coordinate 2",
-                "          Nconst = 1 \t# Number of constants",
-                "          Con1 = 5 \t# Constant number 1",
-                "       End PermMap",
-                " End CmpMap",
-                "");
-        String got = ChannelText.dump(s);
-        assertTrue(CValues.nativeStringsEquivalent(got, want, 4), got);
-        assertEquals(3, c.getNin());
-        assertEquals(2, s.getNin());
+        boolean[] series = new boolean[1];
+        boolean[] inverts = new boolean[2];
+        Mapping[] parts = assertInstanceOf(CmpMap.class, s).decompose(series, inverts);
+        assertTrue(series[0]);
+        assertInstanceOf(PermMap.class, parts[0]);
+        assertInstanceOf(WcsMap.class, parts[1]);
+        assertFalse(inverts[0]);
+        assertTrue(inverts[1]);
+        assertEquals(3, s.getNin());
+        assertEquals(2, s.getNout());
+        assertArrayEquals(tran(c, true, 0.1, 0.2, 5.0), tran(s, true, 0.1, 0.2, 5.0), 1e-12);
     }
 
     @Test
@@ -493,6 +470,25 @@ class WcsMapTest {
         assertEquals(0.0, wm.natLat());
         // wcsmap.c:3140-3150: an AST__WCSBAD WcsMap is replaced by a UnitMap.
         assertInstanceOf(UnitMap.class, wm.simplify());
+    }
+
+    /**
+     * A WcsMap with no projection keeps the axes its dump gives, so one of a single axis has its
+     * latitude axis, the second by default, outside it. A parameter read for its first axis leaves
+     * the latitude axis with no parameters, as the Rust port finds none there, where C's {@code
+     * InitPrjPrm} reads past its arrays (the fuzz regression input {@code
+     * native_read/wcsmap-of-a-bad-type-with-one-axis-and-a-parameter}); the WcsMap is the
+     * identity, as every WcsMap with no projection is.
+     */
+    @Test
+    void aWcsMapWithNoProjectionAndItsLatitudeAxisOutsideIt() {
+        WcsMap wm = (WcsMap)
+                ChannelText.read(" Begin WcsMap\n Nin = 1\n IsA Mapping\n Type = -0\n PV1_3 = 0\n End WcsMap\n");
+        assertEquals(WcsMap.AST__WCSBAD, wm.getWcsType());
+        assertEquals(0.0, wm.getPV(0, 3));
+        for (boolean forward : new boolean[] {true, false}) {
+            assertArrayEquals(new double[] {0.3}, point(transformRows(wm, forward, new double[] {0.3}), 0));
+        }
     }
 
     /**
@@ -803,5 +799,47 @@ class WcsMapTest {
         w1.setD("PV2_1", 0.5);
         w2.setD("PV2_1", 0.5);
         assertTrue(w1.astEqual(w2));
+    }
+
+    /**
+     * Rust {@code an_unknown_projection_keeps_axes_the_checks_would_refuse}: a WcsMap of unknown
+     * projection type is a copy, so its axis indices are not checked when it is read, and are
+     * written back as read, as in C (testloaderhardening.c); a valid type's indices are checked.
+     */
+    @Test
+    void anUnknownProjectionKeepsAxesTheChecksWouldRefuse() {
+        Mapping map = (Mapping) ChannelText.read(
+                " Begin WcsMap\n Nin = 3\n IsA Mapping\n Type = \"   \"\n WcsAx1 = 0\n WcsAx2 = 0\n End WcsMap\n");
+        double[][] out = map.tranP(1, 3, new double[][] {{1.0}, {2.0}, {3.0}}, true, 3);
+        assertEquals(1.0, out[0][0]);
+        assertEquals(2.0, out[1][0]);
+        assertEquals(3.0, out[2][0]);
+        String text = ChannelText.toCString(map);
+        assertTrue(text.contains(" WcsAx1 = 0"), text);
+        assertTrue(text.contains(" WcsAx2 = 0"), text);
+    }
+
+    /**
+     * WcsMaps with different numbers of projection parameters on an axis do not merge, even when
+     * the parameters each holds are equal, as C's {@code CanMerge} requires since {@code
+     * f0230815}: a parameter set and then cleared leaves the count where it was, until the WcsMap
+     * is written and read back. Translation of Rust {@code
+     * wcsmaps_with_different_parameter_counts_do_not_merge}.
+     */
+    @Test
+    void wcsmapsWithDifferentParameterCountsDoNotMerge() {
+        WcsMap cleared = wcs(2, WcsMap.AST__AZP, 1, 2);
+        cleared.set("PV2_1=0.5");
+        cleared.clear("PV2_1");
+        WcsMap plain = wcs(2, WcsMap.AST__AZP, 1, 2);
+        BiPredicate<WcsMap, WcsMap> cancels = (a, b) -> {
+            WcsMap inv = (WcsMap) b.copy();
+            inv.invert();
+            return new CmpMap(a, inv, true).simplify() instanceof UnitMap;
+        };
+        assertFalse(cancels.test(cleared, plain));
+        assertFalse(cancels.test(plain, cleared));
+        WcsMap loaded = (WcsMap) ChannelText.read(ChannelText.dump(cleared));
+        assertTrue(cancels.test(loaded, plain));
     }
 }

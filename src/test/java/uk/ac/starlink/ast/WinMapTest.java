@@ -422,4 +422,23 @@ class WinMapTest {
         assertTrue(dump.contains("Sft1 = <bad>") && dump.contains("Scl1 = <bad>"), dump);
         assertEquals(BAD, simplified.tran1(1, new double[] {0.0013}, true)[0]);
     }
+
+    /**
+     * An inverted WinMap whose scale is so small (1e-320) that its inverse scale overflows, before a
+     * ZoomMap, simplifies without error. C gives a ShiftMap with a NaN shift; Java, as Rust,
+     * treats a term that is not finite as bad, and keeps a WinMap of bad terms, which transforms
+     * as C's result does, giving bad values in both directions. Translation of Rust {@code
+     * winmap_with_a_subnormal_scale_beside_a_zoommap_simplifies}.
+     */
+    @Test
+    void winmapWithASubnormalScaleBesideAZoommapSimplifies() {
+        WinMap w = new WinMap(1, new double[] {0.0}, new double[] {1.0}, new double[] {0.0}, new double[] {1e-320});
+        w.invert();
+        Mapping simp = new CmpMap(w, new ZoomMap(1, 3.0), true).simplify();
+        assertInstanceOf(WinMap.class, simp);
+        for (boolean forward : new boolean[] {true, false}) {
+            assertArrayEquals(
+                    new double[] {BAD, BAD}, simp.tran1(2, new double[] {0.5, 2.0}, forward), "forward " + forward);
+        }
+    }
 }

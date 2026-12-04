@@ -158,14 +158,14 @@ public class SplineMap extends Mapping {
      * {@code CV<i>} (each {@link #AST__BAD} if absent), then InvNiter, OutUnit and InvTol, each
      * re-applied through its setter when set.
      *
-     * <p>The pinned C stores what it reads without checking it, and then transforms beyond its
-     * arrays for orders or numbers of coefficients its constructor refuses, for knots that
-     * decrease, and for numbers of inputs or outputs other than 2. The loader refuses each, with
-     * the checks and messages of the PR that hardens C (Starlink/ast #104).
+     * <p>The transformation indexes the knots and coefficients by the orders and numbers of
+     * coefficients, relies on knots that do not decrease, and reads two inputs and writes two
+     * outputs, so the loader refuses anything else, with C's checks and messages.
      *
      * @throws AstException with status {@code AST__LDERR} if the SplineMap does not have two inputs
-     *     and two outputs, or {@code AST__ATTIN} if its orders, numbers of coefficients or knots are
-     *     ones the constructor refuses
+     *     and two outputs or has more coefficients than a dump can name ({@link
+     *     NativeNode#MXLOADEL}), or {@code AST__ATTIN} if its orders, numbers of coefficients or
+     *     knots are ones the constructor refuses
      */
     // C's astGetNin and astGetNout of the Mapping as loaded, which SplineMap does not override.
     @SuppressWarnings("PMD.ConstructorCallsOverridableMethod")
@@ -183,6 +183,12 @@ public class SplineMap extends Mapping {
         nx = part.readInt("NX", 0);
         ny = part.readInt("NY", 0);
         checkSizes("astLoadSplineMap", kx, ky, nx, ny);
+        // The coefficients are named CU1 onward, so no dump can supply more than MXLOADEL of them.
+        // A limit C does not have.
+        if ((long) nx * ny > NativeNode.MXLOADEL) {
+            throw NativeNode.tooManyValues(
+                    "astLoadSplineMap", node.className, "The spline read has " + nx + " by " + ny + " coefficients");
+        }
         tx = readValues(part, "TX", nx + kx);
         ty = readValues(part, "TY", ny + ky);
         cu = readValues(part, "CU", nx * ny);
@@ -213,9 +219,10 @@ public class SplineMap extends Mapping {
     }
 
     /**
-     * C's checks of the orders and numbers of coefficients, those of {@code astInitSplineMap}, with
-     * the check that the numbers of knots and coefficients can be represented by an {@code int}
-     * that the PR hardening C (Starlink/ast #104) adds; {@code method} begins each message.
+     * C's checks of the orders and numbers of coefficients ({@code CheckSizes}, splinemap.c), which
+     * the constructor and the loader make: the orders, the numbers of coefficients against the
+     * orders, and that the numbers of knots and coefficients can be represented by an {@code int};
+     * {@code method} begins each message.
      */
     private static void checkSizes(String method, int kx, int ky, int nx, int ny) {
         if (kx < 1 || kx > MAX_K) {
@@ -951,8 +958,8 @@ public class SplineMap extends Mapping {
     // ------------------------------------------------------------------
 
     /**
-     * C's {@code Db2val} (splinemap.c, from CMLIB's {@code DB2VAL}), as the PR that hardens C
-     * (Starlink/ast #104) has it: the value at {@code (xval, yval)} of the spline of the
+     * C's {@code Db2val} (splinemap.c, from CMLIB's {@code DB2VAL}): the value at {@code (xval,
+     * yval)} of the spline of the
      * SplineMap's knots and orders with coefficients {@code bcoef}, or its {@code idx}-th partial
      * derivative with respect to x and {@code idy}-th with respect to y.
      *
@@ -962,11 +969,7 @@ public class SplineMap extends Mapping {
      * the result is {@code def}. On the upper limit in y, found among the knots up to {@code
      * ty[ny]}, the knot interval is the last one of non-zero width, and the result is bad if there
      * is none; a column of coefficients whose value along x is bad (a bad coefficient, or a range
-     * covered along x of zero width) makes the result bad. The pinned C tests only the box of the
-     * knots: beyond the range covered along x it combines the bad values {@code Dbvalu} gives
-     * arithmetically, which may or may not give {@link #AST__BAD}; along y, and for a NaN, it reads
-     * beyond its arrays; and it searches all the knots along y, giving bad on the upper limit of a
-     * spline with a single knot interval along y.
+     * covered along x of zero width) makes the result bad.
      *
      * @param work at least {@code 4 * MAX_K} elements of work space (C's {@code work}, of which C
      *     uses {@code 3*max(kx,ky) + ky})
@@ -1014,12 +1017,11 @@ public class SplineMap extends Mapping {
      * derivative. The spline is defined from {@code t[toff + k - 1]} to {@code t[toff + n]}, and
      * the result is bad elsewhere; on the upper limit the knot interval is the last one of
      * non-zero width (C's change to CMLIB), and the result is bad if there is none, when the range
-     * covered has zero width, as the PR that hardens C (Starlink/ast #104) has it; the pinned C
-     * then evaluates the first knot interval, of zero width. A derivative of order {@code k} or
-     * more is zero.
+     * covered has zero width, as CMLIB's {@code DBVALU} gives it. A derivative of order {@code k}
+     * or more is zero.
      *
-     * <p>{@code x} must not be NaN: C then reads before the start of the arrays, and {@link
-     * #db2val} gives the default value for a NaN before calling this.
+     * <p>{@code x} must not be NaN: {@link #db2val} gives the default value for a NaN before calling
+     * this.
      *
      * @param inbv the knot interval at which to start the search (C's {@code inbv}), 0 the first
      *     time
@@ -1065,7 +1067,7 @@ public class SplineMap extends Mapping {
             }
             // Step back to the last knot interval of non-zero width; if the first interval is
             // reached and it too has zero width, the range covered has zero width and there is no
-            // left limiting value (the hardening PR's step-back).
+            // left limiting value.
             do {
                 if (i == k - 1) {
                     return AST__BAD;

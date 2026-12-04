@@ -1,13 +1,14 @@
 # Open bugs in the C library
 
 Bugs in the C AST library (`reference/starlink-ast`) found while porting it to Java, each a candidate for an upstream fix.
-Line numbers are those of the pinned C, `3d3f255f`, and of `1d0714fb`, the tip of the upstream pull request that hardens the library (Starlink/ast PR #104); every bug here is still present at both.
+Line numbers are those of `3d3f255f`, the previous pin, and of `1d0714fb`, the tip of the upstream pull request that hardens the library (Starlink/ast PR #104).
+Every reproducer here was rerun against the sanitiser build of the pin, `51123135`: each bug is still present there, except where an entry says the pin fixes it.
 Bugs that PR #104 fixes are not listed.
 
 Each entry gives the C location, what happens, the consequence for a caller, what Java does, and a reproducer in [`c-library-bugs/`](c-library-bugs/), whose [`README.md`](c-library-bugs/README.md) says how to build and run them.
 Where the Rust port's `docs/issues/c-library-quirks.md` already records the same bug, the entry says so.
 To add an entry, give the same five things, with line numbers at the pin and at the newest upstream commit checked.
-An entry is removed when an upstream commit fixes the bug; the commit that removes it names the fixing commit, and the Java behaviour the entry describes is then checked against the fixed C.
+When an upstream commit in the pin fixes a bug, its entry says so and names the commit, and keeps its text while Java still behaves as the C before the fix; the entry is removed when Java follows the fixed C, and the commit that removes it names the fixing commit.
 
 ## Contents
 
@@ -16,17 +17,36 @@ An entry is removed when an upstream commit fixes the bug; the commit that remov
 - [Rebinning `int` data overflows `int` addition](#rebinning-int-data-overflows-int-addition)
 - [Nearest-neighbour rebinning of `int` data converts out-of-range doubles to `int`](#nearest-neighbour-rebinning-of-int-data-converts-out-of-range-doubles-to-int)
 - [The grid of a Region with more base Frame axes than current Frame axes fails](#the-grid-of-a-region-with-more-base-frame-axes-than-current-frame-axes-fails)
-- [A sky Polygon counts a crossing at a vertex twice](#a-sky-polygon-counts-a-crossing-at-a-vertex-twice)
+- [The overlap of a PointList and a PointList holding some of its points fails](#the-overlap-of-a-pointlist-and-a-pointlist-holding-some-of-its-points-fails)
+- [A Polygon with vertices near 1e308 contains positions outside it](#a-polygon-with-vertices-near-1e308-contains-positions-outside-it)
+- [The boundary mesh of a Polygon with a vertex at infinity converts NaN to `int`](#the-boundary-mesh-of-a-polygon-with-a-vertex-at-infinity-converts-nan-to-int)
+- [A Channel writes an infinite value that it refuses to read](#a-channel-writes-an-infinite-value-that-it-refuses-to-read)
+- [The overlap of a Region with no boundary mesh and a Region about the origin recurses without end](#the-overlap-of-a-region-with-no-boundary-mesh-and-a-region-about-the-origin-recurses-without-end)
+- [The grid of a PointList grows to about the cube of its MeshSize](#the-grid-of-a-pointlist-grows-to-about-the-cube-of-its-meshsize)
 - [Two equal 1-D SelectorMaps in series simplify to a UnitMap](#two-equal-1-d-selectormaps-in-series-simplify-to-a-unitmap)
 - [Reading a `-TAB` header whose table is missing annuls a UnitMap twice](#reading-a--tab-header-whose-table-is-missing-annuls-a-unitmap-twice)
 - [SwitchMap converts selector values outside the `int` range to `int`](#switchmap-converts-selector-values-outside-the-int-range-to-int)
 - [A UnitNormMap with a bad centre writes outside its output](#a-unitnormmap-with-a-bad-centre-writes-outside-its-output)
-- [An XphMap accepts positions up to a facet left of or below its grid](#an-xphmap-accepts-positions-up-to-a-facet-left-of-or-below-its-grid)
 - [A ChebyMap cancels with a PolyMap of the same coefficients](#a-chebymap-cancels-with-a-polymap-of-the-same-coefficients)
 - [`astChebyDomain` of an inverted ChebyMap with different numbers of inputs and outputs](#astchebydomain-of-an-inverted-chebymap-with-different-numbers-of-inputs-and-outputs)
 - [A ChebyMap is written as SIP coefficients of powers](#a-chebymap-is-written-as-sip-coefficients-of-powers)
 - [Simplifying a CmpMap changes the Invert attribute of a component it holds](#simplifying-a-cmpmap-changes-the-invert-attribute-of-a-component-it-holds)
 - [Comparing two CmpMaps that share a component gives a wrong answer and changes the component](#comparing-two-cmpmaps-that-share-a-component-gives-a-wrong-answer-and-changes-the-component)
+- [An IsA or End item whose value is an Object crashes the reader](#an-isa-or-end-item-whose-value-is-an-object-crashes-the-reader)
+- [A FitsDigits of `INT_MIN` overflows `int`](#a-fitsdigits-of-int_min-overflows-int)
+- [A Top, Bottom or Direction that is not a number set on a SpecFrame or TimeFrame recurses without end](#a-top-bottom-or-direction-that-is-not-a-number-set-on-a-specframe-or-timeframe-recurses-without-end)
+- [Writing a FITS header takes about eight times as long for each axis WCSAXES adds](#writing-a-fits-header-takes-about-eight-times-as-long-for-each-axis-wcsaxes-adds)
+- [A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours](#a-polymaps-niterinverse-has-no-upper-limit-so-a-dump-can-make-its-inverse-run-for-hours)
+- [Writing a FITS header with a spectral axis takes minutes for some tens of WCS axes](#writing-a-fits-header-with-a-spectral-axis-takes-minutes-for-some-tens-of-wcs-axes)
+- [The last index of one CD keyword sets the size of the CD matrix a FITS read translates](#the-last-index-of-one-cd-keyword-sets-the-size-of-the-cd-matrix-a-fits-read-translates)
+- [A Begin item whose value is an Object crashes the reader](#a-begin-item-whose-value-is-an-object-crashes-the-reader)
+- [A WcsMap with no projection whose latitude axis lies outside it reads past its parameters](#a-wcsmap-with-no-projection-whose-latitude-axis-lies-outside-it-reads-past-its-parameters)
+- [A QV card with a string value crashes `SpecTrans`](#a-qv-card-with-a-string-value-crashes-spectrans)
+- [A FrameSet whose nodes form a long chain overflows the stack](#a-frameset-whose-nodes-form-a-long-chain-overflows-the-stack)
+- [A dump of a few kilobytes of large LutMaps needs gigabytes of memory](#a-dump-of-a-few-kilobytes-of-large-lutmaps-needs-gigabytes-of-memory)
+- [An Ellipse whose primary axis has a length that is not a number reads uninitialised values](#an-ellipse-whose-primary-axis-has-a-length-that-is-not-a-number-reads-uninitialised-values)
+- [A Region with a coordinate at infinity reaches `AST__INTER`](#a-region-with-a-coordinate-at-infinity-reaches-ast__inter)
+- [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
 ## Open
@@ -84,16 +104,68 @@ An entry is removed when an upstream commit fixes the bug; the commit that remov
 - Rust: not in its quirks file.
 - Reproducer: `pointlist_mapped_grid`: `grid points 0 status 233933522` after the error at `1d0714fb`; a heap-buffer-overflow in `RegBaseBox pointlist.c:1645` at `3d3f255f`.
 
-### A sky Polygon counts a crossing at a vertex twice
+### The overlap of a PointList and a PointList holding some of its points fails
 
-- C location: `skyframe.c` `LineIncludes` (5761; 5840), whose test `t3 < -1.0E-10` is at 5833 (5912), with `polygon.c` `Transform` (6240; 6292).
-- What happens: `Transform` counts the edges crossed by the line from the Polygon's point inside to the point tested, each edge including its start and not its end.
-  `LineIncludes` takes a point up to 1e-10 radians behind the start of a line to be on it, so a crossing that rounding puts just before a vertex is on both edges there and is counted twice.
-- Consequence: a point can be found on the wrong side of a sky Polygon.
-  For a triangle round the north pole with its vertices at one latitude, the line from the point inside to the south pole passes through a vertex, and the pinned library (built with `-ffp-contract=off`) finds the south pole inside the triangle, so `astGetRegionBounds` gives -pi/2 as its lower latitude; the same C compiled with floating-point contraction allowed rounds the other way.
-- Java: as C, by the same arithmetic (`SkyFrame.lineIncludes`, `Polygon`); `docs/rust-c-differences.md`, "A line from a sky Polygon's point inside that passes through a vertex", where `FrameLineTest` pins the tolerance itself.
-- Rust: as C; not in its quirks file.
-- Reproducer: `sky_polygon_vertex`: `north 1 south 1` with the pinned library, `north 1 south 0` with the sanitiser builds of `3d3f255f` and `1d0714fb`.
+- C location: `region.c` `OverlapX` (7165 at `51123135`), which at 7433 passes the mask `astRegPins` gives to `GetSubMesh` (3808), whose `astPointSet` at 3881 is asked for no points; `pointlist.c` `RegPins` (1902).
+- What happens: `OverlapX` meshes the second PointList (its points), finds with `astRegPins` which of them are on the boundary of the first, and makes a PointSet of those that are not.
+  Since `59aaa1be` `RegPins` checks every point of the first PointList against the points given, so when every point of the second is a point of the first, but not the other way round, `RegPins` finds the boundaries different while its mask marks every mesh point as on the boundary, and `GetSubMesh` asks for a PointSet of no points: `astOverlap` fails with AST__NPTIN, "astInitPointSet(PointSet): Number of points (0) is not valid."
+  Before `59aaa1be`, `RegPins` checked only as many points of the first PointList as it was given, and found the PointList (1, 2), (3, 4) the same as the PointList (1, 2).
+- Consequence: the overlap of two PointLists, one of which holds some of the other's points and nothing else, cannot be found.
+- Java: as C (`RegionOverlap.subMesh`); `PointListTest.overlapsMatchC`, probe case `pointlist_subset` of `src/test/resources/probes/region_null_interval_pointlist_probe.c`; `docs/rust-c-differences.md`, "The overlap of a PointList and a PointList holding some of its points".
+- Rust: makes an empty PointSet and goes on; not in its quirks file.
+- Reproducer: `pointlist_subset_overlap`: the error, then `overlap 0 status 233933586`.
+
+### A Polygon with vertices near 1e308 contains positions outside it
+
+- C location: `polygon.c` `Cache` (597 at `51123135`), which takes the point inside the Polygon from `Polywidth` (4087), whose start, half way along an edge (4159), is not a number when the edge's length is infinite; `frame.c` `LineDef` (6878) tests its points only for `AST__BAD`; `polygon.c` `Transform` draws its lines from that point (6445).
+- What happens: the length of an edge of the Polygon (0, 0), (1e308, 0), (0, 1e308) overflows to infinity, so the middle of that edge, and with it the point `Cache` keeps as inside the Polygon, is NaN.
+  `LineDef` makes the line from that point to each point tested, which crosses no edge, so every point is taken to be inside.
+- Consequence: such a Polygon contains every position: (1, 2), (50, 50), (0, 0), (-1, -1) and (0.1, 0.1) are all kept, though (-1, -1) is outside the triangle.
+- Java: as C: its Frame geometry, as C's and Rust's since `0573fd06`, tests a coordinate only for `AST__BAD`, so it draws its lines from the point inside and keeps every position (`RegionHardeningCTest.polygons`); `docs/rust-c-differences.md`, "A Polygon with vertices near 1e308".
+- Rust: its quirks file records it ("A Polygon with vertices near 1e308 contains positions outside it"), and the port mirrors it.
+- Reproducer: `polygon_far_vertices`: `kept 1 1 1 1 1 status 0`.
+
+### The boundary mesh of a Polygon with a vertex at infinity converts NaN to `int`
+
+- C location: `polygon.c` `RegBaseMesh` (4384 at `51123135`, the newest upstream commit checked), which shares MeshSize among the edges in proportion to their lengths: the points per unit length, `mp`, are MeshSize over the total length (4501), and each edge has `1 + (int)( lens[ iv ]*mp )` points (4506, 4536, 4571).
+- What happens: `astInitPolygon` accepts a vertex at infinity, as it refuses only `AST__BAD`; for the Polygon (0, 0), (inf, 0), (0, 1) two edges have an infinite length, so the total is infinite, `mp` is 0, and `inf*0` is a NaN, which is converted to `int`, which is undefined (UBSan: `polygon.c:4506:55: runtime error: nan is outside the range of representable values of type 'int'`, and again at 4536).
+- Consequence: the number of mesh points depends on the platform: on AArch64 the conversion gives 0, so each edge has one point and the mesh is the three vertices; on x86-64 it gives `INT_MIN` (inferred, not run), which makes the count of points negative.
+- Java: `(int)` of a NaN is 0 in Java, so the mesh is the vertices, C's on AArch64, on every platform (`Polygon.regBaseMesh`; `PolygonTest.infiniteVertexMatchesC`); `docs/rust-c-differences.md`, "Bad and non-finite vertices of a Polygon".
+- Rust: `as usize` of a NaN is 0 (`polygon.rs` `region_base_mesh`), the same mesh; its quirks file records the Polygon ("A Polygon with a vertex at infinity leaves out positions inside it") but not the conversion.
+- Reproducer: `polygon_infinite_vertex`: `mesh 3 points status 0`, after the UBSan reports above against the sanitiser build.
+
+### A Channel writes an infinite value that it refuses to read
+
+- C location: `channel.c` `WriteDouble` (4451 at `51123135`), which writes any value with `%.*g` (4575), and `ReadDouble` (2977), which refuses a value that is not finite (`astISFINITE`, 3072).
+- What happens: an Object holding an infinite value, such as the Polygon (0, 0), (inf, 0), (0, 1), is written with the value `inf`; reading the dump back fails with AST__BADIN, "astRead(Channel): Illegal double precision floating point value "inf" read for "x3"", then "Failed to read the "points" Object value." and "Error while reading a Polygon from a Channel.".
+- Consequence: a dump of such an Object, written without error, cannot be read back.
+- Java: as C: the writer writes `inf` and the reader refuses it with C's messages (`PolygonTest.infiniteVertexMatchesC`, the `_dump` and `_reload` cases).
+- Rust: not checked; its quirks file does not record it.
+- Reproducer: `polygon_infinite_vertex dump`: `written: with inf` and `read back: nothing status 233933202`, after C's error report.
+
+### The overlap of a Region with no boundary mesh and a Region about the origin recurses without end
+
+- C location: `region.c` `OverlapX` (7165 at `51123135`, the newest upstream commit checked), which, when no boundary mesh of the first Region can be made (`astRegBaseMesh`, 7487), asks `astBndBaseMesh` (7522) for the part of its boundary inside a box of twice the bounds of the second Region's mesh; `BndBaseMesh` (1758), which tests the Region against that box with `astOverlap` (1850).
+- What happens: since `93432265` `BndBaseMesh` refuses a Region that neither it nor its negation bounds, but a bounded Region can still have no boundary mesh: a Polygon of one vertex, or of coincident vertices, whose `RegBaseMesh` reports "The boundary of the supplied Polygon has an undefined length".
+  `astOverlap` of such a Region and the box goes to `OverlapX` again, which finds no mesh of the Region again and asks `BndBaseMesh` again, for a box of twice the bounds of the first box's mesh, and so on.
+  A visit can succeed only through the boundary mesh of the AND of the Region and the box, which needs the Region's own mesh, so each visit ends by failing: when the bounds grow they become infinite after about 1000 visits, and the overlap fails with "The current implementation of astOverlap cannot determine the overlap between the supplied Regions"; when every bound is zero, a box about the origin, they never grow, and the recursion has no end.
+- Consequence: `astOverlap` of a Polygon of one vertex and a PointList holding only the origin (or a Region whose mesh points are all at the origin) overflows the stack; with any other second Region it fails as above, after recursing more than 1000 deep (6134 frames of the unoptimised build for a Circle of radius 1 about the vertex).
+- Java: refuses the second visit to `BndBaseMesh` for the same Region, so the first visit fails at once and `astOverlap` reports C's error (`RegionOverlap.bndBaseMesh`, `Region.isInBndBaseMesh`; `PolygonTest.overlapAskingForABoxThatCannotGrowEnds`, and `PolygonTest.coincidentVerticesMatchC` for C's error); `docs/rust-c-differences.md`, "A second visit to `BndBaseMesh` for the same Region".
+- Rust: recurses as C does: the overlap of a Polygon of one vertex and a PointList of the origin overflows the stack of the main thread; not in its quirks file.
+- Reproducer: `polygon_box_overlap`: against the build with the default flags, a SIGSEGV (exit status 139) after 0.7 s, with a peak of 400 MB; against the sanitiser build, AddressSanitizer reports a stack-overflow, the stack repeating `BndBaseMesh` at `region.c:1850`, `Overlap` at `region.c:7162` and `OverlapX` at `region.c:7522`.
+  `polygon_box_overlap circle` gives the error, then `overlap 0 status 233933410`, in 0.05 s.
+
+### The grid of a PointList grows to about the cube of its MeshSize
+
+- C location: `region.c` `RegBaseGrid` (8147 at `51123135`, the newest upstream commit checked), which grids the Region's bounding box with a Box (`astRegBaseGrid`, 8248), transforms the whole grid with the Region (`astBTransform`, 8254), copies the points inside into a PointSet as large as the grid (8263), and, unless the count is within 5% of MeshSize, scales the Box's MeshSize by MeshSize over the count, `np *= (double)meshsize/(double)ipr` (8310), up to three grids; `prism.c` `RegBaseMesh` (2085), which asks for a grid of each component (`astRegGrid`, 2243), of a quarter of the Prism's MeshSize for a component of two axes extruded along one (2215).
+- What happens: a PointList holds only the grid points that fall on its points, so the count stays at a few points whatever the size of the grid, and the grid grows twice by MeshSize over that count, to about MeshSize³/4 points for a PointList of two points on the corners of its bounding box.
+  For the Prism of the PointList (1, 1), (2, 2) and the Interval 0 to 1, whose default MeshSize is 2000, the PointList's grid is 31 million points; at a MeshSize of 2500 it is 61 million, at 3000 105 million.
+  At a MeshSize of 10000 the third size, 3.9e9, is beyond the range of `int`, and converting it is undefined (UBSan: `region.c:8310:19: runtime error: 3.90625e+09 is outside the range of representable values of type 'int'`); on AArch64 it becomes `INT_MAX`, whose grid C then tries to allocate (34 GB for its first array).
+- Consequence: the boundary mesh of such a Prism (its mesh, or an overlap that meshes it) needs memory and time in proportion to the cube of a MeshSize a caller or a dump can set: with the default flags C peaks at 2.0 GB in 1.5 s for a MeshSize of 2000, 3.9 GB in 3.0 s for 2500, and 6.8 GB in 5.3 s for 3000, and at 10000 it asks for more memory than there is.
+- Java: grows the grid as C does, with the conversion saturating at `Integer.MAX_VALUE` as Rust's does, but transforms the grid a block of points at a time, each block with the PointList as it was when the grid began, as C's single transformation sees it, and keeps only the points inside (`Region.regBaseGrid`), so that it holds the grid itself but no copy of it; with the parallel collector the Prism's mesh fits a heap of 768 MB at a MeshSize of 2000 (`PrismTest.pointListPrismMatchesC`; 640 MB is too little), 1.5 GB at 2500 (1.25 GB is too little), and 3 GB at 3000 (2 GB is too little), and at 10000 fails with `OutOfMemoryError` at once in a heap of any size tried, up to 8 GB, instead of an `AstException`.
+- Rust: the same growth (`data.rs` `region_base_grid`, whose `as i32` saturates), keeping only the points inside: built for release it peaks at 1.6 GB in 1.6 s for a MeshSize of 2000, 3.1 GB in 3.1 s for 2500, and 5.3 GB in 5.5 s for 3000 (10000 not run); not in its quirks file.
+- Reproducer: `pointlist_grid_growth`, with the MeshSize as its argument (2000 if none): `MeshSize 2000 mesh 68 points status 0`; the times and peaks above come from the build with the default flags, under `/usr/bin/time -l`.
+  `pointlist_grid_growth 10000` against the sanitiser build, with `ASAN_OPTIONS=allocator_may_return_null=1,max_allocation_size_mb=4096` so that the allocation fails rather than the machine running out of memory, gives the UBSan report above and then `Failed to allocate 34358329600 bytes of memory.` and `MeshSize 10000 mesh 0 points status 233933562`.
 
 ### Two equal 1-D SelectorMaps in series simplify to a UnitMap
 
@@ -137,17 +209,6 @@ An entry is removed when an upstream commit fixes the bug; the commit that remov
 - Rust: its `docs/audits/mapping-c-parity.md` notes "C's bad-center branch indexes `ptr_out[point][coord]`, a C defect", not its quirks file; the Rust port makes every output bad.
 - Reproducer: `unitnormmap_bad_centre` (a 1-D UnitNormMap with a bad centre transforming three points): `AddressSanitizer: heap-buffer-overflow ... READ of size 8 ... in Transform unitnormmap.c:1017`.
 
-### An XphMap accepts positions up to a facet left of or below its grid
-
-- C location: `xphmap.c` `Transform`, whose facet indices `fx = ix/nppf` and `fy = iy/nppf` are at 759, 808, 1032, 1081, 1134 and 1191 (`fx = trunc( ix/nppf )` at 783, 832, 1056, 1105, 1158 and 1215 at `1d0714fb`), in the HPX12 and HPX0 forward transformations and every inverse transformation.
-- What happens: the zero-based cell indices `ix = ceil( x - 1.5 )` and `iy = ceil( y - 1.5 )` are divided by the facet size `nppf` rounding towards zero, so a cell index from `-(nppf - 1)` to -1, which is outside the grid, gives facet index 0 and passes the test that the facet indices are those of the HPX layout; the position is then accepted wherever the sum of its cell indices is in the used part of the layout.
-  At `1d0714fb` the indices are doubles but are still rounded towards zero with `trunc`, and a comment there says this is relied on: the Moc class can place a sky position on the lower edge of an HPX12 grid marginally outside it by rounding errors.
-- Consequence: a position up to `nppf - 1` cells left of or below the grid is transformed as if it were on the grid rather than made bad: at order 1, (0, 4) is copied by an HPX12 XphMap and moved to (4, 8) by an HPX0 one, and at order 2 (-2, 8.5), three cells left of the grid, is copied (oracle `src/test/resources/oracle/xphmap.json`, from the Rust repository's `xphmap_probe.c`, holds the order 1 values).
-  A position on the other sides of the grid, or a full facet or more outside it, is bad, so the accepted margin depends on the order and on which side of the grid the position lies.
-- Java: as C (`XphMap.hpxCellSum`, `XphMapTest.positionsUpToAFacetOffTheGridAreAccepted`).
-- Rust: as C (`xphmap.rs`, `hpx_cell`, integer division of `i64`); not in its quirks file.
-- Reproducer: `xphmap_off_grid` (order 1 HPX12 and HPX0 forward at (0, 4); order 2 HPX12 forward at (-2, 8.5) and at (-3, 8.5), one cell further out, which is bad): `order 1 HPX12 forward 0 4 -> 0 4`, `order 1 HPX0 forward 0 4 -> 4 8`, `order 2 HPX12 forward -2 8.5 -> -2 8.5`.
-
 ### A ChebyMap cancels with a PolyMap of the same coefficients
 
 - C location: `chebymap.c` `Equal` (413; 413), which calls PolyMap's `Equal` at 468 (468) and compares the bounding boxes only `if( astIsAChebyMap( that ) )` at 478 (478); `polymap.c` `Equal` (638; 658), which accepts any `that` for which `astIsAPolyMap` holds at 699 (719); and `polymap.c` `MapMerge` (3449; 3476), which takes every neighbour that is a PolyMap at 3953 (3980) and cancels it with the nominated one when `astEqual` holds at 3973 (4000).
@@ -181,12 +242,12 @@ An entry is removed when an upstream commit fixes the bug; the commit that remov
 
 - C location: `splinemap.c` `MapMerge` (1620; 1786), which sets the nominated SplineMap's Invert attribute to the value the merge list applies it with at 1783 (1949), annuls its pointer when the SplineMap cancels with its neighbour at 1829 (1995), and sets the attribute back only when it did not, at 1851 (2017); `dssmap.c` `MapMerge` (845; 863), which does the same to the WinMap it absorbs: it sets the WinMap's attribute at 1021 (1039), annuls its pointer when the two merge at 1110 (1130), and sets the attribute back only when they did not, at 1138 (1158).
   The list is built by `cmpmap.c` `MapList` (1208; 1239) from the clones of the components that `mapping.c` `MapList` (7541; 7662) gives, so the Mapping in it is the CmpMap's own.
-  `polymap.c` `MapMerge` (3449) did the same to a PolyMap cancelled with its inverse, annulling it at 3984 before setting it back at 4006; `1d0714fb` sets it back first (4013), so that case is fixed there.
+  Both cases are still present at `51123135`: `merge_invert` gives the output below.
 - What happens: the merge list of an inverted CmpMap applies each component with the opposite of its own Invert value; when such a SplineMap cancels with its inverse, or such a WinMap is absorbed into a DssMap, the component is left with the list's value.
   Each Invert attribute that is set back is set back with `astSetInvert`, so one that was unset is left set to the value it had.
 - Consequence: simplifying the inverse of a series CmpMap of a SplineMap and the inverse of an equal SplineMap b gives a UnitMap, as it should, but leaves b, which the caller may hold and use elsewhere, with Invert 0 where it was 1, so that it then transforms in the other direction; simplifying the inverse of a series CmpMap of an inverted DssMap and an inverted WinMap w does the same to w.
   The CmpMap itself is unaffected, since it applies each component with the Invert value it recorded.
-- Java: sets each Invert attribute back as it was, set or unset, whether or not the Mappings merge, so a Mapping the caller holds is unchanged (`Mapping.cancelWithOppositeNeighbour`, used by `SplineMap.mapMerge` and `PolyMap.mapMerge`, and `DssMap.mapMerge`; `SplineMapProbeTest.simplifyingAnInvertedCmpMapLeavesTheSplineMapsAsTheyWere`, `DssMapTest.aMergeLeavesTheWinmapAsItWas`, `PolyMapTest.simplifyingLeavesThePolymapsAsTheyWere`); the simplified Mapping is C's; `docs/rust-c-differences.md`, "SplineMap merges change Invert attributes", "A DssMap merge leaves the WinMap's Invert attribute changed" and "Cancelling a PolyMap with its inverse".
+- Java: sets each Invert attribute back as it was, set or unset, whether or not the Mappings merge, so a Mapping the caller holds is unchanged (`Mapping.cancelWithOppositeNeighbour`, used by `SplineMap.mapMerge`, and `DssMap.mapMerge`; `SplineMapProbeTest.simplifyingAnInvertedCmpMapLeavesTheSplineMapsAsTheyWere`, `DssMapTest.aMergeLeavesTheWinmapAsItWas`); the simplified Mapping is C's; `docs/rust-c-differences.md`, "SplineMap merges change Invert attributes" and "A DssMap merge leaves the WinMap's Invert attribute changed".
 - Rust: compares or reads the Mappings in the list's orientations without changing them; not in its quirks file.
 - Reproducer: `merge_invert`: `before: b Invert 1, b forward (0.5, 0.6) -> (0.25, 0.2)`, `simplified class UnitMap`, `after: b Invert 0, b forward (0.5, 0.6) -> (1, 1.8)`, then `before: w Invert 1, w forward (1, 1) -> (0.75, 0.75)`, `simplified class DssMap`, `after: w Invert 0, w forward (1, 1) -> (1.5, 1.5)`.
 
@@ -201,6 +262,191 @@ An entry is removed when an upstream commit fixes the bug; the commit that remov
 - Java: as C, in both effects (`CmpMap.equalTo`, `AstObject.equals`); `brad.simp` records C's changed attribute; `docs/rust-c-differences.md`, "A CmpMap comparison changes a shared component's Invert attribute".
 - Rust: compares owned copies in their list orientations, so nothing changes; not in its quirks file.
 - Reproducer: `cmpmap_equal_shared`: `before: c1(1) = 2, c2(1) = 0.5, a Invert 0, set 0`, `astEqual(c1, c2) = 1`, `after: a Invert 0, set 1`.
+
+### An IsA or End item whose value is an Object crashes the reader
+
+- C location: `channel.c` `ReadClassData`, the `isa` test at 2848 and its `strcmp( val, class )` at 2850, and the `end` test with its `strcmp( val, object_class[ nest ] )` at 2875 (at `51123135`, the newest upstream commit checked).
+- What happens: a line `IsA =` or `End =` in a dump is an item named `isa` or `end` whose value is an Object, read from the lines that follow, so `GetNextData` gives it no value string.
+  `ReadClassData` tests the name before the value, takes the item for the keyword, and passes the null value to `strcmp`.
+- Consequence: reading such a dump crashes (SEGV in `strcmp`).
+- Java: reads the line as the item it is, as the Rust port does, so the dump fails with AST__BADIN (`NativeStream`; `CorruptInputTest`); `docs/rust-c-differences.md`, "An IsA or End item whose value is an Object".
+- Rust: the same; its `docs/issues/c-library-quirks.md` records the bug as "An IsA or End item written as an Object value crashes the reader", with the inputs `native_read/isa-item-given-an-object` and `end-item-given-an-object` among its regressions.
+- Reproducer: `isa_end_object_item`, and `isa_end_object_item isa`: AddressSanitizer reports a SEGV in `strcmp` called from `ReadClassData` at `channel.c:2875`, and at `channel.c:2850`.
+
+### A FitsDigits of `INT_MIN` overflows `int`
+
+- C location: `fitschan.c` `EncodeFloat` (10209 at `51123135`, the newest upstream commit checked), which takes the number of digits as `-digits` for a negative FitsDigits at 10287, and uses `ldigits - 1` as the precision of a value between -0.001 and -0.0001 at 10307.
+- What happens: the FitsDigits attribute accepts any `int`, and for `INT_MIN` the negation overflows, as does the subtraction after it.
+- Consequence: the card a FitsChan formats depends on how the library was compiled: the unoptimised build cannot encode the real part -5.1E-4 of a complex value (`AST__BDFTS`), and the build with the default flags writes it.
+- Java: takes the size of FitsDigits as a `long`, so `INT_MIN` asks for as many digits as the field holds, and the value is written, as the build with the default flags and the Rust port write it (`FitsFormat.encodeFloatIn`; `FitsChanTest.fitsDigitsOfAnySizeWritesTheCard`).
+- Rust: takes the size without overflow; not in its quirks file.
+- Reproducer: `fitsdigits_int_min`: UBSan reports the negation at `fitschan.c:10287` and the subtraction at `fitschan.c:10307`, then `astFindFits(FitsChan): Cannot encode real part of a complex floating point value [-0.00051,1e+300] into a FITS header card for keyword 'C'.`
+
+### A Top, Bottom or Direction that is not a number set on a SpecFrame or TimeFrame recurses without end
+
+- C location: `specframe.c` `SetAttrib` (3708 at `51123135`, the newest upstream commit checked) and `timeframe.c` `SetAttrib` (4692), which take `Top`, `Bottom`, `Direction` and other axis names without an index by adding `(1)` and calling the Frame class's `SetAttrib`; `frame.c` `SetAttrib` (10712), whose generic axis path, after the Axis object refuses the setting, passes it without its index to the primary Frame of the axis through `astSetAttrib` (`object.c` 6158).
+- What happens: the Frame class's `top(%d)= %lg` arm does not match a value that is not a number, so the setting goes to the Axis, which refuses it, and then to the primary Frame of the axis, which is the SpecFrame itself, whose `SetAttrib` adds `(1)` again.
+- Consequence: `astSet( specframe, "Top=high" )` (or `Bottom`, `Direction`, and the same on a DSBSpecFrame or TimeFrame) calls itself until the stack overflows.
+- Java: stops at the second visit and reports the Axis object's error, "astSet: The attribute setting "top=high" is invalid for a Axis.", as both libraries do for a plain Frame of one axis (`Frame.setOneAxisAttrib`; `AttrStringsOracleTest.anUnreadableAxisValueWithoutAnIndexIsAnError`); `docs/rust-c-differences.md`, "A Top, Bottom or Direction a SpecFrame or TimeFrame cannot read".
+- Rust: the same; its `docs/issues/c-library-quirks.md` records the bug as "`astSet( specframe, "Top=x" )` recurses until the stack overflows".
+- Reproducer: `specframe_top_recursion`, and `specframe_top_recursion time`: AddressSanitizer reports a stack-overflow, the stack repeating `SetAttrib` at `specframe.c:3708` (or `timeframe.c:4692`), `SetAttrib` at `frame.c:10712` and `astSetAttrib_` at `object.c:6158`.
+
+### Writing a FITS header takes about eight times as long for each axis WCSAXES adds
+
+- C location: `fitschan.c` `IsMapLinear` (19964 at `51123135`, the newest upstream commit checked), called from `LogAxis` (21445) and `OtherAxes` (25200) as `Write` describes each axis, through `cmpmap.c` `MapSplit` (3096).
+- What happens: five cards describe a 2-dimensional image with nine WCS axes:
+
+  ```text
+  CTYPE1  = 'OFLN-TAN'           / Offset longitude
+  CTYPE2  = 'OFLT-TAN'           / Offset latitude
+  CRVAL2  =                0.000 / Reference offset lat (deg)
+  CRPIX2  =               50.500 / Reference pixel
+  WCSAXES =                    9
+  ```
+
+  Reading them is immediate, but writing the FrameSet read from them back to a FitsChan with the Encoding that read it (FITS-WCS) splits the pixel-to-WCS CmpMap once for each output `IsMapLinear` tests, and the time grows about eightfold with each axis `WCSAXES` adds: the build of the pin with the default flags takes 0.41 s, 3.1 s, 28 s and 307 s for 7, 8, 9 and 10 axes on macOS AArch64.
+  `WCSAXES` may be as large as 99.
+- Consequence: a header of a few cards makes any program that writes the WCS it reads (a copy, a reprojection) run for minutes or longer.
+- Java: as C, since `FitsIsMapLinear.isMapLinear` and `CmpMap.mapSplit` follow it: 0.27 s, 0.81 s, about 10 s and 168 s for 7, 8, 9 and 10 axes on the same machine, nine axes at the fuzz targets' limit of 10 s, on one side of it or the other from run to run.
+  So the input `fuzz/open/fitschan_read_write/slow-write-of-ten-axes` of `src/test/resources`, which `OpenFindingsTest` holds, is these cards with `WCSAXES = 10`, well over the limit.
+- Rust: the same; its `docs/issues/c-library-quirks.md` records it as "Writing a FITS header takes about eight times as long for each axis WCSAXES adds", with the five cards above among its fuzz targets' open findings (`slow-write-of-nine-axes`).
+- Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/slow-write-of-ten-axes`, run from this directory: `write to a FitsChan 306.528 s` with the build of the pin with the default flags.
+
+### A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours
+
+- C location: `polymap.c` `SetNiterInverse` and `GetNiterInverse` (6481 to 6485 at `51123135`, the newest upstream commit checked), the loader's `astReadInt( channel, "niterinv", ... )` (7752), and `IterInverse` (2501), which takes the attribute as its limit on iterations at 2656.
+- What happens: NiterInverse, the most iterations the iterative inverse of a PolyMap makes for each point, defaults to 4, and any value is accepted, from a setting or from a dump's `NiterInv`.
+  A dump of a FrameSet whose PolyMap has `IterInv = 1` and `NiterInv = 2147483647` makes the inverse transformation iterate each point that does not converge two billion times.
+- Consequence: a dump of a few kilobytes makes any program that uses the inverse of the Mapping it reads stop responding.
+- Java: as C (`PolyMap.iterativeInverse`): the inverse of six points has not finished after 120 s; the dump is the input `fuzz/open/native_read/polymap-niterinverse-of-two-billion` of `src/test/resources`, which `OpenFindingsTest` holds.
+- Rust: the same; its `docs/issues/c-library-quirks.md` records it as "A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours", with the same input among its fuzz targets' open findings.
+- Reproducer: `fuzz_entry native ../../src/test/resources/fuzz/open/native_read/polymap-niterinverse-of-two-billion`, run from this directory: the forward transformation takes 0.000 s, and the inverse has not finished after 150 s.
+
+### Writing a FITS header with a spectral axis takes minutes for some tens of WCS axes
+
+- C location: `fitschan.c` `MakeFitsFrameSet` (21927 at `51123135`, the newest upstream commit checked), which sets the SpecFrame's reference position (RefRA and RefDec, 22341 and 22342), and `SpectralAxes` (31232), which clears the spectral axis's Unit (31501, 31573) and sets its System (31572), each through the FrameSet; `frameset.c` `RestoreIntegrity` (9398), which then converts the old current Frame to the new; `cmpframe.c` `Match` (5254) and `PartMatch` (6825), which match the CmpFrame of the WCS axes against itself.
+- What happens: six cards describe a FrameSet of 40 WCS axes, one of them spectral:
+
+  ```text
+  WCSAXES =                   40
+  CTYPE1  = 'RA---TAN'
+  CTYPE2  = 'DEC--TAN'
+  CTYPE3  = 'VELO-LSD'
+  CD1_1   =                    0
+  CRPIX1  =              180.500
+  ```
+
+  Reading them is immediate, but writing the FrameSet back to a FitsChan with the Encoding that read it changes attributes of the spectral axis through the FrameSet, and each time the conversion that keeps the FrameSet's Mappings consistent matches every part of the CmpFrame of the WCS axes, splitting it into subframes and simplifying their unit Mappings.
+  The build of the pin with the default flags takes 0.56 s, 1.6 s, 4.4 s, 9.9 s and 121 s for 9, 12, 16, 20 and 40 axes on macOS AArch64.
+- Consequence: a header of a few cards makes any program that writes the WCS it reads run for minutes or longer.
+- Java: as C (`FitsFsetToStore.setReferencePosition`, `FitsSpectralAxes.spectralAxes`, `FrameSet.restoreIntegrity`, `CmpFrame.match`), though faster: 1.6 s, 2.8 s, 11 s, 30 s and 46 s for 16, 20, 30, 40 and 45 axes on the same machine; the six cards are the input `fuzz/open/fitschan_read_write/write-of-a-spectral-header-of-40-axes` of `src/test/resources`, which `OpenFindingsTest` holds.
+  The fuzz driver reached it from headers whose `WCSAXES` it set to 99 or whose keyword it gave an axis index such as 30 (`CRPIX30`), and from one whose CDELT of `1e-320` C turns into a NaN, which `IsMapLinear` takes for a linear axis, where this library, as the Rust port, finds a bad value and goes on to the spectral system that is (`docs/rust-c-differences.md`, "Simplifying an inverted WinMap with a subnormal scale").
+- Rust: not in its quirks file; its write follows the same C functions.
+- Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/write-of-a-spectral-header-of-40-axes`, run from this directory: `write to a FitsChan 121.041 s`.
+
+### The last index of one CD keyword sets the size of the CD matrix a FITS read translates
+
+- C location: `fitschan.c` `SpecTrans`, whose translation of a CD matrix (32457 at `51123135`, the newest upstream commit checked) takes its size from `astKeyFields( this, "CD%d_%d", 1, &naxis, lbnd )` and reads and writes every element of a matrix of that size; `KeyFields` (14992) through `Match` (23369), which gives the first `maxfld` integer fields it decodes, and decodes the last field of the template first.
+- What happens: asked for one field of `CD%d_%d`, `KeyFields` gives the largest second index of the CD keywords, not the first, so four cards, the last a commentary card whose keyword is `CD2_300`, make a read translate a CD matrix of 300 by 300 elements, setting a PC keyword for each:
+
+  ```text
+  CTYPE1  = 'RA---TAN'
+  CTYPE2  = 'DEC--TAN'
+  CD1_1   =                    1
+  CD2_300  comment
+  ```
+
+  The build of the pin with the default flags takes 3.9 s, 63 s and 319 s for indices of 100, 200 and 300 on macOS AArch64, before the read fails, the time growing as about the fourth power of the index; a keyword name holds up to 8 characters, so the index may be as large as 99999.
+- Consequence: a header of a few cards makes a read run for minutes or longer.
+- Java: as C (`FitsMatch.matchKeyword`, `FitsCardList.keyFields`, `FitsSpecTrans`): 0.69 s, 12 s and 70 s for indices of 100, 200 and 300 on the same machine; the four cards are the input `fuzz/open/fitschan_read_write/cd-keyword-with-a-last-index-of-300` of `src/test/resources`, which `OpenFindingsTest` holds.
+- Rust: the same, as its translation sizes the matrix by the larger of the two indices (`fitschan/spec_trans.rs`, since `2b973903`); not in its quirks file.
+- Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/cd-keyword-with-a-last-index-of-300`, run from this directory: `read 319.370 s`, and the read fails.
+
+### A Begin item whose value is an Object crashes the reader
+
+- C location: `channel.c` `Read`, which passes the class name of the `Begin` item it reads to `astGetLoader` (2629 at `51123135`, the newest upstream commit checked); `loader.c` `astGetLoader`, which compares it with each class name with `strcmp` (131).
+- What happens: a line `Begin =` reads as an item named `begin` whose value is an Object, so `GetNextData` gives it no class name; `Read` checks only the name, and passes the missing class name to `astGetLoader`.
+- Consequence: reading such a dump crashes (SEGV in `strcmp`).
+- Java: takes the class name to be empty, as the Rust port does, so the read fails with AST__OCLUK, "astGetLoader: Object of unknown class "" cannot be loaded." (`NativeStream.read`; `CorruptInputTest.aBeginItemGivenAnObjectNamesNoClass`); `docs/rust-c-differences.md`, "A Begin item whose value is an Object".
+- Rust: the same (`serial/native_stream.rs`); not in its quirks file.
+- Reproducer: `fuzz_entry native ../../src/test/resources/fuzz/regressions/native_read/begin-item-given-an-object`, run from this directory: AddressSanitizer reports a SEGV in `strcmp` called from `astGetLoader` at `loader.c:131`, from `Read` at `channel.c:2629`.
+
+### A WcsMap with no projection whose latitude axis lies outside it reads past its parameters
+
+- C location: `wcsmap.c` `InitPrjPrm`, which takes the number of parameters of the latitude axis, `(this->np)[ latax ]` (2429 at `51123135`, the newest upstream commit checked), called by `SetPV` (4112) as `astLoadWcsMap` reads a parameter (6284).
+- What happens: a WcsMap with no projection keeps the axes its dump gives without checking them (since `639232d1`), so the dump of a WcsMap of one axis gives it a latitude axis, the second by default, outside it; a parameter read for its first axis, `PV1_3`, makes `InitPrjPrm` read the number of parameters of the latitude axis from beyond the array of numbers.
+- Consequence: the read is undefined: the number read is whatever lies beyond the array, and that many parameters are copied from wherever the pointer beyond the array of parameters points.
+- Java: an axis outside the WcsMap has no parameters, as in the Rust port (`WcsMap.axisPV`; `WcsMapTest.aWcsMapWithNoProjectionAndItsLatitudeAxisOutsideIt`); `docs/rust-c-differences.md`, "Projection parameters of a WcsMap axis outside it".
+- Rust: finds no parameters for such an axis (`get_pv`); not in its quirks file.
+- Reproducer: `fuzz_entry native ../../src/test/resources/fuzz/regressions/native_read/wcsmap-of-a-bad-type-with-one-axis-and-a-parameter`, run from this directory: AddressSanitizer reports a heap-buffer-overflow, a READ of size 4 in `InitPrjPrm` at `wcsmap.c:2429`, from `SetPV` at `wcsmap.c:4112` and `astLoadWcsMap_` at `wcsmap.c:6284`.
+
+### A QV card with a string value crashes `SpecTrans`
+
+- C location: `fitschan.c` `SpecTrans`, which renames each `QVi_m` card `PVi_m` and stores its value with `SetValue( ret, keyname, CardData( this, &size, status ), CardType( this, status ), ... )` (33037 at `51123135`, the newest upstream commit checked); `SetValue` (29183) passes the value to `SetFits`, which for `AST__STRING` takes the pointer it is given as the address of a `char *` (`cval = *( (char **) value)`, 16309).
+- What happens: for a string card `CardData` gives the characters themselves, so `SetFits` reads eight characters of the value as a pointer to the string to store.
+- Consequence: reading such a header crashes; a TAN header with `QV1_1   = 'abcdefghijklmnop'` makes `NewCard` call `strlen` on the address `0x6867666564636261`, and a value shorter than eight characters is read beyond.
+- Java: stores the card's value as it is, as the Rust port does, and reads the header (`FitsSpecTrans`; `FuzzRegressionTest`, input `fitschan_read_write/qv-card-with-a-string-value`).
+- Rust: the same; its `docs/issues/c-library-quirks.md` records the bug as "A QV card with a string value crashes SpecTrans", and suggests passing `&cval` for a string card, as the other `SetValue` calls do.
+- Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/regressions/fitschan_read_write/qv-card-with-a-string-value`, run from this directory: AddressSanitizer reports a SEGV in `strlen` called from `NewCard` at `fitschan.c:24344`, from `InsCard` (19651), `SetFitsS` (16603), `SetFits` (16321), `SetValue` (29183) and `SpecTrans` (33037).
+
+### A FrameSet whose nodes form a long chain overflows the stack
+
+- C location: `frameset.c` `Span` (10316 at `51123135`, the newest upstream commit checked), which finds the path between two nodes by calling itself once for each node on it (10499); `GetMapping` (5342), which joins the Mappings of the path in series one at a time (`astCmpMap`, 5511), so that the Mapping it gives nests one CmpMap for each node; and `cmpmap.c` `Transform` (4066), which transforms a CmpMap by transforming each of its two Mappings (4214 to 4218), and `ManageLock` (1145), which calls itself for each (1231, 1232).
+- What happens: `astLoadFrameSet` takes any number of nodes, each with its `Lnk` and `Map` items, and checks that they form a tree; a dump of two 1-axis Frames whose 50000 nodes form a chain, each derived from the one before by a UnitMap, about 4 MB, loads, and transforming it recurses once for each node, first in `Span` and then in the transformation of the nested CmpMap.
+- Consequence: a dump of a few megabytes crashes a program that transforms it or asks for its Mapping.
+  The build of the pin with the default flags overflows an 8 MB stack at 50000 nodes (not at 40000), and a 1 MB stack at 10000 (not at 5000); a CmpMap of 49999 UnitMaps joined one at a time, as `GetMapping` joins them, overflows an 8 MB stack when it is transformed (not one of 39999).
+- Java: finds the path without recursion, as the Rust port does (`FrameSet.findPath`; `FrameSetChainTest`), and transforms the nested CmpMap as C and Rust do, recursing for each node, so the fuzz target's use of such a FrameSet throws `StackOverflowError`: on a 1 MB stack at 2000 nodes (not at 1000), on a 2 MB stack at 5000 (not at 2000), and on an 8 MB stack at 50000 (not at 10000).
+  No input is in `fuzz/open/` of `src/test/resources`: the one that overflows C's 8 MB stack is 4 MB, and `OpenFindingsTest` holds inputs that are over the time bound, not the depth of the stack.
+- Rust: finds the path by a breadth-first search (`find_path`), and joins its Mappings in series one at a time (`compose_path`), whose transformation recurses (`CmpMap::transform_into`, `series_batches`): its fuzz target, built for release, overflows a 2 MB thread's stack at 1500 nodes (not at 1000) and the 8 MB stack of the main thread at 5000 (not at 3000); not in its quirks file.
+- Reproducer: `frameset_chain` (50000 nodes), against the build with the default flags: `read a FrameSet of 50000 nodes, status 0`, then a SIGSEGV; against the sanitiser build, AddressSanitizer reports a stack-overflow in `Span` at `frameset.c:10466`, called from `Span` at `frameset.c:10499`.
+  `frameset_chain 40000` transforms 5 to 5; `frameset_chain cmpmap 50000` gives `joined 49999 UnitMaps, status 0` and then a SIGSEGV in the transformation (the sanitiser build overflows already while the CmpMap is made, in `ManageLock` at `cmpmap.c:1231`).
+
+### A dump of a few kilobytes of large LutMaps needs gigabytes of memory
+
+- C location: `lutmap.c` `astLoadLutMap`, which reads `Nlut` (2598 at `51123135`, the newest upstream commit checked), allocates that many elements (2629), and reads each one by name (2636), taking a missing one to be bad.
+- What happens: a dump names only the elements it gives, so a LutMap of a few lines with `Nlut = 9999999` and two elements allocates 80 MB and looks up ten million names; a CmpMap tree five levels deep whose 32 leaves are such LutMaps is a dump of 4544 bytes.
+  The build of the pin with the default flags reads it in 20.3 s, with the largest resident set of the process 2564 MB; the fuzz target's use of it, which simplifies and copies it, peaks at 5126 MB.
+  C bounds no single LutMap but by `int`, and nothing bounds the total over the Objects of a dump.
+- Consequence: a dump of a few kilobytes makes a program that reads it allocate gigabytes and run for tens of seconds.
+- Java: as C, with the most elements a LutMap may name bounded as in the Rust port (`MXLOADEL`, 9999999, which bounds each Object and not their total): with the suite's 2 GB heap the fuzz target gives `OutOfMemoryError` after 5.1 s; with a 16 GB heap it takes 7.4 s and its largest resident set is 9063 MB.
+  No input is in `fuzz/open/` of `src/test/resources`: reading one is enough to exhaust the 2 GB heap the tests run in, so `OpenFindingsTest`, which reads each input as far as its slow part, could not hold it; the reproducer keeps the record.
+- Rust: the same (`LutMap` `from_node` allocates `vec![BAD_VALUE; nlut]`), with the same per-Object bound: its fuzz target, built for release, takes 20.1 s and its largest resident set is 10248 MB; its quirks entry "The port refuses any count in a dump that needs more than 9999999 values" records the bound on each count, not the total.
+- Reproducer: `lutmap_tree` (five levels), against the build with the default flags: `read a CmpMap of 32 LutMaps from 4544 bytes in 20.320 s, status 0` and `maximum resident set size 2564 MB`; `lutmap_tree 2` reads 4 LutMaps from 512 bytes in 2.5 s with 324 MB.
+
+### An Ellipse whose primary axis has a length that is not a number reads uninitialised values
+
+- C location: `ellipse.c` `CalcPars` (728 at `51123135`, the newest upstream commit checked), which sets the secondary half-length `b` and the angle only when the primary half-length `a`, the distance from the centre to the end of the primary axis, is greater than zero; `Cache` (610), whose `b` and `angle` are uninitialised locals, then checks `a <= 0.0 || a == AST__BAD || b <= 0.0 || b == AST__BAD` (683) and keeps all three.
+- What happens: `astInitEllipse` refuses only `AST__BAD`, so an Ellipse centred at infinity, or with an axis of infinite length, is made; the distance to the end of its primary axis is then `inf - inf`, a NaN, which is not greater than zero, so `b` and `angle` are never set, and the check, which a NaN `a` passes, reads `b` uninitialised.
+- Consequence: undefined behaviour, which depends on the value read: every use of `b` and `angle` is combined with the NaN `a`, so when the value read is positive the bounds, mesh and membership come out the same whatever it is, as in the reproducer, but when it is zero or negative the Ellipse is refused with `AST__BADIN` "The supplied points do not determine an ellipse"; the sanitiser build does that for the mesh and membership of Ellipses with an infinite axis or centre in the review's sweep.
+- Java: `Ellipse.calcPars` gives NaN for `b` and the angle when `a` is not a number, which gives what C gives when the value read is positive (`RegionInfiniteTest`, cases `ellipse_axis` and `ellipse_centre`); `docs/rust-c-differences.md`, "Bad and non-finite coordinates of a Circle or an Ellipse".
+- Rust: its Ellipse refuses an infinite value when it is made, and a half-axis that is not finite in `cache`, so it does not reach this.
+- Reproducer: `ellipse_nan_axis` (the Ellipse centred on (inf, 0) with half-axes 1 and 0.5): `bounds inf 1.7976931348623157e+308 inf -1.7976931348623157e+308 status 0` and `inside 0 status 0` on all four builds, for its two calls; neither sanitiser reports the read, which MemorySanitizer, not available on macOS, would.
+
+### A Region with a coordinate at infinity reaches `AST__INTER`
+
+- C location: `box.c` `RegBaseMesh` (2256 at `51123135`, the newest upstream commit checked), which shares MeshSize among the edges in proportion to their lengths only when the total length is greater than zero (2504) and otherwise reports `AST__INTER` "Distance around box perimeter is zero (internal AST programming error)" (2521); `region.c` `Overlap` (7081), whose `OverlapX` (7165) reports `AST__INTER` "The current implementation of astOverlap cannot determine the overlap between the supplied Regions" when `astBndBaseMesh` finds no mesh (7529), and "Neither of the two supplied Regions ... has a finite boundary" when neither Region gives a usable mesh (7348).
+- What happens: `astInitBox`, `astInitCircle` and `astInitEllipse` refuse only `AST__BAD`, so a Region with an infinite coordinate is made; the length round a Box with an infinite side is infinite or NaN, not greater than zero, so its mesh is reported as an internal error, and so is every overlap, mask or CmpRegion that needs it; and overlaps of such Regions with each other or with finite ones that `OverlapX` cannot settle end at its two `AST__INTER`s.
+- Consequence: public input reaches the status AST keeps for its own programming errors, with a message that blames AST (and that calls an infinite length zero); in the review's sweep of 336 calls on twelve such Regions, C gives `AST__INTER` in 47.
+- Java: as C for these 47, except 6 where its Mappings make the infinite values bad first and it gives `AST__NODEF`; it reaches `AST__INTER` in 52 more calls, overlaps of two such Regions where C answers 1 (`docs/rust-c-differences.md`, "Regions with a coordinate at infinity").
+- Rust: refuses most such Circles and every such Ellipse; for the Boxes it gives C's `AST__INTER`s, and also the mesh error for the Box from (-inf, -inf) to (inf, inf), where C makes a mesh.
+- Reproducer: `infinite_region_inter`: with no argument the mesh of the Box from (0, 0) to (inf, 1), `mesh 0 points status 233933410` after the "perimeter is zero" report; `cannot`, its overlap with the Circle of infinite radius about (0, 0), `overlap 0 status 233933410` after "cannot determine the overlap"; `neither`, its overlap with the Box centred on (0, 0) with a corner at (inf, 1), `overlap 0 status 233933410` after "Neither of the two supplied Regions ... has a finite boundary"; the same against the default and sanitiser builds.
+
+## For discussion upstream, not a bug: Regions with infinite bounds
+
+This is a question for upstream, not a fault, and a list of the places where C and the Rust port do not yet agree on it, so that they can be made consistent there first.
+`astInitBox`, `astInitCircle`, `astInitEllipse` and `astInitPolygon` refuse only `AST__BAD`, so a Region can be made with an infinite coordinate, and the Java port, by its user's decision, now accepts one, as C does.
+What such a Region then gives is mostly a consequence of IEEE arithmetic rather than a designed behaviour: a Box from (0, 0) to (inf, 1) has its centre at infinity, NaN bounds on that axis, no boundary mesh (`AST__INTER`, the entry above) and a default uncertainty of NaN width; a Circle of infinite radius has a NaN point on its circumference; an Ellipse with an infinite axis reads uninitialised values (the entry above); a Polygon with a vertex at infinity leaves out positions inside it; overlaps between such Regions end at `AST__INTER`; and a dump of any of them holds `inf`, which the reader refuses (the entries above and `docs/rust-c-differences.md`).
+Upstream may wish to consider whether accepting infinite bounds is what users expect, and if so to give them defined behaviour.
+The Java port's user thinks accepting them is right, since the IVOA Simple Image Access protocol accepts infinite bounds: the SIA 2.0 Recommendation (2015-12-23), §2.1.1, gives `POS=RANGE 0 360.0 89.0 +Inf` (the north pole) and `POS=RANGE -Inf +Inf -Inf +Inf` (the whole sky), and §2.1 makes an unspecified bound of a range open-ended, written `-Inf` or `+Inf`.
+Those are ranges of longitude and latitude, which a client could clamp to the sphere, so SIA by itself does not require a Region with infinite coordinates; but a Box built from such a constraint as given would have infinite corners.
+If upstream agrees, the cases above suggest what would need defining: the centre and width of a Box with an infinite side, the mesh of a Region with an infinite edge, the circumference of a Circle of infinite radius, the axes of an Ellipse with an infinite axis, the overlap of two such Regions, and a dump format that can be read back.
+
+Where C and the Rust port (`reference/starlink-ast-rs` at `c767069a`) disagree now:
+
+- Rust's Ellipse refuses every value that is not finite (`ellipse.rs` 466, `is_bad`), and its `cache` every half-axis that is not finite (609), where C accepts infinities; this is a remaining instance of the `is_bad` checks the Rust port is replacing with C's tests (its `PLAN.md` 54; `b08409fa` changed the Ellipse's `reg_centre_set` and overlap box), not a recorded departure.
+- Rust's Circle refuses the NaN that an infinite centre or radius makes of its circumference point (`circle.rs` 279-282), so it refuses every Circle given by an infinite centre or radius, where C accepts them; this is recorded nowhere in Rust and goes against its own rule that NaN from arithmetic on infinities passes as in C.
+- Both refuse a NaN coordinate in Rust (its rule that a NaN input is bad, `c-library-quirks.md` 2720-2728), where C accepts it; the Java port follows Rust here.
+- Two Rust-port bugs found while comparing them (a copy of the Rust tree at `c767069a`): a `CmpRegion` AND of the Circle given by its centre (0, 0) and the circumference point (inf, 0) with a unit Box panics ("PointSet::from_rows requires at least one row"), and, for the Box from (0, 0) to (inf, 1) given a Circle uncertainty, its overlap with a unit Box overflows an 8 MB stack in a debug build (it finishes with `AST__INTER` given a 2 GB stack), where C gives 5.
 
 ## C quirks recorded with the differences from Rust
 

@@ -62,6 +62,11 @@ final class Rate {
         // is zero, grown tenfold until a gradient can be found.
         double eps = Math.ulp(1.0);
         double h0 = x0 != 0.0 ? eps * 1.0e9 * Math.abs(x0) : eps * 1.0e9;
+        // For a very small x0 that fraction is zero, which growing tenfold never changes, so the
+        // smallest normal number is used instead (mapping.c Rate).
+        if (h0 < Double.MIN_NORMAL) {
+            h0 = Double.MIN_NORMAL;
+        }
         double[] found = {AstObject.AST__BAD, 0.0};
         while (Mapping.isBad(found[0]) && h0 < 1.0e-10 * Double.MAX_VALUE) {
             h0 *= 10.0;

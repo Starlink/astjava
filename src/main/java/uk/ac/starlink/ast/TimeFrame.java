@@ -26,7 +26,7 @@ import uk.ac.starlink.ast.internal.pal.Pal;
  *
  * <p>A value is formatted as a number with a Frame Format such as {@code %1.7G}, or as a Gregorian
  * date with a Format starting {@code iso}: {@code iso} gives the date ({@code yyyy-mm-dd}),
- * rounded to the nearest day; {@code iso.<n>} adds the time of day with {@code n} decimal places in
+ * rounded to the nearest day; {@code iso.<n>} adds the time of day with {@code n} decimal places (at most 9) in
  * the seconds, separated from the date by a space, or by {@code T} if the Format ends with {@code
  * T}. The date is that of the absolute time, the TimeOrigin added. Dates are read in any form a
  * Frame's Epoch accepts, and a date given as a Besselian epoch is taken to be in TT.
@@ -129,19 +129,22 @@ public class TimeFrame extends Frame {
      * the ObsLat and ObsLon if those are not set.
      *
      * @param node the description
-     * @throws AstException with status {@code AST__ATTIN} if a time scale is not a known one
+     * @throws AstException with status {@code AST__LDERR} if the TimeFrame does not have one axis,
+     *     or {@code AST__ATTIN} if a time scale is not a known one
      */
     // C's loader passes the observer's position through the Frame class's setters.
     @SuppressWarnings("PMD.ConstructorCallsOverridableMethod")
     TimeFrame(NativeNode node) {
         super(node);
+        checkLoadedNaxes(node.className, 1);
         NativeNode part = node.section("TimeFrame");
         String sval = part.getStringIfSet("TmScl");
         if (sval != null) {
             timeScale = timeScaleCode(sval);
             if (timeScale == AST__BADTS) {
                 throw Ast.err(
-                        AstException.AST__ATTIN, "astRead(Channel): Invalid time scale description \"" + sval + "\".");
+                        AstException.AST__ATTIN,
+                        "astRead(" + part.channelClass + "): Invalid time scale description \"" + sval + "\".");
             }
         }
         sval = part.getStringIfSet("ATmScl");
@@ -150,7 +153,8 @@ public class TimeFrame extends Frame {
             if (alignTimeScale == AST__BADTS) {
                 throw Ast.err(
                         AstException.AST__ATTIN,
-                        "astRead(Channel): Invalid alignment time scale description \"" + sval + "\".");
+                        "astRead(" + part.channelClass + "): Invalid alignment time scale description \"" + sval
+                                + "\".");
             }
         }
         if (!testObsLat()) {
@@ -969,6 +973,9 @@ public class TimeFrame extends Frame {
     // Formatting and reading values
     // ------------------------------------------------------------------
 
+    /** The most decimal places a date Format gives the seconds (C's {@code DateFormat}). */
+    static final int MAX_DATE_DECIMALS = 9;
+
     /** What a Format says about formatting as a date (C's {@code DateFormat}). */
     private static final class DateFmt {
         /** Whether values are formatted as dates. */
@@ -990,8 +997,9 @@ public class TimeFrame extends Frame {
     /**
      * C's {@code DateFormat}: a Format whose first character that is not white space starts {@code
      * iso} is a date Format; {@code iso.<n>} as C's {@code sscanf( "iso.%d%n" )} reads it adds the
-     * time of day with {@code n} decimal places in the seconds, separated by {@code T} if the next
-     * character is {@code T} or {@code t} and by a space otherwise.
+     * time of day with {@code n} decimal places in the seconds, at most {@link
+     * #MAX_DATE_DECIMALS}, separated by {@code T} if the next character is {@code T} or {@code t}
+     * and by a space otherwise.
      */
     private static DateFmt dateFormat(String fmt) {
         if (fmt == null) {
@@ -1023,7 +1031,9 @@ public class TimeFrame extends Frame {
                 Integer ndp = CScan.scanInt(fmt.substring(digitsStart, q));
                 if (ndp != null) {
                     char sep = q < fmt.length() && (fmt.charAt(q) == 'T' || fmt.charAt(q) == 't') ? 'T' : ' ';
-                    return new DateFmt(true, ndp, sep);
+                    // C holds the fraction of a second in an int, which limits the seconds to
+                    // nine decimal places.
+                    return new DateFmt(true, Math.min(ndp, MAX_DATE_DECIMALS), sep);
                 }
             }
         }
@@ -1033,8 +1043,8 @@ public class TimeFrame extends Frame {
     /**
      * Formats a value of the axis (C's {@code Format}): with a Frame Format as a number; with a
      * date Format as the date and time of the value, the TimeOrigin added and converted to an MJD
-     * in days, rounded to the nearest day if no time of day is shown. The bad value gives {@code
-     * <bad>}.
+     * in days, rounded to the nearest day if no time of day is shown. The bad value, any value
+     * that is not finite, and a time with no calendar date give {@code <bad>}.
      *
      * @param axis the axis number, 1
      * @param value the value
@@ -1064,20 +1074,20 @@ public class TimeFrame extends Frame {
         if (df.ndp < 0) {
             mjd = CMath.roundHalfAway(mjd);
         }
-        // An MJD palDjcl cannot convert leaves C's uninitialised fields; zeros are given here.
-        Jd2cal.Result cal = Pal.djcl(mjd);
-        int iy = cal != null ? cal.iy : 0;
-        int im = cal != null ? cal.im : 0;
-        int id = cal != null ? cal.id : 0;
-        double fd = cal != null ? cal.fd : 0.0;
+        // A time outside the range of the calendar, or one that is not a number, has no date and
+        // is formatted as a bad value is.
+        Jd2cal.Result cal = Double.isFinite(mjd) ? Pal.djcl(mjd) : null;
+        if (cal == null) {
+            return "<bad>";
+        }
         StringBuilder sb = new StringBuilder();
-        sb.append(CFormat.format("%4d", iy))
+        sb.append(CFormat.format("%4d", cal.iy))
                 .append('-')
-                .append(CFormat.format("%2.2d", im))
+                .append(CFormat.format("%2.2d", cal.im))
                 .append('-')
-                .append(CFormat.format("%2.2d", id));
+                .append(CFormat.format("%2.2d", cal.id));
         if (df.ndp >= 0) {
-            D2tf.Result hms = Pal.dd2tf(df.ndp, fd);
+            D2tf.Result hms = Pal.dd2tf(df.ndp, cal.fd);
             int[] f = hms.ihmsf;
             sb.append(df.sep)
                     .append(CFormat.format("%2.2d", f[0]))
@@ -1910,7 +1920,7 @@ public class TimeFrame extends Frame {
         // C's "%*[^\n]" reading all of the value: one or more characters, none a newline.
         boolean line = !value.isEmpty() && value.indexOf('\n') < 0;
         if (isOneAxisName(attrib)) {
-            super.setAttrib(attrib + "(1)", value);
+            setOneAxisAttrib(attrib, value);
         } else if ("aligntimescale".equals(attrib) && w != null) {
             int ts = timeScaleCode(value);
             if (ts == AST__BADTS) {

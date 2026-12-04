@@ -1,6 +1,5 @@
 package uk.ac.starlink.ast;
 
-import java.util.Locale;
 import uk.ac.starlink.ast.internal.erfa.Cal2jd;
 import uk.ac.starlink.ast.internal.erfa.Tf2d;
 import uk.ac.starlink.ast.internal.pal.Pal;
@@ -176,7 +175,7 @@ final class DateTime {
 
         if (!cmonth[0].isEmpty()) {
             String table = "jan feb mar apr may jun jul aug sep oct nov dec";
-            int at = table.indexOf(cmonth[0].toLowerCase(Locale.ROOT));
+            int at = table.indexOf(CScan.toLower(cmonth[0]));
             if (at < 0) {
                 throw dterr("Month value \"" + cmonth[0] + "\" is invalid.");
             }

@@ -52,8 +52,6 @@ final class FitsSipIntWorld {
      * @param cd receives the CD values (CDlonax_j1, CDlonax_j2, CDlatax_j1, CDlatax_j2), where
      *     {@code j1} and {@code j2} are the inputs {@code inaxes}, once the SIP coefficients are
      *     stored
-     * @param method the calling method, for messages
-     * @param cls the class of the object being written, for messages
      * @return a Mapping equivalent to {@code map} without the polynomial distortion, or null if
      *     the celestial axes cannot be described with SIP coefficients, when nothing is stored
      */
@@ -67,9 +65,7 @@ final class FitsSipIntWorld {
             double[] dim,
             int[] inaxes,
             double[] crpix,
-            double[] cd,
-            String method,
-            String cls) {
+            double[] cd) {
         int nin = map.getNin();
         int nout = map.getNout();
         if (!map.getTranForward() || !map.getTranInverse()) {
@@ -280,6 +276,18 @@ final class FitsSipIntWorld {
                 inax2 = split2.outputs;
                 tmap2 = split2.map;
                 tmap2.invert();
+                // The other outputs must be fed by all the grid axes that do not feed the
+                // celestial axes, and by no others, since the PermMap made below needs each grid
+                // axis to be used exactly once.
+                if (tmap2.getNin() != nin - 2) {
+                    ok = false;
+                } else {
+                    for (int iin = 0; iin < nin - 2; iin++) {
+                        if (inax2[iin] == inax1[0] || inax2[iin] == inax1[1]) {
+                            ok = false;
+                        }
+                    }
+                }
             } else {
                 ok = false;
             }
@@ -341,13 +349,6 @@ final class FitsSipIntWorld {
         inperm2[inax1[0]] = 0;
         inperm2[inax1[1]] = 1;
         if (tmap2 != null) {
-            if (inax2.length < nin - 2) {
-                // C reads past the end of its array of inputs here.
-                throw Ast.err(
-                        AstException.AST__INTER,
-                        method + "(" + cls + "): the axes other than the celestial axes are fed by " + inax2.length
-                                + " grid axes, not " + (nin - 2) + " (internal AST programming error).");
-            }
             System.arraycopy(inax2, 0, outperm2, 2, nin - 2);
             for (int iin = 0; iin < nin - 2; iin++) {
                 inperm2[inax2[iin]] = iin + 2;

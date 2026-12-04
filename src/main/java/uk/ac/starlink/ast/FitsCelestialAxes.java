@@ -510,8 +510,9 @@ final class FitsCelestialAxes {
      * moved to the WcsMap's place among them, is made, and is inverted whatever the Invert value
      * of the WcsMap found; it has none of that WcsMap's other attributes.
      *
-     * <p>A CmpMap with Ident set, which C's {@code astMapList} gives back whole for either
-     * decomposition, is taken to hold no WcsMap: C searches it again without end.
+     * <p>A CmpMap that cannot be taken apart, such as one with Ident set, which {@code astMapList}
+     * gives back whole for either decomposition, is taken to hold no WcsMap, since searching it
+     * would search the same CmpMap again.
      *
      * @return the three Mappings, copies of those in {@code map}, the first and last UnitMaps
      *     where there are none; or null if no WcsMap with FITSProj set is found

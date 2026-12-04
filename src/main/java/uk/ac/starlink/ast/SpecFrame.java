@@ -150,13 +150,14 @@ public class SpecFrame extends Frame {
      * wrote, used as the ObsLat and ObsLon if those are not set.
      *
      * @param node the description
-     * @throws AstException with status {@code AST__ATTIN} if a standard of rest or spectral system
-     *     is not a known one
+     * @throws AstException with status {@code AST__LDERR} if the SpecFrame does not have one axis,
+     *     or {@code AST__ATTIN} if a standard of rest or spectral system is not a known one
      */
     // C's loader passes the observer's position through the Frame class's setters.
     @SuppressWarnings("PMD.ConstructorCallsOverridableMethod")
     SpecFrame(NativeNode node) {
         super(node);
+        checkLoadedNaxes(node.className, 1);
         NativeNode part = node.section("SpecFrame");
         String sval = part.getStringIfSet("SoR");
         if (sval != null) {
@@ -164,7 +165,7 @@ public class SpecFrame extends Frame {
             if (stdOfRest == AST__BADSOR) {
                 throw Ast.err(
                         AstException.AST__ATTIN,
-                        "astRead(Channel): Invalid standard of rest description \"" + sval + "\".");
+                        "astRead(" + part.channelClass + "): Invalid standard of rest description \"" + sval + "\".");
             }
         }
         sval = part.getStringIfSet("AlSoR");
@@ -173,7 +174,8 @@ public class SpecFrame extends Frame {
             if (alignStdOfRest == AST__BADSOR) {
                 throw Ast.err(
                         AstException.AST__ATTIN,
-                        "astRead(Channel): Invalid alignment standard of rest description \"" + sval + "\".");
+                        "astRead(" + part.channelClass + "): Invalid alignment standard of rest description \"" + sval
+                                + "\".");
             }
         }
         if (!testObsLat()) {
@@ -202,7 +204,8 @@ public class SpecFrame extends Frame {
             if (sourceVrfCode == AST__BADSOR) {
                 throw Ast.err(
                         AstException.AST__ATTIN,
-                        "astRead(Channel): Invalid source velocity rest frame description \"" + sval + "\".");
+                        "astRead(" + part.channelClass + "): Invalid source velocity rest frame description \"" + sval
+                                + "\".");
             }
         }
         sval = part.getStringIfSet("SrcSys");
@@ -211,7 +214,8 @@ public class SpecFrame extends Frame {
             if (sourceSys == AST__BADSYSTEM) {
                 throw Ast.err(
                         AstException.AST__ATTIN,
-                        "astRead(Channel): Invalid source velocity spectral system description \"" + sval + "\".");
+                        "astRead(" + part.channelClass + "): Invalid source velocity spectral system description \""
+                                + sval + "\".");
             }
         }
         for (int sys = FIRST_SYSTEM; sys <= LAST_SYSTEM; sys++) {
@@ -2227,7 +2231,7 @@ public class SpecFrame extends Frame {
         Integer ival = CScan.scanInt(value);
         String w = oneWord(value);
         if (isOneAxisName(attrib)) {
-            super.setAttrib(attrib + "(1)", value);
+            setOneAxisAttrib(attrib, value);
         } else if ("alignstdofrest".equals(attrib) && w != null) {
             int sor = stdOfRestCode(value);
             if (sor == AST__BADSOR) {

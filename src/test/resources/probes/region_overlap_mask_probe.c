@@ -29,7 +29,7 @@
  * Each case starts with a line "== <name>". A "status" line gives the
  * status of a failed call. Values are written with %.17g.
  *
- * Built against the C library at 3d3f255f with its static libraries:
+ * Built against the C library at 51123135 with its static libraries:
  *   cc -std=c11 -ffp-contract=off -I<build> -o region_overlap_mask_probe
  *      region_overlap_mask_probe.c <build>/libast.a <build>/libast_pal.a
  *      <build>/libast_err.a <build>/libast_grf3d.a <build>/libast_grf_2.0.a
@@ -288,3 +288,10 @@ int main( void ) {
    astEnd;
    return 0;
 }
+
+/* The recipe tools/probes.sh reads:
+ * probes.sh cflags: -std=c11 -ffp-contract=off
+ * probes.sh source: path
+ * probes.sh stderr: merged
+ * probes.sh output: region_overlap_mask_probe.out build-ast-nofma
+ */

@@ -130,7 +130,7 @@ public class CmpMap extends Mapping {
      * MapA} and {@code MapB}.
      *
      * @throws AstException with status {@code AST__LDERR} if a component is missing or is not a
-     *     Mapping
+     *     Mapping, or the numbers of inputs and outputs are not those the components imply
      */
     CmpMap(NativeNode node) {
         super(node);
@@ -138,24 +138,29 @@ public class CmpMap extends Mapping {
         series = part.readInt("Series", 1) != 0;
         invert1 = part.readInt("InvA", 0) != 0;
         invert2 = part.readInt("InvB", 0) != 0;
-        map1 = component(part, "MapA");
-        map2 = component(part, "MapB");
-    }
-
-    /** The component Mapping {@code key} describes. */
-    private static Mapping component(NativeNode part, String key) {
-        NativeNode desc = part.readObject(key);
-        if (desc == null) {
-            throw Ast.err(
-                    AstException.AST__LDERR, "astLoadCmpMap(CmpMap): The component Mapping " + key + " is missing.");
+        AstObject a = part.loadObject("MapA");
+        AstObject b = part.loadObject("MapB");
+        String name = node.className;
+        map1 = checkLoadedMap(a, name, "first component Mapping");
+        map2 = checkLoadedMap(b, name, "second component Mapping");
+        // The CmpMap passes coordinates to its components on the basis of the numbers they imply,
+        // as when it is constructed.
+        int nin1 = loadedComponentNin(map1, invert1);
+        int nout1 = loadedComponentNout(map1, invert1);
+        int nin2 = loadedComponentNin(map2, invert2);
+        int nout2 = loadedComponentNout(map2, invert2);
+        if (series) {
+            if (nout1 != nin2) {
+                throw Ast.err(
+                        AstException.AST__LDERR,
+                        "astLoad(" + name + "): The number of outputs (" + nout1 + ") of the first component Mapping"
+                                + " read for a " + name + " does not match the number of inputs (" + nin2
+                                + ") of the second.");
+            }
+            checkLoadedCoords(name, nin1, nout2);
+        } else {
+            checkLoadedCoords(name, nin1 + nin2, nout1 + nout2);
         }
-        AstObject obj = ObjectRegistry.loadNested(desc, key);
-        if (!(obj instanceof Mapping)) {
-            throw Ast.err(
-                    AstException.AST__LDERR,
-                    "astLoadCmpMap(CmpMap): The component " + key + " is a " + obj.astClass() + ", not a Mapping.");
-        }
-        return (Mapping) obj;
     }
 
     @Override
@@ -528,6 +533,12 @@ public class CmpMap extends Mapping {
      * which feeds exactly the chosen inputs, in the order chosen, trying every subset of fewer
      * than all the outputs in turn, in every order; the split is then the inverse of the split of
      * the inverse. A CmpMap's inverse is split without searching its own inverse again.
+     *
+     * <p>For a MatrixMap or a WcsMap only one subset can work, so only that one is tried, in the
+     * order the search would reach first, which gives the search's result: for a MatrixMap, whose
+     * split gives its outputs in ascending order, the inputs its inverse needs ({@link
+     * MatrixMap#mtrSplitInputs}) in descending order, if the chosen inputs are in ascending order;
+     * for a WcsMap, whose split gives the inputs it was given, the chosen inputs themselves.
      */
     private static MapSplit mapSplit2(Mapping m, int[] in) {
         int nin = in.length;
@@ -536,8 +547,40 @@ public class CmpMap extends Mapping {
         this2.invert();
         boolean iscmp = m instanceof CmpMap;
         int[] out = new int[nout];
-        for (int mout = 1; mout < nout; mout++) {
-            Arrays.fill(out, 0, mout, 0);
+        boolean fixed = false;
+        int first = 1;
+        int last = nout - 1;
+        if (this2 instanceof MatrixMap) {
+            fixed = true;
+            first = nout;
+            boolean ascending = true;
+            for (int i = 1; i < nin; i++) {
+                if (in[i] <= in[i - 1]) {
+                    ascending = false;
+                }
+            }
+            int[] sel = ascending ? ((MatrixMap) this2).mtrSplitInputs(in) : null;
+            if (sel != null && sel.length > 0 && sel.length < nout) {
+                int mout = sel.length;
+                for (int i = 0; i < mout; i++) {
+                    out[i] = sel[mout - 1 - i];
+                }
+                first = mout;
+                last = mout;
+            }
+        } else if (this2 instanceof WcsMap) {
+            fixed = true;
+            first = nout;
+            if (nin > 0 && nin < nout) {
+                System.arraycopy(in, 0, out, 0, nin);
+                first = nin;
+                last = nin;
+            }
+        }
+        for (int mout = first; mout <= last; mout++) {
+            if (!fixed) {
+                Arrays.fill(out, 0, mout, 0);
+            }
             while (true) {
                 boolean ok = true;
                 for (int i = 1; i < mout && ok; i++) {
@@ -557,6 +600,9 @@ public class CmpMap extends Mapping {
                         result2.map.invert();
                         return new MapSplit(sel, result2.map);
                     }
+                }
+                if (fixed) {
+                    break;
                 }
                 // Step to the next subset, the first index fastest.
                 int i = 0;

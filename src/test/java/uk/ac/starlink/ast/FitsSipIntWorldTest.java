@@ -172,18 +172,7 @@ class FitsSipIntWorldTest {
         double[] crpix = new double[2];
         double[] cd = new double[4];
         Mapping result = FitsSipIntWorld.sipIntWorld(
-                sip2dChain(),
-                TOL,
-                0,
-                1,
-                ' ',
-                store,
-                new double[] {BAD, BAD},
-                inaxes,
-                crpix,
-                cd,
-                "astWrite",
-                "FitsChan");
+                sip2dChain(), TOL, 0, 1, ' ', store, new double[] {BAD, BAD}, inaxes, crpix, cd);
         assertNotNull(result);
         assertArrayEquals(new int[] {0, 1}, inaxes);
         assertArrayEquals(new double[] {128.0, 128.0}, crpix);
@@ -217,9 +206,7 @@ class FitsSipIntWorldTest {
                 new double[] {256, 256},
                 new int[2],
                 new double[2],
-                new double[4],
-                "astWrite",
-                "FitsChan");
+                new double[4]);
         assertNull(result);
         assertEquals(0, store.sipA.length);
         assertEquals("RA---TAN", store.ctype[0]);
@@ -238,7 +225,7 @@ class FitsSipIntWorldTest {
         double[] crpix = new double[2];
         double[] cd = new double[4];
         Mapping result = FitsSipIntWorld.sipIntWorld(
-                chain, TOL, 0, 1, ' ', store, new double[] {BAD, BAD, BAD}, inaxes, crpix, cd, "astWrite", "FitsChan");
+                chain, TOL, 0, 1, ' ', store, new double[] {BAD, BAD, BAD}, inaxes, crpix, cd);
         assertNotNull(result);
         assertEquals(3, result.getNin());
         assertEquals(3, result.getNout());
@@ -273,9 +260,7 @@ class FitsSipIntWorldTest {
                 new double[] {BAD, BAD},
                 new int[2],
                 new double[2],
-                new double[4],
-                "astWrite",
-                "FitsChan"));
+                new double[4]));
         assertEquals("RA", store.ctype[0]);
         assertEquals("DEC--TAN-SIP", store.ctype[1]);
     }

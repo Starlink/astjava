@@ -49,9 +49,15 @@ final class FitsFormat {
      * {@code CheckZero} cleans it, and a leading zero in the exponent is removed. If that is wider
      * than {@code width} and {@code digits} is negative, the digits are reduced by the excess and
      * the value written again. Finally a decimal point is added if the value has none.
+     *
+     * <p>No more digits are asked for than {@code maxwidth}: a value with more than the field has
+     * room for cannot be written whatever it is, and fewer may fit once {@code CheckZero} has
+     * rounded out a run of zeros or nines.
      */
     static String encodeFloatIn(double value, int digits, int width, int maxwidth, int fitsrnd) {
-        int ldigits = Math.abs(digits);
+        // C negates a negative digits as an int, which is undefined for Integer.MIN_VALUE; its
+        // size is taken here, as a build of C with the default flags takes it.
+        int ldigits = (int) Math.min(Math.abs((long) digits), maxwidth);
         StringBuilder buf;
         while (true) {
             char conv = 'G';

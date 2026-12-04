@@ -36,7 +36,7 @@ public class SkyAxis extends Axis {
 
     /**
      * The length of C's {@code DHmsFormat} result buffer ({@code AST__SKYAXIS_DHMSFORMAT_BUFF_LEN},
-     * skyaxis.h), which limits the number of decimal places.
+     * skyaxis.h), which limits the number of decimal places and the length of the text.
      */
     private static final int DHMSFORMAT_BUFF_LEN = 70;
 
@@ -406,12 +406,12 @@ public class SkyAxis extends Axis {
 
     /**
      * The increment from {@code v1} to {@code v2} (C's {@code AxisDistance}): their angular
-     * difference normalised into -pi to pi, or {@link #AST__BAD} if either is bad ({@link
-     * Mapping#isBad}).
+     * difference normalised into -pi to pi, or {@link #AST__BAD} if either is that value ({@link
+     * Mapping#isCBad}).
      */
     @Override
     double axisDistance(double v1, double v2) {
-        if (Mapping.isBad(v1) || Mapping.isBad(v2)) {
+        if (Mapping.isCBad(v1) || Mapping.isCBad(v2)) {
             return AST__BAD;
         }
         return Pal.drange(v2 - v1);
@@ -419,11 +419,11 @@ public class SkyAxis extends Axis {
 
     /**
      * The value {@code dist} from {@code v1} (C's {@code AxisOffset}): their sum, normalised as
-     * {@link #axisNorm} does, or {@link #AST__BAD} if either is bad ({@link Mapping#isBad}).
+     * {@link #axisNorm} does, or {@link #AST__BAD} if either is that value ({@link Mapping#isCBad}).
      */
     @Override
     double axisOffset(double v1, double dist) {
-        if (Mapping.isBad(v1) || Mapping.isBad(dist)) {
+        if (Mapping.isCBad(v1) || Mapping.isCBad(dist)) {
             return AST__BAD;
         }
         return normValue(v1 + dist);
@@ -866,7 +866,8 @@ public class SkyAxis extends Axis {
      * being the Digits used by a {@code .*} precision. The value is split into the fields the
      * Format selects, the last rounded to its decimal places so that the text reads back as the
      * value, with any carry taken into the fields before it; the leading field is not reduced into
-     * any range. A bad value ({@link Mapping#isBad}) gives {@code <bad>}.
+     * any range. A bad value ({@link Mapping#isBad}), and one whose text would be longer than 70
+     * characters, give {@code <bad>}.
      */
     static String dhmsFormat(String fmt, int digs, double value) {
         if (Mapping.isBad(value)) {
@@ -993,7 +994,9 @@ public class SkyAxis extends Axis {
         if (letters) {
             out.append(f.sec ? 's' : (f.min ? 'm' : (f.asTime ? 'h' : 'd')));
         }
-        return out.toString();
+        // C builds the text in a buffer of 70 characters, and gives a value that does not fit,
+        // whose leading digits have no meaning, as a bad value.
+        return out.length() > DHMSFORMAT_BUFF_LEN ? "<bad>" : out.toString();
     }
 
     /**

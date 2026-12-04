@@ -1,2 +1,8 @@
 == and_of_open_prism_and_circle
 overlap 4
+== circle_and_of_open_prism
+overlap 4
+== mesh_of_and_of_open_prism_and_small_circle
+!! AST: Error in routine main at line 58 in file src/test/resources/probes/region_and_open_prism_probe.c.
+!  astBndBaseMesh(Prism): The part of the boundary of the Prism that is within a box cannot be found, since neither the Prism nor its negation is bounded.
+status 233933410
