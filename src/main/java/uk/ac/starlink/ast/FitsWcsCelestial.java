@@ -820,9 +820,9 @@ final class FitsWcsCelestial {
         // SkyRefIs can only be set once the Frame is in its FrameSet, so the Frame is marked by its
         // Domain, which C's TidyOffsets clears.
         if (store.skyrefis != null) {
-            if ("POLE".equalsIgnoreCase(store.skyrefis)) {
+            if (FitsCard.equalsIgnoreAsciiCase("POLE", store.skyrefis)) {
                 ret.setDomain("SKY_POLE");
-            } else if ("ORIGIN".equalsIgnoreCase(store.skyrefis)) {
+            } else if (FitsCard.equalsIgnoreAsciiCase("ORIGIN", store.skyrefis)) {
                 ret.setDomain("SKY_ORIGIN");
             }
         }

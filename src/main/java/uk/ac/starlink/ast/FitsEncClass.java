@@ -1,5 +1,7 @@
 package uk.ac.starlink.ast;
 
+import java.util.Arrays;
+
 /**
  * The cards of a FITS-CLASS header for the primary axis description of a FrameSet: C's {@code
  * CLASSFromStore}, which writes the description {@link FitsFsetToStore#fsetToStore} made.
@@ -42,9 +44,10 @@ final class FitsEncClass {
      * LATPOLE and no LONPOLE but +180 or -180 degrees.
      *
      * <p>When the image has three or more pixel axes and the celestial pixel axes span one pixel,
-     * C first puts the reference point at pixel (1, 1, 1), transforming that pixel with {@code
-     * fs}, which must then have three inputs and three outputs; it looks up the sizes of the
-     * celestial pixel axes in {@code dim} at the indices of the celestial WCS axes. A description
+     * C first puts the reference point at the centre of the first pixel, transforming it with
+     * {@code fs} and taking the longitude and latitude from the axes of its current Frame, when
+     * both are good; it looks up the sizes of the celestial pixel axes in {@code dim} at the
+     * indices of the celestial WCS axes. A description
      * of one pixel axis, to which celestial axes were added, is written as an image of three with
      * NAXIS2 and NAXIS3 of 1.
      *
@@ -56,7 +59,7 @@ final class FitsEncClass {
      * reference channel and the difference to the next channel, and AZIMUTH and ELEVATIO, the
      * reference point's. A description lacking a CRPIX, CRVAL or CTYPE on one of the first three
      * axes, or with a {@code -TAB} axis, stops those cards part way, and the write gives false
-     * after writing the others, as C does; {@link FitsChan#write} then removes the cards written.
+     * without writing the others, as C does; {@link FitsChan#write} then removes the cards written.
      *
      * @param fc the FitsChan written to, whose NAXISi cards give the size of the celestial pixel
      *     axes
@@ -66,8 +69,7 @@ final class FitsEncClass {
      * @param method the calling method, for messages
      * @param cls the class of the object written, for messages
      * @return true if the description was written
-     * @throws AstException as {@code fs} reports, with status {@code AST__NCPIN}, a transformation
-     *     of pixel (1, 1, 1) by a FrameSet without three inputs and outputs
+     * @throws AstException as {@code fs} reports a transformation of the first pixel
      */
     static boolean classFromStore(
             FitsChan fc, FitsPlaneStores store, FrameSet fs, double[] dim, String method, String cls) {
@@ -95,22 +97,28 @@ final class FitsEncClass {
             // When the celestial pixel axes span one pixel, the reference point becomes the centre
             // of that pixel, pixel (1, 1, 1).
             if (store.naxis >= 3 && dim[axlon] == 1.0 && dim[axlat] == 1.0) {
-                double[] xout = fs.tranN(1, 3, new double[] {1.0, 1.0, 1.0}, true, 3);
-                if (xout[axlon] != BAD && xout[axlat] != BAD) {
-                    // The celestial axes of the current Frame may not be the FITS axes of those
-                    // indices, so the values are taken from its longitude and latitude axes.
-                    double lonval = 0.0;
-                    double latval = 0.0;
-                    for (int i = 0; i < 3; i++) {
-                        Boolean isLon = isLonAxis(curfrm, i + 1);
-                        if (isLon != null) {
-                            if (isLon) {
-                                lonval = xout[i];
-                            } else {
-                                latval = xout[i];
-                            }
+                // The centre of the first pixel, with as many coordinates as the FrameSet has
+                // pixel axes and WCS axes.
+                int nin = fs.getNin();
+                int nout = fs.getNout();
+                double[] xin = new double[nin];
+                Arrays.fill(xin, 1.0);
+                double[] xout = fs.tranN(1, nin, xin, true, nout);
+                // The celestial axes of the current Frame may not be the FITS axes of those
+                // indices, so the values are taken from its longitude and latitude axes.
+                double lonval = BAD;
+                double latval = BAD;
+                for (int i = 0; i < nout; i++) {
+                    Boolean isLon = isLonAxis(curfrm, i + 1);
+                    if (isLon != null) {
+                        if (isLon) {
+                            lonval = xout[i];
+                        } else {
+                            latval = xout[i];
                         }
                     }
+                }
+                if (lonval != BAD && latval != BAD) {
                     st.crval[axlon] = lonval * AST__DR2D;
                     st.crval[axlat] = latval * AST__DR2D;
                     st.crpix[axlon] = 1.0;
@@ -191,8 +199,11 @@ final class FitsEncClass {
             }
         }
 
-        // The number of WCS axes, at most three.
+        // The number of WCS axes, at most three, each of which needs a reference pixel.
         int naxis = Math.min(st.maxCrpixAxis() + 1, 3);
+        if (naxis < 3) {
+            ok = false;
+        }
         double[] cdelt = ok ? new double[naxis] : null;
 
         // The diagonal of the CD matrix, and no rotation unless both celestial pixel axes span one
@@ -275,8 +286,7 @@ final class FitsEncClass {
 
         // CRPIX, CRVAL and CTYPE, which are required, so a missing one stops each loop and the
         // write. The spectral CRVAL is written in Hz as an offset from the rest frequency, and the
-        // celestial CTYPE values with the projection codes chosen above. C's crval values for
-        // axes not reached are not set; here they are 0.
+        // celestial CTYPE values with the projection codes chosen above.
         double[] crval = new double[3];
         for (int j = 0; j < naxis && ok; j++) {
             Double val = at(st.crpix, j);
@@ -322,15 +332,13 @@ final class FitsEncClass {
             }
         }
 
-        // CDELT, the spectral one in Hz. C's cdelt array has one element per axis written and it
-        // writes past the end of it here, when the spectral axis is not one of them; no FrameSet
-        // gives that, since every WCS axis has a CRPIX.
-        if (axspec >= naxis) {
-            throw Ast.err(
-                    AstException.AST__INTER,
-                    "CLASSFromStore: the spectral axis " + (axspec + 1) + " is beyond the " + naxis
-                            + " axes written, where C writes past the end of its CDELT array.");
+        // The remaining cards use the values found above, so they are written only if all of
+        // those values were there.
+        if (!ok) {
+            return false;
         }
+
+        // CDELT, the spectral one in Hz.
         cdelt[axspec] *= specfactor;
         for (int i = 0; i < naxis; i++) {
             setFloat(cards, "CDELT" + (i + 1), cdelt[i], "Pixel size", rnd);
@@ -344,7 +352,11 @@ final class FitsEncClass {
         // other software may use it, so such a card is set to the same date.
         if (st.mjdobs != null) {
             double val = st.mjdobs;
-            setString(cards, "DATE-OBS", FitsDates.mjdToDateStr(val), "Date of observation", rnd);
+            // No DATE-OBS is written for a date with no calendar equivalent.
+            String date = FitsDates.mjdToDateStr(val);
+            if (date != null) {
+                setString(cards, "DATE-OBS", date, "Date of observation", rnd);
+            }
             if (cards.hasCard("MJD-OBS")) {
                 setFloat(cards, "MJD-OBS", val, "Modified Julian Date of observation", rnd);
             }

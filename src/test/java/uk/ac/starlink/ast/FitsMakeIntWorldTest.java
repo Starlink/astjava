@@ -36,7 +36,7 @@ class FitsMakeIntWorldTest {
         for (int i = 0; i < wperm.length; i++) {
             wperm[i] = i;
         }
-        return FitsMakeIntWorld.makeIntWorld(map, fr, wperm, ' ', store, dim, FITSTOL, sipok, "astWrite", "FitsChan");
+        return FitsMakeIntWorld.makeIntWorld(map, fr, wperm, ' ', store, dim, FITSTOL, sipok);
     }
 
     /**

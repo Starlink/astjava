@@ -48,23 +48,12 @@ final class FitsMakeIntWorld {
      * @param fitstol the largest departure from linearity allowed on any axis, as a fraction of a
      *     grid pixel
      * @param sipok whether distortion may be described with SIP coefficients
-     * @param method the calling method, for messages
-     * @param cls the class of the object being written, for messages
      * @return whether the values were found
      */
     // C compares the pointers astPrimaryFrame returns: whether two axes are in the same SkyFrame.
     @SuppressWarnings({"ReferenceEquality", "PMD.CompareObjectsWithEquals"})
     static boolean makeIntWorld(
-            Mapping cmap,
-            Frame fr,
-            int[] wperm,
-            char s,
-            FitsStore store,
-            double[] dim,
-            double fitstol,
-            boolean sipok,
-            String method,
-            String cls) {
+            Mapping cmap, Frame fr, int[] wperm, char s, FitsStore store, double[] dim, double fitstol, boolean sipok) {
         int nin = cmap.getNin();
         int nout = cmap.getNout();
         if (nout < nin) {
@@ -95,8 +84,8 @@ final class FitsMakeIntWorld {
         double[] crpixSip = new double[2];
         double[] cdSip = new double[4];
         if (sipok && lonax != -1) {
-            Mapping sipmap = FitsSipIntWorld.sipIntWorld(
-                    map, fitstol, lonax, latax, s, store, dim, sipax, crpixSip, cdSip, method, cls);
+            Mapping sipmap =
+                    FitsSipIntWorld.sipIntWorld(map, fitstol, lonax, latax, s, store, dim, sipax, crpixSip, cdSip);
             if (sipmap != null) {
                 map = sipmap;
                 havesip = true;
@@ -334,9 +323,11 @@ final class FitsMakeIntWorld {
             store.wcsaxes = nwcs;
         }
 
-        // PC and CDELT from the CD matrix; a unit diagonal and zero off-diagonal PC element is
-        // not stored.
-        FitsWcsDecompose.splitMat(nout, cdmat, cdelt);
+        // PC and CDELT from the CD matrix, which can be made only if every element of the CD
+        // matrix was found; a unit diagonal and zero off-diagonal PC element is not stored.
+        if (!FitsWcsDecompose.splitMat(nout, cdmat, cdelt)) {
+            return false;
+        }
         int c = 0;
         for (int i = 0; i < nout; i++) {
             for (int j = 0; j < nout; j++) {

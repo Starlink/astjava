@@ -32,8 +32,11 @@ final class FitsEncPc {
         /** The PC matrix, row by row, unit matrix elements included. */
         double[] pc;
 
-        /** RADECSYS, or null if the primary description has none. */
-        String sys;
+        /** The number of axes of the primary description. */
+        int naxis;
+
+        /** RADECSYS, or an empty string if the primary description has none. */
+        String sys = "";
 
         double eq = BAD;
         double lt = BAD;
@@ -154,6 +157,7 @@ final class FitsEncPc {
         }
         if (primary) {
             prim.pc = matrix;
+            prim.naxis = naxis;
             for (int i = 0; i < naxis; i++) {
                 for (int j = 0; j < naxis; j++) {
                     double val = matrix[i * naxis + j];
@@ -162,12 +166,13 @@ final class FitsEncPc {
                     }
                 }
             }
-        } else if (prim.pc != null) {
-            // C compares the two matrices element by element in storage order, so matrices of
-            // different sizes are compared as flat arrays; C reads past the primary matrix for an
-            // alternate with more axes, where an element beyond it is taken as different here.
+        } else {
+            // The two matrices can only be the same if they are the same size.
+            if (naxis != prim.naxis) {
+                return false;
+            }
             for (int k = 0; k < matrix.length; k++) {
-                if (k >= prim.pc.length || !MappingHelpers.astEqual(matrix[k], prim.pc[k])) {
+                if (!MappingHelpers.astEqual(matrix[k], prim.pc[k])) {
                     return false;
                 }
             }
@@ -278,7 +283,11 @@ final class FitsEncPc {
             prim.dt = val;
             if (val != BAD) {
                 setFloat(cards, "MJD-OBS", val, "Modified Julian Date of observation", rnd);
-                setString(cards, "DATE-OBS", FitsDates.mjdToDateStr(val), "Date of observation", rnd);
+                // No DATE-OBS is written for a date with no calendar equivalent.
+                String date = FitsDates.mjdToDateStr(val);
+                if (date != null) {
+                    setString(cards, "DATE-OBS", date, "Date of observation", rnd);
+                }
             }
         } else if (val != BAD && !MappingHelpers.astEqual(val, prim.dt)) {
             return false;
@@ -291,13 +300,15 @@ final class FitsEncPc {
         int axlon = axes[0];
         int axlat = axes[1];
         if (axlon >= 0 && axlat >= 0) {
+            // An alternate description's parameters beyond the primary one's are looked at too.
+            int vmaxm = primary ? maxm : Math.max(maxm, st.maxPvM());
             String cval = at(st.ctype, axlat);
             int prj = cval != null ? FitsWcsCelestial.wcsPrjType(cval.substring(4)) : WcsMap.AST__WCSBAD;
             for (int i = 0; i < naxis; i++) {
                 if (i == axlon) {
                     continue;
                 }
-                for (int m = 0; m <= maxm; m++) {
+                for (int m = 0; m <= vmaxm; m++) {
                     double pv = value(at(st.pv, i, m));
                     if (primary) {
                         if (pv != BAD) {

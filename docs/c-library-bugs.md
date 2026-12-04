@@ -30,6 +30,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [Simplifying a CmpMap changes the Invert attribute of a component it holds](#simplifying-a-cmpmap-changes-the-invert-attribute-of-a-component-it-holds)
 - [Comparing two CmpMaps that share a component gives a wrong answer and changes the component](#comparing-two-cmpmaps-that-share-a-component-gives-a-wrong-answer-and-changes-the-component)
 - [An IsA or End item whose value is an Object crashes the reader](#an-isa-or-end-item-whose-value-is-an-object-crashes-the-reader)
+- [A FitsDigits of `INT_MIN` overflows `int`](#a-fitsdigits-of-int_min-overflows-int)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
 ## Open
@@ -226,6 +227,15 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: reads the line as the item it is, as the Rust port does, so the dump fails with AST__BADIN (`NativeStream`; `CorruptInputTest`); `docs/rust-c-differences.md`, "An IsA or End item whose value is an Object".
 - Rust: the same; its `docs/issues/c-library-quirks.md` records the bug as "An IsA or End item written as an Object value crashes the reader", with the inputs `native_read/isa-item-given-an-object` and `end-item-given-an-object` among its regressions.
 - Reproducer: `isa_end_object_item`, and `isa_end_object_item isa`: AddressSanitizer reports a SEGV in `strcmp` called from `ReadClassData` at `channel.c:2875`, and at `channel.c:2850`.
+
+### A FitsDigits of `INT_MIN` overflows `int`
+
+- C location: `fitschan.c` `EncodeFloat` (10209 at `51123135`, the newest upstream commit checked), which takes the number of digits as `-digits` for a negative FitsDigits at 10287, and uses `ldigits - 1` as the precision of a value between -0.001 and -0.0001 at 10307.
+- What happens: the FitsDigits attribute accepts any `int`, and for `INT_MIN` the negation overflows, as does the subtraction after it.
+- Consequence: the card a FitsChan formats depends on how the library was compiled: the unoptimised build cannot encode the real part -5.1E-4 of a complex value (`AST__BDFTS`), and the build with the default flags writes it.
+- Java: takes the size of FitsDigits as a `long`, so `INT_MIN` asks for as many digits as the field holds, and the value is written, as the build with the default flags and the Rust port write it (`FitsFormat.encodeFloatIn`; `FitsChanTest.fitsDigitsOfAnySizeWritesTheCard`).
+- Rust: takes the size without overflow; not in its quirks file.
+- Reproducer: `fitsdigits_int_min`: UBSan reports the negation at `fitschan.c:10287` and the subtraction at `fitschan.c:10307`, then `astFindFits(FitsChan): Cannot encode real part of a complex floating point value [-0.00051,1e+300] into a FITS header card for keyword 'C'.`
 
 ## C quirks recorded with the differences from Rust
 

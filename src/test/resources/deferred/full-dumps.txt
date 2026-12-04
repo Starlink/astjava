@@ -1,4 +1,5 @@
 # Native fixtures whose Full = 1 dump differs from C's:
 # <path relative to ast_tester/fixtures> | <reason>
 # Rewritten by FixtureFullDumpOracleTest with -Dast.writeDeferred=true.
-wcsconv/framesets/zero-cdelt-head.ast | pin 51123135: Task 6 (row 5.5, 45ae1bd8: the fixture changed; fixture_full_dump reconverted)
+programs/testmocchan/backcompat_json.ast | needs MocChan
+programs/testmocchan/backcompat_string.ast | needs MocChan

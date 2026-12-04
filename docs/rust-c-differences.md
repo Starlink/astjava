@@ -363,9 +363,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### WcsMap with unusable projection parameters
 
-- **C quirk**: reports the error only on the first transformation.
-- Rust: reports it on every transformation.
-- Java: as Rust.
+- C: since `a87d1700`, each wcslib set-up routine (`azpset`, `szpset`, `zpnset`, `airset`, `cypset`, `ceaset`, `copset`, `coeset`, `codset`, `cooset` in `wcslib/proj.c`) records itself as done only after the parameters pass, so every transformation reports the error; and wcsmap.c `LongRange` compares the two positions of its cyclic test only when both project.
+  Before, the error was reported only on the first transformation.
+- Rust: reports it on every transformation, and `long_range` follows C.
+- Java: as C (`Prj` runs the set-up once and keeps its status; `WcsMap.lonRange`).
 
 ### PolyMap with all-zero coefficients
 
@@ -1554,6 +1555,54 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 - Rust: `FitsCard::split` in `fitschan/card.rs` always names `astPutFits`, whichever getter, setter or `astTestFits` read the name.
 - Java: as C; `FitsCard.split` takes the method's name.
 
+### Characters a card made by a FitsChan may hold
+
+- C: stores any characters it is given in a card, warning only of an illegal keyword name (`badkeyname`) and a value whose type it cannot tell (`badkeyvalue`), and puts an Object's text, such as a Title in UTF-8, into the cards `astWrite` makes as it is (`fitschan.c` `SetFits<X>`, `Write`).
+- Rust: since `00d1f4ee`, `83782cdb` and `4418cc17`, reads as C does, storing any card it is given, by `put_fits`, `put_cards`, a header, a source or a dump, but refuses with AST__BDFTS "... holds 'é' (U+00E9), but a FITS header may hold only printable ASCII characters." to make a card holding a character other than printable ASCII: a keyword name, string value or comment given to a setter (a comment as the card would keep it), and a write whose cards would hold one, which then leaves the FitsChan as it was; its `docs/issues/c-library-quirks.md` records this as "The port refuses to make a FITS card holding a character that is not printable ASCII".
+  This follows the FITS standard (4.0, section 4.1.1) and `astropy.io.fits`, which reads any byte and refuses to write one that is not printable ASCII.
+- Java: as Rust: lenient on read and compliant on write (`FitsCard.checkCardText`, `checkCardField`, `checkCharacters`, checked by the `setFits` setters and by `FitsChan.write` for every card it adds; `FitsCharactersTest`).
+  The text of the error shows the text and the character as Rust's does, quotes, backslashes and control characters escaped (`FitsCharactersTest.theRefusedTextIsShownWithItsQuotesAndControlCharactersEscaped`), except that a character outside ASCII that Rust's tables take not to be printable, such as U+00A0, or a combining mark, is shown as it is, where Rust escapes it.
+  A comment read leniently stays with its card, and a write that replaces the card with an equal value keeps that comment, as C's `SetValue` keeps it, so the write is refused, as the Rust port's is, where C writes the card with its comment (`FitsCharactersTest.aCommentReadLenientlyIsKeptByAWriteOfAnEqualValue`); a refused write puts back the cards it replaced (`aRefusedWritePutsBackTheCardsItReplaced`).
+
+### Case and the end of a card
+
+- C: upper-cases a keyword with `toupper` in the C locale, which changes ASCII letters only, and a card ends at a NUL, as a C string does.
+- Rust: as C since `cfb06f20`, which also cut a card at a NUL; it had upper-cased every Unicode letter.
+- Java: as C (`FitsCard.upperAscii`, `equalsIgnoreAsciiCase`; `FitsCard.split` ends a card at a NUL; `FitsCharactersTest.aCardEndsAtANulOrAtTheControlCharactersEndingALine`).
+
+### White space around the comment of a card
+
+- C: `NewCard` keeps the comment of a card with a value without the blanks at either end that `isspace` accepts.
+- Rust: since `b5d9d25c`, removes Unicode white space at either end, wherever the comment is set.
+- Java: as Rust (`FitsCard.cardComment`; `FitsChanTest.aCommentLosesItsLeadingBlanks`).
+
+### A value that is a number followed by other text
+
+- C: `CnvType`'s prologue says a string that is not a formatted value converts to nothing, but the conversion of such a string to a floating value leaves in the caller's buffer the number `sscanf` read from the start of the text, and since `45ae1bd8` the replacement of a zero CDELT reads CRVAL that way, so `CRVAL1 = '12.5abc'` beside `CDELT1 = 0.0` gives a step of 1.25E-5 (C probe). **C quirk.**
+- Rust: converts a string wholly or not at all, as the prologue says, so the CRVAL is not found and the step is 1.0; its `docs/issues/c-library-quirks.md` records C's as "`CnvType` leaves a partly read number in the caller's buffer when it fails".
+- Java: as Rust (`FitsCardValue.cnvType`; `FitsCorruptInputTest.aCrvalThatIsNotWhollyANumberDoesNotConvert`).
+
+### A zero CDELT
+
+- C: since `45ae1bd8`, `SpecTrans` replaces a CDELT of zero with 1.0E-6 of the axis's CRVAL, or 1.0 when CRVAL is zero, absent, bad or not finite, so that the matrix can be inverted, and since `41e2f2c3` only a CDELT that was read and is zero (`fitschan.c` `SpecTrans`, "Zero CDELT values").
+  Before, it took the replacement from CDELT itself, so it was always 1.0, and tested a CDELT that had not been read, so whether a header with none could be read depended on how the library was compiled.
+- Rust: as C.
+- Java: as C (`FitsSpecTrans.zeroCdelt`; `FitsCorruptInputTest.fitsPixelSteps`, and the `zero-cdelt` wcsconv fixtures).
+
+### A floating value an integer cannot hold
+
+- C: since `cfdbbe8d`, `CnvType` does not convert a floating value to an `int` (or a complex `int`) that it cannot hold, or to a 64-bit integer outside +/-9.2E18, and `GrismSpecWcs` refuses with AST__BDFTS a grism diffraction order (PVi_1) whose size is not below `INT_MAX`.
+  Before, it converted any value, the conversion being undefined.
+- Rust: as C.
+- Java: as C (`FitsCardValue`, `FitsWcsSpectral`; `FitsChanTest.aFloatAnIntegerCannotHoldIsNotConverted`, `aGrismOrderOutOfRangeIsRefused`).
+
+### A FitsDigits of `INT_MIN`
+
+- C: `EncodeFloat` takes the number of digits as `-digits` for a negative FitsDigits, which overflows for `INT_MIN`, so the card depends on how the library was compiled: the unoptimised build cannot encode a value between -0.001 and -0.0001, and the build with the default flags writes it. **C bug** (see `c-library-bugs.md`, "A FitsDigits of `INT_MIN` overflows `int`").
+  Since `07011b5f`, it asks for no more digits than the field holds, so any other FitsDigits writes the card.
+- Rust: takes the size without overflow.
+- Java: as Rust, and as the build with the default flags (`FitsFormat.encodeFloatIn`; `FitsChanTest.fitsDigitsOfAnySizeWritesTheCard`).
+
 ### IgnoreBadAlt and SipOK are stored as booleans
 
 - C: `astMAKE_SET` stores the integer given for IgnoreBadAlt and SipOK (`fitschan.c:43022`, `fitschan.c:43241`), so after `astSetI( fc, "SipOK", 5 )` the attribute is 5, and a dump writes 5.
@@ -1592,7 +1641,7 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### SpecTrans translations of a keyword the header repeats
 
-- C: `SpecTrans` writes each translation into a new FitsChan, which `WcsToStore` reads after every card of the header, so a translation outranks every card with its keyword: `CDELT1 = 0.0` then `CDELT1 = 0.25` reads with CDELT1 1.0, and a CD matrix gives CDELTj 1.0 however many CDELTj cards the header has (C probe).
+- C: `SpecTrans` writes each translation into a new FitsChan, which `WcsToStore` reads after every card of the header, so a translation outranks every card with its keyword: `CDELT1 = 0.0` then `CDELT1 = 0.25` reads with CDELT1 1.0E-6 of CRVAL1 (1.0 when CRVAL1 is zero or absent), and a CD matrix gives CDELTj 1.0 however many CDELTj cards the header has (C probe).
   A second translation of one keyword replaces the first, its comment kept by `SetFits`'s rules in that FitsChan.
   `WcsFcRead` stores the comment of each CTYPE card it visits, but `SetItemC` ignores a card with none, so the comment kept is that of the last card with one; with several "other" axes it becomes the axis Label (`fitschan.c:36848-36860`, `fitschan.c:39283-39304`).
 - Rust: `put_or_append` in `fitschan/card_list.rs` writes the translation over the card after the current one or the first card with the keyword, keeping that card's comment when the values are alike, so a later card with the keyword outranks it; the comment stored for a CTYPE is that of its last card, none if that card has none.
@@ -1606,10 +1655,10 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### More than 99 WCS axes
 
-- C: the FitsStore holds the keywords of intermediate axes 0 to 98 only, and `GetItem`, `GetItemC`, `SetItem` and `SetItemC` raise AST__INTER for any other axis (`fitschan.c:13354-13357`, `fitschan.c:13869-13872`, `fitschan.c:27993-27996`), so a header with `WCSAXES = 1000` fails with "intermediate axis index 99 is invalid".
-  With `WCSAXES = 2147483647` C first builds a Frame of that many axes in `WcsMapFrm`, until its memory runs out.
-- Rust: `fitschan/fits_store.rs` `FitsStore::new` makes arrays of WCSAXES elements, and WCSAXES by WCSAXES for the PC and CD matrices, with no limit.
-- Java: as C for `WCSAXES = 1000`, and AST__INTER, with the same message, for any number of WCS axes above 99.
+- C: since `df9c0243`, `GetWcsAxes` refuses a WCSAXES that is not from 1 to 999, the largest number of axes FITS allows, with AST__BDFTS "The FITS keyword WCSAXES<s> has an invalid value (<%g>) - it should be an integer between 1 and 999.", in the primary description or an alternate one; and the FitsStore holds the keywords of intermediate axes 0 to 98 only, so `GetItem`, `GetItemC`, `SetItem` and `SetItemC` raise AST__INTER for any other axis (`fitschan.c` `GetItem`, `SetItem`), and a header with from 100 to 999 WCS axes fails with "intermediate axis index 99 is invalid".
+  Before, any WCSAXES was used: 1000 failed as 100 does, and 2147483647 first built a Frame of that many axes until memory ran out.
+- Rust: as C (`wcsaxes_out_of_range_is_refused_as_c_refuses_it`).
+- Java: as C (`FitsWcsKeywords.extractWcsKeywords`; `FitsChanTest.wcsaxesOutOfRangeIsRefusedAsCRefusesIt`, `FitsCorruptInputTest.anInvalidAlternateWcsaxesFailsTheRead`, with the messages of `src/test/resources/probes/fitschan_read_fail_probe.c`).
 
 ### SpecTrans translations of FITS-PC keywords for every encoding
 
@@ -1729,9 +1778,10 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### The cards of a write that fails with an error
 
-- C: `Write` removes the cards a write added, and makes the card that was current current again, through `FixNew` and `astSetCard`, which do nothing once the error status is set, so a write that fails with an error leaves the cards it had added and the current card where the failure left it (`fitschan.c` `Write`, `FixNew`). **C quirk.**
-- Rust: `Channel::write` for `FitsChan` in `fitschan/mod.rs` removes the cards and restores the current card after any failure, an error included.
-- Java: as Rust: `FitsChan.write` undoes a write that throws as it undoes one that writes nothing.
+- C: since `cbd04fa7`, `Write` removes the cards a write added, and makes the card that was current current again, through `FixNew` and `astSetCard`, even when the write fails with an error, clearing the error while it does so.
+  Before, both did nothing once the error status was set, so such a write left the cards it had added and the current card where the failure left it.
+- Rust: as C.
+- Java: as C: `FitsChan.write` undoes a write that throws as it undoes one that writes nothing.
 
 ### The largest grid dimension of `FindBasisVectors`
 
@@ -1753,15 +1803,17 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### CDELT values of a failed `MakeIntWorld`
 
-- C: when no linear description is found, `MakeIntWorld` still calls `SplitMat` on its CD matrix, which is all bad, and stores the CDELT array, which `SplitMat` has not set, so the store holds uninitialised values (`fitschan.c` `MakeIntWorld`). **C quirk.**
-- Rust: `fitschan/fset_to_store/make_int_world.rs` stores nothing on failure.
-- Java: as Rust; `FsetToStore` discards the store when the primary description fails, but keeps an alternate description's partial values.
+- C: since `75d87b05`, `MakeIntWorld` stores PC and CDELT values only when the Mapping is linear and `SplitMat` can split its CD matrix, every element of which must be found; otherwise it returns 0 and stores neither.
+  Before, it stored the CDELT array `SplitMat` had not set when no linear description was found.
+- Rust: stores nothing on failure.
+- Java: as C (`FitsMakeIntWorld`); `FsetToStore` discards the store when the primary description fails, but keeps an alternate description's partial values.
 
 ### Dimensions of degenerate axes in `MakeInvertable`
 
-- C: `MakeInvertable` reads a dimension for every input of the square matrix, but its caller's array has one per pixel axis, so for degenerate axes it reads past the end of the array (`fitschan.c` `MakeInvertable`, `Write`). **C quirk.**
-- Rust: `fitschan/fset_to_store/invertable.rs` stops at the end of the array.
-- Java: as Rust: an input with no dimension is not patched.
+- C: since `68708cb5`, `MakeInvertable` is given the number of pixel axes and patches only an input that has a pixel dimension.
+  Before, it read a dimension for every input of the square matrix, past the end of its caller's array for degenerate axes.
+- Rust: stops at the end of the array.
+- Java: as C: an input with no dimension is not patched (`FitsInvertable`).
 
 ### `OrthVector` with no vectors, and its normalisation
 
@@ -1771,9 +1823,10 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### `WorldAxes`
 
-- C: `WorldAxes` simplifies the Mapping first, takes as the root pixel position the inverse-transformed root world position even when it is bad, compares tangents with `astEQUAL`, and, for a Mapping with only a forward transformation, reads `perm[j]` for each input `j`, past the end of the array when there are more inputs than outputs (`fitschan.c` `WorldAxes`); the last is a **C quirk.**
-- Rust: `fitschan/fset_to_store/world_axes.rs` does not simplify, keeps the previous root position on an axis whose inverse-transformed value is not finite, compares tangents with a local `ast_equal` scaled by the larger magnitude rather than the sum of the two, with a floor of the smallest normal double rather than 1e-12, and treats an input with no output of the same index as not retained.
-- Java: as C, except that an input with no output of the same index is treated as Rust treats it.
+- C: `WorldAxes` simplifies the Mapping first, takes as the root pixel position the inverse-transformed root world position even when it is bad, and compares tangents with `astEQUAL`; for a Mapping with only a forward transformation it keeps, of the outputs an input feeds, the one of the same index, and since `68708cb5` an input with no output of that index keeps the first (`fitschan.c` `WorldAxes`).
+  Before, it read `perm[j]` past the end of the array for such an input.
+- Rust: `fitschan/fset_to_store/world_axes.rs` does not simplify, keeps the previous root position on an axis whose inverse-transformed value is not finite, and compares tangents with a local `ast_equal` scaled by the larger magnitude rather than the sum of the two, with a floor of the smallest normal double rather than 1e-12; an input with no output of the same index is treated as C treats it.
+- Java: as C (`FitsWorldAxes`).
 
 ### `NearestPix`
 
@@ -1795,9 +1848,10 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### The grid axes of the other outputs in `SIPIntWorld`
 
-- C: `SIPIntWorld` reads one grid axis for each of the `Nin - 2` other inputs from the array `astMapSplit` returns for the other outputs, past its end if the split has fewer inputs (`fitschan.c` `SIPIntWorld`). **C quirk.**
+- C: since `68708cb5`, `SIPIntWorld` describes the celestial axes with SIP coefficients only when the outputs other than the celestial ones are fed by all the grid axes that do not feed the celestial axes, and by no others, as the PermMap it makes needs each grid axis once.
+  Before, it read one grid axis for each of the `Nin - 2` other inputs from the array `astMapSplit` gave, past its end if the split had fewer inputs.
 - Rust: `build_perm_inputs` in `fitschan/fset_to_store/sip_int_world.rs` uses the inputs the split returns, however many there are.
-- Java: reports `AST__INTER` when the split has fewer inputs.
+- Java: as C (`FitsSipIntWorld`; `FitsWriteCTest.distortedSkyAxesAndTwoAxesThatShareAPixelAxis`).
 
 ### Shifting a PolyMap in `AnalysePoly`
 
@@ -1813,15 +1867,17 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### Output indices past the end of `AnalysePoly`'s coefficient array
 
-- C: `AnalysePoly` sets the output index of the next coefficient before testing whether the coefficient is used, so once the last coefficient of the new PolyMap is written it writes past the end of its array for each remaining unused one (`fitschan.c` `AnalysePoly`). **C quirk.**
+- C: since `68708cb5`, `AnalysePoly` sets the output index of a coefficient of the new PolyMap only for a coefficient that is used.
+  Before, it set it before testing whether the coefficient was used, so wrote past the end of its array for each unused one after the last used.
 - Rust: `analyse_poly` builds a list of terms.
-- Java: sets the index only for a coefficient that is used.
+- Java: as C.
 
 ### The number of outputs in `astMergeShift`
 
-- C: `MergeShift` reads the number of outputs with `astGetNin`, which matters only for a PolyMap with unequal numbers of inputs and outputs; its one caller, `AnalysePoly`, passes a 2-input, 2-output PolyMap (`polymap.c` `MergeShift`). **C quirk.**
+- C: since `2a84cade`, `MergeShift` reads the number of outputs with `astGetNout` (`polymap.c` `MergeShift`).
+  Before, it read it with `astGetNin`, which mattered only for a PolyMap with unequal numbers of inputs and outputs; its one caller, `AnalysePoly`, passes a 2-input, 2-output PolyMap.
 - Rust: has no `astMergeShift`.
-- Java: reads the number of outputs.
+- Java: as C.
 
 ### Systems, Domain and Labels in `SkySys`
 
@@ -1837,9 +1893,9 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### The WcsMap `SplitMap2` makes for a projection found in parallel
 
-- C: `SplitMap2` gives a projection found among Mappings in parallel a new WcsMap with as many axes as the parallel outputs, copies every set projection parameter of every axis, and inverts it whatever the Invert value of the WcsMap found, the new WcsMap having none of that WcsMap's other attributes; and it searches a CmpMap with Ident set, which `astMapList` gives back whole for either decomposition, again without end, a **C quirk** (`fitschan.c` `SplitMap2`).
+- C: `SplitMap2` gives a projection found among Mappings in parallel a new WcsMap with as many axes as the parallel outputs, copies every set projection parameter of every axis, and inverts it whatever the Invert value of the WcsMap found, the new WcsMap having none of that WcsMap's other attributes; since `6a00ff8f` a CmpMap that cannot be taken apart, such as one with Ident set, which `astMapList` gives back whole for either decomposition, is taken to hold no WcsMap, where before it was searched again without end (`fitschan.c` `SplitMap2`).
 - Rust: `lift_wcsmap_to_full_axes` in `fitschan/fset_to_store/celestial_axes.rs` copies the parameters of the longitude and latitude axes only and keeps the Invert value of the WcsMap found.
-- Java: as C, except that a CmpMap with Ident set is taken to hold no WcsMap.
+- Java: as C (`FitsWriteCTest.aCmpMapWithAnIdent`).
 
 ### The Mapping and axis exchange of `CelestialAxes`
 
@@ -1849,21 +1905,23 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### A WCS axis fed by several grid axes in `IsMapTab1D`
 
-- C: when the split of a WCS output from the inverse Mapping gives more than one grid axis, `IsMapTab1D` skips the table and returns the split Mapping, with no table columns, so `IsMapTab2D` and `CelestialAxes` go on to use a FitsTable that was never made (`fitschan.c` `IsMapTab1D`). **C quirk.**
+- C: since `afc179b0`, when the split of a WCS output from the inverse Mapping gives more than one grid axis, `IsMapTab1D` returns no Mapping, a Mapping being returned only with its table columns.
+  Before, it returned the split Mapping with no table columns, so `IsMapTab2D` and `CelestialAxes` went on to use a FitsTable that was never made.
 - Rust: `is_map_tab_1d` in `fitschan/fset_to_store/map_tab.rs` returns `None` for such an output.
-- Java: as C as far as `IsMapTab2D`; the use of the missing table that follows throws `UnsupportedOperationException` (this library has no FitsTable).
+- Java: as C (`FitsMapTab.isMapTab1D`; `FitsWriteCTest.skyAxesTabulatedAgainstTwoPixelAxesEach`, `anAxisTabulatedAgainstTwoPixelAxes`).
 
 ### A Mapping without a table in `OtherAxes`
 
-- C: when `IsMapTab1D` returns a Mapping for an axis, `OtherAxes` stores the table version in the header of the FitsTable it expects to have been made, so for a Mapping returned with no table columns it dereferences a null FitsTable (`fitschan.c` `OtherAxes`). **C quirk.**
-- Rust: `other_axes` in `fitschan/fset_to_store/other_axes.rs` gets `None` from `is_map_tab_1d` for such an axis.
-- Java: throws `UnsupportedOperationException` for any Mapping `IsMapTab1D` returns there (this library has no FitsTable).
+- C: when `IsMapTab1D` returns a Mapping for an axis, `OtherAxes` stores the table version in the header of the FitsTable made with it (`fitschan.c` `OtherAxes`); since `afc179b0` a Mapping is returned only with a table.
+  Before, a Mapping returned with no table columns made it dereference a null FitsTable.
+- Rust: `other_axes` in `fitschan/fset_to_store/other_axes.rs` gets `None` from `is_map_tab_1d` for an axis with no table.
+- Java: throws `UnsupportedOperationException` for any Mapping `IsMapTab1D` returns there (this library has no FitsTable); `FitsWriteCTest.twoAxesThatDependOnOnePixelAxis` is such a case, which C writes into a FitsTable before it finds that the FrameSet cannot be written.
 
 ### Two SkyFrames or two SpecFrames in `MakeFitsFrameSet`
 
-- C: `MakeFitsFrameSet` marks a world Frame with axes of two SkyFrames (of Domain `SKY`), or of two SpecFrames, unusable and makes no FrameSet, but then passes the null FrameSet to `AddEncodingFrame`, which dereferences it (a C-oracle probe writing a CmpFrame of two SkyFrames crashes in `astGetFrame_`); so it does when the celestial axes it makes or finds for a SpecFrame's reference position give no FrameSet or no fiducial point (`fitschan.c` `MakeFitsFrameSet`, `AddEncodingFrame`). **C quirk.**
-- Rust: `make_fits_frameset` in `fitschan/fset_to_store/mod.rs` looks for neither a second SkyFrame nor a second SpecFrame.
-- Java: makes no FrameSet, so that the description cannot be made, which is what `AddVersion` does with the null FrameSet C means to return.
+- C: `MakeFitsFrameSet` marks a world Frame with axes of two SkyFrames (of Domain `SKY`), or of two SpecFrames, unusable and makes no FrameSet, as it does when the celestial axes it makes or finds for a SpecFrame's reference position give no FrameSet or no fiducial point; since `5a3e23e3` it no longer passes that null FrameSet to `AddEncodingFrame`, which dereferenced it (`fitschan.c` `MakeFitsFrameSet`).
+- Rust: `make_fits_frameset` in `fitschan/fset_to_store/mod.rs` makes no FrameSet for two SpecFrames (`two_spectral_axes_are_written_by_no_fits_encoding`) or two celestial SkyFrames.
+- Java: as C (`FitsWriteCTest.twoSpectralAxesAreWrittenByNoFitsEncoding`, `aSkyFrameOutsideTheSkyDomainIsAnOrdinaryAxis`).
 
 ### A SpecFrame's reference position in `MakeFitsFrameSet`
 
@@ -1885,9 +1943,10 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### Version letters of absolute descriptions
 
-- C: `FsetToStore` gives the description of absolute coordinates of an offset SkyFrame the letter after the last one it handed out, without checking it against the letters Frames took from their Ident, so the two descriptions can share a letter and are then stored together, the second replacing the values both store (a C-oracle probe writes version `A` with the CRVAL, CTYPE and CDELT of the Frame whose Ident is `A`, and the SkyRef, RADESYS and EQUINOX of the absolute sky description) (`fitschan.c` `FsetToStore`). **C quirk.**
-- Rust: `collect_plane_stores` in `fitschan/wcs_write/plane_stores.rs` makes the two planes separately, with the same letter.
-- Java: as C.
+- C: since `01fc69d6`, `FsetToStore` gives the description of absolute coordinates of an offset SkyFrame the first letter after the last one it handed out that no Frame has, from its Ident or otherwise (`FreeVersion`), and hands out no letter beyond `Z`.
+  Before, it took the letter after the last one handed out without checking it, so it could share a letter with a Frame whose Ident claimed it, the two descriptions being stored together; and the search for a free letter ran beyond `Z`.
+- Rust: `collect_plane_stores` in `fitschan/wcs_write/plane_stores.rs` makes the two planes separately.
+- Java: as C (`FitsPlaneStores.freeVersion`; `FitsWriteCTest.anOffsetSkySystemAndAnIdent`, `moreFramesThanVersionLetters`).
 
 ### The order of the versions written
 
@@ -1910,16 +1969,25 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### A failed write loses a card it replaced
 
-- C: a writer that stores a keyword a card already has replaces that card with a new one (`SetValue`), and when the write then fails `FixNew` removes the new cards, so the card replaced is lost: a FITS-PC write of a TPN FrameSet into a FitsChan holding `CRVAL1 = 5 / mine` stores CRVAL1 before refusing TPN, returns 0, and leaves the FitsChan without a CRVAL1 card (C probe) (`fitschan.c` `SetValue`, `FixNew`, `PCFromStore`). **C quirk.**
-- Rust: the same (`put_or_append` in `fitschan/card_list.rs` replaces the card with one flagged new, which `fix_new` removes).
-- Java: as C (`FitsChanWriteTest.aFailedWriteLosesACardItReplaced`).
+- C: since `4175c735`, a writer that stores a keyword a card already has keeps a copy of that card (`SaveReplaced`) before it replaces it (`SetValue`), and when the write then fails, or one axis description is abandoned, `FixNew` first puts the card back (`FixReplaced`): the new card is changed back into the old one where it is, or the old one is appended if no card holds its keyword.
+  Before, the card replaced was lost: a FITS-PC write of a TPN FrameSet into a FitsChan holding `CRVAL1 = 5 / mine` left it without a CRVAL1 card.
+- Rust: as C.
+- Java: as C (`FitsCardList.fixReplaced`; `FitsChanWriteTest.aFailedWriteKeepsACardItReplaced`, `FitsWriteCTest.aProjectionThatFitsPcCannotDescribe`, `aSecondaryDescriptionThatFitsPcCannotDescribe`, `aFailedWriteKeepsTheCurrentCardAndReplacedCards`).
+
+### The list of cards a write replaced
+
+- C: keeps the copies `SaveReplaced` makes in `replaced_cards`, and decides whether to make one by `mark_new`, both of them per thread, not per FitsChan, so a `SetValue` that replaces a card of any FitsChan during a write, such as the scratch FitsChans of a read the write makes, adds a copy to the list of the FitsChan written, into which `FixReplaced` puts it back.
+  No header has been found that does this.
+- Rust: keeps the list, and the flag, in each FitsChan's card list (`fitschan/card_list.rs`), so a write puts back only its own cards; its `docs/issues/c-library-quirks.md` records C's design as "A write keeps one list of replaced cards for every FitsChan in its thread".
+- Java: as Rust (`FitsCardList`; `FitsCharactersTest.eachFitsChanKeepsItsOwnReplacedCards`).
 
 ### `Similar` does not compare the last character
 
-- C: `Similar` compares two strings ignoring case and blanks up to, but not including, the last character that is not blank in either, so `ABCD` and `ABCX` are alike; `WcsFromStore` then keeps the old comment of a card it replaces with a value differing only there, and leaves out the WCSNAME of a one-axis description whose CTYPE1 differs from it only there (C probe) (`fitschan.c` `Similar`). **C quirk.**
-  Two blank strings make it read past the end of both.
+- C: since `8690ee52`, `Similar` compares two strings ignoring the case of ASCII letters, blanks at the ends and any blank after a blank, up to the last character that is not blank in either; two blank strings are alike (`fitschan.c` `Similar`).
+  So `WcsFromStore` writes the WCSNAME of a one-axis description whose CTYPE1 differs from it in its last character, and replaces the comment of a card whose value changes only there.
+  Before, the last character was not compared, so `ABCD` and `ABCX` were alike, and two blank strings made it read past the end of both.
 - Rust: `write_store_to_cards` in `fitschan/wcs_write/mod.rs` compares WCSNAME with CTYPE1 with `eq_ignore_ascii_case`.
-- Java: as C (`FitsCardList.similar`), two blank strings being alike.
+- Java: as C (`FitsCardList.similar`; `FitsWriteCTest.aDomainThatIsNearlyTheAxisSymbol`, `aDomainThatIsTheAxisSymbol`).
 
 ### Where FITS-WCS writes the SIP coefficients and their orders
 
@@ -1935,15 +2003,17 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### The DATE-OBS of a FITS-WCS write
 
-- C: `WcsFromStore` formats DATE-OBS from MJD-OBS with `palDjcal` before 1999 and with `palDjcl` and `palDd2tf` (milliseconds) after, so a time of day that rounds up is written `T24:00:00.000` on the same day, and a year before 1900 as a negative two-digit year (`fitschan.c` `WcsFromStore`; C probe). **C quirk.**
-- Rust: `mjd_to_date_str` in `fitschan/wcs_write/mod.rs` works the date out with Meeus's algorithm and carries a rounded-up time into the next second.
-- Java: as C (`FitsDates.mjdToDateStr`).
+- C: `MjdToDateObs`, which since `bd9ffbfc` every writer uses, formats DATE-OBS from MJD-OBS with `palDjcal` before 1999 and with `palDjcl` and `palDd2tf` (milliseconds) after, so a time of day that rounds up is written `T24:00:00.000` on the same day, and a year before 1900 as a negative two-digit year (C probe), and writes no DATE-OBS for an MJD that is not a number or has no calendar date. **C quirk** (the rounding and the year).
+  Before, an MJD with no calendar date was formatted from fields the calendar routine had not set.
+- Rust: `mjd_to_date_str` in `fitschan/wcs_write/mod.rs` gives C's strings, and no DATE-OBS for an MJD with no calendar date (`date_obs_is_written_as_the_c_library_writes_it`).
+- Java: as C (`FitsDates.mjdToDateStr`; `FitsChanTest.dateObsIsWrittenAsTheCLibraryWritesIt`, `FitsCorruptInputTest.fitsDateObs`).
 
 ### Alternate descriptions in `PCFromStore`
 
-- C: `PCFromStore` compares an alternate description's PC matrix with the primary one's element by element in storage order, so matrices of different sizes are compared as flat arrays and C reads past the primary matrix for an alternate with more axes; it compares an alternate RADECSYS with the primary one's even when the primary description has none, reading an uninitialised string, and an alternate's projection parameters with values never set when the primary description has no celestial axes (`fitschan.c` `PCFromStore`). **C quirk** (undefined behaviour).
+- C: since `4e42485f`, `PCFromStore` writes an alternate description only if it has as many axes as the primary one, the same PC matrix, the same RADECSYS (an empty one when the primary description has none) and the same projection parameters, looking at the alternate's parameters beyond the primary's highest too; the primary values are set before they are compared.
+  Before, it compared matrices of different sizes as flat arrays, reading past the primary matrix for an alternate with more axes, and compared an alternate's RADECSYS and parameters with primary values never set when the primary description had none (undefined behaviour).
 - Rust: `write_pc` in `fitschan/enc_pc.rs` compares the two matrices as far as the shorter goes, and holds the unset values as absent or `AST__BAD`.
-- Java: an element past the primary matrix differs; an unset primary RADECSYS differs from any; unset primary parameters are `AST__BAD` (`FitsEncPc`).
+- Java: as C (`FitsEncPc`; `FitsWriteCTest.aSecondarySkySystemWithNoPrimaryOne`, `secondaryProjectionParametersWithNoPrimaryOnes`, `aSecondaryDescriptionWithAnExtraAxis`).
 
 ### `IRAFFromStore` writes the primary description only
 
@@ -1985,24 +2055,22 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### `CLASSFromStore` with celestial pixel axes of one pixel
 
-- C: when the image has three or more pixel axes and both celestial pixel axes span one pixel, `CLASSFromStore` transforms pixel (1, 1, 1) with the FrameSet written and stores the celestial result as CRVAL, with CRPIX 1, before its other checks; `astTranN` is given three coordinates whatever the number of pixel and world axes, so a FrameSet with four pixel axes makes the write fail with `AST__NCPIN`.
-  It looks up the sizes of those pixel axes in `dim` at the indices of the celestial WCS axes (`fitschan.c` `CLASSFromStore`). **C quirk** (three coordinates for any FrameSet; WCS axis indices into the pixel dimensions).
-- Rust: `class_store_ok` in `fitschan/enc_class.rs` reads the NAXIS cards for the rotation and LONPOLE checks but neither moves the reference point nor transforms anything, so it writes the reference point unchanged and reports no error for four axes.
-- Java: as C (`FitsEncClass`).
+- C: when the image has three or more pixel axes and both celestial pixel axes span one pixel, `CLASSFromStore` transforms the centre of the first pixel with the FrameSet written, with as many coordinates as it has inputs and outputs, takes the longitude and latitude from the axes of its current Frame, and, when both are good, stores them as CRVAL, with CRPIX 1, before its other checks (since `4ae0505f`).
+  Before, it transformed three coordinates whatever the FrameSet, so one with four pixel axes made the write fail with `AST__NCPIN`.
+  It looks up the sizes of those pixel axes in `dim` at the indices of the celestial WCS axes (`fitschan.c` `CLASSFromStore`). **C quirk** (WCS axis indices into the pixel dimensions).
+- Rust: `class_store_ok` in `fitschan/enc_class.rs` reads the NAXIS cards for the rotation and LONPOLE checks but neither moves the reference point nor transforms anything.
+- Java: as C (`FitsEncClass`; `FitsWriteCTest.aFourAxisCubeWithOneSpatialPixel`).
 
 ### The cards `CLASSFromStore` writes
 
-- C: `CLASSFromStore` writes CRPIX, CRVAL and CTYPE of the first three axes, each loop stopping at a missing value or a `-TAB` axis, and then still writes CDELT, EQUINOX, DATE-OBS (and MJD-OBS over a card the header has), RESTFREQ, IMAGFREQ, OBJECT, LINE, the velocities and the azimuth and elevation before returning 0, leaving the cards for `Write` to remove.
+- C: `CLASSFromStore` needs a CRPIX on each of the first three axes, and writes CRPIX, CRVAL and CTYPE of them, each loop stopping at a missing value or a `-TAB` axis; since `31541c4a` it writes CDELT, EQUINOX, DATE-OBS (and MJD-OBS over a card the header has), RESTFREQ, IMAGFREQ, OBJECT, LINE, the velocities and the azimuth and elevation only if all those values were found, and otherwise returns 0, leaving the cards for `Write` to remove.
+  Before, it wrote them whatever was missing.
   Each CTYPE comment is the description's, if it has one.
   EQUINOX is 1950 for FK4 and 2000 for FK5 when the description has a RADESYS and no equinox.
   A description of one pixel axis, to which `MakeFitsFrameSet` added celestial axes, is written with NAXIS 3 and NAXIS2 and NAXIS3 of 1.
   VELO-LSR, VLSR and DELTAV convert the spectral CRVAL and CRVAL plus CDELT, both in Hz, with a SpecFrame matched in the current Frame of the FrameSet written; AZIMUTH and ELEVATIO convert the celestial CRVAL with SkyFrames matched there, and are normalised with the AZEL template SkyFrame (`fitschan.c` `CLASSFromStore`).
-  When the description has fewer than three axes with a CRPIX and the spectral axis is not among them, C scales and writes `cdelt[axspec]` past the end of its array of one element per axis written (`fitschan.c:7015`).
-  C also reads uninitialised elements of its `crval` array, those of axes its CRVAL loop did not reach, when it computes VELO-LSR and DELTAV (the spectral axis) and AZIMUTH and ELEVATIO (the celestial axes).
-  **C quirk** (an over-run and uninitialised reads), neither reachable from a FrameSet, since every WCS axis has a CRPIX.
-  The pinned C has the fixes the Rust repository's `docs/issues/c-library-quirks.md` lists as upstream aea3090b (a LONPOLE of +180 or -180 degrees is allowed and any other refused, as a66a0cb5) and 17416d33 (the spectral CDELT is scaled to Hz once).
 - Rust: `class_store_ok` in `fitschan/enc_class.rs` checks every value before `write_to_cards` writes any; `write_to_cards` gives every CTYPE the default comment, writes EQUINOX only when the description has one, and leaves NAXIS alone; `write_velocities_from_frameset` takes the frequencies from the cards written, finding the spectral axis by its CTYPE; `write_azel_from_frameset` finds the celestial axes by their CTYPE and normalises with the matched AZEL Frame.
-- Java: as C (`FitsEncClass`), except that the over-run throws `AstException` with status `AST__INTER` and an unreached `crval` element reads as 0.
+- Java: as C (`FitsEncClass`).
 
 ### `ClassTrans`
 
@@ -2010,9 +2078,9 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
   It reports `AST__BDFTS` when there is neither RESTFRQ nor RESTFREQ, when the spectral CTYPE (of the one of the first three axes that is not celestial, axis 2 when there are none) is not FREQ, ignoring case and trailing spaces, and when that axis has no CRVAL.
   It writes the CRVAL plus the rest frequency, SPECSYS `SOURCE`, SSYSSRC and ZSOURCE with no comment, and warns (`badval`) when there is no VELO-xxx keyword, assuming LSRK and a velocity of zero.
   A blank projection code becomes `-GLS`, which the GLS translation does not change to `-SFL`, since it tests the projection code `SpecTrans` took before `ClassTrans` ran.
-  The reference frequency of the radio velocity is a variable set only when the spectral axis has a CTYPE; otherwise it is not initialised, and the recorded outputs of the wcsconv fixtures `class-spec.head` and `class-spec-hel.head`, whose one axis is not axis 2, encode 0 (`fitschan.c` `ClassTrans`). **C quirk** (an uninitialised variable).
+  The reference frequency of the radio velocity is the spectral axis's CRVAL when it has a CTYPE, and since `31541c4a` zero otherwise; before, it was a variable not initialised then, and the recorded outputs of the wcsconv fixtures `class-spec.head` and `class-spec-hel.head`, whose one axis is not axis 2, encode 0 (`fitschan.c` `ClassTrans`).
 - Rust: `translate_class` in `fitschan/spec_trans.rs` runs after every other translation, and skips what C reports: no rest frequency, a spectral CTYPE other than FREQ (compared after trimming spaces at both ends) and a missing CRVAL; it gives the cards it writes comments.
-- Java: as C (`FitsSpecTrans`); the uninitialised value is 0, as Rust's.
+- Java: as C (`FitsSpecTrans`).
 
 ### Which CTYPE values `WcsSpectral` takes as spectral
 

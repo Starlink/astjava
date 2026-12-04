@@ -54,11 +54,11 @@ class FitsWcsWriteTest {
     }
 
     /**
-     * A card replaced keeps its comment when C's {@code Similar} finds the values alike, and
-     * {@code Similar} does not compare the last character that is not blank (C-library quirk).
+     * A card replaced keeps its comment when C's {@code Similar} finds the values alike, ignoring
+     * the case of ASCII letters and blanks at the ends, but no other difference.
      */
     @Test
-    void similarIgnoresTheLastCharacter() {
+    void similarComparesEveryCharacter() {
         List<String> rest = padded(
                 "WCSAXES =                    2 / Number of WCS axes",
                 "CRPIX1  =                  1.0 / Reference pixel on axis 1",
@@ -72,23 +72,35 @@ class FitsWcsWriteTest {
         List<String> want = new ArrayList<>();
         want.add(pad("WCSNAME = 'ABCD    '           / old comment"));
         want.addAll(rest);
-        assertEquals(want, written(plain(2, "Domain=ABCD"), "WCSNAME = 'ABCX'  / old comment"));
+        assertEquals(want, written(plain(2, "Domain=ABCD"), "WCSNAME = 'abcd'  / old comment"));
         want.set(0, pad("WCSNAME = 'ABCD    '           / Reference name for the coord. frame"));
+        assertEquals(want, written(plain(2, "Domain=ABCD"), "WCSNAME = 'ABCX'  / old comment"));
         assertEquals(want, written(plain(2, "Domain=ABCD"), "WCSNAME = 'ABXD'  / old comment"));
 
-        assertTrue(FitsCardList.similar("RA---TAN", "ra---tab"));
+        assertFalse(FitsCardList.similar("RA---TAN", "ra---tab"));
+        assertTrue(FitsCardList.similar("RA---TAN", "ra---tan"));
         assertTrue(FitsCardList.similar("  A  B ", "A B"));
+        assertFalse(FitsCardList.similar("ABCD", "ABCX"));
         assertFalse(FitsCardList.similar("ABCD", "ABC"));
         assertFalse(FitsCardList.similar("ABCD", ""));
         assertTrue(FitsCardList.similar("  ", ""));
     }
 
-    /** For one axis, WCSNAME is left out when {@code Similar} finds it like CTYPE1. */
+    /** For one axis, WCSNAME is left out when {@code Similar} finds it like CTYPE1, and only then. */
     @Test
     void oneAxisWcsnameLeftOutWhenLikeCtype() {
         assertEquals(
                 padded(
                         "WCSAXES =                    1 / Number of WCS axes",
+                        "CRPIX1  =                  1.0 / Reference pixel on axis 1",
+                        "CRVAL1  =                  6.0 / Value at ref. pixel on axis 1",
+                        "CTYPE1  = 'ABCD    '           / Type of co-ordinate on axis 1", // codespell:ignore
+                        "CDELT1  =                  1.0 / Pixel size on axis 1"),
+                written(plain(1, "Domain=abcd,Symbol(1)=ABCD")));
+        assertEquals(
+                padded(
+                        "WCSAXES =                    1 / Number of WCS axes",
+                        "WCSNAME = 'ABCX    '           / Reference name for the coord. frame",
                         "CRPIX1  =                  1.0 / Reference pixel on axis 1",
                         "CRVAL1  =                  6.0 / Value at ref. pixel on axis 1",
                         "CTYPE1  = 'ABCD    '           / Type of co-ordinate on axis 1", // codespell:ignore

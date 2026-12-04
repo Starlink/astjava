@@ -272,18 +272,21 @@ final class FitsDates {
      * is written with C's {@code %2.2d} (or {@code %3.3d}, {@code %4.4d}): at least that many
      * digits, after a minus sign for a negative value.
      *
-     * @throws AstException with status {@code AST__INTER} if {@code mjd} is outside the range of
-     *     {@code palDjcl}, where C formats fields its calendar routine never set
+     * <p>This is C's {@code MjdToDateObs}.
+     *
+     * @return the string, or null if {@code mjd} has no calendar equivalent: it is not a number,
+     *     is {@code AST__BAD}, or is outside the range of {@code palDjcl}
      */
     static String mjdToDateStr(double mjd) {
+        if (!Double.isFinite(mjd) || mjd == AstObject.AST__BAD) {
+            return null;
+        }
         // palCaldj( 99, 1, 1 ) is 1999 January 1.
         double mjd99 = Pal.cldj(1999, 1, 1).djm;
         // palDjcal and palDjcl both convert with eraJd2cal.
         Jd2cal.Result ymd = Pal.djcl(mjd);
         if (ymd == null) {
-            throw Ast.err(
-                    AstException.AST__INTER,
-                    "WcsFromStore(FitsChan): AST internal error; MJD-OBS " + mjd + " has no calendar date.");
+            return null;
         }
         if (mjd < mjd99) {
             return digits(ymd.id, 2) + "/" + digits(ymd.im, 2) + "/"

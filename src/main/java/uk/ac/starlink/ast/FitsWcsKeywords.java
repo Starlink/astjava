@@ -23,6 +23,12 @@ final class FitsWcsKeywords {
     /** The number of intermediate axes C's FitsStore holds keywords for. */
     private static final int MAX_WCS_AXES = 99;
 
+    /**
+     * The largest value WCSAXES may have, C's {@code MXWCSAXES}: the largest number of axes the FITS
+     * standard allows an array, and the largest axis number a keyword such as {@code CTYPEn} holds.
+     */
+    private static final int MXWCSAXES = 999;
+
     /** The default of a FitsChan's FitsRounding attribute. */
     private static final int DEFAULT_FITS_ROUNDING = 10;
 
@@ -91,13 +97,13 @@ final class FitsWcsKeywords {
      * description, which reads keywords without a letter, or {@code 'A'} to {@code 'Z'} for an
      * alternate one, which reads keywords ending in that letter. Keywords the header does not give
      * are null. The store has the description's WCSAXES axes, or {@code npix}, the number of pixel
-     * axes, as C takes the number of WCS axes (fitschan.c:38276-38281).
+     * axes, as C's {@code GetWcsAxes} takes the number of WCS axes.
      *
      * <p>The keywords describing the WCS are recorded as consumed, as C's {@code WcsFcRead} marks
      * them; the observation details (the date, DUT1, DTAI and OBSGEO) are not.
      *
-     * @throws AstException with status {@code AST__BDFTS} if there are no WCS axes, or {@code
-     *     AST__INTER} if there are more than the 99 C's FitsStore holds
+     * @throws AstException with status {@code AST__BDFTS} if WCSAXES is not from 1 to 999, or
+     *     {@code AST__INTER} if there are more WCS axes than the 99 C's FitsStore holds
      */
     static FitsStore extractWcsKeywords(FitsCardList cards, char s, int npix) {
         return extractWcsKeywords(cards, s, npix, DEFAULT_FITS_ROUNDING);
@@ -108,13 +114,22 @@ final class FitsWcsKeywords {
      * {@code fitsrnd}, which shapes the text of a floating value stored as a string.
      */
     static FitsStore extractWcsKeywords(FitsCardList cards, char s, int npix, int fitsrnd) {
-        // C reads WCSAXES as a floating value and rounds it with round() (fitschan.c:38276-38281).
+        // C's GetWcsAxes: WCSAXES is read as a floating value, refused unless it is from 1 to the
+        // largest number of axes FITS allows (the test also refuses NaN), and rounded with round().
         Double wcsaxesValue = cards.getStoredFloat(keyFor("WCSAXES", 0, s));
-        Integer wcsaxes = wcsaxesValue == null ? null : (int) Math.max(0.0, CMath.roundHalfAway(wcsaxesValue));
-        int naxis = wcsaxes != null ? wcsaxes : npix;
-        if (naxis == 0) {
-            throw Ast.err(AstException.AST__BDFTS, "WCSAXES is zero");
+        Integer wcsaxes = null;
+        if (wcsaxesValue != null) {
+            double v = wcsaxesValue;
+            if (!(v >= 1.0 && v <= MXWCSAXES)) {
+                throw Ast.err(
+                        AstException.AST__BDFTS,
+                        "astRead(FitsChan): The FITS keyword WCSAXES" + s + " has an invalid value ("
+                                + CFormat.format("%g", v) + ") - it should be an integer between 1 and " + MXWCSAXES
+                                + ".");
+            }
+            wcsaxes = (int) CMath.roundHalfAway(v);
         }
+        int naxis = wcsaxes != null ? wcsaxes : npix;
         // C's FitsStore holds the keywords of intermediate axes 0 to 98 only: GetItem, GetItemC,
         // SetItem and SetItemC raise AST__INTER for any other axis (fitschan.c:13354-13357,
         // 13869-13872, 27993-27996), and the read asks for every axis up to the number of WCS axes.
@@ -240,6 +255,7 @@ final class FitsWcsKeywords {
      * {@code fitsrnd}.
      */
     static WcsStores extractWcsKeywordsWithAlts(FitsCardList cards, int fitsrnd) {
+        FitsWcsMark.checkStoreIndices(cards);
         FitsWcsMark.WcsVersions versions = FitsWcsMark.wcsVersions(cards);
         int npix = versions.npix;
         FitsStore primary = versions.primary ? extractWcsKeywords(cards, ' ', npix, fitsrnd) : null;
@@ -254,7 +270,7 @@ final class FitsWcsKeywords {
 
     /** The projection code of a CTYPE, its characters 6 to 8, if it has them. */
     private static boolean projectionIs(String ctype, String code) {
-        return ctype != null && ctype.length() >= 8 && ctype.substring(5, 8).equalsIgnoreCase(code);
+        return ctype != null && ctype.length() >= 8 && FitsCard.equalsIgnoreAsciiCase(ctype.substring(5, 8), code);
     }
 
     /**
@@ -405,10 +421,11 @@ final class FitsWcsKeywords {
      * projection code. C tests and strips axis 1 first, and looks at axis 2 only when axis 1 had
      * the code, so a lone code on axis 1 is removed but gives no distortion. The {@code A_ORDER}
      * family is not read: C's {@code SIPMapping} takes the powers from the coefficients, and the
-     * ORDER keywords are written only.
+     * ORDER keywords are written only. A description of fewer than two WCS axes, to which a SIP
+     * distortion cannot apply, keeps any code on its CTYPE.
      */
     static void extractSip(FitsCardList cards, FitsStore store, char s) {
-        if (!stripSip(store, 0) || !stripSip(store, 1)) {
+        if (store.ctype.length < 2 || !stripSip(store, 0) || !stripSip(store, 1)) {
             return;
         }
         store.sip = true;

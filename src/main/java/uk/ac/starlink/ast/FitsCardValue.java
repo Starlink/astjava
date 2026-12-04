@@ -209,7 +209,12 @@ final class FitsCardValue {
         return FitsFormat.roundFString(text, fitsrnd);
     }
 
+    /**
+     * A floating value converted as C's {@code CnvType} converts one: a value the integer type
+     * cannot hold is not converted (the tests also refuse NaN).
+     */
     private static Got fromFloat(double v, Want want, int fitsrnd) {
+        boolean fitsInt = v >= Integer.MIN_VALUE && v <= Integer.MAX_VALUE;
         switch (want) {
             case FLOAT:
                 return Got.ofFloat(v);
@@ -217,15 +222,16 @@ final class FitsCardValue {
             case CONTINUE:
                 return Got.ofString(floatText(v, fitsrnd));
             case INT:
-                return Got.ofInt((int) v);
+                return fitsInt ? Got.ofInt((int) v) : null;
             case KINT:
-                return Got.ofInt((long) v);
+                // C's bounds, within those of int64_t.
+                return v >= -9.2E18 && v <= 9.2E18 ? Got.ofInt((long) v) : null;
             case LOGICAL:
                 return Got.ofLogical(v != 0.0);
             case COMPLEXF:
                 return Got.ofComplexF(v, 0.0);
             case COMPLEXI:
-                return Got.ofComplexI((int) v, 0);
+                return fitsInt ? Got.ofComplexI((int) v, 0) : null;
             default:
                 throw unexpected(want);
         }

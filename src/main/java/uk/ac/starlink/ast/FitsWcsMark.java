@@ -183,6 +183,93 @@ final class FitsWcsMark {
         return FitsCardValue.cnvType(value, w, 0, "") != null ? Convert.OK : Convert.NO;
     }
 
+    /**
+     * The intermediate axis index and the pixel axis or parameter index, both from zero, at which
+     * C's {@code WcsFcRead} stores a card matching {@code pattern} whose integer fields are {@code
+     * fields} (fitschan.c WcsFcRead).
+     */
+    private static long[] storeIndices(String pattern, List<Integer> fields) {
+        long f0 = fields.isEmpty() ? 0 : fields.get(0);
+        long f1 = fields.size() > 1 ? fields.get(1) : 0;
+        if (pattern.startsWith("CRPIX")) {
+            return new long[] {0, f0 - 1};
+        } else if (pattern.startsWith("PC")) {
+            return new long[] {f0 - 1, f1 - 1};
+        } else if (pattern.startsWith("PV") || pattern.startsWith("PS")) {
+            return new long[] {f0 - 1, f1};
+        } else if (pattern.startsWith("A_")
+                || pattern.startsWith("B_")
+                || pattern.startsWith("AP_")
+                || pattern.startsWith("BP_")) {
+            return new long[] {f0, f1};
+        } else if (pattern.contains("%d")) {
+            return new long[] {f0 - 1, 0};
+        } else {
+            return new long[] {0, 0};
+        }
+    }
+
+    /**
+     * C's {@code SetItem} and {@code SetItemC} range checks: a FitsStore holds intermediate axes 0
+     * to 98 and pixel axes or parameters 0 to 99.
+     *
+     * @throws AstException with status {@code AST__INTER} naming {@code function} for an index
+     *     outside them
+     */
+    private static void checkItem(String function, long i, long jm) {
+        String message;
+        if (i < 0 || i > 98) {
+            message = "intermediate axis index " + i + " is invalid.";
+        } else if (jm < 0 || jm > 99) {
+            message = "pixel axis or parameter index " + jm + " is invalid.";
+        } else {
+            return;
+        }
+        throw Ast.err(AstException.AST__INTER, function + "(fitschan): AST internal error; " + message);
+    }
+
+    /**
+     * Refuses a header with an axis keyword C's FitsStore has no room for, as C's {@code
+     * WcsFcRead} refuses it when it stores each card in turn. The sweep is in card order, so the
+     * first such card gives the error, even when it names an axis no description uses. A card
+     * whose value does not convert is not stored, except that a CTYPE card's comment is stored at
+     * its axis first. The sweep ends at a card that must carry a value and has none, where C
+     * reports that instead. Cards already consumed are passed over.
+     *
+     * @throws AstException with status {@code AST__INTER}, C's internal error
+     */
+    static void checkStoreIndices(FitsCardList cards) {
+        for (FitsCard card : cards.cards()) {
+            if (card.isConsumed()) {
+                continue;
+            }
+            Template tmpl = null;
+            List<Integer> fields = null;
+            for (Template t : TEMPLATES) {
+                fields = FitsMatch.matchKeyword(card.keyword, t.pattern, 2);
+                if (fields != null) {
+                    tmpl = t;
+                    break;
+                }
+            }
+            if (tmpl == null) {
+                continue;
+            }
+            long[] ijm = storeIndices(tmpl.pattern, fields);
+            if (tmpl.pattern.startsWith("CTYPE")) {
+                checkItem("SetItemC", ijm[0], 0);
+            }
+            Convert c = convert(card.value, tmpl.want, tmpl.undef);
+            if (c == Convert.OK) {
+                checkItem(tmpl.want == Want.FLOAT ? "SetItem" : "SetItemC", ijm[0], ijm[1]);
+            } else if (c == Convert.UNDEFINED) {
+                return;
+            } else if (c != Convert.NO) {
+                throw Ast.err(AstException.AST__INTER, "checkStoreIndices(FitsChan): unexpected conversion " + c + ".");
+            }
+        }
+    }
+
     /** The axis descriptions a FITS-WCS read builds Frames for, and its number of pixel axes. */
     static final class WcsVersions {
         /**

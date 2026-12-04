@@ -2,7 +2,6 @@ package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
@@ -393,29 +392,22 @@ class FitsEncClassTest {
     }
 
     @Test
-    void oneSpatialPixelOfAFourAxisImageFailsAsC() {
-        // C probe p2 (c): with four pixel axes and the spatial axes spanning one pixel,
-        // CLASSFromStore transforms pixel (1, 1, 1) with three coordinates, which the FrameSet's
-        // four inputs refuse.
+    void oneSpatialPixelOfAFourAxisImageIsNotWritten() {
+        // testfitswrite.c test_class: with four pixel axes and the spatial axes spanning one
+        // pixel, CLASSFromStore transforms the first pixel with all four coordinates, and the
+        // description is not written; the write reports no error.
         FrameSet fs = freqFrameSet(4);
         FitsChan wcs = naxisChan(4, 1, "FITS-WCS");
         assertEquals(1, wcs.write(fs));
         FitsChan fc = naxisChan(4, 1, "FITS-CLASS");
-        AstException e = assertThrows(AstException.class, () -> fc.write(fs));
-        assertEquals(AstException.AST__NCPIN, e.getStatus());
-        assertTrue(
-                e.getMessage()
-                        .contains("astTranN(FrameSet): Bad number of input coordinate values (3).\nThe FrameSet given"
-                                + " requires 4 coordinate values for each input point."),
-                e.getMessage());
+        assertEquals(0, fc.write(fs));
         assertEquals(5, FitsHeaders.foundCards(fc).size());
     }
 
     @Test
-    void aSpectralAxisBeyondTheWrittenAxesIsAnInternalError() {
-        // CRPIX is set for axis 1 only, so one axis is written but the spectral axis is the third;
-        // C then writes past its CDELT array. A FrameSet always gives a CRPIX for every axis, so
-        // this is unreachable by a write.
+    void aDescriptionWithoutThreeReferencePixelsIsNotWritten() {
+        // CRPIX is set for axis 1 only, so the description has fewer than the three reference
+        // pixels FITS-CLASS needs, and is not written (fitschan.c CLASSFromStore).
         FitsPlaneStores stores = writeStores("RA---TAN", "DEC--TAN", 40.738, 62.933);
         FitsStore st = stores.get(' ');
         st.ctype[0] = "RA---TAN";
@@ -427,11 +419,9 @@ class FitsEncClassTest {
         st.crpix[2] = null;
         st.radesys = "FK5";
         st.equinox = 2000.0;
-        AstException e = assertThrows(
-                AstException.class,
-                () -> FitsEncClass.classFromStore(
-                        new FitsChan(), stores, new FrameSet(new Frame(3)), unknownDims(), "astWrite", "FitsChan"));
-        assertEquals(AstException.AST__INTER, e.getStatus());
-        assertTrue(e.getMessage().contains("CLASSFromStore"), e.getMessage());
+        FitsChan fc = new FitsChan();
+        assertFalse(FitsEncClass.classFromStore(
+                fc, stores, new FrameSet(new Frame(3)), unknownDims(), "astWrite", "FitsChan"));
+        assertEquals(0, fc.getNcard());
     }
 }

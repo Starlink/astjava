@@ -246,7 +246,11 @@ final class FitsWcsWrite {
         if (s == ' ') {
             if (st.mjdobs != null) {
                 setFloat(cards, "MJD-OBS", st.mjdobs, "Modified Julian Date of observation", rnd);
-                setString(cards, "DATE-OBS", FitsDates.mjdToDateStr(st.mjdobs), "Date of observation", rnd);
+                // No DATE-OBS is written for a date with no calendar equivalent.
+                String date = FitsDates.mjdToDateStr(st.mjdobs);
+                if (date != null) {
+                    setString(cards, "DATE-OBS", date, "Date of observation", rnd);
+                }
             }
             if (st.timesys != null) {
                 setString(cards, "TIMESYS", st.timesys, "Timescale for MJD-OBS/MJD-AVG values", rnd);

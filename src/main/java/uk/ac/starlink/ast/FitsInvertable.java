@@ -15,9 +15,8 @@ final class FitsInvertable {
      * whose grid axis spans a single pixel: such an input is always zero, so the outputs do not
      * change.
      *
-     * <p>C reads a dimension for every input of the matrix, though its caller holds one per pixel
-     * axis, fewer than the inputs when degenerate axes have been added, and so reads past the end
-     * of the array; an input with no dimension is taken to be one whose dimension is not 1.
+     * <p>The caller holds a dimension for each pixel axis, fewer than the inputs when degenerate
+     * axes have been added; an input with no dimension is not patched.
      *
      * @param fullmat the {@code n} by {@code n} matrix, indexed {@code [input][output]}
      * @param dim the dimension of each pixel axis, {@code AST__BAD} where unknown

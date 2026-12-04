@@ -1170,11 +1170,13 @@ public class WcsMap extends Mapping {
                 break;
             }
         }
-        // The projection is cyclic if [90, bb] and [450, bb] project to the same place.
+        // The projection is cyclic if [90, bb] and [450, bb] project to the same place, and is not
+        // if either cannot be projected.
         double[] o1 = new double[2];
-        prj.fwdRaw(90.0, bb, o);
-        prj.fwdRaw(450.0, bb, o1);
-        boolean cyclic = Math.abs(o[0] - o1[0]) < 1.0e-10 && Math.abs(o[1] - o1[1]) < 1.0e-10;
+        boolean cyclic = prj.fwdRaw(90.0, bb, o) == Prj.Status.OK
+                && prj.fwdRaw(450.0, bb, o1) == Prj.Status.OK
+                && Math.abs(o[0] - o1[0]) < 1.0e-10
+                && Math.abs(o[1] - o1[1]) < 1.0e-10;
         return new LonRange(getLonCheck() && !cyclic, lo, hi, proj.tableTol());
     }
 

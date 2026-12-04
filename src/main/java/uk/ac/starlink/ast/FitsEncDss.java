@@ -338,6 +338,12 @@ final class FitsEncDss {
             return false;
         }
         double d = val;
+        // Whole turns are removed first from a value far out of range, which one turn at a time
+        // would take a time in proportion to, or never change.
+        if (Math.abs(d) > 1.0E8) {
+            // C's fmod, which Java's % is.
+            d = d % 360.0;
+        }
         while (d < -180.0) {
             d += 360.0;
         }

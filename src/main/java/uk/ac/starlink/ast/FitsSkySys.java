@@ -332,6 +332,6 @@ final class FitsSkySys {
 
     /** C's {@code !Ustrcmp( a, b )}: whether the strings are equal, ignoring case. */
     private static boolean ustrcmp(String a, String b) {
-        return a.equalsIgnoreCase(b);
+        return FitsCard.equalsIgnoreAsciiCase(a, b);
     }
 }

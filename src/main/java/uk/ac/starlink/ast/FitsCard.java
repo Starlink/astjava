@@ -123,7 +123,7 @@ final class FitsCard {
         /** The type a dump names, ignoring case, as C's {@code FindString} matches it; or null. */
         static CardType fromDumpName(String name) {
             for (int i = 0; i < TYPE_NAMES.length; i++) {
-                if (TYPE_NAMES[i].equalsIgnoreCase(name)) {
+                if (equalsIgnoreAsciiCase(TYPE_NAMES[i], name)) {
                     return values()[i + 1];
                 }
             }
@@ -411,6 +411,204 @@ final class FitsCard {
         return c > ' ' && c < 127;
     }
 
+    // ------------------------------------------------------------------
+    // The characters a card made by a FitsChan may hold
+    // ------------------------------------------------------------------
+
+    /**
+     * Whether {@code c} has Unicode's White_Space property, which includes every character C's
+     * {@code isspace} accepts.
+     */
+    static boolean isUnicodeWhiteSpace(char c) {
+        return (c >= '\t' && c <= '\r')
+                || c == ' '
+                || c == '\u0085'
+                || c == '\u00a0'
+                || c == '\u1680'
+                || (c >= '\u2000' && c <= '\u200a')
+                || c == '\u2028'
+                || c == '\u2029'
+                || c == '\u202f'
+                || c == '\u205f'
+                || c == '\u3000';
+    }
+
+    /** {@code s} without the Unicode white space at either end. */
+    static String trimUnicode(String s) {
+        int a = 0;
+        int b = s.length();
+        while (a < b && isUnicodeWhiteSpace(s.charAt(a))) {
+            a++;
+        }
+        while (b > a && isUnicodeWhiteSpace(s.charAt(b - 1))) {
+            b--;
+        }
+        return s.substring(a, b);
+    }
+
+    /**
+     * The comment a card with a value keeps for {@code comment}: without white space at either
+     * end, as C's {@code NewCard} keeps it without blanks, or null if nothing is left.
+     */
+    static String cardComment(String comment) {
+        if (comment == null) {
+            return null;
+        }
+        String t = trimUnicode(comment);
+        return t.isEmpty() ? null : t;
+    }
+
+    /**
+     * The index of the first character of {@code text} a FITS header may not hold, one that is not
+     * printable ASCII (FITS Standard 4.0, section 4.1.1), or -1 if there is none.
+     */
+    private static int illegalChar(String text) {
+        for (int k = 0; k < text.length(); k++) {
+            char c = text.charAt(k);
+            if (c < ' ' || c > '~') {
+                return k;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * The error for {@code text}, given to or made by {@code method}, which holds the character at
+     * {@code k}: the text and the character are shown as the Rust port shows them, with control
+     * characters escaped.
+     */
+    private static AstException illegalCharError(String method, String what, String text, int k) {
+        int cp = text.codePointAt(k);
+        StringBuilder ch = new StringBuilder("'");
+        escape(ch, cp, true);
+        ch.append('\'');
+        StringBuilder shown = new StringBuilder();
+        text.codePoints().forEach(c -> escape(shown, c, false));
+        return Ast.err(
+                AstException.AST__BDFTS,
+                method + "(FitsChan): " + what + " \"" + shown + "\" holds " + ch + " (U+"
+                        + String.format(Locale.ROOT, "%04X", cp)
+                        + "), but a FITS header may hold only printable ASCII characters.");
+    }
+
+    /**
+     * Appends {@code cp} as Rust shows it in a string by {@code str::escape_debug} or, with {@code
+     * inChar}, as a character by its Debug form: a backslash before a backslash, before a single
+     * quote, and, in a string, before a double quote; the usual escapes for a tab, new line,
+     * carriage return and NUL; and for any other control character a backslash, {@code u} and its
+     * code in hexadecimal in braces. Rust also escapes in that way the characters outside ASCII
+     * that its own tables take not to be printable, such as U+00A0, U+00AD and U+200B, and the
+     * combining marks; those are appended as they are.
+     */
+    private static void escape(StringBuilder b, int cp, boolean inChar) {
+        if (cp == '\t') {
+            b.append("\\t");
+        } else if (cp == '\n') {
+            b.append("\\n");
+        } else if (cp == '\r') {
+            b.append("\\r");
+        } else if (cp == 0) {
+            b.append("\\0");
+        } else if (cp == '\\' || cp == '\'' || (!inChar && cp == '"')) {
+            b.append('\\').appendCodePoint(cp);
+        } else if (Character.getType(cp) == Character.CONTROL) {
+            b.append("\\u{").append(Integer.toHexString(cp)).append('}');
+        } else {
+            b.appendCodePoint(cp);
+        }
+    }
+
+    /**
+     * Checks that the card text {@code card} given to {@code method}, a setter's keyword name,
+     * holds only printable ASCII characters once it is cut as C cuts a card: at a NUL, and before
+     * the control characters that end it, such as a carriage return. A card read from a header is
+     * stored whatever it holds, as in C; one a FitsChan makes is refused, as the Rust port refuses
+     * it.
+     *
+     * @throws AstException with status {@code AST__BDFTS} if it holds any other character
+     */
+    static void checkCardText(String card, String method) {
+        int nul = card.indexOf('\0');
+        String c = nul < 0 ? card : card.substring(0, nul);
+        int n = c.length();
+        while (n > 0 && c.charAt(n - 1) < 128 && Character.isISOControl(c.charAt(n - 1))) {
+            n--;
+        }
+        c = c.substring(0, n);
+        int k = illegalChar(c);
+        if (k >= 0) {
+            throw illegalCharError(method, "The FITS header card", c, k);
+        }
+    }
+
+    /**
+     * Checks that a value or comment given to {@code method} for a card holds only printable ASCII
+     * characters.
+     *
+     * @throws AstException with status {@code AST__BDFTS} if it holds any other character
+     */
+    static void checkCardField(String field, String method) {
+        int k = illegalChar(field);
+        if (k >= 0) {
+            throw illegalCharError(method, "The text", field, k);
+        }
+    }
+
+    /**
+     * Checks that this card, made by {@code method}, holds only printable ASCII characters in its
+     * keyword, its text value and its comment.
+     *
+     * @throws AstException with status {@code AST__BDFTS} if it holds any other character
+     */
+    void checkCharacters(String method) {
+        boolean text = value.kind == Kind.STRING || value.kind == Kind.CONTINUE || value.kind == Kind.COMMENT;
+        for (String field : new String[] {keyword, text ? value.s : "", comment == null ? "" : comment}) {
+            int k = illegalChar(field);
+            if (k >= 0) {
+                throw illegalCharError(method, "The " + keyword + " card would hold the text", field, k);
+            }
+        }
+    }
+
+    /**
+     * {@code s} with its ASCII lower-case letters made upper-case and every other character left
+     * as it is, as C's {@code toupper} in the C locale changes them.
+     */
+    static String upperAscii(String s) {
+        StringBuilder b = null;
+        for (int k = 0; k < s.length(); k++) {
+            char c = s.charAt(k);
+            if (c >= 'a' && c <= 'z') {
+                if (b == null) {
+                    b = new StringBuilder(s);
+                }
+                b.setCharAt(k, (char) (c - 'a' + 'A'));
+            }
+        }
+        return b == null ? s : b.toString();
+    }
+
+    /** C's {@code tolower} in the C locale: an ASCII upper-case letter made lower-case. */
+    static char lowerAscii(char c) {
+        return c >= 'A' && c <= 'Z' ? (char) (c - 'A' + 'a') : c;
+    }
+
+    /**
+     * Whether {@code a} and {@code b} are equal ignoring the case of ASCII letters only; false if
+     * either is null.
+     */
+    static boolean equalsIgnoreAsciiCase(String a, String b) {
+        if (a == null || b == null || a.length() != b.length()) {
+            return false;
+        }
+        for (int k = 0; k < a.length(); k++) {
+            if (lowerAscii(a.charAt(k)) != lowerAscii(b.charAt(k))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Whether {@code s} is empty or all white space. */
     static boolean isBlank(String s) {
         for (int k = 0; k < s.length(); k++) {
@@ -544,7 +742,10 @@ final class FitsCard {
      * {@code CheckFitsName} names the method that called it.
      */
     static Split split(String input, String method) {
-        String truncated = input.length() > FITS_CARD_LEN ? input.substring(0, FITS_CARD_LEN) : input;
+        // A NUL ends the card, as it ends C's string.
+        int nul = input.indexOf('\0');
+        String whole = nul < 0 ? input : input.substring(0, nul);
+        String truncated = whole.length() > FITS_CARD_LEN ? whole.substring(0, FITS_CARD_LEN) : whole;
         int nc = truncated.length();
         while (nc > 0 && !isGraphic(truncated.charAt(nc - 1)) && truncated.charAt(nc - 1) != ' ') {
             nc--;
@@ -556,7 +757,7 @@ final class FitsCard {
         String card = sb.toString();
 
         String rawName = trimEnd(card.substring(0, FITS_NAME_LEN));
-        String keyword = rawName.toUpperCase(Locale.ROOT);
+        String keyword = upperAscii(rawName);
         boolean blankName = keyword.isEmpty();
         // C's CheckFitsName stops at the first character that is not legal, and only an '=' is an
         // error.
@@ -733,7 +934,7 @@ final class FitsCard {
         int found = -1;
         for (int k = 0; k < list.length; k++) {
             String o = list[k];
-            if (t.length() <= o.length() && o.substring(0, t.length()).equalsIgnoreCase(t)) {
+            if (t.length() <= o.length() && equalsIgnoreAsciiCase(o.substring(0, t.length()), t)) {
                 if (found >= 0) {
                     return -1;
                 }
@@ -753,7 +954,7 @@ final class FitsCard {
      * @throws AstException with status {@code AST__BDFTS} as {@link #formatWithDigitsAndRounding}
      */
     String format() {
-        return formatWithDigitsAndRounding(15, 10);
+        return formatWithDigitsAndRounding(15, 10, "astFindFits");
     }
 
     /**
@@ -763,18 +964,19 @@ final class FitsCard {
      * @throws AstException with status {@code AST__BDFTS} as {@link #formatWithDigitsAndRounding}
      */
     String formatWithDigits(int digits) {
-        return formatWithDigitsAndRounding(digits, 10);
+        return formatWithDigitsAndRounding(digits, 10, "astFindFits");
     }
 
     /**
      * C's {@code FormatCard}: the card as an 80-character header string, a floating value formatted
      * with the FitsDigits {@code digits} and the FitsRounding {@code fitsrnd}.
      *
+     * @param method the method a failure names, as C's {@code EncodeValue} names its caller's
      * @throws AstException with status {@code AST__BDFTS} if a string value cannot fit in the card,
      *     or a floating value cannot be encoded in it
      */
     // MODERN-JAVA(21): a switch expression over a sealed Value hierarchy.
-    String formatWithDigitsAndRounding(int digits, int fitsrnd) {
+    String formatWithDigitsAndRounding(int digits, int fitsrnd, String method) {
         StringBuilder buf = new StringBuilder(FITS_CARD_LEN);
         buf.append(keyword);
         while (buf.length() < FITS_NAME_LEN) {
@@ -789,7 +991,7 @@ final class FitsCard {
             }
             case CONTINUE:
                 buf.append("  ");
-                formatStringValue(buf, value.s);
+                formatStringValue(buf, value.s, method);
                 appendComment(buf, comment);
                 break;
             case UNDEF:
@@ -808,7 +1010,8 @@ final class FitsCard {
                 if (text == null) {
                     throw Ast.err(
                             AstException.AST__BDFTS,
-                            "Cannot encode floating point value " + CFormat.format("%g", value.d)
+                            method + "(FitsChan): Cannot encode floating point value "
+                                    + CFormat.format("%g", value.d)
                                     + " into a FITS header card for keyword '" + keyword + "'.");
                 }
                 buf.append(text);
@@ -822,7 +1025,7 @@ final class FitsCard {
                 break;
             case STRING:
                 buf.append("= ");
-                formatStringValue(buf, value.s);
+                formatStringValue(buf, value.s, method);
                 appendComment(buf, comment);
                 break;
             case COMPLEX_FLOAT: {
@@ -831,12 +1034,12 @@ final class FitsCard {
                 String real = FitsFormat.encodeFloatIn(
                         value.d, digits, FitsFormat.VALUE_WIDTH, FitsFormat.VALUE_MAXWIDTH, fitsrnd);
                 if (real == null || real.length() > room) {
-                    throw cannotEncodeComplex("real");
+                    throw cannotEncodeComplex("real", method);
                 }
                 String imag = FitsFormat.encodeFloatIn(
                         value.dIm, digits, IMAG_WIDTH, FitsFormat.VALUE_MAXWIDTH - 1 - real.length(), fitsrnd);
                 if (imag == null) {
-                    throw cannotEncodeComplex("imaginary");
+                    throw cannotEncodeComplex("imaginary", method);
                 }
                 buf.append(real).append(imag);
                 appendComment(buf, comment);
@@ -859,10 +1062,11 @@ final class FitsCard {
         return buf.toString();
     }
 
-    private AstException cannotEncodeComplex(String part) {
+    private AstException cannotEncodeComplex(String part, String method) {
         return Ast.err(
                 AstException.AST__BDFTS,
-                "Cannot encode " + part + " part of a complex floating point value [" + CFormat.format("%g", value.d)
+                method + "(FitsChan): Cannot encode " + part + " part of a complex floating point value ["
+                        + CFormat.format("%g", value.d)
                         + "," + CFormat.format("%g", value.dIm) + "] into a FITS header card for keyword '" + keyword
                         + "'.");
     }
@@ -881,7 +1085,7 @@ final class FitsCard {
      *
      * @throws AstException with status {@code AST__BDFTS} if any other character will not fit
      */
-    private void formatStringValue(StringBuilder buf, String s) {
+    private void formatStringValue(StringBuilder buf, String s, String method) {
         int room = FITS_CARD_LEN - (FITS_NAME_LEN + 3);
         buf.append('\'');
         int len = 1;
@@ -908,7 +1112,8 @@ final class FitsCard {
         if (!isBlank(rest)) {
             throw Ast.err(
                     AstException.AST__BDFTS,
-                    "Cannot encode string '" + s + "' into a FITS header card for keyword '" + keyword + "'.");
+                    method + "(FitsChan): Cannot encode string '" + s + "' into a FITS header card for keyword '"
+                            + keyword + "'.");
         }
     }
 

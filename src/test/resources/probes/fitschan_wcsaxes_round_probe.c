@@ -1,10 +1,10 @@
 /* fitschan_wcsaxes_round_probe -- reading a FITS-WCS header whose WCSAXES
  * is not a whole number, by the pinned C library.
  *
- * fitschan.c WcsFcRead and the other readers of WCSAXES take it as a
- * floating value and round it with C's round(). The value
- * 0.49999999999999994, the largest double below a half, rounds to 0, where
- * floor( x + 0.5 ) gives 1, since x + 0.5 rounds up to 1.
+ * fitschan.c GetWcsAxes takes WCSAXES as a floating value, refuses it
+ * unless it is from 1 to 999, and rounds it with C's round(). So 0.5 and
+ * 0.49999999999999994, the largest double below a half (which round()
+ * makes 0 where floor( x + 0.5 ) gives 1), are refused, and 1 is read.
  *
  * Each case reads, with astRead, a one-axis header (NAXIS 1, CTYPE1 X,
  * CRPIX1 1, CRVAL1 0, CDELT1 1) whose WCSAXES card has the value named,
@@ -15,7 +15,7 @@
  * standard error, with standard output unbuffered so that they fall within
  * their case.
  *
- * Built against the C library at 3d3f255f with its static libraries:
+ * Built against the C library at 51123135 with its static libraries:
  *   cc -std=c11 -ffp-contract=off -I<build> -o fitschan_wcsaxes_round_probe
  *      fitschan_wcsaxes_round_probe.c <build>/libast.a <build>/libast_pal.a
  *      <build>/libast_err.a <build>/libast_grf3d.a <build>/libast_grf_2.0.a

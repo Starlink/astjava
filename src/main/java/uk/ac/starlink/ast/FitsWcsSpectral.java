@@ -105,7 +105,7 @@ final class FitsWcsSpectral {
                 } else if (algcode.charAt(0) == '-' && algcode.length() > 2 && algcode.charAt(2) == '2') {
                     map1 = nonLinSpecWcs(algcode, store, i, specfrm, warnings);
                 } else if ("-GRI".equals(algcode) || "-GRA".equals(algcode)) {
-                    map1 = grismSpecWcs(algcode, store, i, specfrm);
+                    map1 = grismSpecWcs(algcode, store, i, s, specfrm);
                 } else {
                     // An algorithm code C does not know, which it reports below.
                     map1 = null;
@@ -453,8 +453,10 @@ final class FitsWcsSpectral {
      *
      * @return null when the SpecFrame does not convert to the wavelength, or the rate of change is
      *     bad or zero
+     * @throws AstException with status {@code AST__BDFTS} for a diffraction order an {@code int}
+     *     cannot hold
      */
-    private static Mapping grismSpecWcs(String algcode, FitsStore store, int i, SpecFrame specfrm) {
+    private static Mapping grismSpecWcs(String algcode, FitsStore store, int i, char s, SpecFrame specfrm) {
         SpecFrame wfrm = (SpecFrame) specfrm.copy();
         wfrm.setSystemValue("-GRI".equals(algcode) ? SpecFrame.AST__WAVELEN : SpecFrame.AST__AIRWAVE);
         wfrm.setUnit(1, "m");
@@ -470,6 +472,13 @@ final class FitsWcsSpectral {
         Double pv = pvItem(store, i, 0);
         gmap.setGrismGValue(pv != null ? pv : 0.0);
         pv = pvItem(store, i, 1);
+        // A diffraction order an int cannot hold is refused (the test also refuses NaN).
+        if (pv != null && pv != AstObject.AST__BAD && (Double.isNaN(pv) || Math.abs(pv) >= Integer.MAX_VALUE)) {
+            throw Ast.err(
+                    AstException.AST__BDFTS,
+                    "astRead(FitsChan): The FITS keyword PV" + (i + 1) + "_1" + s + " has an invalid value ("
+                            + CFormat.format("%g", pv) + ") for the diffraction order of a grism.");
+        }
         gmap.setGrismMValue(pv != null ? (int) CMath.roundHalfAway(pv) : 0);
         pv = pvItem(store, i, 2);
         gmap.setGrismAlphaValue(pv != null ? pv * AST__DD2R : 0.0);

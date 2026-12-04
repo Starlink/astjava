@@ -612,7 +612,11 @@ final class FitsEncAips {
     private static void writeDate(FitsCardList cards, FitsStore st, int rnd) {
         if (st.mjdobs != null) {
             double val = st.mjdobs;
-            setString(cards, "DATE-OBS", FitsDates.mjdToDateStr(val), "Date of observation", rnd);
+            // No DATE-OBS is written for a date with no calendar equivalent.
+            String date = FitsDates.mjdToDateStr(val);
+            if (date != null) {
+                setString(cards, "DATE-OBS", date, "Date of observation", rnd);
+            }
             if (cards.hasCard("MJD-OBS")) {
                 setFloat(cards, "MJD-OBS", val, "Modified Julian Date of observation", rnd);
             }

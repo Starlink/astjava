@@ -64,7 +64,7 @@ final class FitsNativeWriter {
     void write(AstObject obj) {
         String cls = obj.astClass();
         if (comm) {
-            fc.setFitsCom(BLANK_NAME, "", false);
+            fc.setFitsCom(BLANK_NAME, "", false, false);
             banner(PLUSES, "", "");
             if (obj instanceof FrameSet) {
                 banner("WCS information in AST format", "", "");
@@ -82,7 +82,7 @@ final class FitsNativeWriter {
     }
 
     private void banner(String prefix, String middle, String suffix) {
-        fc.setFitsCom("COMMENT", makeBanner(prefix, middle, suffix), false);
+        fc.setFitsCom("COMMENT", makeBanner(prefix, middle, suffix), false, false);
     }
 
     /** The comment, if comments are written (C's {@code astGetComment( this ) ? comment : NULL}). */
@@ -123,7 +123,12 @@ final class FitsNativeWriter {
         switch (value.kind) {
             case INT:
                 // C's WriteInt.
-                fc.setFitsI(createKeyword(item.key), value.intValue, com(item.comment), false);
+                fc.storeValue(
+                        createKeyword(item.key),
+                        FitsCard.Value.ofInt(value.intValue),
+                        com(item.comment),
+                        false,
+                        "astSetFitsI");
                 if (!item.set) {
                     makeIntoComment();
                 }
@@ -131,7 +136,12 @@ final class FitsNativeWriter {
                 break;
             case DOUBLE:
                 // C's WriteDouble.
-                fc.setFits(createKeyword(item.key), value.doubleValue, com(item.comment), false);
+                fc.storeValue(
+                        createKeyword(item.key),
+                        FitsCard.Value.ofFloat(value.doubleValue),
+                        com(item.comment),
+                        false,
+                        "astSetFitsF");
                 if (!item.set) {
                     makeIntoComment();
                 }
@@ -154,7 +164,7 @@ final class FitsNativeWriter {
      * set the card is made a COMMENT card and no description follows.
      */
     private void writeObjectItem(NativeNode.Item item, int full) {
-        fc.setFits(createKeyword(item.key), "", com(item.comment), false);
+        fc.storeValue(createKeyword(item.key), FitsCard.Value.ofString(""), com(item.comment), false, "astSetFitsS");
         if (item.set) {
             NativeNode child = item.value.object;
             writeObject(child, child.fullCapped && full <= 0 ? -1 : full, true);
@@ -171,9 +181,10 @@ final class FitsNativeWriter {
     private void writeBegin(String cls, String comment, int full, boolean nested) {
         currentIndent += INDENT_INC;
         if (nested && full >= 0) {
-            fc.setFitsCom(BLANK_NAME, makeIndentedComment(currentIndent, '+', "Beginning of ", cls), false);
+            fc.setFitsCom(BLANK_NAME, makeIndentedComment(currentIndent, '+', "Beginning of ", cls), false, false);
         }
-        fc.setFits(createKeyword("BEGAST"), preQuote(cls), com(comment), false);
+        fc.storeValue(
+                createKeyword("BEGAST"), FitsCard.Value.ofString(preQuote(cls)), com(comment), false, "astSetFitsS");
         itemsWritten = 0;
     }
 
@@ -184,9 +195,10 @@ final class FitsNativeWriter {
      */
     private void writeIsA(String cls, String comment, int full) {
         if (itemsWritten > 0 || full > 0) {
-            fc.setFits(createKeyword("ISA"), preQuote(cls), com(comment), false);
+            fc.storeValue(
+                    createKeyword("ISA"), FitsCard.Value.ofString(preQuote(cls)), com(comment), false, "astSetFitsS");
             if (full >= 0) {
-                fc.setFitsCom(BLANK_NAME, makeIndentedComment(currentIndent, '.', "Class boundary", ""), false);
+                fc.setFitsCom(BLANK_NAME, makeIndentedComment(currentIndent, '.', "Class boundary", ""), false, false);
             }
         }
         itemsWritten = 0;
@@ -197,9 +209,14 @@ final class FitsNativeWriter {
      * end of a nested Object when Full is not negative, and the indentation decremented.
      */
     private void writeEnd(String cls, int full, boolean nested) {
-        fc.setFits(createKeyword("ENDAST"), preQuote(cls), com("End of object definition"), false);
+        fc.storeValue(
+                createKeyword("ENDAST"),
+                FitsCard.Value.ofString(preQuote(cls)),
+                com("End of object definition"),
+                false,
+                "astSetFitsS");
         if (nested && full >= 0) {
-            fc.setFitsCom(BLANK_NAME, makeIndentedComment(currentIndent, '-', "End of ", cls), false);
+            fc.setFitsCom(BLANK_NAME, makeIndentedComment(currentIndent, '-', "End of ", cls), false, false);
         }
         currentIndent -= INDENT_INC;
     }
@@ -252,12 +269,12 @@ final class FitsNativeWriter {
             }
             String part = preQuote(buf.toString());
             if (first) {
-                fc.setFits(keyword, part, com(comment), false);
+                fc.storeValue(keyword, FitsCard.Value.ofString(part), com(comment), false, "astSetFitsS");
                 if (!set) {
                     makeIntoComment();
                 }
             } else {
-                fc.setFitsContinue("CONTINUE", part, null, false);
+                fc.storeValue("CONTINUE", FitsCard.Value.ofContinue(part), null, false, "astSetFitsCN");
             }
             first = false;
         }
@@ -272,8 +289,8 @@ final class FitsNativeWriter {
     private void makeIntoComment() {
         FitsCardList cards = fc.cards();
         cards.moveCard(-1);
-        String text = cards.current().formatWithDigitsAndRounding(fc.getFitsDigits(), fc.getFitsRounding());
-        fc.setFitsCom("COMMENT", text, true);
+        String text = cards.current().formatWithDigitsAndRounding(fc.getFitsDigits(), fc.getFitsRounding(), "astWrite");
+        fc.setFitsCom("COMMENT", text, true, false);
     }
 
     /**
