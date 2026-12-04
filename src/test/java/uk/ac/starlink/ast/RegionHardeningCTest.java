@@ -1,7 +1,6 @@
 package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -40,12 +39,9 @@ import org.junit.jupiter.api.function.Executable;
  *       own arrays, which must have one element for each current Frame axis.
  *   <li>A Polygon with a vertex at infinity, which C makes and uses, is refused when it is made, by
  *       this library's rule that a coordinate that is not finite is bad (see {@code
- *       docs/rust-c-differences.md}, "Bad and non-finite vertices of a Polygon"); C's test only
- *       requires the call to return.
- *   <li>The cases in {@link #DEFERRED} do not yet give the C library's result, each for the
- *       reason given there; {@link #deferredCasesStillDiffer} checks that each still gives the
- *       result it gives today, so that a case that starts to match C, or to fail in another way,
- *       is seen.
+ *       docs/rust-c-differences.md}, "Bad and non-finite vertices of a Polygon"). C's test only
+ *       requires the call to return; the Rust port, since {@code 0573fd06}, makes the Polygon and
+ *       gives C's result, so this library departs from both.
  * </ul>
  */
 class RegionHardeningCTest {
@@ -124,10 +120,14 @@ class RegionHardeningCTest {
                         () -> grid(frame(2), new double[] {0.0, 0.0}, new double[] {1.0e12, 1.0e-12}),
                         "astFrameGrid(Frame): The supplied bounds and grid size (30) need a grid of more points than"
                                 + " can be created."));
-        m.put(
-                "sky Box with no height",
-                () -> assertEquals(
-                        28, grid(new SkyFrame(), new double[] {0.5, 0.1}, new double[] {0.6, 0.1})[0].length));
+        // The two parallels of a sky Box with no height share the 30 samples, each getting the
+        // truncation of dlon / (dlon cos(lat) / 15 / cos(lat)), which is 15 in exact arithmetic,
+        // so the last bit of cos(lat) decides whether it is 14 or 15: C at the pinned commit gives
+        // 14 on AArch64, and java.lang.Math's cos(0.1), 1 ulp from the C library's, gives 15.
+        m.put("sky Box with no height", () -> {
+            int npoint = grid(new SkyFrame(), new double[] {0.5, 0.1}, new double[] {0.6, 0.1})[0].length;
+            assertTrue(npoint == 28 || npoint == 30, "the grid has " + npoint + " points");
+        });
         // A sky Box with no width is treated as a very narrow Box is: neither has a grid.
         for (double width : new double[] {1.0e-7, 0.0}) {
             m.put(
@@ -141,105 +141,31 @@ class RegionHardeningCTest {
         return m;
     }
 
-    /** A case whose result is not yet the C library's: why, and what it gives today. */
-    private static final class Deferral {
-        /** Why the case does not give C's result. */
-        final String reason;
-
-        /** Asserts the result the case gives today. */
-        final Executable today;
-
-        Deferral(String reason, Executable today) {
-            this.reason = reason;
-            this.today = today;
-        }
-    }
-
-    /** The name of the Polygon case whose vertices are near 1e308. */
-    private static final String FAR_POLYGON = "Polygon with vertices near 1e308";
-
-    /** The cases whose result is not yet the C library's, by name. */
-    private static final Map<String, Deferral> DEFERRED = deferredCases();
-
-    private static Map<String, Deferral> deferredCases() {
-        String grid = "pin 51123135: Task 7 (row 6.5, 3bf19b0e: an axis of zero length is left out of the"
-                + " geometric mean and given two ticks, and a grid of too many points is refused)";
-        String negativeCount = "astInitPointSet(PointSet): Number of points (-2) is not valid.";
-        Map<String, Deferral> m = new LinkedHashMap<>();
-        m.put(
-                "2-D Box with no width on axis 2",
-                new Deferral(
-                        grid,
-                        () -> assertError(
-                                AstException.AST__NPTIN,
-                                () -> grid(frame(2), new double[] {0.0, 0.0}, new double[] {1.0, 0.0}),
-                                negativeCount)));
-        m.put(
-                "3-D Box with no width on axis 3",
-                new Deferral(
-                        grid,
-                        () -> assertThrows(
-                                ArrayIndexOutOfBoundsException.class,
-                                () -> grid(frame(3), new double[] {0.0, 0.0, 0.0}, new double[] {1.0, 1.0, 0.0}))));
-        m.put(
-                "Box 1E12 long and 1E-12 wide",
-                new Deferral(
-                        grid,
-                        () -> assertError(
-                                AstException.AST__NPTIN,
-                                () -> grid(frame(2), new double[] {0.0, 0.0}, new double[] {1.0e12, 1.0e-12}),
-                                negativeCount)));
-        m.put(
-                "sky Box with no height",
-                new Deferral(
-                        grid,
-                        () -> assertEquals(
-                                30, grid(new SkyFrame(), new double[] {0.5, 0.1}, new double[] {0.6, 0.1})[0].length)));
-        m.put(
-                "sky Box with no width",
-                new Deferral(
-                        grid,
-                        () -> assertTrue(
-                                RegionHardeningGridChild.doesNotFinish(TEN_SECONDS),
-                                "the grid of a sky Box with no width now finishes")));
-        m.put(
-                FAR_POLYGON,
-                new Deferral(
-                        "pin 51123135: Task 7 (0573fd06: Frame geometry and NaN; Frame.lineDef takes the point"
-                                + " inside, which is not a number, as bad, where C draws lines from it)",
-                        () -> assertError(
-                                AstException.AST__INTER,
-                                () -> polygonCase(FAR_X, FAR_Y),
-                                "astTransform(Polygon): The point inside the Polygon is undefined, so no line"
-                                        + " can be drawn from it.")));
-        return m;
-    }
-
-    /** A deferred case that starts to give C's result, or another result, must be looked at. */
-    @Test
-    void deferredCasesStillDiffer() {
-        Map<String, Executable> grids = gridCases();
-        for (Map.Entry<String, Deferral> d : DEFERRED.entrySet()) {
-            String name = d.getKey();
-            assertTrue(grids.containsKey(name) || FAR_POLYGON.equals(name), "a deferred case is not a case: " + name);
-            assertDoesNotThrow(
-                    d.getValue().today,
-                    name + " no longer gives what it gave when deferred (" + d.getValue().reason
-                            + "); if it now gives C's result, remove it from DEFERRED");
-        }
-    }
-
     @TestFactory
     List<DynamicTest> grids() {
         Map<String, Executable> cases = gridCases();
         assertEquals(8, cases.size(), "the cases of test_grids");
         List<DynamicTest> tests = new ArrayList<>();
         for (Map.Entry<String, Executable> c : cases.entrySet()) {
-            if (!DEFERRED.containsKey(c.getKey())) {
-                tests.add(DynamicTest.dynamicTest("The grid of a " + c.getKey(), c.getValue()));
-            }
+            tests.add(DynamicTest.dynamicTest("The grid of a " + c.getKey(), c.getValue()));
         }
         return tests;
+    }
+
+    /**
+     * Rust's added case of {@code test_regionhardening.rs}: a CmpFrame of two 2-D Frames whose two
+     * components' grids can each be held, but not their product ({@code
+     * probes/frame_checks_probe.c}, case {@code grid_cmpframe_too_large}).
+     */
+    @Test
+    void aCmpFrameGridOfTooManyPoints() {
+        assertError(
+                AstException.AST__ATTIN,
+                () -> grid(new CmpFrame(frame(2), frame(2)), new double[] {0.0, 0.0, 0.0, 0.0}, new double[] {
+                    1.0e5, 1.0e-5, 1.0e5, 1.0e-5
+                }),
+                "astFrameGrid(CmpFrame): The supplied bounds and grid size (30) need a grid of more points than"
+                        + " can be created.");
     }
 
     // ------------------------------------------------------------------
@@ -537,12 +463,10 @@ class RegionHardeningCTest {
 
         // Vertices so far apart that the search for a point inside had no end: making the Polygon
         // must return. The length of the long edge overflows, so the point inside is not a
-        // number, and C keeps every position, (-1, -1) outside the triangle too (a C bug); that
-        // result is deferred (DEFERRED).
+        // number, which C's Frame geometry takes to be a number, and C keeps every position,
+        // (-1, -1) outside the triangle too (a C bug, docs/c-library-bugs.md).
         assertNotNull(within10s(() -> new Polygon(frame(2), 3, FAR_X, FAR_Y, null)));
-        if (!DEFERRED.containsKey(FAR_POLYGON)) {
-            assertEquals("11111 true [0.0, 0.0] [1.0E308, 1.0E308] 5", within10s(() -> polygonCase(FAR_X, FAR_Y)));
-        }
+        assertEquals("11111 true [0.0, 0.0] [1.0E308, 1.0E308] 5", within10s(() -> polygonCase(FAR_X, FAR_Y)));
 
         // A vertex at infinity.
         assertError(

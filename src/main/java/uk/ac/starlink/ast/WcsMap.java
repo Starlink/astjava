@@ -976,7 +976,7 @@ public class WcsMap extends Mapping {
             throw Ast.err(
                     AstException.AST__NOWRT,
                     "astSet: The setting \"" + attrib + "=" + value + "\" is invalid for a " + astClass()
-                            + ". This is a read-only attribute.");
+                            + ".\nThis is a read-only attribute.");
         } else {
             super.setAttrib(attrib, value);
         }
@@ -1010,7 +1010,7 @@ public class WcsMap extends Mapping {
             throw Ast.err(
                     AstException.AST__NOWRT,
                     "astClear: Invalid attempt to clear the \"" + attrib + "\" value for a " + astClass()
-                            + ". This is a read-only attribute.");
+                            + ".\nThis is a read-only attribute.");
         } else {
             super.clearAttrib(attrib);
         }

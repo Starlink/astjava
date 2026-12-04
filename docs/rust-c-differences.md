@@ -25,6 +25,46 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: refuses a conversion whose field width or precision alone makes the result too long before making any of it, with C's message, and gives its own reason, "the field width or precision is too large for an int", for a width or precision past `INT_MAX`; a `%g` precision above 800, more digits than any `double` has, is taken as 800, which gives the same result (`000419ef`).
 - Java: as Rust (`CFormat`, `AxisFormat.formatValue`; `SizeLimitsTest`).
 
+### The Format of an axis value
+
+- C: at `3d3f255f` `AxisFormat` (axis.c) gave the Format to `sprintf` as it stood, so a Format of `%s` read a string from wherever the bits of the value pointed and one of `%n` wrote there, and the Format can come from a dump.
+  Since `b6d4e160` `ParseAxisFormat` refuses with AST__FMTER ("astFormat: The Format string "%s" cannot be used to format an axis value", and then the rule it breaks) a Format with more than one conversion, or one whose code is not a floating point or integer one (`eEfFgGaAdiuoxXc`, an `l` allowed before a floating point code), or whose field width or precision is not given as digits (`ValidAxisFormat`); text and `%%` are allowed around the conversion.
+- Rust: as C.
+- Java: as C (`AxisFormat.validAxisFormat`; `FieldsCTest.formats` and `FrameCorruptInputTest.formatAttribute`, against `src/test/resources/probes/frame_checks_probe.c`).
+  The `'` flag, which groups digits by the locale and in C's groups none, is accepted, and changes nothing.
+
+### `%a` and `%A` Formats
+
+- C: accepts `%a` and `%A` in an axis Format since `b6d4e160`, and formats them with the C library, whose result C11 leaves partly to the library: the macOS library rounds a tie down.
+- Rust: writes them as C11 requires and, where C11 leaves a choice, as the macOS library does, except that a tie is rounded to even (`d4b1c352`; quirks entry "A `%a` Format gives different text on different platforms").
+- Java: as Rust (`CFormat.formatHex`; `CFormatHexTest`, the Rust port's 224 cases of the macOS library's results).
+
+### An axis value that is not finite
+
+- C: formats an infinite value as text such as `inf:00:00.1` on a sky axis and `INF` with a plain axis's default `%1.7G`, and gives `<bad>` only for `AST__BAD`.
+- Rust: formats any value that is not finite as `<bad>`, on every axis (quirks entry "SkyAxis formats an infinite value as `inf:00:00.1`").
+- Java: as Rust (`Axis.axisFormat`, `SkyAxis.dhmsFormat`, `TimeFrame.format`).
+
+### Escape sequences in a value read as a string
+
+- C: `astGetC` passes every value through `astStripEscapes` (plot.c) unless escapes are turned on with `astEscapes`, which this library never does: a value with a graphical escape sequence (`%^50+`, `%+`, `%%` and the others) loses them, and is copied into a buffer of 50 characters, so is cut to its first 50. **C quirk.**
+  `astFindEscape` reads the digits of a sequence with `sscanf( "%d%n+" )` and takes any result but zero as a match, so where only white space follows the escape character, and `sscanf` returns `EOF`, the escape character and the next character are taken as a sequence: the Title `ab%^ ` reads as `ab`, and `ab%^ \t` as `ab\t`. **C quirk.**
+- Rust: as C (`attributes::strip_escapes`), except that `find_escape` takes no match where `sscanf` returns `EOF`, so `ab%^ ` reads as it is; text that is not ASCII is cut before a character that would not fit whole in the 50 bytes.
+- Java: as C, the `EOF` case included, and as Rust for text that is not ASCII (`Escapes.strip`, from `AstObject.getC`; `EscapesTest`, `AttrStringsOracleTest`).
+
+### A setting with no value that names a read-only attribute
+
+- C: `SetAttrib` of frame.c and skyframe.c compares the start of a setting with `normunit`, `internalunit`, `islataxis` and `islonaxis`, so a setting without `=` that starts with one of them is AST__NOWRT, "astSet: The setting "normunit" is invalid for a Frame." and "This is a read-only attribute."; any other setting without `=` reaches object.c's AST__BADAT.
+  Each AST__NOWRT error of a setting or a clear is two messages.
+- Rust: as C.
+- Java: as C (`AstObject.checkSettingWithoutValue`; `AttrStringsOracleTest`, whose 47 cases the Rust repository's `attr_strings_probe.c` took from C).
+
+### A Top, Bottom or Direction a SpecFrame or TimeFrame cannot read
+
+- C: SpecFrame's and TimeFrame's `SetAttrib` take `Top`, `Bottom`, `Direction` and other axis names without an index by adding `(1)` and calling the Frame class's `SetAttrib`; a value Frame's cannot read goes to the Axis object, which refuses it, and then through the primary Frame of the axis, the SpecFrame itself, back to SpecFrame's `SetAttrib`, so `astSet( specframe, "Top=x" )` recurses until the stack overflows. **C bug** (`docs/c-library-bugs.md`; the Rust quirks entry "`astSet( specframe, "Top=x" )` recurses until the stack overflows").
+- Rust: stops at the second visit and reports the Axis object's error, "astSet: The attribute setting "top=high" is invalid for a Axis.", as both libraries do for a plain Frame of one axis.
+- Java: as Rust (`Frame.setOneAxisAttrib`; `AttrStringsOracleTest.anUnreadableAxisValueWithoutAnIndexIsAnError`).
+
 ## Channel and native serialisation
 
 ### KeyMap entries are dumped in signed rather than unsigned key order
@@ -205,8 +245,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### Infinite input coordinates
 
 - C: tests only for `AST__BAD`, so an infinite input propagates through ZoomMap, ShiftMap and the other arithmetic Mappings.
-- Rust: treats any non-finite input as bad.
-- Java: as Rust, by the plan's rule for bad values; this is a difference from C in both ports, for infinite inputs only.
+  The geometry functions of frame.c, skyframe.c and cmpframe.c (axis distance, offset and norm, `astDistance`, `astAngle`, `astAxAngle`, `astOffset`, `astOffset2`, `astIntersect`, `astResolve`, `astNorm`, the line functions, `astNormBox` and `astFrameGrid`) do the same, so an infinite coordinate is a number there, and so is the NaN arithmetic on it gives.
+- Rust: treats any non-finite input to a transformation as bad; since `0573fd06` its Frame geometry tests only for `AST__BAD`, as C does.
+- Java: as Rust: a transformation takes a non-finite input as bad, by the plan's rule for bad values, a difference from C in both ports, for infinite inputs only; Frame geometry tests only for `AST__BAD` (`Mapping.isCBad`; `FrameInfinityTest`, whose values are those of `src/test/resources/probes/frame_checks_probe.c`).
+  Formatting gives `<bad>` for a value that is not finite, as Rust's does ("An axis value that is not finite").
 
 ### PermMap with a null forward permutation and more outputs than inputs
 
@@ -950,19 +992,27 @@ One departure Java follows: C's `MakeTree` recurses with no limit, so a units st
 A port-only limit: C has none.
 Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
+A second departure Java follows: Rust reads the micro sign (U+00B5) and Greek mu (U+03BC) as the micro multiplier `u`, and the Angstrom sign (U+212B) and A with ring above (U+00C5) as Angstrom, so `μm` converts as `um` does and `Å` as `Angstrom`; a normalised unit is still written with the ASCII spelling (`0962d31c`, with no quirks entry).
+C, written before Unicode, knows only the ASCII spellings.
+Java reads them as Rust does (`UnitsTable.multiplierSpellings`; `UnitsTest.micronAndAngstromSignsReadAsRustReadsThem`).
+
+C's `astUnitMapper` returns a blank label unchanged since `c6a8f61d`, where at `3d3f255f` it put the missing tree of a blank label into the tree of the conversion and dereferenced it; and since `acbda4d7` it leaves its search when simplifying a tree reports an error, such as "Illegal negative or zero constant value '-0.872603' encountered." for six nested logarithms of `Jy`, where it went on with trees the error had left empty.
+Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`), and an error ends its search as an exception (`FrameCorruptInputTest.aFluxFrameUnitOfSixNestedLogsIsRefused`, `FrameProbeCasesTest.anUnusableUnitExpressionGivesTheUnitParsersMessage`).
+
 ## Frames
 
 ### A Frame with no axes
 
 - C: `astFrame(0, ...)` is allowed; a negative count raises AST__NAXIN.
-- Rust: rejects zero axes (`builder_zero_axes_rejected`).
+- Rust: rejected zero axes until `98d97e30`; as C now (`builder_zero_axes_accepted`).
 - Java: as C.
 
 ### Date and time strings
 
-- C: reads `%lf` fields with `strtod`; maps a two-digit year as `palCaldj` does; takes the first year/month pattern that reads all its fields and checks separators afterwards; accepts a day not in its month (**C quirk**: the switch tests ERFA codes 1-3 but `palCaldj` returns negative codes, so the error never fires).
-- Rust: differs in each of these.
-- Java: as C, except that a bad year or month raises AST__DTERR where C leaves the date unset.
+- C: reads `%lf` fields with `strtod`; maps a two-digit year as `palCaldj` does; takes the first year/month pattern that reads all its fields and checks separators afterwards; accepts a day not in its month, counting on from the start of the month.
+  At `3d3f255f` `astReadDateTime` tested ERFA's status against SLALIB's codes 1 to 3, where `palCaldj` returns negative codes, so a bad year or month left the date unset; since `86601275` it reports AST__DTERR, "Year value (-4800) is invalid." or "Month value (13) is invalid.", and a day outside its month is still not an error.
+- Rust: differed in each of these; as C now for the year, month and day (`1dbd342e`, `61286998`).
+- Java: as C (`FieldsCTest.dates`, `FrameProbeCasesTest.unformatCountsDaysOutsideTheMonthFromItsStart`).
 
 ### FrameSet `RemapFrame` and the current Frame
 
@@ -1016,6 +1066,41 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 - Rust: raises an error.
 - Java: as C.
 
+### TimeFrame dates with many decimal places, or no date
+
+- C: at `3d3f255f` the `iso.n` Format of a TimeFrame had no limit on `n`: `palDd2tf` returns the fraction of a second as an `int`, so more than nine decimal places overflowed it, and the time of day was formatted into 100 characters, so `iso.80` or more wrote beyond the buffer; and the status of `palDjcl` was ignored, so a time too far from the present to have a calendar date, or one that is not a number, was formatted from fields never set.
+  Since `56fdcbdd` `DateFormat` uses at most nine decimal places, and such a time is formatted as `<bad>`, as is a TimeOrigin with no date in the default Label and Title ("Modified Julian Date offset from <bad>").
+- Rust: as C.
+- Java: as C (`TimeFrame.MAX_DATE_DECIMALS`, `TimeFrame.format`; `FieldsCTest.dateFormats` and `aHugeNumberOfDecimalPlacesFinishesQuickly`, against `src/test/resources/probes/frame_checks_probe.c`).
+
+### A sky value whose text is too long for C's buffer
+
+- C: at `3d3f255f` `DHmsFormat` (skyaxis.c) built its result in a buffer of 70 characters with `sprintf`, and the degrees or hours field has no limit, so a value of 1e300 radians was written far beyond the buffer.
+  Since `50b6e3af` a value whose text would not fit is formatted as `<bad>`; its leading digits had no meaning.
+- Rust: as C.
+- Java: as C (`SkyAxis.dhmsFormat`; `FieldsCTest.hugeSkyValues`, against the probe).
+
+### SkyRef, SkyRefP and a SkyFrame Title joined in buffers of 200 characters
+
+- C: since `84b6b007` skyframe.c `GetAttrib` joins the two formatted values of SkyRef or SkyRefP, and `GetTitle` the reference position of an offset coordinate system, with `snprintf` into buffers of 200 characters, cutting a longer result; before, `sprintf` could write beyond them.
+  Since `50b6e3af` a sky value longer than 70 characters is formatted as `<bad>`, so the joined text is at most 142 characters for SkyRef and SkyRefP and about 170 for the Title, and the cut is not reached.
+- Rust: builds each value whole and does not mirror the cuts, which exist only to protect the buffers (quirks entry "Frame classes cut long default Labels, Symbols, Domains and Titles to their buffers").
+- Java: as Rust, building the whole text, which for the longest values a sky axis formats is C's (`FrameProbeCasesTest.longSkyReferenceText`, against `src/test/resources/probes/frame_checks_probe.c`).
+
+### Bringing a very large angle into range
+
+- C: at `3d3f255f` `GetCachedLAST` and `NormalPoints` (skyframe.c) brought an angle into range one turn at a time, which never ended for an angle too large for one turn to change it, such as the local apparent sidereal time of an Epoch of 99999999999, and `CalcLAST` converted the Epoch to an `int`, which is undefined beyond its range.
+  Since `f38b4a9e` whole turns are first removed with `fmod` from an angle more than a million radians out of range, and the Epoch is truncated with `trunc`.
+- Rust: as C.
+- Java: as C (`SkyLast`, `SkyFrame.normalPoints`; `FrameCorruptInputTest.largeValues`).
+
+### CmpFrame equality
+
+- C: at `3d3f255f` CmpFrame used the Frame class's `Equal`, which converts between the two Frames and tests for a UnitMap, which a Region used as a Mapping never is, so a CmpFrame holding a Region was not equal to a copy of itself.
+  Since `c2bb907a` a CmpFrame that is not a unit Frame is equal to a CmpFrame of the same class whose components are equal, in the same order, with the same axis permutation and Domain.
+- Rust: as C (`5c628270`).
+- Java: as C (`CmpFrame.equalTo`; `CmpFrameTest.regionComponentsCompareByComponent`, from `testcmpframe.c`, and `CmpFrameMappingOracleTest`).
+
 ### SpecFrame Overlay onto a Frame of another class
 
 - **C quirk**: when the template has its System set, `Overlay` (specframe.c) clears the System and AlignSystem of a copy of the template and overlays the copy; when that changes the copy's System, `ClearSystem` also clears the copy's Title, Label and Symbol, and its Unit unless one was used with the default System, so none of those is overlaid either.
@@ -1024,10 +1109,9 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### A SpecFrame Symbol changed by its Unit
 
-- **C quirk**: `GetSymbol` (specframe.c) copies the default Symbol, modified for a Unit other than the System's default, into a static 21-character buffer with `strcpy`, so a longer one overflows it: System `WAVN` with Unit `nm` gives a Symbol beginning `999999999.99999988/ WAVN`, and the fortified `strcpy` traps (probed: SIGTRAP from `astGetC( f, "Symbol(1)" )`, and from a NATIVE write of a header with `CTYPE1 = 'WAVN'`, `CUNIT1 = 'nm'`, through `Dump`).
-  `GetSymbol` in fluxframe.c has the same pattern (read from the code, not triggered by the units tried).
-- Rust: gives the whole Symbol.
-- Java: as Rust.
+- C: at `3d3f255f` `GetSymbol` (specframe.c) copied the default Symbol, modified for a Unit other than the System's default, into a static 21-character buffer with `strcpy`, so a longer one overflowed it: System `WAVN` with Unit `nm` gives a Symbol beginning `999999999.99999988/ WAVN`, and the fortified `strcpy` trapped. **C bug**, fixed in `865e65bd`, which makes the buffers of the Labels and Symbols of SpecFrame, FluxFrame, TimeFrame and DSBSpecFrame 200 characters and cuts a longer default to fit.
+- Rust: gives the whole Symbol and Label.
+- Java: as Rust; a default longer than C's buffer starts with C's cut text (`FrameCorruptInputTest.longDefaultText`).
 
 ### A failed StdOfRest, SourceVRF or SourceSys setting
 
@@ -1086,9 +1170,9 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### The comment of a FluxFrame's SFCBRW units in a dump
 
-- C: `Dump` formats "Preferred units for <system label>" into a 50-character buffer (`fluxframe.c` `Dump`); for SFCBRW the comment is 55 characters, so it writes past the buffer (an AddressSanitizer stack-buffer-overflow, C probe). **C quirk.**
+- C: at `3d3f255f` `Dump` formatted "Preferred units for <system label>" into a 50-character buffer (`fluxframe.c` `Dump`); for SFCBRW the comment is 55 characters, so it wrote past the buffer (an AddressSanitizer stack-buffer-overflow, C probe). **C bug**, fixed in `591f3f2e`, which makes the buffer large enough for the whole comment.
 - Rust: writes the whole comment.
-- Java: as Rust.
+- Java: as C and Rust (`FrameCorruptInputTest.surfaceBrightnessFluxFrameDump`).
 
 ### A SpecFluxFrame dump whose components are not a SpecFrame and a FluxFrame
 
@@ -1099,9 +1183,9 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### The default Title of a SpecFluxFrame
 
-- C: `GetTitle` (specfluxframe.c) formats "<flux Label> versus <spectral Label>" with `sprintf` into a static 101-character buffer, so Labels longer than 92 characters between them write past it (read from the code, not probed). **C quirk.**
-- Rust: gives the whole Title.
-- Java: as Rust.
+- C: at `3d3f255f` `GetTitle` (specfluxframe.c) formatted "<flux Label> versus <spectral Label>" with `sprintf` into a static 101-character buffer, so Labels longer than 92 characters between them wrote past it. **C bug**, fixed in `bdb3fb86`, which uses `snprintf` and so cuts the Title to the buffer; the default Domain of a CmpFrame is likewise cut to 100 characters.
+- Rust: gives the whole Title, and the whole Domain of a CmpFrame.
+- Java: as Rust (`FrameCorruptInputTest.longLabelInASpecFluxFrame`, `longDomainOfACmpFrame`).
 
 ### SpecFluxFrames whose SpecFrames do not convert
 
@@ -1113,28 +1197,29 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### Casting between a CmpFrame and a SpecFluxFrame
 
-- C: `Cast` (cmpframe.c) copies a CmpFrame or SpecFluxFrame as an instance of any class of the CmpFrame family, a subclass included (`astCastCopy`), so a SpecFluxFrame template that matches no CmpFrame is cast into a plain CmpFrame and matched again, and a plain CmpFrame template that matches no SpecFluxFrame (the CmpFrame `ConvertX` gets from matching a SpecFluxFrame against a FluxFrame or SpecFrame) is cast into a SpecFluxFrame holding copies of its components, whose `Match` reaches `MakeSFMapping`.
-  **C quirk**: `Cast` compares the classes through CmpFrame's own `class_vtab`, which is initialised only when a plain CmpFrame is first made, so in a process that has made SpecFluxFrames but no CmpFrame a SpecFluxFrame match that fails dereferences null in `astClassCompare` (probed: SIGSEGV converting a SpecFluxFrame whose SpecFrame has Domain `FOO` to a default one).
-- Rust: SpecFluxFrame has no `cast`, and `CmpFrame::cast` in `frames/cmpframe.rs` copies a CmpFrame only into a CmpFrame, so neither becomes the other and these conversions find nothing.
-- Java: as C once a CmpFrame has been made: a FluxFrame or SpecFrame that does not match a SpecFluxFrame directly converts through `MakeSFMapping` (or gives C's error, such as AST__ATSER from `GetSpecFrame`).
+- C: at `3d3f255f` `Cast` (cmpframe.c) copied a CmpFrame or SpecFluxFrame as an instance of any class of the CmpFrame family, a subclass included (`astCastCopy`), so a plain CmpFrame template that matched no SpecFluxFrame (the CmpFrame `ConvertX` gets from matching a SpecFluxFrame against a FluxFrame or SpecFrame) was cast into a SpecFluxFrame holding copies of its components, whose `Match` reached `MakeSFMapping`, and one of more than two axes was matched as if it had two, reading beyond the lists of matching axes.
+  `Cast` also compared the classes through CmpFrame's own `class_vtab`, which was initialised only when a plain CmpFrame was first made (a crash fixed in `58f5de2f`).
+  Since `55cd143d` the cast is made only into the class of the CmpFrame or a class it is derived from, so a SpecFluxFrame is still cast into a plain CmpFrame, but a plain CmpFrame is not cast into a SpecFluxFrame, and a FluxFrame or SpecFrame that does not match a SpecFluxFrame directly finds no conversion; frameset.c and region.c `Cast` have the same check.
+- Rust: SpecFluxFrame has no `cast`, and `CmpFrame::cast` in `frames/cmpframe.rs` copies a CmpFrame only into a CmpFrame, so neither becomes the other and these conversions find nothing, as in C now.
+- Java: as C (`CmpFrame.cast`, `FrameSet.cast`; `CastCTest`, from `testcast.c`, and `SpecFluxFrameTest`, whose conversions `src/test/resources/probes/specflux_probe.c` gives).
 
 ### `astNormBox` on a CmpFrame whose axes are permuted
 
-- **C quirk**: `NormBox` (cmpframe.c) applies the caller's Mapping to a position in the CmpFrame's external axis order, through a PermMap made with a null `inperm`, and then inverts that PermMap to bring the outputs back; but the inverse of a PermMap made with a null `inperm` copies each coordinate to the same position, so the outputs stay in the external order and each component tests the outputs on the axes that come first.
+- C: at `3d3f255f` `NormBox` (cmpframe.c) applied the caller's Mapping to a position in the CmpFrame's external axis order, through a PermMap made with a null `inperm`, and then inverted that PermMap to bring the outputs back; but the inverse of a PermMap made with a null `inperm` copies each coordinate to the same position, so the outputs stayed in the external order and each component tested the outputs on the axes that come first. **C bug**, fixed in `b73010f9`, which gives the PermMap the inverse permutation, so each component sees its own axes and, in the case below, the SkyFrame widens the box to take in the pole.
   On a CmpFrame(SkyFrame, TimeFrame) whose axes are permuted to (time, latitude, longitude), a Mapping that keeps the north pole and ignores the time axis gives the SkyFrame (bad, pi/2) for its pole, so the box is not widened (probe `src/test/resources/probes/frame_line_probe.c`, case `normbox_cmpframe_permuted`).
   A Region gives either all bad outputs or its inputs unchanged, so only a negated Region (whose outputs for the component's probe position carry the bad values on the other component's axes) is affected.
 - Rust: `norm_box` (`frames/cmpframe.rs`) takes a predicate, not a Mapping, and asks it whether the position is inside, so it has no outputs to put back in order, and a predicate that accepts the position widens the box.
-- Java: as C (`NormBoxTest.aPermutedCmpFrameAsksEachComponent`).
+- Java: as C since `b73010f9` (`CmpFrame.normBox`; `NormBoxTest.aPermutedCmpFrameAsksEachComponent`, against the probe regenerated at `51123135`).
 
 ### `astFrameGrid` counts beyond the range of `int`
 
-- **C quirk**: `FrameGrid` (frame.c) assigns each axis's tick count, `ntick0*(ubnd-lbnd)/gmean`, to an `int` without a range check, and multiplies the counts in `int`; an axis of zero width makes the geometric mean zero, so the count of another axis of the same unit is infinite and its own is a NaN, and the conversions are undefined.
-  The pinned library on AArch64 saturates the infinite count and converts the NaN to 0 (then 2), so the product wraps to -2 and `astPointSet` reports AST__NPTIN, "Number of points (-2) is not valid" (probe case `grid_frame`); on x86-64 the conversion gives `INT_MIN`, raised to 2, and C makes a grid of four points.
-  `FrameGrid` (skyframe.c) likewise converts `0.5 + (hilat-lolat)/lat_size` to the number of parallels, which is infinite for a box of zero width in longitude: on AArch64 C walks 2^31 parallels (about 30 seconds) before finding no point, on x86-64 two.
-  The same box has no grid point on either, so `astSetNpoint` reports AST__NPTIN, the error probe case `grid_sky` shows for a grid of size 1; the probe leaves the box of zero width in longitude out for its run time.
-  Apart from the quirk, `FrameGrid` (frame.c) reports bad bounds only when both bounds of an axis are bad, which looks deliberate: `AST__BAD` (-DBL_MAX) is also a usable lower bound for an axis with no lower limit.
-- Rust: `frame_grid_default` converts with `as`, which saturates as AArch64 does, and multiplies the counts in `i32`, which panics on overflow in a debug build; its SkyFrame `frame_grid` returns an empty PointSet where C's `astSetNpoint` reports AST__NPTIN.
-- Java: as the pinned library on AArch64, Java's conversion saturating and giving 0 for a NaN (`FrameGridTest`); the SkyFrame box of zero width in longitude takes as long as C's and is not tested.
+- C: at `3d3f255f` `FrameGrid` (frame.c) assigned each axis's tick count, `ntick0*(ubnd-lbnd)/gmean`, to an `int` without a range check, and multiplied the counts in `int`; an axis of zero width made the geometric mean zero, so the count of another axis of the same unit was infinite and its own a NaN, and the conversions were undefined (on AArch64 the product wrapped to -2, AST__NPTIN; a 3-D box wrote more points than its PointSet held).
+  `FrameGrid` (skyframe.c) likewise converted `0.5 + (hilat-lolat)/lat_size` to the number of parallels, which is infinite for a box of zero width in longitude: on AArch64 C walked 2^31 parallels (about 30 seconds) before finding no point. **C bug**, fixed in `3bf19b0e`.
+  Since then an axis of zero length is left out of the geometric mean and given two ticks, the counts and their product are found as doubles, and a grid of more points than a PointSet holds is AST__ATTIN, "astFrameGrid(Frame): The supplied bounds and grid size (30) need a grid of more points than can be created." (cmpframe.c `FrameGrid` makes the same check of the product of its components' grids); a SkyFrame uses at most twice as many parallels as samples, plus two, and a parallel of no length gets no samples.
+  `FrameGrid` (frame.c) reports bad bounds only when both bounds of an axis are bad, which looks deliberate: `AST__BAD` (-DBL_MAX) is also a usable lower bound for an axis with no lower limit.
+- Rust: as C since its sync of `3bf19b0e`.
+- Java: as C (`Frame.frameGrid`, `SkyFrame.frameGrid`, `CmpFrame.frameGrid`; `RegionHardeningCTest.grids`, from `testregionhardening.c`, and `FrameGridTest`, against the probe regenerated at `51123135`).
+  The grid of a sky Box with no height has two parallels of 15 samples each in exact arithmetic, and the truncation of the computed count, which the last bit of `cos` decides, gives 14 with C's library and 15 with `java.lang.Math`.
 
 ## Regions
 
@@ -1195,15 +1280,10 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 ### Casting a Region into the class of another Region (`Cast`)
 
-- C: as written, region.c `Cast` copies a Region as an instance of the class of any Region given to it, with `astCastCopy`, which changes the class of the copy without checking that the Region is of that class or of a subclass of it: a Box cast into the class of a Circle is a Circle holding a Box's values, and between the Stc classes, which are siblings, the copy of a smaller StcSearchLocation, StcCatalogEntryLocation or StcResourceProfile cast into an StcObsDataLocation reads past its end, where the observatory position would be. **C bug.**
-  Before choosing, `Cast` compares the class of its own vtab (`class_vtab`) with that of the Object given (`astClassCompare`), and that vtab is initialised only when an Object of the class Region itself is made, which only `astRead` of a `Begin Region` description (loader.c `LOAD(Region)`, `astLoadRegion` with a null vtab) does; until then the comparison follows a null class identifier and the program crashes, whatever the Object given. **C bug.**
-  `astFindFrame` matches with `matchsub` 0, and region.c's `ConvertX` aligns the current Frames of Regions, so neither reaches `Cast` with a Region.
-  A CmpFrame holding a Region reaches `Cast`, but never with a Region to cast into: cmpframe.c `PartMatch` matches the template's Region against the target's picked axes, a Frame (`astSubFrame`, which region.c `SubFrame` takes from the Region's current Frame), and `ComponentMatch` against the whole target CmpFrame, a cousin, so `Cast` takes its other branch and casts the Region's current Frame; the `astCastCopy` calls `astConvert` makes come from cmpframe.c `Cast`, a CmpFrame into a CmpFrame, and only the protected `astCast` reaches the `astCastCopy` of region.c `Cast`.
-  So `astConvert` between two CmpFrames, each of an Stc (or a Circle) and a Frame, whose Regions are in different Domains, crashes in `astClassCompare` under `Cast` (`frame.c` `astMatch`, from cmpframe.c `PartMatch`) unless a Region description has been read; after one, it gives no conversion and no error.
-  Probe `src/test/resources/probes/stc_probe.c`, case `stc_classes`, holds `astFindFrame` and `astConvert` between Stcs of the same and of different classes, and `astFindFrame` between those CmpFrames, none of which reaches `Cast`; its last case, `cast_after_region_read`, reads a Region description and then converts the CmpFrames of two StcSearchLocations, reaching `Cast`: no conversion.
+- C: at `3d3f255f` region.c `Cast` copied a Region as an instance of the class of any Region given to it, with `astCastCopy`, without checking that the Region was of that class or of a subclass of it: a Box cast into the class of a Circle was a Circle holding a Box's values, and between the Stc classes, which are siblings, the copy of a smaller StcSearchLocation cast into an StcObsDataLocation read past its end. **C bug**, fixed in `55cd143d`: the cast is now made only into the class of the Region or a class it is derived from, and gives a null pointer otherwise, as the function's prologue and object.c's generic `Cast` say.
+  `Cast` compared the classes through its own `class_vtab`, initialised only when a Region of the class Region itself was made, so the comparison followed a null class identifier until a Region description had been read (fixed in `58f5de2f`).
 - Rust: not examined.
-- Java: a copy when the Region is an instance of the class of the Region given, and null for any other class (`Region.cast`), so an Stc is not cast into the class of another Stc; the CmpFrames above do not convert, as in C after a Region description has been read (`StcProbeTest`).
-  Null is the result C documents: region.c `Cast`'s prologue documents a NULL pointer without error for a class it cannot cast into (its code calls `astCastCopy` for any Region class that is not a cousin), as object.c's generic `Cast` returns for a class not on the line of descent, and frame.c `astMatch_` treats it as no cast, not as a failure; and the copy `astCastCopy` would make of a sibling Stc matches no better, since its Match forwards to its current Frame.
+- Java: as C (`Region.cast`; `CastCTest`, from `testcast.c`, and `StcProbeTest`): a copy when the Region is an instance of the class of the Region given, null for any other class.
   C's cast into the class of a parent is defined, and is not followed: the copy keeps its own class; jniast's Stc is abstract, so no concrete Region class of this library is a parent of another, and the copy is always of the class of the Region given.
 
 ### An Stc's transformation sets Negated on its encapsulated Region
@@ -1410,8 +1490,7 @@ Java refuses it as Rust does (`UnitsParser.MAX_UNIT_NESTING`).
 
 - C: the length of an edge of the Polygon (0, 0), (1e308, 0), (0, 1e308) overflows, so the point polygon.c `Cache` keeps as inside the Polygon is NaN, which frame.c `LineDef` does not take as bad, and every position is taken to be inside the Polygon. **C bug** (`docs/c-library-bugs.md`).
 - Rust: as C, by its quirks file.
-- Java: not yet as C: `Frame.lineDef` takes a coordinate that is not a number as bad, so no line is drawn from the point inside, and using the Polygon is `AST__INTER` (`Polygon.inside`).
-  Whether Java's Frame geometry keeps that rule waits on Rust `0573fd06`, which has Rust's Frame geometry test only for `AST__BAD`, as C does; `RegionHardeningCTest` defers the case, with C's result as the one expected, and checks that it still gives the error.
+- Java: as C: Frame geometry tests a coordinate only for `AST__BAD` ("Infinite input coordinates"), so `Frame.lineDef` draws the lines from the point inside (`RegionHardeningCTest.polygons`).
 
 ### A Polygon with a bad vertex read from a dump
 

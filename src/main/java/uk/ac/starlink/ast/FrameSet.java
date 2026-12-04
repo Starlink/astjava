@@ -1292,6 +1292,12 @@ public class FrameSet extends Frame {
         }
     }
 
+    /** frameset.c {@code SetAttrib} passes a setting it does not recognise to the current Frame. */
+    @Override
+    void checkSettingWithoutValue(String setting) {
+        currentFrame().checkSettingWithoutValue(setting);
+    }
+
     /**
      * C's {@code SetAttrib} (frameset.c). Base and Current may also be given as {@code
      * AST__BASE}, {@code Base}, {@code AST__CURRENT} or {@code Current}, or as the Domain of a
@@ -1342,7 +1348,7 @@ public class FrameSet extends Frame {
             throw Ast.err(
                     AstException.AST__NOWRT,
                     "astSet: The setting \"" + attrib + "=" + value + "\" is invalid for a " + astClass()
-                            + ". This is a read-only attribute.");
+                            + ".\nThis is a read-only attribute.");
         } else {
             forceCopy(AST__CURRENT);
             currentFrame().setAttrib(attrib, value);
@@ -1425,7 +1431,7 @@ public class FrameSet extends Frame {
                     throw Ast.err(
                             AstException.AST__NOWRT,
                             "astClear: Invalid attempt to clear the \"" + attrib + "\" value for a " + astClass()
-                                    + ". This is a read-only attribute.");
+                                    + ".\nThis is a read-only attribute.");
                 }
                 forceCopy(AST__CURRENT);
                 currentFrame().clearAttrib(attrib);
@@ -2192,13 +2198,14 @@ public class FrameSet extends Frame {
     }
 
     /**
-     * This FrameSet cast into the class of another Frame (C's {@code Cast}, frameset.c): a copy
-     * when cast into a FrameSet, otherwise its current Frame cast into that class.
+     * This FrameSet cast into the class of another Frame (C's {@code Cast}, frameset.c): for a
+     * FrameSet, a copy if this FrameSet is of its class or of a subclass of it and null otherwise;
+     * for any other Frame, the current Frame cast into its class.
      */
     @Override
     Frame cast(Frame obj) {
         if (obj instanceof FrameSet) {
-            return (Frame) copy();
+            return obj.getClass().isInstance(this) ? (Frame) copy() : null;
         }
         return currentFrame().cast(obj);
     }

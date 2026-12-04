@@ -480,7 +480,8 @@ public class AstObject implements Cloneable {
     }
 
     /**
-     * Gets an attribute value as a string.
+     * Gets an attribute value as a string. Any graphical escape sequences in the value are removed,
+     * and a value that has one is cut to its first 50 characters, as C's {@code astGetC} does.
      *
      * @param attrib the attribute name
      * @return the value
@@ -488,7 +489,7 @@ public class AstObject implements Cloneable {
      */
     public String getC(String attrib) {
         String value = get(attrib);
-        return value == null ? "" : value;
+        return value == null ? "" : Escapes.strip(value);
     }
 
     private AstException atger(String code, String attrib, String value) {
@@ -766,8 +767,10 @@ public class AstObject implements Cloneable {
     private void applySetting(String setting) {
         int eq = setting.indexOf('=');
         if (eq < 0) {
-            // No class's SetAttrib matches a setting without '=', so C reaches the Object class's
-            // final error.
+            // A class's SetAttrib that compares the start of a setting with the name of one of its
+            // read-only attributes refuses such a setting; no other matches one without '=', so C
+            // reaches the Object class's final error.
+            checkSettingWithoutValue(setting);
             throw badSetting(setting);
         }
         setAttrib(setting.substring(0, eq), setting.substring(eq + 1));
@@ -819,6 +822,26 @@ public class AstObject implements Cloneable {
     /** Whether {@code name} is one of the Object class's read-only attributes. */
     private static boolean isReadOnly(String name) {
         return "class".equals(name) || "nobject".equals(name) || "objsize".equals(name) || "refcount".equals(name);
+    }
+
+    /**
+     * Refuses a setting without '=' that C's {@code SetAttrib} for this class takes to name one of
+     * its read-only attributes, as frame.c and skyframe.c do by comparing the start of the setting
+     * with the name; does nothing for any other setting.
+     *
+     * @param setting the revised setting
+     * @throws AstException with status {@code AST__NOWRT} if the setting names a read-only attribute
+     */
+    void checkSettingWithoutValue(String setting) {
+        // The Object class compares only whole names followed by '='.
+    }
+
+    /** The error for a setting of a read-only attribute, as C's {@code SetAttrib} reports it. */
+    final AstException readOnlySetting(String setting) {
+        return Ast.err(
+                AstException.AST__NOWRT,
+                "astSet: The setting \"" + setting + "\" is invalid for a " + astClass()
+                        + ".\nThis is a read-only attribute.");
     }
 
     /** The error for a setting no class recognises (object.c {@code SetAttrib}). */
@@ -876,7 +899,7 @@ public class AstObject implements Cloneable {
             throw Ast.err(
                     AstException.AST__NOWRT,
                     "astSet: The setting \"" + attrib + "=" + value + "\" is invalid for a " + astClass()
-                            + ". This is a read-only attribute.");
+                            + ".\nThis is a read-only attribute.");
         } else {
             throw badSetting(attrib + "=" + value);
         }
@@ -927,7 +950,7 @@ public class AstObject implements Cloneable {
                     throw Ast.err(
                             AstException.AST__NOWRT,
                             "astClear: Invalid attempt to clear the \"" + attrib + "\" value for a " + astClass()
-                                    + ". This is a read-only attribute.");
+                                    + ".\nThis is a read-only attribute.");
                 }
                 throw Ast.err(
                         AstException.AST__BADAT,

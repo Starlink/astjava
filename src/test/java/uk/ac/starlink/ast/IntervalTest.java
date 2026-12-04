@@ -456,22 +456,16 @@ class IntervalTest {
         check("interval_mapped", tran(r, 1, 1.0, 3.0, 4.0, 7.0) + bounded(r) + bounds(r) + points(r) + unc(r, true));
     }
 
+    /**
+     * The bounds come from the corners of the base Frame box, the largest double on the unbounded
+     * axes, through the ZoomMap: twice the largest double, infinite, and NaN once the width is
+     * taken, which C's Frame geometry, testing only for the bad value, passes on.
+     */
     @Test
     void mappedUnboundedIntervalMatchesC() {
-        // The bounds come from the corners of the base Frame box, the largest double on the
-        // unbounded axes, through the ZoomMap: twice the largest double, which C gives as
-        // infinite (and NaN once the width is taken) and the Mapping here as bad, making every
-        // corner bad. The rest of the case is compared with C.
         double[] xh = {1.0, -1.0e30, 0.5, 0.0, 2.0, 1.0e30, BAD, 1.0, 4.0, BAD};
         Region r = interval2(1.0, BAD, BAD, BAD).mapRegionInto(new ZoomMap(2, 2.0), new Frame(2));
-        String want = RegionProbeText.PROBE.get("interval_unbounded_mapped");
-        String[] lines = want.split("\n", -1);
-        assertEquals("bounds 2 inf inf nan", lines[2]);
-        assertEquals(lines[0] + "\n" + lines[1] + "\n", tran(r, 2, xh) + bounded(r));
-        assertEquals(lines[3] + "\n" + lines[4] + "\n", unc(r, true));
-        double[][] b = r.getRegionBounds();
-        assertArrayEquals(new double[] {BAD, BAD}, b[0]);
-        assertArrayEquals(new double[] {BAD, BAD}, b[1]);
+        check("interval_unbounded_mapped", tran(r, 2, xh) + bounded(r) + bounds(r) + unc(r, true));
     }
 
     @Test

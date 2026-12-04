@@ -414,6 +414,36 @@ public class CmpFrame extends Frame {
         return frame1.isUnitFrame() && frame2.isUnitFrame();
     }
 
+    /**
+     * C's {@code Equal} (cmpframe.c): a CmpFrame that is a unit Frame is compared as any Frame
+     * ({@link Frame#equalTo}); any other, one holding a Region, say, whose conversion is never a
+     * UnitMap, is equal to a CmpFrame of the same class whose components are equal, in the same
+     * order, with the same axis permutation and Domain.
+     */
+    @Override
+    boolean equalTo(AstObject that) {
+        if (isUnitFrame()) {
+            return super.equalTo(that);
+        }
+        if (!(that instanceof CmpFrame) || !astClass().equals(that.astClass())) {
+            return false;
+        }
+        CmpFrame other = (CmpFrame) that;
+        if (!frame1.astEqual(other.frame1) || !frame2.astEqual(other.frame2)) {
+            return false;
+        }
+        int naxes = getNaxes();
+        if (naxes != other.getNaxes()) {
+            return false;
+        }
+        for (int axis = 0; axis < naxes; axis++) {
+            if (perm[axis] != other.perm[axis]) {
+                return false;
+            }
+        }
+        return getDomain().equals(other.getDomain());
+    }
+
     // ------------------------------------------------------------------
     // Formatting and reading values
     // ------------------------------------------------------------------
@@ -539,7 +569,7 @@ public class CmpFrame extends Frame {
         checkPoint("astDistance", point2);
         int naxes = getNaxes();
         for (int axis = 0; axis < naxes; axis++) {
-            if (isBad(point1[axis]) || isBad(point2[axis])) {
+            if (isCBad(point1[axis]) || isCBad(point2[axis])) {
                 return AST__BAD;
             }
         }
@@ -573,7 +603,7 @@ public class CmpFrame extends Frame {
         double[] point3 = new double[naxes];
         boolean bad = false;
         for (int axis = 0; axis < naxes; axis++) {
-            if (isBad(point1[axis]) || isBad(point2[axis])) {
+            if (isCBad(point1[axis]) || isCBad(point2[axis])) {
                 bad = true;
                 break;
             }
@@ -696,7 +726,7 @@ public class CmpFrame extends Frame {
         double d2 = AST__BAD;
         boolean bad = false;
         for (int axis = 0; axis < naxes; axis++) {
-            if (isBad(point1[axis]) || isBad(point2[axis]) || isBad(point3[axis])) {
+            if (isCBad(point1[axis]) || isCBad(point2[axis]) || isCBad(point3[axis])) {
                 bad = true;
                 break;
             }
@@ -810,11 +840,8 @@ public class CmpFrame extends Frame {
      * Widens a box to take in the singularities of each component Frame (C's {@code NormBox},
      * cmpframe.c). Each component widens its part of the box, testing a position with the Mapping
      * {@code reg} applied to a position with the component's coordinates and bad values on the
-     * other component's axes. As in C, that position is put into the CmpFrame's axis order before
-     * {@code reg} is applied, but {@code reg}'s outputs are passed back in that order rather than
-     * the components' (C's inverse of its permuting PermMap copies each coordinate to the same
-     * position), so on a CmpFrame whose axes are permuted a component tests the outputs on the
-     * axes that come first.
+     * other component's axes. That position is put into the CmpFrame's axis order before {@code
+     * reg} is applied, and {@code reg}'s outputs are put back into the components' order.
      */
     @Override
     void normBox(double[] lbnd, double[] ubnd, Mapping reg) {
@@ -826,10 +853,15 @@ public class CmpFrame extends Frame {
             vl[perm[axis]] = lbnd[axis];
             vu[perm[axis]] = ubnd[axis];
         }
-        // pm1 reorders an internal position into the external order; the CmpMaps record each
-        // component's Invert attribute when made, so inverting pm1 afterwards does not change m1.
-        // C annuls the CmpMaps before returning, so they do not mark reg as shared.
-        PermMap pm1 = PermMap.fromInternal(numAxes, null, numAxes, perm, null);
+        // pm1 reorders an internal position into the external order, and its inverse, used below,
+        // puts one back into the internal order; the CmpMaps record each component's Invert
+        // attribute when made, so inverting pm1 afterwards does not change m1. C annuls the
+        // CmpMaps before returning, so they do not mark reg as shared.
+        int[] inperm1 = new int[numAxes];
+        for (int axis = 0; axis < numAxes; axis++) {
+            inperm1[perm[axis]] = axis;
+        }
+        PermMap pm1 = PermMap.fromInternal(numAxes, inperm1, numAxes, perm, null);
         CmpMap m1 = CmpMap.transientCmpMap(pm1, reg, true);
         pm1.invert();
         CmpMap m2 = CmpMap.transientCmpMap(m1, pm1, true);
@@ -883,8 +915,8 @@ public class CmpFrame extends Frame {
      * of axes, and every point of the first is paired with every point of the second, the second
      * varying fastest.
      *
-     * @throws AstException with status {@code AST__ATTIN} if {@code size} is less than 1, or the
-     *     error of a component's grid
+     * @throws AstException with status {@code AST__ATTIN} if {@code size} is less than 1 or the
+     *     grid would have more points than a PointSet can hold, or the error of a component's grid
      */
     @Override
     double[][] frameGrid(int size, double[] lbnd, double[] ubnd) {
@@ -918,6 +950,9 @@ public class CmpFrame extends Frame {
         double[][] ptr2 = frame2.frameGrid(size2, lbnd2, ubnd2);
         int npoint1 = ptr1[0].length;
         int npoint2 = ptr2[0].length;
+        if ((long) npoint1 * npoint2 > Integer.MAX_VALUE) {
+            throw gridTooLarge(size);
+        }
         double[][] ptr = newPoints(numAxes, npoint1 * npoint2);
         int ip = 0;
         for (int ip1 = 0; ip1 < npoint1; ip1++) {
@@ -943,14 +978,18 @@ public class CmpFrame extends Frame {
 
     /**
      * This CmpFrame cast into the class of another (C's {@code Cast}, cmpframe.c): for a class of
-     * the CmpFrame family, whether an ancestor of this CmpFrame's class or a descendant, a copy of
-     * this CmpFrame as an instance of that class ({@link #castCopy}); for any other, a plain Frame
+     * the CmpFrame family, a copy of this CmpFrame as an instance of that class ({@link #castCopy})
+     * if this CmpFrame is of that class or of a subclass of it, and null otherwise, since this
+     * CmpFrame does not hold the components that class needs; for any other class, a plain Frame
      * with this CmpFrame's axes and the attributes set on its components overlaid, itself cast
      * into that class.
      */
     @Override
     Frame cast(Frame obj) {
         if (obj instanceof CmpFrame) {
+            if (!obj.getClass().isInstance(this)) {
+                return null;
+            }
             // C's astCastCopy into the object's own class is a copy, whose attributes are all valid.
             if (obj.getClass() == getClass()) {
                 return (Frame) copy();
@@ -967,24 +1006,17 @@ public class CmpFrame extends Frame {
     }
 
     /**
-     * A deep copy of this CmpFrame as an instance of the class of {@code obj}, a class of the
-     * CmpFrame family, with the attributes that class does not allow cleared (C's {@code
-     * astCastCopy} followed by {@code astCleanAttribs}). As in C, the class need not be an
-     * ancestor: a CmpFrame cast into a SpecFluxFrame is a SpecFluxFrame holding copies of the
-     * CmpFrame's components, whatever their classes (cmpframe.c {@code Cast} calls {@code
-     * astCastCopy} for any {@code obj} that is a CmpFrame or one of its subclasses). Any other
-     * class is cast as by {@link Frame#castCopy}.
+     * A deep copy of this CmpFrame, of a subclass, as an instance of the class of {@code obj}, one
+     * of its ancestors, with the attributes that class does not allow cleared (C's {@code
+     * astCastCopy} followed by {@code astCleanAttribs}): a plain CmpFrame holding copies of this
+     * CmpFrame's components, or a plain Frame as {@link Frame#castCopy} gives it.
      */
     @Override
     Frame castCopy(Frame obj) {
-        CmpFrame res;
-        if (obj.getClass() == CmpFrame.class) {
-            res = transientCmpFrame(frame1, frame2);
-        } else if (obj.getClass() == SpecFluxFrame.class) {
-            res = new SpecFluxFrame(frame1, frame2, false);
-        } else {
+        if (obj.getClass() != CmpFrame.class) {
             return super.castCopy(obj);
         }
+        CmpFrame res = transientCmpFrame(frame1, frame2);
         res.castCopyFrom(this);
         res.cleanAttribs();
         return res;

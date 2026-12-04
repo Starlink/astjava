@@ -37,6 +37,20 @@ final class UnitsTable {
         }
     }
 
+    /** A way a units string may spell a multiplier. */
+    static final class Spelling {
+        /** The text of the prefix. */
+        final String sym;
+
+        /** The multiplier it spells. */
+        final Multiplier mult;
+
+        Spelling(String sym, Multiplier mult) {
+            this.sym = sym;
+            this.mult = mult;
+        }
+    }
+
     /** A known unit, such as "Hz" (C {@code KnownUnit}). */
     static final class KnownUnit {
         /** The unit symbol. */
@@ -68,6 +82,14 @@ final class UnitsTable {
 
     /** The multipliers, in C's list order (C {@code GetMultipliers}). */
     private static final List<Multiplier> MULTIPLIER_LIST = makeMultipliers();
+
+    /**
+     * The spellings of the multipliers a units string may use: each multiplier's own symbol, in
+     * C's list order, then the micro sign and Greek mu as other spellings of micro, {@code u}, as
+     * scientific plots write it. The Rust port reads these; C, written before Unicode, knows only
+     * {@code u}, and a unit is still written with {@code u}.
+     */
+    private static final List<Spelling> SPELLING_LIST = makeSpellings();
 
     /** The basic quantities of dimensional analysis (C {@code quant_units}). */
     private static final List<KnownUnit> QUANT_UNIT_LIST;
@@ -142,6 +164,10 @@ final class UnitsTable {
 
         // Aliases.
         b.alias("Angstrom", "Ang");
+        // The A with ring above and the Angstrom sign, as scientific plots write the unit, which
+        // the Rust port reads and C, written before Unicode, does not.
+        b.alias("Angstrom", "\u00c5");
+        b.alias("Angstrom", "\u212b");
         b.alias("count", "ct");
         b.alias("photon", "ph");
         b.alias("Jy", "Jan");
@@ -215,6 +241,22 @@ final class UnitsTable {
             list.add(0, m);
         }
         return Collections.unmodifiableList(list);
+    }
+
+    private static List<Spelling> makeSpellings() {
+        List<Spelling> list = new ArrayList<>();
+        for (Multiplier m : MULTIPLIER_LIST) {
+            list.add(new Spelling(m.sym, m));
+        }
+        Multiplier micro = multiplier("u");
+        list.add(new Spelling("\u00b5", micro));
+        list.add(new Spelling("\u03bc", micro));
+        return Collections.unmodifiableList(list);
+    }
+
+    /** The spellings of the multipliers, in the order they are searched (see {@link #SPELLING_LIST}). */
+    static List<Spelling> multiplierSpellings() {
+        return SPELLING_LIST;
     }
 
     /** The known units, in the order C searches them. */

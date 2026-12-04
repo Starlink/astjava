@@ -31,6 +31,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [Comparing two CmpMaps that share a component gives a wrong answer and changes the component](#comparing-two-cmpmaps-that-share-a-component-gives-a-wrong-answer-and-changes-the-component)
 - [An IsA or End item whose value is an Object crashes the reader](#an-isa-or-end-item-whose-value-is-an-object-crashes-the-reader)
 - [A FitsDigits of `INT_MIN` overflows `int`](#a-fitsdigits-of-int_min-overflows-int)
+- [A Top, Bottom or Direction that is not a number set on a SpecFrame or TimeFrame recurses without end](#a-top-bottom-or-direction-that-is-not-a-number-set-on-a-specframe-or-timeframe-recurses-without-end)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
 ## Open
@@ -105,7 +106,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - What happens: the length of an edge of the Polygon (0, 0), (1e308, 0), (0, 1e308) overflows to infinity, so the middle of that edge, and with it the point `Cache` keeps as inside the Polygon, is NaN.
   `LineDef` makes the line from that point to each point tested, which crosses no edge, so every point is taken to be inside.
 - Consequence: such a Polygon contains every position: (1, 2), (50, 50), (0, 0), (-1, -1) and (0.1, 0.1) are all kept, though (-1, -1) is outside the triangle.
-- Java: not yet as C: `Frame.lineDef` takes a coordinate that is not a number as bad, so no line is drawn from the point inside, and using the Polygon is `AST__INTER` (`Polygon.inside`); whether Java keeps that rule waits on Rust `0573fd06`, and `RegionHardeningCTest` defers the case with C's result expected; `docs/rust-c-differences.md`, "A Polygon with vertices near 1e308".
+- Java: as C: its Frame geometry, as C's and Rust's since `0573fd06`, tests a coordinate only for `AST__BAD`, so it draws its lines from the point inside and keeps every position (`RegionHardeningCTest.polygons`); `docs/rust-c-differences.md`, "A Polygon with vertices near 1e308".
 - Rust: its quirks file records it ("A Polygon with vertices near 1e308 contains positions outside it"), and the port mirrors it.
 - Reproducer: `polygon_far_vertices`: `kept 1 1 1 1 1 status 0`.
 
@@ -236,6 +237,15 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: takes the size of FitsDigits as a `long`, so `INT_MIN` asks for as many digits as the field holds, and the value is written, as the build with the default flags and the Rust port write it (`FitsFormat.encodeFloatIn`; `FitsChanTest.fitsDigitsOfAnySizeWritesTheCard`).
 - Rust: takes the size without overflow; not in its quirks file.
 - Reproducer: `fitsdigits_int_min`: UBSan reports the negation at `fitschan.c:10287` and the subtraction at `fitschan.c:10307`, then `astFindFits(FitsChan): Cannot encode real part of a complex floating point value [-0.00051,1e+300] into a FITS header card for keyword 'C'.`
+
+### A Top, Bottom or Direction that is not a number set on a SpecFrame or TimeFrame recurses without end
+
+- C location: `specframe.c` `SetAttrib` (3708 at `51123135`, the newest upstream commit checked) and `timeframe.c` `SetAttrib` (4692), which take `Top`, `Bottom`, `Direction` and other axis names without an index by adding `(1)` and calling the Frame class's `SetAttrib`; `frame.c` `SetAttrib` (10712), whose generic axis path, after the Axis object refuses the setting, passes it without its index to the primary Frame of the axis through `astSetAttrib` (`object.c` 6158).
+- What happens: the Frame class's `top(%d)= %lg` arm does not match a value that is not a number, so the setting goes to the Axis, which refuses it, and then to the primary Frame of the axis, which is the SpecFrame itself, whose `SetAttrib` adds `(1)` again.
+- Consequence: `astSet( specframe, "Top=high" )` (or `Bottom`, `Direction`, and the same on a DSBSpecFrame or TimeFrame) calls itself until the stack overflows.
+- Java: stops at the second visit and reports the Axis object's error, "astSet: The attribute setting "top=high" is invalid for a Axis.", as both libraries do for a plain Frame of one axis (`Frame.setOneAxisAttrib`; `AttrStringsOracleTest.anUnreadableAxisValueWithoutAnIndexIsAnError`); `docs/rust-c-differences.md`, "A Top, Bottom or Direction a SpecFrame or TimeFrame cannot read".
+- Rust: the same; its `docs/issues/c-library-quirks.md` records the bug as "`astSet( specframe, "Top=x" )` recurses until the stack overflows".
+- Reproducer: `specframe_top_recursion`, and `specframe_top_recursion time`: AddressSanitizer reports a stack-overflow, the stack repeating `SetAttrib` at `specframe.c:3708` (or `timeframe.c:4692`), `SetAttrib` at `frame.c:10712` and `astSetAttrib_` at `object.c:6158`.
 
 ## C quirks recorded with the differences from Rust
 

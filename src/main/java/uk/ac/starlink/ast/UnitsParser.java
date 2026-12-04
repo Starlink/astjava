@@ -276,7 +276,9 @@ final class UnitsParser {
      * Whether the {@code ls} characters of {@code str} from {@code start} are the unit symbol or
      * label {@code u}, preceded by nothing or by a multiplier symbol or name (C {@code
      * SplitUnit}). {@code u} is matched with regard to case if {@code cs} is set; a multiplier
-     * symbol is matched first with regard to case, then without, and a multiplier name without.
+     * symbol, or the micro sign or Greek mu as the Rust port reads them ({@link
+     * UnitsTable#multiplierSpellings}), is matched first with regard to case, then without, and a
+     * multiplier name without.
      *
      * @return the multiplier found and the length of {@code u}, or null if there is no match
      */
@@ -293,18 +295,17 @@ final class UnitsParser {
         if (lm == 0) {
             return new Split(null, lu);
         }
-        List<Multiplier> mults = UnitsTable.multipliers();
-        for (Multiplier m : mults) {
-            if (m.sym.length() == lm && str.regionMatches(start, m.sym, 0, lm)) {
-                return new Split(m, lu);
+        for (UnitsTable.Spelling sp : UnitsTable.multiplierSpellings()) {
+            if (sp.sym.length() == lm && str.regionMatches(start, sp.sym, 0, lm)) {
+                return new Split(sp.mult, lu);
             }
         }
-        for (Multiplier m : mults) {
-            if (m.sym.length() == lm && ustrnEq(str, start, m.sym, 0, lm)) {
-                return new Split(m, lu);
+        for (UnitsTable.Spelling sp : UnitsTable.multiplierSpellings()) {
+            if (sp.sym.length() == lm && ustrnEq(str, start, sp.sym, 0, lm)) {
+                return new Split(sp.mult, lu);
             }
         }
-        for (Multiplier m : mults) {
+        for (Multiplier m : UnitsTable.multipliers()) {
             if (m.label.length() == lm && ustrnEq(str, start, m.label, 0, lm)) {
                 return new Split(m, lu);
             }
@@ -587,11 +588,11 @@ final class UnitsParser {
         Multiplier mult = null;
         int start = off;
         int n = nc;
-        for (Multiplier m : UnitsTable.multipliers()) {
-            int rest = nc - m.sym.length();
-            if (rest > 0 && s.startsWith(m.sym, off)) {
-                mult = m;
-                start = off + m.sym.length();
+        for (UnitsTable.Spelling sp : UnitsTable.multiplierSpellings()) {
+            int rest = nc - sp.sym.length();
+            if (rest > 0 && s.startsWith(sp.sym, off)) {
+                mult = sp.mult;
+                start = off + sp.sym.length();
                 n = rest;
                 break;
             }

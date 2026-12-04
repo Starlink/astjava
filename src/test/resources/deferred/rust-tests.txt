@@ -234,3 +234,15 @@ tests/traits_compile.rs::region_is_object_safe | Rust-only API (Region trait)
 tests/traits_compile.rs::dyn_types_are_send | Rust-only API (Send trait bound)
 tests/test_size_limits.rs::a_table_of_too_many_rows_is_refused | needs Table
 tests/test_size_limits.rs::a_plot_of_too_many_tick_marks_is_refused | needs Plot
+tests/test_cast.rs::casts | needs Plot (its Plot and Plot3D casts; the rest is CastCTest.casts)
+tests/test_fields.rs::sky | needs Plot (astFields, astAbbrev)
+tests/test_fields.rs::simple | needs Plot (astFields, astAbbrev)
+tests/test_fields.rs::centre | needs Plot (astCentre)
+tests/test_fields.rs::formats | needs Plot (its astFields and astAbbrev calls; the rest is FieldsCTest.formats)
+tests/test_attr_strings.rs::plot_names_match_the_c_library | needs Plot
+tests/test_attr_strings.rs::used_values_can_be_got_through_a_given_backend | needs Plot
+tests/test_attr_strings.rs::excluded_dumps_still_differ | needs Plot (its one case, plot_gap0)
+tests/test_attr_strings.rs::cases_with_no_rust_value_still_differ | Rust-only API (the operations Rust cannot give; AttrStringsOracleTest compares them with C)
+tests/test_cmpframe_mapping.rs::excluded_split_dumps_still_differ | Rust-only API (Rust writes a picked Frame as a UnitMap; CmpFrameMappingOracleTest compares C's dumps)
+tests/test_corruptinput.rs::long_table_column_name | needs Table
+tests/test_corruptinput.rs::attributes | needs Plot3D (its Plot3D names; the rest is FrameCorruptInputTest.longAttributeNamesAndValues)

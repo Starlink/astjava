@@ -2231,7 +2231,7 @@ public class FitsChan extends Channel {
                     throw Ast.err(
                             AstException.AST__NOWRT,
                             "astSet: The setting \"" + attrib + "=" + value + "\" is invalid for a " + astClass()
-                                    + ". This is a read-only attribute.");
+                                    + ".\nThis is a read-only attribute.");
                 }
                 break;
             default:
@@ -2360,7 +2360,7 @@ public class FitsChan extends Channel {
                 throw Ast.err(
                         AstException.AST__NOWRT,
                         "astClear: Invalid attempt to clear the \"" + attrib + "\" value for a " + astClass()
-                                + ". This is a read-only attribute.");
+                                + ".\nThis is a read-only attribute.");
             default:
                 super.clearAttrib(attrib);
         }

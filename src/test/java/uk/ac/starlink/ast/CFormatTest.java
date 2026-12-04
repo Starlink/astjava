@@ -24,13 +24,20 @@ class CFormatTest {
 
     @Test
     void undefinedFormatsAreErrors() {
-        for (String f : new String[] {"%g %g", "%*g", "%.*g %d", "%ld", "%s", "%Lg", "%a", "%", "%'g"}) {
+        for (String f : new String[] {"%g %g", "%*g", "%.*g %d", "%ld", "%s", "%Lg", "%"}) {
             AstException e = assertThrows(AstException.class, () -> CFormat.format(f, 1.5), f);
             assertEquals(AstException.AST__FMTER, e.getStatus(), f);
         }
         assertThrows(AstException.class, () -> CFormat.format("%f", 1));
         assertThrows(AstException.class, () -> CFormat.format("%ld", 1));
         assertThrows(AstException.class, () -> CFormat.format("%05c", 65));
+    }
+
+    /** The ' flag groups digits by the locale, which in C's has no groups. */
+    @Test
+    void theQuoteFlagChangesNothing() {
+        assertEquals("1234567.5", CFormat.format("%'.1f", 1234567.5));
+        assertEquals("1234567", CFormat.format("%'d", 1234567));
     }
 
     @Test

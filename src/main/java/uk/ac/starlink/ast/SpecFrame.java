@@ -2228,7 +2228,7 @@ public class SpecFrame extends Frame {
         Integer ival = CScan.scanInt(value);
         String w = oneWord(value);
         if (isOneAxisName(attrib)) {
-            super.setAttrib(attrib + "(1)", value);
+            setOneAxisAttrib(attrib, value);
         } else if ("alignstdofrest".equals(attrib) && w != null) {
             int sor = stdOfRestCode(value);
             if (sor == AST__BADSOR) {

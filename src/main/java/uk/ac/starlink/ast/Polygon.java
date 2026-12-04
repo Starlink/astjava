@@ -482,9 +482,12 @@ public class Polygon extends Region {
      * contains it; it is in the un-negated Polygon if inside, and in the negated one if outside;
      * a point on the boundary is in either if Closed. A point with a bad value is in neither.
      *
-     * @throws AstException with status {@code AST__INTER} if the point inside is undefined (not a number, as
-     *     when an edge's length overflows), so that no line can be drawn from it; C draws its
-     *     lines from such a point and finds every point inside
+     * <p>The point inside is not a number when an edge's length overflows; C's Frame geometry
+     * takes it to be a number and draws its lines from it, and so finds every point inside.
+     *
+     * @throws AstException with status {@code AST__INTER} if the point inside has the bad value, so
+     *     that no line can be drawn from it, which {@link #cache} never gives (C would follow a
+     *     null line)
      */
     private boolean[] inside(double[][] base, int npoint, boolean neg, boolean closed) {
         Frame frm = baseFrame();
@@ -503,7 +506,8 @@ public class Polygon extends Region {
                     throw Ast.err(
                             AstException.AST__INTER,
                             "astTransform(" + astClass() + "): The point inside the " + astClass()
-                                    + " is undefined, so no line can be drawn from it.");
+                                    + " is undefined, so no line can be drawn from it (internal programming"
+                                    + " error).");
                 }
                 int ncross = 0;
                 Pos pos = null;

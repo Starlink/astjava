@@ -826,6 +826,17 @@ public abstract class Mapping extends AstObject {
     }
 
     /**
+     * Whether a coordinate value is bad as C's Frame geometry tests it: {@link #AST__BAD} and
+     * nothing else, so that an infinite value is a number, and so is the NaN that arithmetic on
+     * one gives, which passes on into the result.
+     *
+     * @param v the value
+     */
+    static boolean isCBad(double v) {
+        return v == AST__BAD;
+    }
+
+    /**
      * Transforms the first {@code npoint} points of {@code in} into {@code out}, both {@code
      * [ncoord][npoint or more]}, applying the forward transformation if {@code forward} is true
      * and the inverse otherwise. {@code forward} is the direction the caller asks for; each class
@@ -1523,7 +1534,7 @@ public abstract class Mapping extends AstObject {
             throw Ast.err(
                     AstException.AST__NOWRT,
                     "astSet: The setting \"" + attrib + "=" + value + "\" is invalid for a " + astClass()
-                            + ". This is a read-only attribute.");
+                            + ".\nThis is a read-only attribute.");
         } else {
             super.setAttrib(attrib, value);
         }
@@ -1555,7 +1566,7 @@ public abstract class Mapping extends AstObject {
                     throw Ast.err(
                             AstException.AST__NOWRT,
                             "astClear: Invalid attempt to clear the \"" + attrib + "\" value for a " + astClass()
-                                    + ". This is a read-only attribute.");
+                                    + ".\nThis is a read-only attribute.");
                 }
                 super.clearAttrib(attrib);
         }

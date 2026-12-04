@@ -608,9 +608,10 @@ class SkyAxisModuleTest {
         SkyAxis axis = new SkyAxis();
         assertEquals(-0.2, axis.axisDistance(0.1, 2 * PI - 0.1), 1e-14);
         assertEquals(BAD, axis.axisDistance(BAD, 1.0), 0.0);
-        assertEquals(BAD, axis.axisDistance(1.0, Double.NaN), 0.0);
+        // C tests only for the bad value, so a NaN or an infinity is a number, and gives NaN.
+        assertTrue(Double.isNaN(axis.axisDistance(1.0, Double.NaN)));
         assertEquals(2 * PI - 0.1, axis.axisOffset(0.0, -0.1), 1e-14);
-        assertEquals(BAD, axis.axisOffset(Double.POSITIVE_INFINITY, 1.0), 0.0);
+        assertTrue(Double.isNaN(axis.axisOffset(Double.POSITIVE_INFINITY, 1.0)));
         assertEquals(2 * PI - 0.1, axis.axisNorm(-0.1), 1e-14);
         assertEquals(BAD, axis.axisNorm(BAD), 0.0);
         axis.setAxisCentreZero(true);
