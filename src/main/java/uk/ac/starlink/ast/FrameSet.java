@@ -57,9 +57,6 @@ public class FrameSet extends Frame {
     /** The value of the Base or Current attribute when it is not set (C's {@code -INT_MAX}). */
     private static final int UNSET = -Integer.MAX_VALUE;
 
-    /** The longest list of variant names C's buffer holds ({@code GETALLVARIANTS_BUFF_LEN}). */
-    private static final int GETALLVARIANTS_BUFF_LEN = 200;
-
     /** The attribute names that are read-only on a FrameSet. */
     private static final String[] READ_ONLY = {
         "allvariants", "class", "nframe", "nin", "nobject", "nout", "refcount", "tranforward", "traninverse"
@@ -1548,9 +1545,8 @@ public class FrameSet extends Frame {
     /**
      * The AllVariants attribute: the names of the variant Mappings of the current Frame,
      * separated by spaces, or the Domain of the current Frame if it has none (C's {@code
-     * GetAllVariants}).
-     *
-     * @throws AstException with status {@code AST__INTER} if the names are longer than C's buffer
+     * GetAllVariants}). C joins them in a buffer of 200 characters and fails when the next name
+     * would not fit; the names are joined here however long, as the Rust port joins them.
      */
     String getAllVariants() {
         FrameSet vfs = frames[getVarFrm(getCurrent()) - 1].getFrameVariants();
@@ -1560,13 +1556,7 @@ public class FrameSet extends Frame {
         StringBuilder sb = new StringBuilder();
         for (int ifrm = 1; ifrm <= vfs.nframe; ifrm++) {
             String dom = vfs.frames[ifrm - 1].getDomain();
-            if (sb.length() + dom.length() + 1 < GETALLVARIANTS_BUFF_LEN) {
-                sb.append(dom).append(' ');
-            } else {
-                throw Ast.err(
-                        AstException.AST__INTER,
-                        "astGetAllVariants(" + astClass() + "): Buffer overflow - too many variants.");
-            }
+            sb.append(dom).append(' ');
         }
         sb.setLength(sb.length() - 1);
         return sb.toString();
