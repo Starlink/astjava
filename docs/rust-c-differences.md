@@ -1123,6 +1123,13 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: as C.
 - Java: as C (`FrameSet(NativeNode)`, `FrameSet.getVarFrm`, `FrameSet.validateFrameIndex`); its own checks, AST__BADIN, which C did not have, are replaced by C's.
 
+### The path between two Frames of a FrameSet
+
+- C: `Span` (frameset.c) finds the path between two nodes by calling itself once for each node on it, so a FrameSet whose nodes form a long chain, which a dump can give, overflows the stack: 50000 nodes overflow an 8 MB stack. **C bug** (`docs/c-library-bugs.md`, "A FrameSet whose nodes form a long chain overflows the stack").
+- Rust: finds the path by a breadth-first search over the links (`find_path`), which does not recurse; as the nodes form a tree, it is the path C finds, and the Mappings on it are joined in C's order.
+- Java: as Rust (`FrameSet.findPath`; `FrameSetChainTest`), except that it lists each node's neighbours, in the order Rust's search finds them, before the search, which so takes time in proportion to the number of nodes, where Rust's, which scans every link for each node it visits, and C's `Span` take time that grows as its square (`FrameSetChainTest.theLongestChainADumpCanHoldGivesItsMappingsQuickly`).
+  In all three the Mapping of the path nests one CmpMap for each node, and transforming it recurses as deep, which the same `docs/c-library-bugs.md` entry records.
+
 ### TimeFrame date formatting with a Unit that is not a time
 
 - C: `astFormat` returns NULL without an error when the Unit cannot be converted to days.

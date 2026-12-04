@@ -30,10 +30,12 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `fuzz_entry` | `native ../../src/test/resources/fuzz/regressions/native_read/begin-item-given-an-object` | A Begin item whose value is an Object crashes the reader |
 | `fuzz_entry` | `native ../../src/test/resources/fuzz/regressions/native_read/wcsmap-of-a-bad-type-with-one-axis-and-a-parameter` | A WcsMap with no projection whose latitude axis lies outside it reads past its parameters |
 | `fuzz_entry` | `fits ../../src/test/resources/fuzz/regressions/fitschan_read_write/qv-card-with-a-string-value` | A QV card with a string value crashes `SpecTrans` |
+| `frameset_chain` | none, `40000`, or `cmpmap 50000` | A FrameSet whose nodes form a long chain overflows the stack |
+| `lutmap_tree` | none, or a depth such as `2` | A dump of a few kilobytes of large LutMaps needs gigabytes of memory |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 `fuzz_entry` does with an input what the fuzz targets of the Java tests (`FuzzEntry`) do, and prints the time of each step; it is the way to see what C does with an input the fuzz driver finds.
-For an entry about time, which the sanitisers do not see, the times come from the build of the pin with the default flags (`build-ast-o3` of `tools/probes.sh build`), with the reproducer built without the sanitisers (`SANITIZE= docs/c-library-bugs/build.sh ...`): the AddressSanitizer runtime replaces `malloc` and `free` in the library too, which makes these runs three to four times slower.
+For an entry about time or memory, which the sanitisers do not see, the times and sizes come from the build of the pin with the default flags (`build-ast-o3` of `tools/probes.sh build`), with the reproducer built without the sanitisers (`SANITIZE= docs/c-library-bugs/build.sh ...`): the AddressSanitizer runtime replaces `malloc` and `free` in the library too, which makes these runs three to four times slower, and uses more stack for each call.
 
 ## Building
 

@@ -38,6 +38,8 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A Begin item whose value is an Object crashes the reader](#a-begin-item-whose-value-is-an-object-crashes-the-reader)
 - [A WcsMap with no projection whose latitude axis lies outside it reads past its parameters](#a-wcsmap-with-no-projection-whose-latitude-axis-lies-outside-it-reads-past-its-parameters)
 - [A QV card with a string value crashes `SpecTrans`](#a-qv-card-with-a-string-value-crashes-spectrans)
+- [A FrameSet whose nodes form a long chain overflows the stack](#a-frameset-whose-nodes-form-a-long-chain-overflows-the-stack)
+- [A dump of a few kilobytes of large LutMaps needs gigabytes of memory](#a-dump-of-a-few-kilobytes-of-large-lutmaps-needs-gigabytes-of-memory)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
 ## Open
@@ -337,6 +339,30 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: stores the card's value as it is, as the Rust port does, and reads the header (`FitsSpecTrans`; `FuzzRegressionTest`, input `fitschan_read_write/qv-card-with-a-string-value`).
 - Rust: the same; its `docs/issues/c-library-quirks.md` records the bug as "A QV card with a string value crashes SpecTrans", and suggests passing `&cval` for a string card, as the other `SetValue` calls do.
 - Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/regressions/fitschan_read_write/qv-card-with-a-string-value`, run from this directory: AddressSanitizer reports a SEGV in `strlen` called from `NewCard` at `fitschan.c:24344`, from `InsCard` (19651), `SetFitsS` (16603), `SetFits` (16321), `SetValue` (29183) and `SpecTrans` (33037).
+
+### A FrameSet whose nodes form a long chain overflows the stack
+
+- C location: `frameset.c` `Span` (10316 at `51123135`, the newest upstream commit checked), which finds the path between two nodes by calling itself once for each node on it (10499); `GetMapping` (5342), which joins the Mappings of the path in series one at a time (`astCmpMap`, 5511), so that the Mapping it gives nests one CmpMap for each node; and `cmpmap.c` `Transform` (4066), which transforms a CmpMap by transforming each of its two Mappings (4214 to 4218), and `ManageLock` (1145), which calls itself for each (1231, 1232).
+- What happens: `astLoadFrameSet` takes any number of nodes, each with its `Lnk` and `Map` items, and checks that they form a tree; a dump of two 1-axis Frames whose 50000 nodes form a chain, each derived from the one before by a UnitMap, about 4 MB, loads, and transforming it recurses once for each node, first in `Span` and then in the transformation of the nested CmpMap.
+- Consequence: a dump of a few megabytes crashes a program that transforms it or asks for its Mapping.
+  The build of the pin with the default flags overflows an 8 MB stack at 50000 nodes (not at 40000), and a 1 MB stack at 10000 (not at 5000); a CmpMap of 49999 UnitMaps joined one at a time, as `GetMapping` joins them, overflows an 8 MB stack when it is transformed (not one of 39999).
+- Java: finds the path without recursion, as the Rust port does (`FrameSet.findPath`; `FrameSetChainTest`), and transforms the nested CmpMap as C and Rust do, recursing for each node, so the fuzz target's use of such a FrameSet throws `StackOverflowError`: on a 1 MB stack at 2000 nodes (not at 1000), on a 2 MB stack at 5000 (not at 2000), and on an 8 MB stack at 50000 (not at 10000).
+  No input is in `fuzz/open/` of `src/test/resources`: the one that overflows C's 8 MB stack is 4 MB, and `OpenFindingsTest` holds inputs that are over the time bound, not the depth of the stack.
+- Rust: finds the path by a breadth-first search (`find_path`), and joins its Mappings in series one at a time (`compose_path`), whose transformation recurses (`CmpMap::transform_into`, `series_batches`): its fuzz target, built for release, overflows a 2 MB thread's stack at 1500 nodes (not at 1000) and the 8 MB stack of the main thread at 5000 (not at 3000); not in its quirks file.
+- Reproducer: `frameset_chain` (50000 nodes), against the build with the default flags: `read a FrameSet of 50000 nodes, status 0`, then a SIGSEGV; against the sanitiser build, AddressSanitizer reports a stack-overflow in `Span` at `frameset.c:10466`, called from `Span` at `frameset.c:10499`.
+  `frameset_chain 40000` transforms 5 to 5; `frameset_chain cmpmap 50000` gives `joined 49999 UnitMaps, status 0` and then a SIGSEGV in the transformation (the sanitiser build overflows already while the CmpMap is made, in `ManageLock` at `cmpmap.c:1231`).
+
+### A dump of a few kilobytes of large LutMaps needs gigabytes of memory
+
+- C location: `lutmap.c` `astLoadLutMap`, which reads `Nlut` (2598 at `51123135`, the newest upstream commit checked), allocates that many elements (2629), and reads each one by name (2636), taking a missing one to be bad.
+- What happens: a dump names only the elements it gives, so a LutMap of a few lines with `Nlut = 9999999` and two elements allocates 80 MB and looks up ten million names; a CmpMap tree five levels deep whose 32 leaves are such LutMaps is a dump of 4544 bytes.
+  The build of the pin with the default flags reads it in 20.3 s, with the largest resident set of the process 2564 MB; the fuzz target's use of it, which simplifies and copies it, peaks at 5126 MB.
+  C bounds no single LutMap but by `int`, and nothing bounds the total over the Objects of a dump.
+- Consequence: a dump of a few kilobytes makes a program that reads it allocate gigabytes and run for tens of seconds.
+- Java: as C, with the most elements a LutMap may name bounded as in the Rust port (`MXLOADEL`, 9999999, which bounds each Object and not their total): with the suite's 2 GB heap the fuzz target gives `OutOfMemoryError` after 5.1 s; with a 16 GB heap it takes 7.4 s and its largest resident set is 9063 MB.
+  No input is in `fuzz/open/` of `src/test/resources`: reading one is enough to exhaust the 2 GB heap the tests run in, so `OpenFindingsTest`, which reads each input as far as its slow part, could not hold it; the reproducer keeps the record.
+- Rust: the same (`LutMap` `from_node` allocates `vec![BAD_VALUE; nlut]`), with the same per-Object bound: its fuzz target, built for release, takes 20.1 s and its largest resident set is 10248 MB; its quirks entry "The port refuses any count in a dump that needs more than 9999999 values" records the bound on each count, not the total.
+- Reproducer: `lutmap_tree` (five levels), against the build with the default flags: `read a CmpMap of 32 LutMaps from 4544 bytes in 20.320 s, status 0` and `maximum resident set size 2564 MB`; `lutmap_tree 2` reads 4 LutMaps from 512 bytes in 2.5 s with 324 MB.
 
 ## C quirks recorded with the differences from Rust
 
