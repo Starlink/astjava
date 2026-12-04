@@ -36,6 +36,21 @@ final class CScan {
         return c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c;
     }
 
+    /** {@code s} with its ASCII letters in lower case, as C's {@code tolower} in the C locale makes them. */
+    static String toLower(String s) {
+        StringBuilder b = null;
+        for (int k = 0; k < s.length(); k++) {
+            char c = s.charAt(k);
+            if (c >= 'A' && c <= 'Z') {
+                if (b == null) {
+                    b = new StringBuilder(s);
+                }
+                b.setCharAt(k, toLower(c));
+            }
+        }
+        return b == null ? s : b.toString();
+    }
+
     /** C's {@code toupper} in the C locale: ASCII letters only. */
     static char toUpper(char c) {
         return c >= 'a' && c <= 'z' ? (char) (c - ('a' - 'A')) : c;
@@ -53,8 +68,20 @@ final class CScan {
         return isDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
     }
 
+    /**
+     * Whether {@code s} holds the lower-case ASCII {@code word} at {@code at}, ignoring the case of
+     * ASCII letters only, as {@code strtod} does in the C locale.
+     */
     private static boolean startsWithIgnoreCase(String s, int at, String word) {
-        return s.regionMatches(true, at, word, 0, word.length());
+        if (at + word.length() > s.length()) {
+            return false;
+        }
+        for (int k = 0; k < word.length(); k++) {
+            if (toLower(s.charAt(at + k)) != word.charAt(k)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static int digits(String s, int from) {
@@ -317,8 +344,7 @@ final class CScan {
         // strtof rounds the decimal directly to float; rounding through double could differ in
         // the last bit.
         String tok = s.substring(start, n.end);
-        boolean decimal = Double.isFinite(n.value)
-                && !tok.toLowerCase(java.util.Locale.ROOT).contains("x");
+        boolean decimal = Double.isFinite(n.value) && !toLower(tok).contains("x");
         return decimal ? Float.parseFloat(tok) : (float) n.value;
     }
 

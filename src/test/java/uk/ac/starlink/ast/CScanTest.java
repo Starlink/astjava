@@ -44,6 +44,17 @@ class CScanTest {
         assertEquals(3, strtodEnd("nan(ab"));
     }
 
+    /**
+     * In the C locale {@code strtod} ignores the case of ASCII letters only, so a dotless i or a
+     * capital I with a dot, which Java's case rules pair with {@code i}, does not spell "inf".
+     */
+    @Test
+    void specialValuesAreSpelledInAsciiOnly() {
+        assertNull(CScan.strtod("\u0131nf", 0));
+        assertNull(CScan.strtod("\u0130NFINITY", 0));
+        assertNull(CScan.strtod("-\u0131nfinity", 0));
+    }
+
     @Test
     void hexadecimalConstants() {
         assertEquals(255.0, strtod("0xff"), 0.0);

@@ -3,7 +3,6 @@ package uk.ac.starlink.ast;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -463,7 +462,7 @@ final class NativeNode {
 
     /** C's error for a value that cannot be read as {@code what} (channel.c ReadInt, ReadDouble). */
     private AstException notA(Item item, String what) {
-        String name = item.key.toLowerCase(Locale.ROOT);
+        String name = CScan.toLower(item.key);
         if (item.value.kind == Kind.OBJECT) {
             return Ast.err(
                     AstException.AST__BADIN,
@@ -567,7 +566,7 @@ final class NativeNode {
             throw Ast.err(
                     AstException.AST__BADIN,
                     "astRead(" + channelClass + "): Illegal double precision floating point value \"" + cText(item)
-                            + "\" read for \"" + item.key.toLowerCase(Locale.ROOT) + "\".");
+                            + "\" read for \"" + CScan.toLower(item.key) + "\".");
         }
         return d;
     }
@@ -662,8 +661,8 @@ final class NativeNode {
         if (item.value.kind != Kind.OBJECT) {
             throw Ast.err(
                     AstException.AST__BADIN,
-                    "astRead(" + channelClass + "): The value \"" + item.key.toLowerCase(Locale.ROOT) + " = "
-                            + cText(item) + "\" cannot be read as an Object.");
+                    "astRead(" + channelClass + "): The value \"" + CScan.toLower(item.key) + " = " + cText(item)
+                            + "\" cannot be read as an Object.");
         }
         return item.value.object;
     }

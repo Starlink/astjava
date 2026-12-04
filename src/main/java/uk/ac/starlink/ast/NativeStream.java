@@ -7,7 +7,6 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * A Channel's reader: one Object at a time from a source of data items, as channel.c {@code
@@ -580,7 +579,7 @@ final class NativeStream {
                 int[] m = matchNameEquals(line);
                 if (m != null) {
                     String key = line.substring(0, m[0]);
-                    String name = key.toLowerCase(Locale.ROOT);
+                    String name = CScan.toLower(key);
                     String value = line.substring(m[1]);
                     if (value.isEmpty()) {
                         return new Datum(name, null, key, null, comment);

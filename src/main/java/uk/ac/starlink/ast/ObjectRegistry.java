@@ -1,7 +1,5 @@
 package uk.ac.starlink.ast;
 
-import java.util.Locale;
-
 /**
  * Makes an Object from its description, choosing the loading constructor by class name, as C's
  * {@code astGetLoader} (loader.c) chooses the loader.
@@ -192,7 +190,7 @@ final class ObjectRegistry {
                 throw e;
             }
             progress.nestedMsg = true;
-            throw Ast.withContext(e, "Failed to read the \"" + key.toLowerCase(Locale.ROOT) + "\" Object value.");
+            throw Ast.withContext(e, "Failed to read the \"" + CScan.toLower(key) + "\" Object value.");
         }
     }
 }

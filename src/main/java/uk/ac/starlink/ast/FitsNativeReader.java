@@ -3,7 +3,6 @@ package uk.ac.starlink.ast;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * The data items of the NATIVE encoding held in a FitsChan's cards, as fitschan.c {@code
@@ -166,7 +165,7 @@ final class FitsNativeReader implements NativeStream.DataSource {
         } else if (!skip
                 && (string || type == FitsCard.Kind.INT || type == FitsCard.Kind.KINT || type == FitsCard.Kind.FLOAT)
                 && isDataKeyword(keyword)) {
-            String name = keyword.substring(0, keyword.length() - 2).toLowerCase(Locale.ROOT);
+            String name = CScan.toLower(keyword.substring(0, keyword.length() - 2));
             String val;
             NativeNode.Value value;
             switch (type) {
