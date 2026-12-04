@@ -217,7 +217,7 @@ public class MatrixMap extends Mapping {
     MatrixMap(NativeNode node) {
         super(node);
         NativeNode part = node.section("MatrixMap");
-        form = findForm(part.readString("Form", FORM_NAMES[FULL]));
+        form = findForm(part.readString("Form", FORM_NAMES[FULL]), part.channelClass);
         // A dump names the elements of the matrix M0, M1 and so on, so no dump can supply more
         // than MXLOADEL of them. C's message counts the rows and columns of the MatrixMap as it is
         // used (astGetNout and astGetNin).
@@ -260,7 +260,7 @@ public class MatrixMap extends Mapping {
      *
      * @throws AstException with status {@code AST__RDERR} if there is no such form
      */
-    private static int findForm(String name) {
+    private static int findForm(String name, String channelClass) {
         for (int f = 0; f < FORM_NAMES.length; f++) {
             String want = FORM_NAMES[f];
             boolean same = want.length() == name.length();
@@ -273,7 +273,8 @@ public class MatrixMap extends Mapping {
         }
         throw Ast.err(
                 AstException.AST__RDERR,
-                "astRead(Channel): Illegal value '" + name + "' supplied for the MatrixMap component 'Form'.");
+                "astRead(" + channelClass + "): Illegal value '" + name
+                        + "' supplied for the MatrixMap component 'Form'.");
     }
 
     /** The number of elements stored for each matrix of a MatrixMap of the given form and size. */

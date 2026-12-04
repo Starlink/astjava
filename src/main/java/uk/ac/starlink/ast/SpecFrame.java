@@ -165,7 +165,7 @@ public class SpecFrame extends Frame {
             if (stdOfRest == AST__BADSOR) {
                 throw Ast.err(
                         AstException.AST__ATTIN,
-                        "astRead(Channel): Invalid standard of rest description \"" + sval + "\".");
+                        "astRead(" + part.channelClass + "): Invalid standard of rest description \"" + sval + "\".");
             }
         }
         sval = part.getStringIfSet("AlSoR");
@@ -174,7 +174,8 @@ public class SpecFrame extends Frame {
             if (alignStdOfRest == AST__BADSOR) {
                 throw Ast.err(
                         AstException.AST__ATTIN,
-                        "astRead(Channel): Invalid alignment standard of rest description \"" + sval + "\".");
+                        "astRead(" + part.channelClass + "): Invalid alignment standard of rest description \"" + sval
+                                + "\".");
             }
         }
         if (!testObsLat()) {
@@ -203,7 +204,8 @@ public class SpecFrame extends Frame {
             if (sourceVrfCode == AST__BADSOR) {
                 throw Ast.err(
                         AstException.AST__ATTIN,
-                        "astRead(Channel): Invalid source velocity rest frame description \"" + sval + "\".");
+                        "astRead(" + part.channelClass + "): Invalid source velocity rest frame description \"" + sval
+                                + "\".");
             }
         }
         sval = part.getStringIfSet("SrcSys");
@@ -212,7 +214,8 @@ public class SpecFrame extends Frame {
             if (sourceSys == AST__BADSYSTEM) {
                 throw Ast.err(
                         AstException.AST__ATTIN,
-                        "astRead(Channel): Invalid source velocity spectral system description \"" + sval + "\".");
+                        "astRead(" + part.channelClass + "): Invalid source velocity spectral system description \""
+                                + sval + "\".");
             }
         }
         for (int sys = FIRST_SYSTEM; sys <= LAST_SYSTEM; sys++) {

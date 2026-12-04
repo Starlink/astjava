@@ -220,11 +220,11 @@ public class Frame extends Mapping {
         activeUnit = flagValue(part.getIntIfSet("ActUnt"));
         String sval = part.getStringIfSet("System");
         if (sval != null) {
-            system = loadedSystemCode(sval, "System");
+            system = loadedSystemCode(sval, "System", part.channelClass);
         }
         sval = part.getStringIfSet("AlSys");
         if (sval != null) {
-            alignSystem = loadedSystemCode(sval, "AlignSystem");
+            alignSystem = loadedSystemCode(sval, "AlignSystem", part.channelClass);
         }
         variants = checkLoaded(
                 part.loadObject("Vrnts"), FrameSet.class, false, node.className, "FrameSet of variant Mappings");
@@ -245,9 +245,10 @@ public class Frame extends Mapping {
      *
      * @param sval the value read
      * @param what the attribute, System or AlignSystem, for the message
+     * @param channelClass the class of the Channel reading the value, for the message
      * @throws AstException with status {@code AST__ATTIN} if the value is not recognised
      */
-    private int loadedSystemCode(String sval, String what) {
+    private int loadedSystemCode(String sval, String what, String channelClass) {
         int code;
         String earlier = null;
         try {
@@ -257,7 +258,7 @@ public class Frame extends Mapping {
             earlier = e.getMsgText();
         }
         if (code == AST__BADSYSTEM) {
-            String msg = "astRead(Channel): Invalid " + what + " description \"" + sval + "\".";
+            String msg = "astRead(" + channelClass + "): Invalid " + what + " description \"" + sval + "\".";
             throw Ast.err(AstException.AST__ATTIN, earlier == null ? msg : earlier + "\n" + msg);
         }
         return code;

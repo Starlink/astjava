@@ -261,7 +261,7 @@ public class FitsChan extends Channel {
         if (name != null && !"UNKNOWN".equals(name)) {
             Encoding e = Encoding.fromName(name);
             if (e == null) {
-                throw illegal(name, "the FitsChan component 'Encod'");
+                throw illegal(name, "the FitsChan component 'Encod'", part.channelClass);
             }
             encodingSet = e;
         }
@@ -275,7 +275,7 @@ public class FitsChan extends Channel {
                 }
             }
             if (code < 0) {
-                throw illegal(name, "the FitsChan component 'AltAx'");
+                throw illegal(name, "the FitsChan component 'AltAx'", part.channelClass);
             }
             altAxes = code;
         }
@@ -343,7 +343,7 @@ public class FitsChan extends Channel {
             }
             FitsCard.CardType type = FitsCard.CardType.fromDumpName(ty);
             if (type == null) {
-                throw illegal(ty, "a FitsChan keyword data type");
+                throw illegal(ty, "a FitsChan keyword data type", part.channelClass);
             }
             cardList.push(readCard(part, n, type));
         }
@@ -361,9 +361,10 @@ public class FitsChan extends Channel {
     }
 
     /** The error C's {@code FindString} reports for an unknown name read from a dump. */
-    private static AstException illegal(String name, String what) {
+    private static AstException illegal(String name, String what, String channelClass) {
         return Ast.err(
-                AstException.AST__RDERR, "astRead(Channel): Illegal value '" + name + "' supplied for " + what + ".");
+                AstException.AST__RDERR,
+                "astRead(" + channelClass + "): Illegal value '" + name + "' supplied for " + what + ".");
     }
 
     /** Card {@code n} of type {@code type} from a dump, each missing item taking C's default. */

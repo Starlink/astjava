@@ -143,7 +143,8 @@ public class TimeFrame extends Frame {
             timeScale = timeScaleCode(sval);
             if (timeScale == AST__BADTS) {
                 throw Ast.err(
-                        AstException.AST__ATTIN, "astRead(Channel): Invalid time scale description \"" + sval + "\".");
+                        AstException.AST__ATTIN,
+                        "astRead(" + part.channelClass + "): Invalid time scale description \"" + sval + "\".");
             }
         }
         sval = part.getStringIfSet("ATmScl");
@@ -152,7 +153,8 @@ public class TimeFrame extends Frame {
             if (alignTimeScale == AST__BADTS) {
                 throw Ast.err(
                         AstException.AST__ATTIN,
-                        "astRead(Channel): Invalid alignment time scale description \"" + sval + "\".");
+                        "astRead(" + part.channelClass + "): Invalid alignment time scale description \"" + sval
+                                + "\".");
             }
         }
         if (!testObsLat()) {

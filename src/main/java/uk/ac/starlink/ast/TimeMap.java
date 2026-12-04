@@ -237,14 +237,15 @@ public class TimeMap extends Mapping {
             if (sval == null) {
                 throw Ast.err(
                         AstException.AST__BADIN,
-                        "astRead(Channel): A time coordinate conversion type is missing from the input TimeMap"
-                                + " data.");
+                        "astRead(" + part.channelClass
+                                + "): A time coordinate conversion type is missing from the input TimeMap" + " data.");
             }
             Cvt cvt = Cvt.fromCode(sval);
             if (cvt == null) {
                 throw Ast.err(
                         AstException.AST__BADIN,
-                        "astRead(Channel): Invalid time conversion type \"" + sval + "\" in TimeMap data.");
+                        "astRead(" + part.channelClass + "): Invalid time conversion type \"" + sval
+                                + "\" in TimeMap data.");
             }
             int[] order = cvt.order();
             double[] args = new double[cvt.szargs()];

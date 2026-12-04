@@ -82,7 +82,8 @@ public class DSBSpecFrame extends SpecFrame {
                 sideBand = LO;
             } else {
                 throw Ast.err(
-                        AstException.AST__ATTIN, "astRead(Channel): Invalid SideBand description \"" + text + "\".");
+                        AstException.AST__ATTIN,
+                        "astRead(" + part.channelClass + "): Invalid SideBand description \"" + text + "\".");
             }
         }
         int ival = part.readInt("AlSdBn", -1);

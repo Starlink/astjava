@@ -227,14 +227,16 @@ public class SlaMap extends Mapping {
             if (sval == null) {
                 throw Ast.err(
                         AstException.AST__BADIN,
-                        "astRead(Channel): An SLALIB sky coordinate conversion type is missing from the input"
+                        "astRead(" + part.channelClass
+                                + "): An SLALIB sky coordinate conversion type is missing from the input"
                                 + " SlaMap data.");
             }
             Cvt cvt = Cvt.fromCode(sval);
             if (cvt == null) {
                 throw Ast.err(
                         AstException.AST__BADIN,
-                        "astRead(Channel): Invalid SLALIB sky conversion type \"" + sval + "\" in SlaMap data.");
+                        "astRead(" + part.channelClass + "): Invalid SLALIB sky conversion type \"" + sval
+                                + "\" in SlaMap data.");
             }
             double[] args = new double[cvt.nargs()];
             for (int iarg = 0; iarg < args.length; iarg++) {

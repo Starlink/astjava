@@ -284,14 +284,16 @@ public class SpecMap extends Mapping {
             if (sval == null) {
                 throw Ast.err(
                         AstException.AST__BADIN,
-                        "astRead(Channel): A spectral coordinate conversion type is missing from the input SpecMap"
+                        "astRead(" + part.channelClass
+                                + "): A spectral coordinate conversion type is missing from the input SpecMap"
                                 + " data.");
             }
             Cvt cvt = Cvt.fromCode(sval);
             if (cvt == null) {
                 throw Ast.err(
                         AstException.AST__BADIN,
-                        "astRead(Channel): Invalid spectral conversion type \"" + sval + "\" in SpecMap data.");
+                        "astRead(" + part.channelClass + "): Invalid spectral conversion type \"" + sval
+                                + "\" in SpecMap data.");
             }
             double[] args = new double[cvt.szargs()];
             for (int iarg = 0; iarg < args.length; iarg++) {

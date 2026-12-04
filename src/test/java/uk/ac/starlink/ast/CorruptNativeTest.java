@@ -2,6 +2,7 @@ package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -180,6 +181,88 @@ class CorruptNativeTest {
         // As C reports it (checked against the pinned C library).
         assertBadIn(e, "astRead(FitsChan): The value \"nframe = abc\" cannot be read as an integer.");
         assertTrue(e.getMsgText().endsWith("Error while reading a FrameSet from a FitsChan."), e.getMsgText());
+    }
+
+    /**
+     * A loader names the class of the Channel reading it in its errors, as C's names {@code
+     * astGetClass(channel)}. Each Object is written to a NATIVE FitsChan, the first card of the
+     * named item is given a value the loader does not know, and the read's messages are those a
+     * scratch C program doing the same at {@code 51123135} gave.
+     */
+    @Test
+    void aLoaderErrorNamesTheClassOfTheChannel() {
+        SlaMap sla = new SlaMap();
+        sla.add("GALEQ", new double[0]);
+        FitsChan inner = new FitsChan();
+        inner.setEncoding("FITS-WCS");
+        inner.putFits("NAXIS   = 2", false);
+        Object[][] cases = {
+            {frameWith("System=Cartesian"), "SYSTEM_A", "Invalid System description \"BOGUS\".", "Frame"},
+            {dsbWith("SideBand=LSB"), "SIDEBN_A", "Invalid SideBand description \"BOGUS\".", "DSBSpecFrame"},
+            {
+                new MatrixMap(2, 2, new double[] {1.0, 2.0}),
+                "FORM_A",
+                "Illegal value 'BOGUS' supplied for the MatrixMap component 'Form'.",
+                "MatrixMap"
+            },
+            {timeMapOf("MJDTOJD"), "TIME1_A", "Invalid time conversion type \"BOGUS\" in TimeMap data.", "TimeMap"},
+            {sla, "SLA1_A", "Invalid SLALIB sky conversion type \"BOGUS\" in SlaMap data.", "SlaMap"},
+            {specMapOf("FRTOVL"), "SPEC1_A", "Invalid spectral conversion type \"BOGUS\" in SpecMap data.", "SpecMap"},
+            {timeFrameWith("TimeScale=TAI"), "TMSCL_A", "Invalid time scale description \"BOGUS\".", "TimeFrame"},
+            {specFrameWith("StdOfRest=LSRK"), "SOR_A", "Invalid standard of rest description \"BOGUS\".", "SpecFrame"},
+            {inner, "ENCOD_A", "Illegal value 'BOGUS' supplied for the FitsChan component 'Encod'.", "FitsChan"},
+            {inner, "TY1_A", "Illegal value 'BOGUS' supplied for a FitsChan keyword data type.", "FitsChan"}
+        };
+        for (Object[] c : cases) {
+            FitsChan fc = new FitsChan();
+            fc.setEncoding("NATIVE");
+            fc.write((AstObject) c[0]);
+            fc.clear("Card");
+            assertNotNull(fc.findFits((String) c[1], false), (String) c[1]);
+            fc.setFits((String) c[1], "BOGUS", null, true);
+            fc.clear("Card");
+            AstException e = assertInstanceOf(AstException.class, readFitsError(fc), (String) c[1]);
+            assertEquals(
+                    "astRead(FitsChan): " + c[2] + "\nError while reading a " + c[3] + " from a FitsChan.",
+                    e.getMsgText(),
+                    (String) c[1]);
+        }
+    }
+
+    private static Frame frameWith(String settings) {
+        Frame f = new Frame(2);
+        f.set(settings);
+        return f;
+    }
+
+    private static DSBSpecFrame dsbWith(String settings) {
+        DSBSpecFrame f = new DSBSpecFrame();
+        f.set(settings);
+        return f;
+    }
+
+    private static TimeFrame timeFrameWith(String settings) {
+        TimeFrame f = new TimeFrame();
+        f.set(settings);
+        return f;
+    }
+
+    private static SpecFrame specFrameWith(String settings) {
+        SpecFrame f = new SpecFrame();
+        f.set(settings);
+        return f;
+    }
+
+    private static TimeMap timeMapOf(String cvt) {
+        TimeMap m = new TimeMap();
+        m.timeAdd(cvt, new double[2]);
+        return m;
+    }
+
+    private static SpecMap specMapOf(String cvt) {
+        SpecMap m = new SpecMap(1, 0);
+        m.specAdd(cvt, new double[1]);
+        return m;
     }
 
     // Any exception other than an AstException is caught to report its type, as one C cannot raise.
