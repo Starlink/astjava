@@ -2228,8 +2228,6 @@ public abstract class Region extends Frame {
      * Transforms base Frame points as if the base and current Frames were the same (C's {@code
      * astBTransform}).
      */
-    // regMapping reads nomap while the transformation runs.
-    @SuppressWarnings("PMD.UnusedAssignment")
     final double[][] bTransform(double[][] in, int npoint) {
         boolean old = nomap;
         nomap = true;

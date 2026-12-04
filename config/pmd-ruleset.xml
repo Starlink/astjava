@@ -38,6 +38,9 @@
     <!-- Tests translated from Rust check many values per test, without messages. -->
     <exclude name="UnitTestAssertionsShouldIncludeMessage"/>
     <exclude name="UnitTestContainsTooManyAsserts"/>
+    <!-- Tests translated from C test programs and oracle tables branch on each case's kind and
+         expected status. -->
+    <exclude name="ControlFlowInTest"/>
   </rule>
 
   <rule ref="category/java/multithreading.xml">
