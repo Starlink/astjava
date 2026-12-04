@@ -1,0 +1,6 @@
+ Begin WcsMap
+    Nin = 1
+ IsA Mapping
+    Type = -0
+    PV1_3 = 0
+ End WcsMap

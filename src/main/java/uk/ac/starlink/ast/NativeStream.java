@@ -624,7 +624,10 @@ final class NativeStream {
             // channel.c:2605
             throw error(AstException.AST__BADIN, "Missing \"Begin\" when expecting an Object.");
         }
-        String objClass = datum.val;
+        // A Begin item whose value is an Object has no class name. C passes the missing name to
+        // astGetLoader, whose strcmp crashes; the class is taken to be "", which no loader has, as
+        // the Rust port takes it.
+        String objClass = datum.val == null ? "" : datum.val;
         List<String> chain = classChain(objClass);
         if (chain == null) {
             // loader.c:202, through astGetLoader at channel.c:2618.

@@ -8,13 +8,15 @@
 # pinned in pom.xml, the same ones `mvn verify` runs. They need JDK 21 to 26
 # (see CLAUDE.md).
 
-# The reference submodules are upstream code, and generated test data must
-# stay exactly as its generator wrote it.
+# The reference submodules are upstream code, generated test data must
+# stay exactly as its generator wrote it, and fuzz inputs are bytes that a
+# fix of white space or line endings would change.
 exclude: |
   (?x)^(
     reference/.*|
     src/test/resources/oracle/.*\.json|
-    src/test/resources/jniast-api\.txt
+    src/test/resources/jniast-api\.txt|
+    src/test/resources/fuzz/(regressions|open)/.*
   )$
 
 repos:

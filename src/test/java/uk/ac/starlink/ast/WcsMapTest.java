@@ -473,6 +473,25 @@ class WcsMapTest {
     }
 
     /**
+     * A WcsMap with no projection keeps the axes its dump gives, so one of a single axis has its
+     * latitude axis, the second by default, outside it. A parameter read for its first axis leaves
+     * the latitude axis with no parameters, as the Rust port finds none there, where C's {@code
+     * InitPrjPrm} reads past its arrays (the fuzz regression input {@code
+     * native_read/wcsmap-of-a-bad-type-with-one-axis-and-a-parameter}); the WcsMap is the
+     * identity, as every WcsMap with no projection is.
+     */
+    @Test
+    void aWcsMapWithNoProjectionAndItsLatitudeAxisOutsideIt() {
+        WcsMap wm = (WcsMap)
+                ChannelText.read(" Begin WcsMap\n Nin = 1\n IsA Mapping\n Type = -0\n PV1_3 = 0\n End WcsMap\n");
+        assertEquals(WcsMap.AST__WCSBAD, wm.getWcsType());
+        assertEquals(0.0, wm.getPV(0, 3));
+        for (boolean forward : new boolean[] {true, false}) {
+            assertArrayEquals(new double[] {0.3}, point(transformRows(wm, forward, new double[] {0.3}), 0));
+        }
+    }
+
+    /**
      * astGetPVMax reports the longitude axis's limit from the PrjInfo table's mxpar2 column and
      * the latitude axis's from mxpar (wcsmap.c:2205-2210), -1 for any other axis, and an error for
      * an axis out of range; NCP keeps its own limits.

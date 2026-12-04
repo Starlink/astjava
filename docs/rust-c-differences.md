@@ -143,6 +143,12 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: reads the line as the item it is (regression inputs `native_read/isa-item-given-an-object` and `end-item-given-an-object`).
 - Java: as Rust (`NativeStream`); the dump then fails with AST__BADIN, as an Object value must begin with `Begin`.
 
+### A Begin item whose value is an Object
+
+- C: a line `Begin =` reads as an item named `begin` whose value is an Object, so it has no class name; `Read` (channel.c) checks only the name, and passes the missing class name to `astGetLoader` (loader.c), whose `strcmp` crashes. **C bug** (`docs/c-library-bugs.md`, "A Begin item whose value is an Object crashes the reader").
+- Rust: takes the class name to be empty (`serial/native_stream.rs`), so the read fails with AST__OCLUK, as for any class it does not know.
+- Java: as Rust (`NativeStream.read`; `CorruptInputTest.aBeginItemGivenAnObjectNamesNoClass`, with the messages C gives for a class it does not know; the fuzz regression input `native_read/begin-item-given-an-object`).
+
 ### An Object no loader reads
 
 - C: loads every nested Object as it reads it, so an error loading one that no loader then reads fails the read, after "Failed to read the "<item>" Object value.".
@@ -180,6 +186,16 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Java: as Rust (`NativeNode.MXLOADEL`; `SizeLimitsTest`).
   It finds the items of a large Object through an index, as C's hash table and Rust's `KeyIndex` do, so that the Object loads in time proportional to its size.
 
+### Writing an Object makes its whole description before the text
+
+- C: each class's `Dump` writes its items to the Channel as it makes them (`astWriteInt` and the other `astWrite<type>` functions, channel.c), so a write holds no more than the text it writes; `astToString` keeps that text.
+  Reading the 510-byte dump of a FrameSet of three Frames of 65536 axes, using it as the fuzz targets do and writing it to a string peaks at 470 MB resident in the build of the pin with the default flags, on macOS AArch64.
+- Rust: makes the description of the whole Object, its `Node` tree, before any text; the FrameSet loads in 50 MB and writing it peaks at 2.1 GB, more than its fuzz targets allow, so the dump is among their open findings (`fuzz/open/native_read/three-frames-of-65536-axes-written-back`).
+- Java: as Rust (`NativeNode.of`, then `NativeWriter.render`): the FrameSet takes 15 MB of heap and its description another 0.8 GB, about 25 items and 4 KB for each axis.
+  Using it as the fuzz targets do takes about a second, but needs more heap than 1 GB under the parallel collector, Java 8's default (1.15 GB is enough on JDK 21 on macOS AArch64), and 0.9 GB under G1; the tests run with a heap of 2 GB, the Rust port's bound, set in `pom.xml`, so the dump is among the inputs `FuzzRegressionTest` replays (`fuzz/regressions/native_read/three-frames-of-65536-axes-written-back` of `src/test/resources`), on every runtime but Java 8.
+  On Java 8, whose parallel collector has an old generation of two thirds of the 2 GB heap, the replay of this input is skipped, and reported as skipped with the reason.
+  Writing as C does would need each class's dump to write to the Channel itself.
+
 ## Mappings
 
 ### An explicit `Nout = 0` in a Mapping dump
@@ -215,6 +231,12 @@ The entries are grouped by area, in the order the Java classes were ported.
   The axes of a WcsMap with no projection are not checked, and are written back as read.
 - Rust: as C.
 - Java: as C; before, it checked them as the constructor does, naming `astInitWcsMap`, and gave a WcsMap with no projection the axes 1 and 2.
+
+### Projection parameters of a WcsMap axis outside it
+
+- C: a WcsMap with no projection keeps the axes its dump gives, so a WcsMap of one axis has its latitude axis, the second by default, outside it, and a parameter read for its first axis makes `InitPrjPrm` (wcsmap.c) read the number of parameters of the latitude axis from beyond its array. **C bug** (`docs/c-library-bugs.md`, "A WcsMap with no projection whose latitude axis lies outside it reads past its parameters").
+- Rust: finds no parameters for an axis outside the WcsMap (`get_pv`).
+- Java: as Rust (`WcsMap.axisPV`; `WcsMapTest.aWcsMapWithNoProjectionAndItsLatitudeAxisOutsideIt`; the fuzz regression input `native_read/wcsmap-of-a-bad-type-with-one-axis-and-a-parameter`); a WcsMap with no projection is the identity, so its parameters change no result.
 
 ### The powers and counts of a PolyMap read from a dump
 
@@ -1669,6 +1691,23 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: upper-cases a keyword with `toupper` in the C locale, which changes ASCII letters only, and a card ends at a NUL, as a C string does.
 - Rust: as C since `cfb06f20`, which also cut a card at a NUL; it had upper-cased every Unicode letter.
 - Java: as C (`FitsCard.upperAscii`, `equalsIgnoreAsciiCase`; `FitsCard.split` ends a card at a NUL; `FitsCharactersTest.aCardEndsAtANulOrAtTheControlCharactersEndingALine`).
+
+### Columns of a card holding a character outside ASCII
+
+- C: a card is a string of bytes, and each column is a byte: the keyword name is the first 8 bytes, column 9 must hold the `=` of a value, and a card is padded and cut to 80 bytes; a header in UTF-8 gives a character outside ASCII as several bytes, so several columns.
+  A keyword name that ends inside such a character keeps the bytes of it before column 9, which `CheckFitsName` warns of, and the setter `PutFits` hands the card to reads the name again without the non-printing bytes that end it.
+  `astPutCards` (`PutCards`) cuts a header every 80 bytes.
+  `CheckFitsName` names the first illegal byte of the name, so a byte of such a character is "an illegal non-printing character (ascii value -61)" where `char` is signed, the name quoted with its bytes.
+- Rust: counts columns in the bytes of the card's UTF-8 form as C does (`fitschan/card.rs` `split`, `format_internal`), moving the end of a name that ends inside a character back to the start of that character (`cfb06f20`), cuts a card given to `put_fits` at 80 characters, and cuts a header given to `put_cards` every 80 bytes, a character cut in two becoming U+FFFD.
+  Its `badkeyname` warning names the character, not its first byte, and, for a name whose column 8 falls inside a character, quotes the whole card as the name.
+- Java: as Rust (`FitsCard.split`, `rawKeyword` and `formatWithDigitsAndRounding`, `FitsChan.putCards`; `FitsCharactersTest.aCharacterAcrossColumnEightEndsTheKeywordName`, whose read fails with C's error for the same bytes, and `putCardsCutsTheHeaderEvery80Bytes`, whose cards are C's; the fuzz regression inputs `fitschan_read_write/a-character-across-column-8` and `a-character-across-column-8-of-99-axes`), except for the `badkeyname` warning: it quotes the first 8 characters of the card as the name and names the character (`FitsCard.checkFitsName`), so for `ABCDEFGé= 1` C warns of "('ABCDEFG\xc3') ... (ascii value -61)", the Rust port quotes the whole card, and Java warns "('ABCDEFGé') contains an illegal character ('é')".
+
+### A control character ending the keyword name of a card
+
+- C: `PutFits` hands a value card to the `SetFits<X>` its type needs, which reads the keyword name it is given with `Split` again; `Split` first drops the non-printing characters that end the text and then the blanks, so `CD2_2  \x01= 1` is stored as `CD2_2 = 1` and `CD2_2\x01\x01\x01= 3` as `CD2_2 = 3` (a C probe of `astPutFits` and `astFindFits` at `51123135`), and the illegal name of the second is warned of only by the first `Split`, as the second reads a legal name.
+  A commentary card goes to `SetFitsCom`, which does the same.
+- Rust: stores a value card from `put_fits` with the keyword its first `split` reads, so it keeps `CD2_2  \x01`, and warns of `CD2_2\x01\x01\x01` twice; its commentary cards go through `split_name`, which drops the characters as C does; not in its quirks file.
+- Java: as C for the ASCII control characters (`FitsCard.setterName`, `FitsChan.putFits`; `FitsCharactersTest.aControlCharacterEndingTheKeywordNameIsDropped`), and as the Rust port for a character outside ASCII ending the name, which C drops too, as its bytes are not printable ("Characters a card made by a FitsChan may hold").
 
 ### White space around the comment of a card
 

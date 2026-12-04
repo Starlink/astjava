@@ -97,6 +97,120 @@ class FitsCharactersTest {
         assertEquals(5, fc.getNcard(), "the ASTWARN block of four cards, then the card");
     }
 
+    /**
+     * A column of a card is a byte of its UTF-8 form, as it is in C and in the Rust port. A
+     * character of two bytes after seven characters of name spans column 8, so the keyword name
+     * ends before it and column 9 holds its second byte, not an '=': the card is a commentary card
+     * named CDELT2, and a read that needs the value of CDELT2 fails with C's error for the same bytes
+     * (from the fuzz regression input {@code fitschan_read_write/a-character-across-column-8}).
+     */
+    @Test
+    void aCharacterAcrossColumnEightEndsTheKeywordName() {
+        FitsChan fc = new FitsChan();
+        for (String card : new String[] {
+            "CTYPE1  = 'RA---TAN'",
+            "CTYPE2  = 'DEC--TAN'",
+            "CROTA2  =                  0.0",
+            "CRPIX1  =              180.500",
+            "CDELT2 é=              0.01000"
+        }) {
+            fc.putFits(card, false);
+        }
+        fc.clear("Card");
+        AstException e = assertThrows(AstException.class, fc::read);
+        assertEquals(AstException.AST__FTCNV, e.getStatus(), e.getMsgText());
+        assertEquals("astRead(FitsChan): Cannot convert FITS keyword 'CDELT2' to floating point.", e.getMsgText());
+    }
+
+    /**
+     * The setter a value card is handed to reads its keyword name again, dropping the ASCII control
+     * characters that end it and then the blanks, so C stores {@code CD2_2  \x01= 1} as {@code
+     * CD2_2} (a C probe of {@code astPutFits} and {@code astFindFits}). The name read again is legal,
+     * so the illegal character of {@code CD2_2\x01\x01\x01} is warned of once, by the first read.
+     */
+    @Test
+    void aControlCharacterEndingTheKeywordNameIsDropped() {
+        FitsChan fc = new FitsChan();
+        fc.putFits("CD2_2  \u0001=                    1", false);
+        assertEquals(1, fc.getNcard());
+        fc.setCard(1);
+        assertEquals(padTo80("CD2_2   =                    1"), fc.findFits("%f", false));
+        assertEquals(1.0, fc.getFitsF("CD2_2"));
+        assertEquals(Arrays.asList(), fc.warningTexts());
+
+        FitsChan fc3 = new FitsChan();
+        fc3.putFits("CD2_2\u0001\u0001\u0001=                    3", false);
+        fc3.setCard(1);
+        assertEquals(padTo80("CD2_2   =                    3"), fc3.findFits("CD2_2", false));
+        assertEquals(
+                Arrays.asList("The FITS keyword name ('CD2_2\u0001\u0001\u0001') contains an illegal non-printing"
+                        + " character (ascii value 1)."),
+                fc3.warningTexts());
+    }
+
+    /**
+     * {@code putCards} cuts the header every 80 columns, a column being a byte of its UTF-8 form, as
+     * C's {@code astPutCards} cuts it every 80 bytes: a first card holding {@code café} is 79
+     * characters, and the second card is read whole (the cards a C probe of {@code astPutCards}
+     * stores).
+     */
+    @Test
+    void putCardsCutsTheHeaderEvery80Bytes() {
+        String first = "OBJECT  = 'café'";
+        String second = "EQUINOX =               2000.0";
+        StringBuilder header = new StringBuilder(first);
+        while (header.length() < 79) {
+            header.append(' ');
+        }
+        header.append(padTo80(second));
+        FitsChan fc = new FitsChan();
+        fc.putCards(header.toString());
+        assertEquals(2, fc.getNcard());
+        fc.setCard(1);
+        StringBuilder object = new StringBuilder("OBJECT  = 'café   '");
+        while (object.length() < 79) {
+            object.append(' ');
+        }
+        assertEquals(object.toString(), fc.findFits("OBJECT", false));
+        assertEquals(2000.0, fc.getFitsF("EQUINOX"));
+    }
+
+    /**
+     * A character whose bytes straddle column 80 is cut in two by {@code putCards}, and each part,
+     * which is not a character, becomes U+FFFD. The first card then ends with it, and drops it as
+     * C drops its lone byte, so is C's card. The second starts with it: C reads its lone byte as one
+     * column, a keyword name it warns of and then drops, and so stores the blank-named card {@code
+     * = 'abc'}, after one ASTWARN block (a scratch C program of {@code astPutCards} and {@code
+     * astFindFits} at {@code 51123135}); here U+FFFD takes three columns, so the '=' is in column
+     * 11, and the card is the blank-named commentary card holding the rest, after an ASTWARN block
+     * that names the character.
+     */
+    @Test
+    void putCardsReplacesACharacterAcrossColumn80ByAReplacementCharacter() {
+        StringBuilder first = new StringBuilder("COMMENT ");
+        while (first.length() < 79) {
+            first.append('x');
+        }
+        FitsChan fc = new FitsChan();
+        fc.putCards(first + "\u00e9       = 'abc'");
+        assertEquals(6, fc.getNcard());
+        fc.setCard(1);
+        assertEquals(padTo80(first.toString()), fc.findFits("%f", false));
+        assertEquals(
+                Arrays.asList("The FITS keyword name ('\ufffd') contains an illegal character ('\ufffd')."),
+                fc.warningTexts());
+        fc.setCard(6);
+        assertEquals(padTo80("          = 'abc'"), fc.findFits("%f", false));
+    }
+
+    private static String padTo80(String s) {
+        StringBuilder b = new StringBuilder(s);
+        while (b.length() < 80) {
+            b.append(' ');
+        }
+        return b.toString();
+    }
+
     @Test
     void aCardEndsAtANulOrAtTheControlCharactersEndingALine() {
         FitsChan fc = new FitsChan();

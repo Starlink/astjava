@@ -31,6 +31,12 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [An IsA or End item whose value is an Object crashes the reader](#an-isa-or-end-item-whose-value-is-an-object-crashes-the-reader)
 - [A FitsDigits of `INT_MIN` overflows `int`](#a-fitsdigits-of-int_min-overflows-int)
 - [A Top, Bottom or Direction that is not a number set on a SpecFrame or TimeFrame recurses without end](#a-top-bottom-or-direction-that-is-not-a-number-set-on-a-specframe-or-timeframe-recurses-without-end)
+- [Writing a FITS header takes about eight times as long for each axis WCSAXES adds](#writing-a-fits-header-takes-about-eight-times-as-long-for-each-axis-wcsaxes-adds)
+- [A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours](#a-polymaps-niterinverse-has-no-upper-limit-so-a-dump-can-make-its-inverse-run-for-hours)
+- [Writing a FITS header with a spectral axis takes minutes for some tens of WCS axes](#writing-a-fits-header-with-a-spectral-axis-takes-minutes-for-some-tens-of-wcs-axes)
+- [The last index of one CD keyword sets the size of the CD matrix a FITS read translates](#the-last-index-of-one-cd-keyword-sets-the-size-of-the-cd-matrix-a-fits-read-translates)
+- [A Begin item whose value is an Object crashes the reader](#a-begin-item-whose-value-is-an-object-crashes-the-reader)
+- [A WcsMap with no projection whose latitude axis lies outside it reads past its parameters](#a-wcsmap-with-no-projection-whose-latitude-axis-lies-outside-it-reads-past-its-parameters)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
 ## Open
@@ -232,6 +238,95 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: stops at the second visit and reports the Axis object's error, "astSet: The attribute setting "top=high" is invalid for a Axis.", as both libraries do for a plain Frame of one axis (`Frame.setOneAxisAttrib`; `AttrStringsOracleTest.anUnreadableAxisValueWithoutAnIndexIsAnError`); `docs/rust-c-differences.md`, "A Top, Bottom or Direction a SpecFrame or TimeFrame cannot read".
 - Rust: the same; its `docs/issues/c-library-quirks.md` records the bug as "`astSet( specframe, "Top=x" )` recurses until the stack overflows".
 - Reproducer: `specframe_top_recursion`, and `specframe_top_recursion time`: AddressSanitizer reports a stack-overflow, the stack repeating `SetAttrib` at `specframe.c:3708` (or `timeframe.c:4692`), `SetAttrib` at `frame.c:10712` and `astSetAttrib_` at `object.c:6158`.
+
+### Writing a FITS header takes about eight times as long for each axis WCSAXES adds
+
+- C location: `fitschan.c` `IsMapLinear` (19964 at `51123135`, the newest upstream commit checked), called from `LogAxis` (21445) and `OtherAxes` (25200) as `Write` describes each axis, through `cmpmap.c` `MapSplit` (3096).
+- What happens: five cards describe a 2-dimensional image with nine WCS axes:
+
+  ```text
+  CTYPE1  = 'OFLN-TAN'           / Offset longitude
+  CTYPE2  = 'OFLT-TAN'           / Offset latitude
+  CRVAL2  =                0.000 / Reference offset lat (deg)
+  CRPIX2  =               50.500 / Reference pixel
+  WCSAXES =                    9
+  ```
+
+  Reading them is immediate, but writing the FrameSet read from them back to a FitsChan with the Encoding that read it (FITS-WCS) splits the pixel-to-WCS CmpMap once for each output `IsMapLinear` tests, and the time grows about eightfold with each axis `WCSAXES` adds: the build of the pin with the default flags takes 0.41 s, 3.1 s, 28 s and 307 s for 7, 8, 9 and 10 axes on macOS AArch64.
+  `WCSAXES` may be as large as 99.
+- Consequence: a header of a few cards makes any program that writes the WCS it reads (a copy, a reprojection) run for minutes or longer.
+- Java: as C, since `FitsIsMapLinear.isMapLinear` and `CmpMap.mapSplit` follow it: 0.27 s, 0.81 s, about 10 s and 168 s for 7, 8, 9 and 10 axes on the same machine, nine axes at the fuzz targets' limit of 10 s, on one side of it or the other from run to run.
+  So the input `fuzz/open/fitschan_read_write/slow-write-of-ten-axes` of `src/test/resources`, which `OpenFindingsTest` holds, is these cards with `WCSAXES = 10`, well over the limit.
+- Rust: the same; its `docs/issues/c-library-quirks.md` records it as "Writing a FITS header takes about eight times as long for each axis WCSAXES adds", with the five cards above among its fuzz targets' open findings (`slow-write-of-nine-axes`).
+- Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/slow-write-of-ten-axes`, run from this directory: `write to a FitsChan 306.528 s` with the build of the pin with the default flags.
+
+### A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours
+
+- C location: `polymap.c` `SetNiterInverse` and `GetNiterInverse` (6481 to 6485 at `51123135`, the newest upstream commit checked), the loader's `astReadInt( channel, "niterinv", ... )` (7752), and `IterInverse` (2501), which takes the attribute as its limit on iterations at 2656.
+- What happens: NiterInverse, the most iterations the iterative inverse of a PolyMap makes for each point, defaults to 4, and any value is accepted, from a setting or from a dump's `NiterInv`.
+  A dump of a FrameSet whose PolyMap has `IterInv = 1` and `NiterInv = 2147483647` makes the inverse transformation iterate each point that does not converge two billion times.
+- Consequence: a dump of a few kilobytes makes any program that uses the inverse of the Mapping it reads stop responding.
+- Java: as C (`PolyMap.iterativeInverse`): the inverse of six points has not finished after 120 s; the dump is the input `fuzz/open/native_read/polymap-niterinverse-of-two-billion` of `src/test/resources`, which `OpenFindingsTest` holds.
+- Rust: the same; its `docs/issues/c-library-quirks.md` records it as "A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours", with the same input among its fuzz targets' open findings.
+- Reproducer: `fuzz_entry native ../../src/test/resources/fuzz/open/native_read/polymap-niterinverse-of-two-billion`, run from this directory: the forward transformation takes 0.000 s, and the inverse has not finished after 150 s.
+
+### Writing a FITS header with a spectral axis takes minutes for some tens of WCS axes
+
+- C location: `fitschan.c` `MakeFitsFrameSet` (21927 at `51123135`, the newest upstream commit checked), which sets the SpecFrame's reference position (RefRA and RefDec, 22341 and 22342), and `SpectralAxes` (31232), which clears the spectral axis's Unit (31501, 31573) and sets its System (31572), each through the FrameSet; `frameset.c` `RestoreIntegrity` (9398), which then converts the old current Frame to the new; `cmpframe.c` `Match` (5254) and `PartMatch` (6825), which match the CmpFrame of the WCS axes against itself.
+- What happens: six cards describe a FrameSet of 40 WCS axes, one of them spectral:
+
+  ```text
+  WCSAXES =                   40
+  CTYPE1  = 'RA---TAN'
+  CTYPE2  = 'DEC--TAN'
+  CTYPE3  = 'VELO-LSD'
+  CD1_1   =                    0
+  CRPIX1  =              180.500
+  ```
+
+  Reading them is immediate, but writing the FrameSet back to a FitsChan with the Encoding that read it changes attributes of the spectral axis through the FrameSet, and each time the conversion that keeps the FrameSet's Mappings consistent matches every part of the CmpFrame of the WCS axes, splitting it into subframes and simplifying their unit Mappings.
+  The build of the pin with the default flags takes 0.56 s, 1.6 s, 4.4 s, 9.9 s and 121 s for 9, 12, 16, 20 and 40 axes on macOS AArch64.
+- Consequence: a header of a few cards makes any program that writes the WCS it reads run for minutes or longer.
+- Java: as C (`FitsFsetToStore.setReferencePosition`, `FitsSpectralAxes.spectralAxes`, `FrameSet.restoreIntegrity`, `CmpFrame.match`), though faster: 1.6 s, 2.8 s, 11 s, 30 s and 46 s for 16, 20, 30, 40 and 45 axes on the same machine; the six cards are the input `fuzz/open/fitschan_read_write/write-of-a-spectral-header-of-40-axes` of `src/test/resources`, which `OpenFindingsTest` holds.
+  The fuzz driver reached it from headers whose `WCSAXES` it set to 99 or whose keyword it gave an axis index such as 30 (`CRPIX30`), and from one whose CDELT of `1e-320` C turns into a NaN, which `IsMapLinear` takes for a linear axis, where this library, as the Rust port, finds a bad value and goes on to the spectral system that is (`docs/rust-c-differences.md`, "Simplifying an inverted WinMap with a subnormal scale").
+- Rust: not in its quirks file; its write follows the same C functions.
+- Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/write-of-a-spectral-header-of-40-axes`, run from this directory: `write to a FitsChan 121.041 s`.
+
+### The last index of one CD keyword sets the size of the CD matrix a FITS read translates
+
+- C location: `fitschan.c` `SpecTrans`, whose translation of a CD matrix (32457 at `51123135`, the newest upstream commit checked) takes its size from `astKeyFields( this, "CD%d_%d", 1, &naxis, lbnd )` and reads and writes every element of a matrix of that size; `KeyFields` (14992) through `Match` (23369), which gives the first `maxfld` integer fields it decodes, and decodes the last field of the template first.
+- What happens: asked for one field of `CD%d_%d`, `KeyFields` gives the largest second index of the CD keywords, not the first, so four cards, the last a commentary card whose keyword is `CD2_300`, make a read translate a CD matrix of 300 by 300 elements, setting a PC keyword for each:
+
+  ```text
+  CTYPE1  = 'RA---TAN'
+  CTYPE2  = 'DEC--TAN'
+  CD1_1   =                    1
+  CD2_300  comment
+  ```
+
+  The build of the pin with the default flags takes 3.9 s, 63 s and 319 s for indices of 100, 200 and 300 on macOS AArch64, before the read fails, the time growing as about the fourth power of the index; a keyword name holds up to 8 characters, so the index may be as large as 99999.
+- Consequence: a header of a few cards makes a read run for minutes or longer.
+- Java: as C (`FitsMatch.matchKeyword`, `FitsCardList.keyFields`, `FitsSpecTrans`): 0.69 s, 12 s and 70 s for indices of 100, 200 and 300 on the same machine; the four cards are the input `fuzz/open/fitschan_read_write/cd-keyword-with-a-last-index-of-300` of `src/test/resources`, which `OpenFindingsTest` holds.
+- Rust: the same, as its translation sizes the matrix by the larger of the two indices (`fitschan/spec_trans.rs`, since `2b973903`); not in its quirks file.
+- Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/cd-keyword-with-a-last-index-of-300`, run from this directory: `read 319.370 s`, and the read fails.
+
+### A Begin item whose value is an Object crashes the reader
+
+- C location: `channel.c` `Read`, which passes the class name of the `Begin` item it reads to `astGetLoader` (2629 at `51123135`, the newest upstream commit checked); `loader.c` `astGetLoader`, which compares it with each class name with `strcmp` (131).
+- What happens: a line `Begin =` reads as an item named `begin` whose value is an Object, so `GetNextData` gives it no class name; `Read` checks only the name, and passes the missing class name to `astGetLoader`.
+- Consequence: reading such a dump crashes (SEGV in `strcmp`).
+- Java: takes the class name to be empty, as the Rust port does, so the read fails with AST__OCLUK, "astGetLoader: Object of unknown class "" cannot be loaded." (`NativeStream.read`; `CorruptInputTest.aBeginItemGivenAnObjectNamesNoClass`); `docs/rust-c-differences.md`, "A Begin item whose value is an Object".
+- Rust: the same (`serial/native_stream.rs`); not in its quirks file.
+- Reproducer: `fuzz_entry native ../../src/test/resources/fuzz/regressions/native_read/begin-item-given-an-object`, run from this directory: AddressSanitizer reports a SEGV in `strcmp` called from `astGetLoader` at `loader.c:131`, from `Read` at `channel.c:2629`.
+
+### A WcsMap with no projection whose latitude axis lies outside it reads past its parameters
+
+- C location: `wcsmap.c` `InitPrjPrm`, which takes the number of parameters of the latitude axis, `(this->np)[ latax ]` (2429 at `51123135`, the newest upstream commit checked), called by `SetPV` (4112) as `astLoadWcsMap` reads a parameter (6284).
+- What happens: a WcsMap with no projection keeps the axes its dump gives without checking them (since `639232d1`), so the dump of a WcsMap of one axis gives it a latitude axis, the second by default, outside it; a parameter read for its first axis, `PV1_3`, makes `InitPrjPrm` read the number of parameters of the latitude axis from beyond the array of numbers.
+- Consequence: the read is undefined: the number read is whatever lies beyond the array, and that many parameters are copied from wherever the pointer beyond the array of parameters points.
+- Java: an axis outside the WcsMap has no parameters, as in the Rust port (`WcsMap.axisPV`; `WcsMapTest.aWcsMapWithNoProjectionAndItsLatitudeAxisOutsideIt`); `docs/rust-c-differences.md`, "Projection parameters of a WcsMap axis outside it".
+- Rust: finds no parameters for such an axis (`get_pv`); not in its quirks file.
+- Reproducer: `fuzz_entry native ../../src/test/resources/fuzz/regressions/native_read/wcsmap-of-a-bad-type-with-one-axis-and-a-parameter`, run from this directory: AddressSanitizer reports a heap-buffer-overflow, a READ of size 4 in `InitPrjPrm` at `wcsmap.c:2429`, from `SetPV` at `wcsmap.c:4112` and `astLoadWcsMap_` at `wcsmap.c:6284`.
 
 ## C quirks recorded with the differences from Rust
 

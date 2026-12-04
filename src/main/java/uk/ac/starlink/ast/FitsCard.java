@@ -716,14 +716,119 @@ final class FitsCard {
     }
 
     /**
-     * Parses a card. A card shorter than 80 characters is padded with spaces, a longer one cut at
-     * 80, and non-printing characters that end it are ignored. A value whose type cannot be
-     * determined gives a commentary card holding just the keyword, as a FitsChan stores it.
+     * Parses a card. A card longer than 80 characters is cut at 80, non-printing characters that
+     * end it are ignored, and it is padded with spaces to 80 columns, a column being a byte of its
+     * UTF-8 form. A value whose type cannot be determined gives a commentary card holding just the
+     * keyword, as a FitsChan stores it.
      *
      * @throws AstException with status {@code AST__BDFTS} if the keyword name holds an '='
      */
     static FitsCard parse(String card) {
         return split(card).card;
+    }
+
+    /** A card as {@link #split} reads it: its text, and the number of characters given. */
+    private static final class Prepared {
+        final String card;
+        final int nc;
+
+        Prepared(String card, int nc) {
+            this.card = card;
+            this.nc = nc;
+        }
+    }
+
+    /**
+     * A card as C's {@code Split} reads it: cut at a NUL, as C's string ends there, and at 80
+     * characters (Unicode code points, as the Rust port counts them), without the non-printing
+     * characters that end it, and padded with spaces to 80 columns. A column is a byte of the
+     * card's UTF-8 form, as it is in C and in the Rust port, so a card holding a character outside
+     * ASCII has fewer characters of padding.
+     */
+    private static Prepared prepare(String input) {
+        int nul = input.indexOf('\0');
+        String whole = nul < 0 ? input : input.substring(0, nul);
+        String truncated = whole.codePointCount(0, whole.length()) > FITS_CARD_LEN
+                ? whole.substring(0, whole.offsetByCodePoints(0, FITS_CARD_LEN))
+                : whole;
+        int nc = truncated.length();
+        while (nc > 0 && !isGraphic(truncated.charAt(nc - 1)) && truncated.charAt(nc - 1) != ' ') {
+            nc--;
+        }
+        StringBuilder sb = new StringBuilder(FITS_CARD_LEN).append(truncated, 0, nc);
+        for (int b = utf8Length(truncated, 0, nc); b < FITS_CARD_LEN; b++) {
+            sb.append(' ');
+        }
+        return new Prepared(sb.toString(), nc);
+    }
+
+    /** The number of bytes characters {@code from} to {@code to} of {@code s} take in UTF-8. */
+    static int utf8Length(String s, int from, int to) {
+        int n = 0;
+        int i = from;
+        while (i < to) {
+            int cp = s.codePointAt(i);
+            n += utf8Length(cp);
+            i += Character.charCount(cp);
+        }
+        return n;
+    }
+
+    /** The number of bytes code point {@code cp} takes in UTF-8. */
+    private static int utf8Length(int cp) {
+        if (cp < 0x80) {
+            return 1;
+        } else if (cp < 0x800) {
+            return 2;
+        } else if (cp < 0x10000) {
+            return 3;
+        }
+        return 4;
+    }
+
+    /**
+     * The end of the keyword name of {@code card}, a card {@link #prepare} has made: the index of
+     * the first character that does not lie wholly within its first 8 UTF-8 bytes, as the Rust port
+     * moves the end of the name back to the start of a character that spans column 8.
+     */
+    private static int nameEnd(String card) {
+        int b = 0;
+        int i = 0;
+        while (i < card.length()) {
+            int cp = card.codePointAt(i);
+            int n = utf8Length(cp);
+            if (b + n > FITS_NAME_LEN) {
+                break;
+            }
+            b += n;
+            i += Character.charCount(cp);
+        }
+        return i;
+    }
+
+    /**
+     * The keyword name the setter a card is handed to reads from it, in its own case: C's {@code
+     * SetFits<X>} gives the name {@link #split} takes ({@link #rawKeyword}) to {@code Split} again,
+     * which drops the non-printing characters that end it and then the white space. The ASCII
+     * control characters are dropped, as C drops them; a character outside ASCII is kept, as the
+     * Rust port keeps it (C drops its bytes too).
+     */
+    static String setterName(String card) {
+        String name = rawKeyword(card);
+        int n = name.length();
+        while (n > 0 && (name.charAt(n - 1) < ' ' || name.charAt(n - 1) == 0x7f)) {
+            n--;
+        }
+        return trimEnd(name.substring(0, n));
+    }
+
+    /**
+     * The keyword name of {@code card} in its own case, without trailing white space: the
+     * characters {@link #split} takes for it.
+     */
+    static String rawKeyword(String card) {
+        String prepared = prepare(card).card;
+        return trimEnd(prepared.substring(0, nameEnd(prepared)));
     }
 
     /**
@@ -742,21 +847,18 @@ final class FitsCard {
      * {@code CheckFitsName} names the method that called it.
      */
     static Split split(String input, String method) {
-        // A NUL ends the card, as it ends C's string.
-        int nul = input.indexOf('\0');
-        String whole = nul < 0 ? input : input.substring(0, nul);
-        String truncated = whole.length() > FITS_CARD_LEN ? whole.substring(0, FITS_CARD_LEN) : whole;
-        int nc = truncated.length();
-        while (nc > 0 && !isGraphic(truncated.charAt(nc - 1)) && truncated.charAt(nc - 1) != ' ') {
-            nc--;
-        }
-        StringBuilder sb = new StringBuilder(FITS_CARD_LEN).append(truncated, 0, nc);
-        while (sb.length() < FITS_CARD_LEN) {
-            sb.append(' ');
-        }
-        String card = sb.toString();
+        Prepared prep = prepare(input);
+        String card = prep.card;
+        int nc = prep.nc;
+        int ncBytes = utf8Length(card, 0, nc);
 
-        String rawName = trimEnd(card.substring(0, FITS_NAME_LEN));
+        // The keyword name is the first 8 columns, which are bytes of the card's UTF-8 form, as C
+        // reads them; a character that spans column 8 is left to the text after the name.
+        int nameEnd = nameEnd(card);
+        int nameEndBytes = utf8Length(card, 0, nameEnd);
+        // Column 9, if a character starts there.
+        char col9 = nameEndBytes == FITS_NAME_LEN ? card.charAt(nameEnd) : '\0';
+        String rawName = trimEnd(card.substring(0, nameEnd));
         String keyword = upperAscii(rawName);
         boolean blankName = keyword.isEmpty();
         // C's CheckFitsName stops at the first character that is not legal, and only an '=' is an
@@ -774,22 +876,21 @@ final class FitsCard {
             }
         }
 
+        // A CONTINUE card's name is 8 ASCII characters, so its columns are its characters.
         boolean isContinue = "CONTINUE".equals(keyword)
-                && nc > FITS_NAME_LEN + 3
+                && ncBytes > FITS_NAME_LEN + 3
                 && card.charAt(FITS_NAME_LEN) == ' '
                 && card.charAt(FITS_NAME_LEN + 2) == '\'';
-        boolean commentary = !isContinue
-                && (blankName
-                        || "COMMENT".equals(keyword)
-                        || "HISTORY".equals(keyword)
-                        || card.charAt(FITS_NAME_LEN) != '=');
+        boolean commentary =
+                !isContinue && (blankName || "COMMENT".equals(keyword) || "HISTORY".equals(keyword) || col9 != '=');
         if (commentary) {
             // C copies the characters given after column 8, not the padding.
-            String text = nc > FITS_NAME_LEN ? card.substring(FITS_NAME_LEN, nc) : "";
+            String text = ncBytes > nameEndBytes ? card.substring(nameEnd, nc) : "";
             return new Split(new FitsCard(blankName ? "" : keyword, Value.ofComment(text), null), false);
         }
 
-        int valueStart = isContinue ? FITS_NAME_LEN + 2 : FITS_NAME_LEN + 1;
+        // The value starts after the '=' in column 9, or, for a CONTINUE card, in column 11.
+        int valueStart = isContinue ? FITS_NAME_LEN + 2 : nameEnd + 1;
         String valueArea = card.substring(valueStart);
         int pos = 0;
         while (pos < valueArea.length() && isAsciiWhitespace(valueArea.charAt(pos))) {
@@ -979,16 +1080,14 @@ final class FitsCard {
     String formatWithDigitsAndRounding(int digits, int fitsrnd, String method) {
         StringBuilder buf = new StringBuilder(FITS_CARD_LEN);
         buf.append(keyword);
-        while (buf.length() < FITS_NAME_LEN) {
+        while (columns(buf) < FITS_NAME_LEN) {
             buf.append(' ');
         }
         int width = FITS_RL_COL + 1 - (FITS_NAME_LEN + 2);
         switch (value.kind) {
-            case COMMENT: {
-                int room = FITS_CARD_LEN - buf.length();
-                buf.append(value.s, 0, Math.min(value.s.length(), Math.max(room, 0)));
+            case COMMENT:
+                appendWithin(buf, value.s);
                 break;
-            }
             case CONTINUE:
                 buf.append("  ");
                 formatStringValue(buf, value.s, method);
@@ -1055,10 +1154,10 @@ final class FitsCard {
             default:
                 throw Ast.err(AstException.AST__INTER, "FitsCard: unexpected value kind " + value.kind);
         }
-        while (buf.length() < FITS_CARD_LEN) {
+        for (int cols = columns(buf); cols < FITS_CARD_LEN; cols++) {
             buf.append(' ');
         }
-        buf.setLength(FITS_CARD_LEN);
+        buf.setLength(prefixWithin(buf, FITS_CARD_LEN));
         return buf.toString();
     }
 
@@ -1069,6 +1168,39 @@ final class FitsCard {
                         + CFormat.format("%g", value.d)
                         + "," + CFormat.format("%g", value.dIm) + "] into a FITS header card for keyword '" + keyword
                         + "'.");
+    }
+
+    /**
+     * The number of columns {@code s} takes in a card: the bytes of its UTF-8 form, as C and the
+     * Rust port count them.
+     */
+    private static int columns(CharSequence s) {
+        return utf8Length(s.toString(), 0, s.length());
+    }
+
+    /** The length of the longest prefix of {@code s}, in whole characters, within {@code max} columns. */
+    private static int prefixWithin(CharSequence s, int max) {
+        String t = s.toString();
+        int b = 0;
+        int i = 0;
+        while (i < t.length()) {
+            int cp = t.codePointAt(i);
+            int n = utf8Length(cp);
+            if (b + n > max) {
+                break;
+            }
+            b += n;
+            i += Character.charCount(cp);
+        }
+        return i;
+    }
+
+    /** Appends as much of {@code text}, in whole characters, as fits within the 80 columns of a card. */
+    private static void appendWithin(StringBuilder buf, String text) {
+        int room = FITS_CARD_LEN - columns(buf);
+        if (room > 0) {
+            buf.append(text, 0, prefixWithin(text, room));
+        }
     }
 
     private static void padLeft(StringBuilder buf, String text, int width) {
@@ -1090,19 +1222,23 @@ final class FitsCard {
         buf.append('\'');
         int len = 1;
         String rest = "";
-        for (int k = 0; k < s.length(); k++) {
-            char ch = s.charAt(k);
-            boolean quote = ch == '\'';
-            if (len + 1 + (quote ? 1 : 0) > room) {
+        // Each character takes as many columns as its UTF-8 form has bytes.
+        int k = 0;
+        while (k < s.length()) {
+            int cp = s.codePointAt(k);
+            int n = utf8Length(cp);
+            boolean quote = cp == '\'';
+            if (len + n + (quote ? 1 : 0) > room) {
                 rest = s.substring(k);
                 break;
             }
-            buf.append(ch);
-            len++;
+            buf.appendCodePoint(cp);
+            len += n;
             if (quote) {
                 buf.append('\'');
                 len++;
             }
+            k += Character.charCount(cp);
         }
         while (len < FITS_ST_COL - (FITS_NAME_LEN + 3)) {
             buf.append(' ');
@@ -1126,13 +1262,21 @@ final class FitsCard {
         if (com == null || com.isEmpty()) {
             return;
         }
-        int comstart = Math.max(Math.min(Math.max(FITS_CARD_LEN + 3 - chrLen(com), 0), FITS_COM_COL), buf.length() + 2);
-        while (buf.length() < comstart - 1) {
+        int used = columns(buf);
+        int comstart = Math.max(
+                Math.min(Math.max(FITS_CARD_LEN + 3 - utf8Length(com, 0, chrLen(com)), 0), FITS_COM_COL), used + 2);
+        for (; used < comstart - 1; used++) {
             buf.append(' ');
         }
+        // Characters are added while the card has room for any, so the last may end beyond it, as
+        // in the Rust port; the card is cut to its 80 columns when it is complete.
         String text = "/ " + com;
-        for (int k = 0; k < text.length() && buf.length() < FITS_CARD_LEN; k++) {
-            buf.append(text.charAt(k));
+        int k = 0;
+        while (k < text.length() && used < FITS_CARD_LEN) {
+            int cp = text.codePointAt(k);
+            buf.appendCodePoint(cp);
+            used += utf8Length(cp);
+            k += Character.charCount(cp);
         }
     }
 }

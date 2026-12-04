@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -390,9 +391,29 @@ class CorruptInputTest {
                     readError(" Begin UnitMap\n Nin = 1\n " + item + " =\n End UnitMap\n"),
                     AstException.AST__BADIN,
                     "astRead(Channel): Missing \"Begin\" when expecting an Object.",
-                    "Failed to read the \"" + item.toLowerCase(java.util.Locale.ROOT) + "\" Object value.",
+                    "Failed to read the \"" + item.toLowerCase(Locale.ROOT) + "\" Object value.",
                     "Error while reading a UnitMap from a Channel.");
         }
+    }
+
+    /**
+     * A Begin item whose value is an Object names no class, and is refused as an Object of the
+     * class "", which no loader has, as the Rust port refuses it (the fuzz regression input {@code
+     * native_read/begin-item-given-an-object}), with the messages C gives for an Object of a class
+     * it does not know; C passes the missing name to {@code astGetLoader} and crashes.
+     */
+    @Test
+    void aBeginItemGivenAnObjectNamesNoClass() {
+        assertC(
+                readError(" Begin =\n End UnitMap\n"),
+                AstException.AST__OCLUK,
+                "astGetLoader: Object of unknown class \"\" cannot be loaded.");
+        assertC(
+                readError(" Begin CmpMap\n Nin = 1\n IsA Mapping\n MapA =\n Begin =\n End UnitMap\n End CmpMap\n"),
+                AstException.AST__OCLUK,
+                "astGetLoader: Object of unknown class \"\" cannot be loaded.",
+                "Failed to read the \"mapa\" Object value.",
+                "Error while reading a CmpMap from a Channel.");
     }
 
     /**

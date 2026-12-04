@@ -783,14 +783,24 @@ public class WcsMap extends Mapping {
     }
 
     /**
+     * The parameters stored for the zero-based axis {@code i}, or null if it has none. The axes of
+     * a WcsMap with no projection are kept as read, so they may lie outside the WcsMap, and such an
+     * axis has no parameters; C's {@code InitPrjPrm} reads past its arrays for one, and the Rust
+     * port finds no parameters for it.
+     */
+    private double[] axisPV(int i) {
+        return pv == null || i < 0 || i >= pv.length ? null : pv[i];
+    }
+
+    /**
      * C's {@code InitPrjPrm}: sets the projection up from the stored parameters and TPNTan, with
      * defaults applied. NCP and GLS are performed by SIN and SFL with the parameters the WcsMap
      * gives them; a WcsMap of a bad type is the identity and never consults its projection, which
      * is CAR as a placeholder.
      */
     private void initPrjPrm() {
-        double[] lat = pv == null ? null : pv[axes[1]];
-        double[] lon = pv == null ? null : pv[axes[0]];
+        double[] lat = axisPV(axes[1]);
+        double[] lon = axisPV(axes[0]);
         WcsProjection underlying;
         // MODERN-JAVA(21): switch expression over the enum
         switch (proj) {
@@ -1319,8 +1329,8 @@ public class WcsMap extends Mapping {
         out.pv = null;
         if (in.pv != null) {
             out.pv = new double[out.createdNin()][];
-            double[] lon = in.pv[in.axes[0]];
-            double[] lat = in.pv[in.axes[1]];
+            double[] lon = in.axisPV(in.axes[0]);
+            double[] lat = in.axisPV(in.axes[1]);
             out.pv[out.axes[0]] = lon == null ? null : lon.clone();
             out.pv[out.axes[1]] = lat == null ? null : lat.clone();
         }

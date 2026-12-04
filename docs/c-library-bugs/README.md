@@ -23,8 +23,16 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `isa_end_object_item` | none, or `isa` | An IsA or End item whose value is an Object crashes the reader |
 | `fitsdigits_int_min` | none | A FitsDigits of `INT_MIN` overflows `int` |
 | `specframe_top_recursion` | none, or `time` | A Top, Bottom or Direction that is not a number set on a SpecFrame or TimeFrame recurses without end |
+| `fuzz_entry` | `fits ../../src/test/resources/fuzz/open/fitschan_read_write/slow-write-of-ten-axes` | Writing a FITS header takes about eight times as long for each axis WCSAXES adds |
+| `fuzz_entry` | `native ../../src/test/resources/fuzz/open/native_read/polymap-niterinverse-of-two-billion` | A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours |
+| `fuzz_entry` | `fits ../../src/test/resources/fuzz/open/fitschan_read_write/write-of-a-spectral-header-of-40-axes` | Writing a FITS header with a spectral axis takes minutes for some tens of WCS axes |
+| `fuzz_entry` | `fits ../../src/test/resources/fuzz/open/fitschan_read_write/cd-keyword-with-a-last-index-of-300` | The last index of one CD keyword sets the size of the CD matrix a FITS read translates |
+| `fuzz_entry` | `native ../../src/test/resources/fuzz/regressions/native_read/begin-item-given-an-object` | A Begin item whose value is an Object crashes the reader |
+| `fuzz_entry` | `native ../../src/test/resources/fuzz/regressions/native_read/wcsmap-of-a-bad-type-with-one-axis-and-a-parameter` | A WcsMap with no projection whose latitude axis lies outside it reads past its parameters |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
+`fuzz_entry` does with an input what the fuzz targets of the Java tests (`FuzzEntry`) do, and prints the time of each step; it is the way to see what C does with an input the fuzz driver finds.
+For an entry about time, which the sanitisers do not see, the times come from the build of the pin with the default flags (`build-ast-o3` of `tools/probes.sh build`), with the reproducer built without the sanitisers (`SANITIZE= docs/c-library-bugs/build.sh ...`): the AddressSanitizer runtime replaces `malloc` and `free` in the library too, which makes these runs three to four times slower.
 
 ## Building
 

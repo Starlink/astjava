@@ -1072,8 +1072,8 @@ public class FitsChan extends Channel {
 
     /**
      * The keyword and comment C's {@code Split} finds when it reads a setter's or getter's keyword
-     * name as a card: the first 8 characters, in their own case, and any text after them. As for
-     * any card, an illegal name or value is warned of.
+     * name as a card: its keyword name, in its own case ({@link FitsCard#rawKeyword}), and any text
+     * after it. As for any card, an illegal name or value is warned of.
      */
     private String[] splitName(String name, String method) {
         FitsCard.Split split = FitsCard.split(name, method);
@@ -1081,8 +1081,7 @@ public class FitsChan extends Channel {
         String com = split.card.value.kind == FitsCard.Kind.COMMENT
                 ? FitsCard.trim(split.card.value.s)
                 : (split.card.comment == null ? "" : split.card.comment);
-        String raw = name.length() > FitsCard.FITS_NAME_LEN ? name.substring(0, FitsCard.FITS_NAME_LEN) : name;
-        return new String[] {FitsCard.trimEnd(raw), com};
+        return new String[] {FitsCard.rawKeyword(name), com};
     }
 
     /**
@@ -1162,10 +1161,12 @@ public class FitsChan extends Channel {
             String name = text.length() > FitsCard.FITS_NAME_LEN ? text.substring(0, FitsCard.FITS_NAME_LEN) : text;
             setFitsCom(name, split.card.value.s, overwrite, false);
         } else {
-            // The setter the card is handed to splits its keyword name again, warning again.
-            splitWarnings(card, false, "astPutFits");
+            // The setter the card is handed to splits its keyword name again, which drops the ASCII
+            // control characters that end it, and warns again of an illegal name.
+            String name = FitsCard.setterName(card);
+            splitWarnings(name, false, "astPutFits");
             storeCard(
-                    split.card.keyword,
+                    FitsCard.upperAscii(name),
                     split.card.value,
                     split.card.comment == null ? "" : split.card.comment,
                     overwrite);
@@ -1174,16 +1175,20 @@ public class FitsChan extends Channel {
 
     /**
      * Deletes every card and stores {@code cards}, then makes the first card current. The cards
-     * are concatenated, 80 characters each with nothing between them, the last perhaps shorter, as
-     * CFITSIO's {@code fits_hdr2str} gives them.
+     * are concatenated, 80 columns each with nothing between them, the last perhaps shorter, as
+     * CFITSIO's {@code fits_hdr2str} gives them. A column is a byte of the text's UTF-8 form, as it
+     * is in C, so a card holding a character outside ASCII has fewer than 80 characters; a
+     * character cut by the end of a card is replaced by U+FFFD in each card holding part of it.
      *
      * @param cards the cards
      * @throws AstException as {@link #putFits}; the cards before the one in error are stored
      */
     public void putCards(String cards) {
         emptyFits();
-        for (int i = 0; i < cards.length(); i += FitsCard.FITS_CARD_LEN) {
-            putFits(cards.substring(i, Math.min(cards.length(), i + FitsCard.FITS_CARD_LEN)), true);
+        byte[] bytes = cards.getBytes(StandardCharsets.UTF_8);
+        for (int i = 0; i < bytes.length; i += FitsCard.FITS_CARD_LEN) {
+            int n = Math.min(bytes.length - i, FitsCard.FITS_CARD_LEN);
+            putFits(new String(bytes, i, n, StandardCharsets.UTF_8), true);
         }
         cardList.clearCard();
     }
