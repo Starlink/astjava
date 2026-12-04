@@ -190,7 +190,7 @@ public class Interval extends Region {
             FrameSet fs = getRegFS();
             Mapping map = fs.getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT);
             Region unc = testUnc() ? getUncFrm(FrameSet.AST__BASE) : null;
-            Box bbox = new Box(baseFrame(), 1, l, u, unc);
+            Box bbox = Box.internal(baseFrame(), 1, l, u, unc);
             if (isUnitMap(map)) {
                 box = bbox;
             } else {
@@ -379,7 +379,7 @@ public class Interval extends Region {
             }
         }
         if (closed) {
-            return new Box(baseFrame(), 1, lbndb, ubndb, null).regBaseMesh();
+            return Box.internal(baseFrame(), 1, lbndb, ubndb, null).regBaseMesh();
         }
         double[][] result = new double[nbase][1];
         for (int i = 0; i < nbase; i++) {
@@ -421,7 +421,7 @@ public class Interval extends Region {
                 lb[i] = 0.0;
             }
         }
-        return new Box(bfrm, 1, lb, ub, null);
+        return Box.internal(bfrm, 1, lb, ub, null);
     }
 
     // ------------------------------------------------------------------
@@ -1018,7 +1018,7 @@ public class Interval extends Region {
             }
             Frame bfrm = nw.baseFrame();
             Region unc = nw.testUnc() ? nw.getUncFrm(FrameSet.AST__BASE) : null;
-            Box bbox = new Box(bfrm, 1, lb, ub, unc);
+            Box bbox = Box.internal(bfrm, 1, lb, ub, unc);
             Frame cfrm = nw.regFrame();
             Region box2 = bbox.mapRegionInto(map, cfrm);
             Mapping sreg = box2.simplify();

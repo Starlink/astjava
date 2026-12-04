@@ -369,7 +369,7 @@ public class Circle extends Region {
                 p1[j] = centre[j];
                 ub[j] = p2[j];
             }
-            Box box = new Box(frm, 0, centre, ub, null);
+            Box box = Box.internal(frm, 0, centre, ub, null);
             box.setMeshSizeValue(np);
             double[][] boxMesh = box.regBaseMesh();
             int nmesh = boxMesh[0].length;

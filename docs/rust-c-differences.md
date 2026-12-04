@@ -1393,9 +1393,22 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### Bad and non-finite coordinates of a Box
 
-- C: `astInitBox` rejects a coordinate equal to `AST__BAD` (`AST__BADIN`) and accepts NaN.
-- Rust: rejects `AST__BAD` and NaN.
-- Java: rejects `AST__BAD`, NaN and the infinities with C's message, by the library's rule that a non-finite coordinate is bad; the membership test treats them as bad too.
+- C: `astInitBox` rejects a coordinate equal to `AST__BAD` (`AST__BADIN`) and accepts NaN and the infinities.
+- Rust: rejects `AST__BAD` and NaN, and accepts the infinities.
+- Java: the public constructor rejects `AST__BAD`, NaN and the infinities with C's message, by the library's rule that a non-finite coordinate given by a caller is bad; the membership test treats them as bad too.
+  The Boxes the library makes for itself (`Box.internal`: a default uncertainty, a grid's or a mesh's Box, a Region mapped or simplified into a Box) reject only `AST__BAD`, as C's do, so a Box over infinite or NaN bounds can come from `getUnc`, `mapRegion` or `simplify` ("Regions whose extent overflows").
+
+### Regions whose extent overflows
+
+- C: a Region reaching ±1.7e308, such as a Box, an Interval, a PointList, a Polygon or an Ellipse, or a Box mapped by a ZoomMap of 100 to bounds that overflow, has a default uncertainty (region.c `GetDefUnc`) over bounds that are infinite or not a number, since the width of its bounding box overflows; `astInitBox` accepts it.
+  Its overlaps with a unit Box both ways, its overlap with itself, its mapping by a ZoomMap of 2 (bounds -inf, -inf, NaN, NaN) and its simplification go on with those values (`probes/region_overflow_probe.c`).
+- Rust (a scratch program at `c767069a`): its Box and Interval give C's overlaps with a unit Box both ways (3 and 2) and with themselves, its PointList C's (1 both ways), its Polygon `AST__INTER` ("cannot determine the overlap") both ways where C gives 1, and mapping any of them by a ZoomMap of 2 gives `AST__NODEF`, where C gives the Region; its Box refuses a NaN coordinate (`box_region.rs` 89), but the Boxes here have finite corners; its Ellipse reaching 1.7e308 is made, but every use of it fails with `AST__BADIN` "The supplied points do not determine an ellipse", as its `cache` refuses a half-axis that is not finite (`ellipse.rs` 609), where C and Java use it.
+- Java: the internal Boxes accept those values as C's do, so the bounds, default uncertainty, the Region's overlap with another Region and with itself, its mapping and its simplification are C's (`RegionOverflowTest`), where before the default uncertainty was refused with `AST__BADIN` and every use of it failed.
+  Three uses still differ, each with an `AstException`:
+  - the overlap of another Region with it (C gives 2 for the Box, Interval and mapped Box, 1 for the PointList and Polygon), the overlap of the Interval and of the Prism with themselves (C: 5), and the Prism's uncertainty, fail with `AST__NODEF`, since mapping the NaN-centred default uncertainty, even through a UnitMap, gives bad values ("Infinite input coordinates");
+  - the mapped Box mapped again by a ZoomMap fails with `AST__NODEF`, where C gives a Box, since its corners are infinite;
+  - the Ellipse's overlaps with a unit Box and its simplification fail with `AST__BADIN`, as before, since they remake it as a Circle or an Ellipse, which the library makes with the public constructors' rule; mapped by a ZoomMap its bounds are each the largest double (lower -1.797e308 and upper -1.797e308 on both axes) where C's are NaN, a result not traced further.
+  None gives `AST__INTER`, another exception or a hang.
 
 ### Negating a Region in place to test overlap or to mask
 
@@ -1545,10 +1558,16 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### Bad and non-finite vertices of a Polygon
 
-- C: `astInitPolygon` rejects a vertex with a value equal to `AST__BAD` (`AST__BADIN`) and accepts NaN and the infinities.
-- Rust: as C.
-- Java: rejects `AST__BAD`, NaN and the infinities with C's message, by the library's rule that a non-finite coordinate is bad, as for a Box, a Circle and an Ellipse (`PolygonTest.nonFiniteVertexIsBad`).
-  So Java departs from both C and Rust here, although the Frame geometry a Polygon uses takes only `AST__BAD` as bad, as C's always has and Rust's has since `0573fd06` ("Infinite input coordinates"), so that a Polygon whose vertices are finite but far apart (`RegionHardeningCTest.polygons`) gives C's result.
+- C: `astInitPolygon` rejects a vertex with a value equal to `AST__BAD` (`AST__BADIN`) and accepts NaN and the infinities; its loader refuses only `AST__BAD` too.
+  A vertex at infinity is a number to the Frame geometry, so the Polygon (0, 0), (inf, 0), (0, 1) is bounded, from (0, 0) to (inf, 1), and leaves out (0.1, 0.1), though it is inside it; its default uncertainty is centred on a NaN, `inf - inf`; its boundary mesh is its vertices, through a conversion of NaN to `int` (a C bug, `docs/c-library-bugs.md`); its grid is `AST__NPTIN`; and its dump holds `inf`, which C's reader refuses (a C bug).
+- Rust: `PolygonBuilder::new` rejects `AST__BAD` and NaN and accepts the infinities, since `982a58a0` (`polygon.rs` 1065-1070, tested in `test_regionhardening.rs` 598-599); `build` and the loader refuse `AST__BAD` alone.
+  The NaN refusal is deliberate, resting on the port's documented rule that a NaN input is bad (its `CLAUDE.md`, and the quirk "C treats a NaN input as a number, not as a bad value", `c-library-quirks.md` 2720-2728), though `982a58a0`'s message says C refuses it too; since `0573fd06` its Frame geometry gives C's membership for a vertex at infinity.
+  Its Mappings take a value that is not finite to be bad, and it gives other answers than C once the Polygon is mapped: for the Polygon above, its overlap with the Box 0 to 1 is 2 (first inside) and the Box's with it 5 (the same), where C gives 4 both ways, and mapped by a ZoomMap of 2 its bounds are (0, 0) to (0, 1.99).
+- Java: as Rust at construction: `AST__BAD` and NaN are refused with C's message (`PolygonTest.nanVertexIsBad`), and an infinite value is a vertex.
+  The Polygon's points, Bounded, bounds, membership (closed, open and negated), default uncertainty, boundary mesh, grid, masks, overlap with itself and with other Regions, simplification, dump and the error reading the dump back are C's, against `probes/region_polygon_infinite_probe.c` (`PolygonTest.infiniteVertexMatchesC`, and the Rust port's `infinite_vertex` in `RegionHardeningCTest.polygons`).
+  The overlap of another Region with the Polygon, and the Polygon mapped by a Mapping other than a UnitMap, fail with `AST__NODEF` ("The region which results from using the supplied ... is undefined"), where C goes on with the infinities and NaNs: Java's Mappings, like Rust's, take a value that is not finite to be bad, so the Polygon's default uncertainty, whose centre is a NaN, or a vertex at infinity maps to a bad value.
+  The Boxes the library makes for its own use, such as the default uncertainty, refuse only `AST__BAD`, as C's `astInitBox` does (`Box.internal`); the public Box constructor still refuses every value that is not finite ("Bad and non-finite coordinates of a Box").
+  A position given to the Polygon with an infinite value is bad, as for every Region, where C tests it as a number.
 
 ### A Polygon whose edges have no length
 

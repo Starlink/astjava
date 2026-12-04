@@ -108,7 +108,7 @@ final class RegionMerge {
                 boxPoints(reg, centre, corner, 0);
                 boxPoints(self, centre, corner, naxReg);
             }
-            nw = new Box(bfrm, 0, centre, corner, null);
+            nw = Box.internal(bfrm, 0, centre, corner, null);
         } else if (reg instanceof Interval && !negThis && !negReg) {
             double[] lbnd = new double[naxNew];
             double[] ubnd = new double[naxNew];

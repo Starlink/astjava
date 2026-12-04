@@ -19,6 +19,8 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [The grid of a Region with more base Frame axes than current Frame axes fails](#the-grid-of-a-region-with-more-base-frame-axes-than-current-frame-axes-fails)
 - [The overlap of a PointList and a PointList holding some of its points fails](#the-overlap-of-a-pointlist-and-a-pointlist-holding-some-of-its-points-fails)
 - [A Polygon with vertices near 1e308 contains positions outside it](#a-polygon-with-vertices-near-1e308-contains-positions-outside-it)
+- [The boundary mesh of a Polygon with a vertex at infinity converts NaN to `int`](#the-boundary-mesh-of-a-polygon-with-a-vertex-at-infinity-converts-nan-to-int)
+- [A Channel writes an infinite value that it refuses to read](#a-channel-writes-an-infinite-value-that-it-refuses-to-read)
 - [The overlap of a Region with no boundary mesh and a Region about the origin recurses without end](#the-overlap-of-a-region-with-no-boundary-mesh-and-a-region-about-the-origin-recurses-without-end)
 - [The grid of a PointList grows to about the cube of its MeshSize](#the-grid-of-a-pointlist-grows-to-about-the-cube-of-its-meshsize)
 - [Two equal 1-D SelectorMaps in series simplify to a UnitMap](#two-equal-1-d-selectormaps-in-series-simplify-to-a-unitmap)
@@ -119,6 +121,24 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as C: its Frame geometry, as C's and Rust's since `0573fd06`, tests a coordinate only for `AST__BAD`, so it draws its lines from the point inside and keeps every position (`RegionHardeningCTest.polygons`); `docs/rust-c-differences.md`, "A Polygon with vertices near 1e308".
 - Rust: its quirks file records it ("A Polygon with vertices near 1e308 contains positions outside it"), and the port mirrors it.
 - Reproducer: `polygon_far_vertices`: `kept 1 1 1 1 1 status 0`.
+
+### The boundary mesh of a Polygon with a vertex at infinity converts NaN to `int`
+
+- C location: `polygon.c` `RegBaseMesh` (4384 at `51123135`, the newest upstream commit checked), which shares MeshSize among the edges in proportion to their lengths: the points per unit length, `mp`, are MeshSize over the total length (4501), and each edge has `1 + (int)( lens[ iv ]*mp )` points (4506, 4536, 4571).
+- What happens: `astInitPolygon` accepts a vertex at infinity, as it refuses only `AST__BAD`; for the Polygon (0, 0), (inf, 0), (0, 1) two edges have an infinite length, so the total is infinite, `mp` is 0, and `inf*0` is a NaN, which is converted to `int`, which is undefined (UBSan: `polygon.c:4506:55: runtime error: nan is outside the range of representable values of type 'int'`, and again at 4536).
+- Consequence: the number of mesh points depends on the platform: on AArch64 the conversion gives 0, so each edge has one point and the mesh is the three vertices; on x86-64 it gives `INT_MIN` (inferred, not run), which makes the count of points negative.
+- Java: `(int)` of a NaN is 0 in Java, so the mesh is the vertices, C's on AArch64, on every platform (`Polygon.regBaseMesh`; `PolygonTest.infiniteVertexMatchesC`); `docs/rust-c-differences.md`, "Bad and non-finite vertices of a Polygon".
+- Rust: `as usize` of a NaN is 0 (`polygon.rs` `region_base_mesh`), the same mesh; its quirks file records the Polygon ("A Polygon with a vertex at infinity leaves out positions inside it") but not the conversion.
+- Reproducer: `polygon_infinite_vertex`: `mesh 3 points status 0`, after the UBSan reports above against the sanitiser build.
+
+### A Channel writes an infinite value that it refuses to read
+
+- C location: `channel.c` `WriteDouble` (4451 at `51123135`), which writes any value with `%.*g` (4575), and `ReadDouble` (2977), which refuses a value that is not finite (`astISFINITE`, 3072).
+- What happens: an Object holding an infinite value, such as the Polygon (0, 0), (inf, 0), (0, 1), is written with the value `inf`; reading the dump back fails with AST__BADIN, "astRead(Channel): Illegal double precision floating point value "inf" read for "x3"", then "Failed to read the "points" Object value." and "Error while reading a Polygon from a Channel.".
+- Consequence: a dump of such an Object, written without error, cannot be read back.
+- Java: as C: the writer writes `inf` and the reader refuses it with C's messages (`PolygonTest.infiniteVertexMatchesC`, the `_dump` and `_reload` cases).
+- Rust: not checked; its quirks file does not record it.
+- Reproducer: `polygon_infinite_vertex dump`: `written: with inf` and `read back: nothing status 233933202`, after C's error report.
 
 ### The overlap of a Region with no boundary mesh and a Region about the origin recurses without end
 

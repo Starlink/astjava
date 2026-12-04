@@ -1,0 +1,590 @@
+== right
+points 3 0 inf 0 1 0 0
+bounded 1
+bounds 0 0 inf 1
+tran 0 0 1 0 0 0 1 0 0 0
+unc Box 0
+bounds nan 0.49999950000000004 nan 0.50000049999999996
+mesh 3 0 inf 0 1 0 0
+== right_grid
+!! AST: Error in routine grid at line 293 in file src/test/resources/probes/region_polygon_infinite_probe.c.
+!  astSetNpoint(PointSet): Number of points (0) is not valid.
+!  Should be in the range 1 to 4.
+status 233933586
+== right_negated
+tran 1 1 1 1 1 1 1 1 1 1
+bounded 0
+== right_open
+tran 0 0 0 0 0 0 0 0 0 0
+== right_mask
+mask 6 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 9 9 9 9 9 9
+mask 23 0 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 0 1 2 0 1 2
+== right_overlap_self
+overlap 5 5
+== right_overlap_box
+overlap 4 4
+== right_overlap_far_box
+overlap 1 1
+== right_overlap_circle
+overlap 1 1
+== right_mapped_zoom
+tran 0 0 1 0 0 0 1 0 0 0
+bounds 0 0 inf 2
+points 3 0 inf 0 2 0 0
+class Polygon
+negated 1
+points 3 0 inf 0 0 0 2
+tran 0 0 0 0 0 0 1 0 0 0
+== right_simplify
+class Polygon
+points 3 0 inf 0 1 0 0
+== right_dump
+ Begin Polygon 	# Polygonal region
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   System = "Cartesian" 	# Coordinate system type
+ IsA Frame 	# Coordinate system description
+    Negate = 1 	# Region negated
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Points = 	# Points defining the shape
+       Begin PointSet 	# Container for a set of points
+          Npoint = 3 	# Number of points
+          Ncoord = 2 	# Number of coordinates per point
+          X1 = 0 	# Coordinate values...
+          X2 = 1
+          X3 = inf
+          X4 = 0
+          X5 = 0
+          X6 = 0
+       End PointSet
+ IsA Region 	# An area within a coordinate system
+    Order = 1 	# Polygon uses STC vertex order convention
+ End Polygon
+== right_reload
+!! AST: Error in routine reload at line 281 in file src/test/resources/probes/region_polygon_infinite_probe.c.
+!  astRead(Channel): Illegal double precision floating point value "inf" read for "x3".
+!  Failed to read the "points" Object value.
+!  Error while reading a Polygon from a Channel.
+status 233933202
+== left
+points 3 -inf 0 0 0 1 0
+bounded 1
+bounds -inf 0 nan 1
+tran 0 0 0 0 0 0 1 0 0 0
+unc Box 0
+bounds nan 0.49999950000000004 nan 0.50000049999999996
+mesh 3 -inf 0 0 0 1 0
+== left_grid
+!! AST: Error in routine grid at line 293 in file src/test/resources/probes/region_polygon_infinite_probe.c.
+!  astSetNpoint(PointSet): Number of points (0) is not valid.
+!  Should be in the range 1 to 4.
+status 233933586
+== left_negated
+tran 1 1 1 1 1 1 1 1 1 1
+bounded 0
+== left_open
+tran 0 0 0 0 0 0 0 0 0 0
+== left_mask
+mask 6 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 9 9 9 9 9 9
+mask 23 9 9 9 9 9 9 0 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 0 1 2 0 1 2
+== left_overlap_self
+overlap 5 5
+== left_overlap_box
+overlap 4 4
+== left_overlap_far_box
+overlap 1 1
+== left_overlap_circle
+overlap 1 1
+== left_mapped_zoom
+tran 0 0 0 0 0 0 1 0 0 0
+bounds -inf 0 nan 2
+points 3 -inf 0 0 0 2 0
+class Polygon
+negated 1
+points 3 0 0 -inf 0 2 0
+tran 0 0 1 0 0 0 1 0 0 0
+== left_simplify
+class Polygon
+points 3 -inf 0 0 0 1 0
+== left_dump
+ Begin Polygon 	# Polygonal region
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   System = "Cartesian" 	# Coordinate system type
+ IsA Frame 	# Coordinate system description
+    Negate = 1 	# Region negated
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Points = 	# Points defining the shape
+       Begin PointSet 	# Container for a set of points
+          Npoint = 3 	# Number of points
+          Ncoord = 2 	# Number of coordinates per point
+          X1 = -inf 	# Coordinate values...
+          X2 = 0
+          X3 = 0
+          X4 = 1
+          X5 = 0
+          X6 = 0
+       End PointSet
+ IsA Region 	# An area within a coordinate system
+    Order = 1 	# Polygon uses STC vertex order convention
+ End Polygon
+== left_reload
+!! AST: Error in routine reload at line 281 in file src/test/resources/probes/region_polygon_infinite_probe.c.
+!  astRead(Channel): Illegal double precision floating point value "-inf" read for "x1".
+!  Failed to read the "points" Object value.
+!  Error while reading a Polygon from a Channel.
+status 233933202
+== up
+points 3 0 1 0 inf 0 0
+bounded 1
+bounds 0 nan 1 inf
+tran 1 0 0 0 1 1 1 0 1 0
+unc Box 0
+bounds 0.49999950000000004 nan 0.50000049999999996 nan
+mesh 3 0 1 0 inf 0 0
+== up_grid
+!! AST: Error in routine grid at line 293 in file src/test/resources/probes/region_polygon_infinite_probe.c.
+!  astSetNpoint(PointSet): Number of points (0) is not valid.
+!  Should be in the range 1 to 4.
+status 233933586
+== up_negated
+tran 0 1 1 1 0 0 0 1 0 1
+bounded 0
+== up_open
+tran 1 0 0 0 1 1 1 0 1 0
+== up_mask
+mask 18 0 1 2 0 9 9 9 9 2 0 9 9 9 9 2 0 9 9 9 9 2 0 9 9 9 9 2 0 9 9
+mask 11 9 1 9 9 1 2 0 1 9 9 1 2 0 1 9 9 1 2 0 1 9 9 1 2 0 1 9 9 1 2
+== up_overlap_self
+overlap 5 5
+== up_overlap_box
+overlap 4 4
+== up_overlap_far_box
+overlap 1 1
+== up_overlap_circle
+overlap 3 2
+== up_mapped_zoom
+tran 1 0 0 0 1 1 1 0 1 0
+bounds 0 0 2 inf
+points 3 0 2 0 inf 0 0
+class Polygon
+negated 1
+points 3 0 2 0 0 0 inf
+tran 0 0 1 0 0 0 0 0 0 0
+== up_simplify
+class Polygon
+points 3 0 1 0 inf 0 0
+== up_dump
+ Begin Polygon 	# Polygonal region
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   System = "Cartesian" 	# Coordinate system type
+ IsA Frame 	# Coordinate system description
+    Negate = 1 	# Region negated
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Points = 	# Points defining the shape
+       Begin PointSet 	# Container for a set of points
+          Npoint = 3 	# Number of points
+          Ncoord = 2 	# Number of coordinates per point
+          X1 = 0 	# Coordinate values...
+          X2 = inf
+          X3 = 1
+          X4 = 0
+          X5 = 0
+          X6 = 0
+       End PointSet
+ IsA Region 	# An area within a coordinate system
+    Order = 1 	# Polygon uses STC vertex order convention
+ End Polygon
+== up_reload
+!! AST: Error in routine reload at line 281 in file src/test/resources/probes/region_polygon_infinite_probe.c.
+!  astRead(Channel): Illegal double precision floating point value "inf" read for "x2".
+!  Failed to read the "points" Object value.
+!  Error while reading a Polygon from a Channel.
+status 233933202
+== diag
+points 3 0 inf 0 1 inf 0
+bounded 1
+bounds 0 0 inf inf
+tran 0 0 1 0 0 0 1 0 0 0
+unc Box 0
+bounds nan nan nan nan
+mesh 3 0 inf 0 1 inf 0
+== diag_grid
+!! AST: Error in routine grid at line 293 in file src/test/resources/probes/region_polygon_infinite_probe.c.
+!  astSetNpoint(PointSet): Number of points (0) is not valid.
+!  Should be in the range 1 to 4.
+status 233933586
+== diag_negated
+tran 1 1 1 1 1 1 1 1 1 1
+bounded 0
+== diag_open
+tran 0 0 0 0 0 0 0 0 0 0
+== diag_mask
+mask 0 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2
+mask 29 0 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+== diag_overlap_self
+overlap 5 5
+== diag_overlap_box
+overlap 4 4
+== diag_overlap_far_box
+overlap 1 1
+== diag_overlap_circle
+overlap 1 1
+== diag_mapped_zoom
+tran 0 0 1 0 0 0 1 0 0 0
+bounds 0 0 inf inf
+points 3 0 inf 0 2 inf 0
+class Polygon
+negated 1
+points 3 0 inf 0 0 inf 2
+tran 0 0 0 0 0 0 1 0 0 0
+== diag_simplify
+class Polygon
+points 3 0 inf 0 1 inf 0
+== diag_dump
+ Begin Polygon 	# Polygonal region
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   System = "Cartesian" 	# Coordinate system type
+ IsA Frame 	# Coordinate system description
+    Negate = 1 	# Region negated
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Points = 	# Points defining the shape
+       Begin PointSet 	# Container for a set of points
+          Npoint = 3 	# Number of points
+          Ncoord = 2 	# Number of coordinates per point
+          X1 = 0 	# Coordinate values...
+          X2 = 1
+          X3 = inf
+          X4 = inf
+          X5 = 0
+          X6 = 0
+       End PointSet
+ IsA Region 	# An area within a coordinate system
+    Order = 1 	# Polygon uses STC vertex order convention
+ End Polygon
+== diag_reload
+!! AST: Error in routine reload at line 281 in file src/test/resources/probes/region_polygon_infinite_probe.c.
+!  astRead(Channel): Illegal double precision floating point value "inf" read for "x3".
+!  Failed to read the "points" Object value.
+!  Error while reading a Polygon from a Channel.
+status 233933202
+== corner
+points 3 0 1 -inf 1 0 -inf
+bounded 1
+bounds -inf -inf 1 1
+tran 0 0 0 0 0 0 0 0 0 0
+unc Box 0
+bounds nan nan nan nan
+mesh 3 0 1 -inf 1 0 -inf
+== corner_grid
+!! AST: Error in routine grid at line 293 in file src/test/resources/probes/region_polygon_infinite_probe.c.
+!  astSetNpoint(PointSet): Number of points (0) is not valid.
+!  Should be in the range 1 to 4.
+status 233933586
+== corner_negated
+tran 1 1 1 1 1 1 1 1 1 1
+bounded 0
+== corner_open
+tran 0 0 0 0 0 0 0 0 0 0
+== corner_mask
+mask 14 0 1 2 0 9 9 0 1 2 0 9 9 0 1 2 0 9 9 0 1 2 0 9 9 9 9 9 9 9 9
+mask 14 9 1 9 9 1 2 0 9 9 9 1 2 9 9 9 9 1 2 9 9 9 9 1 2 0 1 2 0 1 2
+== corner_overlap_self
+overlap 5 5
+== corner_overlap_box
+overlap 4 4
+== corner_overlap_far_box
+overlap 1 1
+== corner_overlap_circle
+overlap 1 1
+== corner_mapped_zoom
+tran 0 0 0 0 0 0 0 0 0 0
+bounds -inf -inf nan nan
+points 3 0 2 -inf 2 0 -inf
+class Polygon
+negated 1
+points 3 -inf 2 0 -inf 0 2
+tran 1 1 0 0 0 0 0 0 0 0
+== corner_simplify
+class Polygon
+points 3 0 1 -inf 1 0 -inf
+== corner_dump
+ Begin Polygon 	# Polygonal region
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   System = "Cartesian" 	# Coordinate system type
+ IsA Frame 	# Coordinate system description
+    Negate = 1 	# Region negated
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Points = 	# Points defining the shape
+       Begin PointSet 	# Container for a set of points
+          Npoint = 3 	# Number of points
+          Ncoord = 2 	# Number of coordinates per point
+          X1 = 0 	# Coordinate values...
+          X2 = 1
+          X3 = 1
+          X4 = 0
+          X5 = -inf
+          X6 = -inf
+       End PointSet
+ IsA Region 	# An area within a coordinate system
+    Order = 1 	# Polygon uses STC vertex order convention
+ End Polygon
+== corner_reload
+!! AST: Error in routine reload at line 281 in file src/test/resources/probes/region_polygon_infinite_probe.c.
+!  astRead(Channel): Illegal double precision floating point value "-inf" read for "x5".
+!  Failed to read the "points" Object value.
+!  Error while reading a Polygon from a Channel.
+status 233933202
+== all
+points 3 -inf 0 inf -inf inf 0
+bounded 1
+bounds -inf -inf nan nan
+tran 0 0 0 0 0 0 0 0 0 0
+unc Box 0
+bounds nan nan nan nan
+mesh 3 -inf 0 inf -inf inf 0
+== all_grid
+!! AST: Error in routine grid at line 293 in file src/test/resources/probes/region_polygon_infinite_probe.c.
+!  astSetNpoint(PointSet): Number of points (0) is not valid.
+!  Should be in the range 1 to 4.
+status 233933586
+== all_negated
+tran 1 1 1 1 1 1 1 1 1 1
+bounded 0
+== all_open
+tran 0 0 0 0 0 0 0 0 0 0
+== all_mask
+mask 0 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2
+mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+== all_overlap_self
+overlap 5 5
+== all_overlap_box
+overlap 1 1
+== all_overlap_far_box
+overlap 1 1
+== all_overlap_circle
+overlap 1 1
+== all_mapped_zoom
+tran 0 0 0 0 0 0 0 0 0 0
+bounds -inf -inf nan nan
+points 3 -inf 0 inf -inf inf 0
+class Polygon
+negated 1
+points 3 inf 0 -inf 0 inf -inf
+tran 0 0 0 0 0 0 0 0 0 0
+== all_simplify
+class Polygon
+points 3 -inf 0 inf -inf inf 0
+== all_dump
+ Begin Polygon 	# Polygonal region
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   System = "Cartesian" 	# Coordinate system type
+ IsA Frame 	# Coordinate system description
+    Negate = 1 	# Region negated
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Points = 	# Points defining the shape
+       Begin PointSet 	# Container for a set of points
+          Npoint = 3 	# Number of points
+          Ncoord = 2 	# Number of coordinates per point
+          X1 = -inf 	# Coordinate values...
+          X2 = -inf
+          X3 = 0
+          X4 = inf
+          X5 = inf
+          X6 = 0
+       End PointSet
+ IsA Region 	# An area within a coordinate system
+    Order = 1 	# Polygon uses STC vertex order convention
+ End Polygon
+== all_reload
+!! AST: Error in routine reload at line 281 in file src/test/resources/probes/region_polygon_infinite_probe.c.
+!  astRead(Channel): Illegal double precision floating point value "-inf" read for "x1".
+!  Failed to read the "points" Object value.
+!  Error while reading a Polygon from a Channel.
+status 233933202
+== square
+points 4 0 inf 1 0 1 1 0 0
+bounded 1
+bounds 0 0 inf 1
+tran 1 0 1 0 1 1 1 0 1 0
+unc Box 0
+bounds nan 0.49999950000000004 nan 0.50000049999999996
+mesh 4 0 inf 1 0 1 1 0 0
+== square_grid
+!! AST: Error in routine grid at line 293 in file src/test/resources/probes/region_polygon_infinite_probe.c.
+!  astSetNpoint(PointSet): Number of points (0) is not valid.
+!  Should be in the range 1 to 4.
+status 233933586
+== square_negated
+tran 0 1 1 1 0 0 1 1 0 1
+bounded 0
+== square_open
+tran 1 0 0 0 1 1 0 0 1 0
+== square_mask
+mask 11 0 1 2 0 1 2 0 9 2 0 1 2 9 9 2 0 1 2 9 9 2 0 1 2 9 9 9 9 9 9
+mask 17 0 1 9 9 9 9 9 1 9 9 9 9 0 1 9 9 9 9 0 1 9 9 9 9 0 1 2 0 1 2
+== square_overlap_self
+overlap 5 5
+== square_overlap_box
+overlap 4 4
+== square_overlap_far_box
+overlap 1 1
+== square_overlap_circle
+overlap 3 2
+== square_mapped_zoom
+tran 1 0 1 0 1 1 1 0 1 0
+bounds 0 0 inf 2
+points 4 0 inf 2 0 2 2 0 0
+class Polygon
+negated 1
+points 4 0 2 inf 0 0 0 2 2
+tran 0 0 1 0 0 0 1 0 0 0
+== square_simplify
+class Polygon
+points 4 0 inf 1 0 1 1 0 0
+== square_dump
+ Begin Polygon 	# Polygonal region
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   System = "Cartesian" 	# Coordinate system type
+ IsA Frame 	# Coordinate system description
+    Negate = 1 	# Region negated
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Points = 	# Points defining the shape
+       Begin PointSet 	# Container for a set of points
+          Npoint = 4 	# Number of points
+          Ncoord = 2 	# Number of coordinates per point
+          X1 = 0 	# Coordinate values...
+          X2 = 1
+          X3 = inf
+          X4 = 1
+          X5 = 1
+          X6 = 0
+          X7 = 0
+          X8 = 0
+       End PointSet
+ IsA Region 	# An area within a coordinate system
+    Order = 1 	# Polygon uses STC vertex order convention
+ End Polygon
+== square_reload
+!! AST: Error in routine reload at line 281 in file src/test/resources/probes/region_polygon_infinite_probe.c.
+!  astRead(Channel): Illegal double precision floating point value "inf" read for "x3".
+!  Failed to read the "points" Object value.
+!  Error while reading a Polygon from a Channel.
+status 233933202

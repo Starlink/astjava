@@ -37,11 +37,10 @@ import org.junit.jupiter.api.function.Executable;
  *   <li>C's arrays for the bounds of a Region mapped into fewer axes have an element beyond the
  *       current Frame's axes, which must be left alone; {@link Region#getRegionBounds} makes its
  *       own arrays, which must have one element for each current Frame axis.
- *   <li>A Polygon with a vertex at infinity, which C makes and uses, is refused when it is made, by
- *       this library's rule that a coordinate that is not finite is bad (see {@code
- *       docs/rust-c-differences.md}, "Bad and non-finite vertices of a Polygon"). C's test only
- *       requires the call to return; the Rust port, since {@code 0573fd06}, makes the Polygon and
- *       gives C's result, so this library departs from both.
+ *   <li>A Polygon with a vertex at infinity, which C makes and uses, is made, and gives C's
+ *       result, as the Rust port's {@code infinite_vertex} case has it; C's test only requires the
+ *       call to return. A vertex that is {@code AST__BAD} or not a number is refused, as in the Rust
+ *       port (see {@code docs/rust-c-differences.md}, "Bad and non-finite vertices of a Polygon").
  * </ul>
  */
 class RegionHardeningCTest {
@@ -468,16 +467,21 @@ class RegionHardeningCTest {
         assertNotNull(within10s(() -> new Polygon(frame(2), 3, FAR_X, FAR_Y, null)));
         assertEquals("11111 true [0.0, 0.0] [1.0E308, 1.0E308] 5", within10s(() -> polygonCase(FAR_X, FAR_Y)));
 
-        // A vertex at infinity.
-        assertError(
-                AstException.AST__BADIN,
-                () -> new Polygon(
-                        frame(2),
-                        3,
-                        new double[] {0.0, Double.POSITIVE_INFINITY, 0.0},
-                        new double[] {0.0, 0.0, 1.0},
-                        null),
-                "astInitPolygon(Polygon): One or more bad axis values supplied for the vertex number 2.");
+        // A bad or NaN vertex is refused when the Polygon is made.
+        for (double bad : new double[] {BAD, Double.NaN}) {
+            assertError(
+                    AstException.AST__BADIN,
+                    () -> new Polygon(frame(2), 3, new double[] {0.0, 1.0, bad}, new double[] {0.0, 0.0, 1.0}, null),
+                    "astInitPolygon(Polygon): One or more bad axis values supplied for the vertex number 3.");
+        }
+
+        // A vertex at infinity. The C library takes an infinite coordinate to be a number, and puts
+        // (0.1, 0.1) outside, though it is inside the triangle (the Rust port's quirk "A Polygon
+        // with a vertex at infinity leaves out positions inside it").
+        assertEquals(
+                "00100 true [0.0, 0.0] [Infinity, 1.0] 5",
+                within10s(() ->
+                        polygonCase(new double[] {0.0, Double.POSITIVE_INFINITY, 0.0}, new double[] {0.0, 0.0, 1.0})));
     }
 
     // ------------------------------------------------------------------

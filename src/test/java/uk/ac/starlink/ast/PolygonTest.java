@@ -23,7 +23,8 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * probes/region_polygon_probe.c}: the constructor and its errors, membership (closed, open, negated,
  * and with the vertices given clockwise), Bounded, bounds, the defining points, the uncertainty, the
  * boundary mesh, the boundary test ({@code astRegPins}), masks, overlaps, SimpVertices, the dump,
- * and simplification after a mapping, against C.
+ * and simplification after a mapping, against C; and the cases of {@code
+ * probes/region_polygon_infinite_probe.c}, Polygons with a vertex at infinity.
  *
  * <p>Every value here comes from arithmetic and square roots on the vertices of Polygons in a plain
  * Frame, which give the same bits on every platform, so all are compared exactly.
@@ -506,13 +507,98 @@ class PolygonTest {
         checkCase("ctor_unc_circle_clockwise", unc(cw, false) + points(cw));
     }
 
+    /**
+     * A vertex that is not a number is bad, as in the Rust port, which takes a NaN to be bad on
+     * any input; C refuses only {@code AST__BAD} ({@code docs/rust-c-differences.md}, "Bad and
+     * non-finite vertices of a Polygon").
+     */
     @Test
-    void nonFiniteVertexIsBad() {
+    void nanVertexIsBad() {
         AstException e = assertThrows(AstException.class, () -> poly(0.0, 0.0, Double.NaN, 0.0, 0.0, 3.0));
         assertEquals(AstException.AST__BADIN, e.getStatus());
         assertEquals(
                 "astInitPolygon(Polygon): One or more bad axis values supplied for the vertex number 2.",
                 e.getMsgText());
+    }
+
+    // ---- Vertices at infinity, against probes/region_polygon_infinite_probe.c ----
+
+    /** The cases of {@code probes/region_polygon_infinite_probe.c}. */
+    private static final Map<String, String> INFINITE = ProbeOutput.load("region_polygon_infinite_probe");
+
+    private static final double INF = Double.POSITIVE_INFINITY;
+
+    /** The points each case tests, as x, y pairs. */
+    private static final double[] INF_TEST = {
+        1.0, 2.0, 50.0, 50.0, 0.0, 0.0, -1.0, -1.0, 0.1, 0.1, 0.5, 0.25, 0.0, 0.5, 3.0, 0.5, 0.5, 3.0, 1.0e300, 0.5
+    };
+
+    /**
+     * Every case of the probe for the Polygon of vertices {@code xy}: its points, Bounded, bounds,
+     * membership, uncertainty, boundary mesh and grid; negated and open; masks; its overlap with
+     * itself; simplified; and its dump, and the error reading it back, since C writes an infinite
+     * value as {@code inf}, which its reader refuses.
+     *
+     * <p>Its overlap with another Region is C's ({@code astOverlap( polygon, other )}, the first
+     * value of the probe's {@code _overlap_*} cases), but the overlap of the other Region with it,
+     * and its mapping by a ZoomMap, fail with {@code AST__NODEF}, where C goes on with the
+     * infinities and the NaNs they make (the second value, and the {@code _mapped_zoom} case): the
+     * Mappings of this library, like the Rust port's, take a value that is not finite to be bad,
+     * so a vertex at infinity, or the Polygon's default uncertainty, whose centre is then not a
+     * number, maps to a bad value ({@code docs/rust-c-differences.md}, "Bad and non-finite
+     * vertices of a Polygon").
+     */
+    private static void checkInfinite(String name, double... xy) {
+        Polygon p = poly(xy);
+        check(INFINITE, name, points(p) + bounded(p) + bounds(p) + tran(p, INF_TEST) + unc(p, true) + mesh(p));
+        check(INFINITE, name + "_grid", error(p::regGrid));
+        Region q = (Region) p.copy();
+        q.negate();
+        check(INFINITE, name + "_negated", tran(q, INF_TEST) + bounded(q));
+        Region open = (Region) p.copy();
+        open.setClosed(false);
+        check(INFINITE, name + "_open", tran(open, INF_TEST));
+        check(INFINITE, name + "_mask", mask(p, true) + mask(p, false));
+        check(INFINITE, name + "_overlap_self", overlap(p, p));
+        Region v = (Region) p.simplify();
+        check(INFINITE, name + "_simplify", "class " + v.astClass() + "\n" + points(v));
+        String dump = ChannelText.dump(p);
+        check(INFINITE, name + "_dump", dump);
+        check(INFINITE, name + "_reload", error(() -> ChannelText.read(dump)));
+        String[] cases = {"_overlap_box", "_overlap_far_box", "_overlap_circle"};
+        Region[] others = {box2(0.0, 0.0, 1.0, 1.0), box2(10.0, 10.0, 11.0, 11.0), circle2(0.2, 0.2, 0.1)};
+        for (int i = 0; i < cases.length; i++) {
+            Region other = others[i];
+            String line = INFINITE.get(name + cases[i]);
+            String want = line.substring("overlap ".length(), line.indexOf(' ', "overlap ".length()));
+            assertEquals(want, Integer.toString(p.overlap(other)), name + cases[i]);
+            AstException e = assertThrows(AstException.class, () -> other.overlap(p), name + cases[i]);
+            assertEquals(AstException.AST__NODEF, e.getStatus(), name + cases[i]);
+        }
+        AstException e =
+                assertThrows(AstException.class, () -> p.mapRegionInto(new ZoomMap(2, 2.0), new Frame(2)), name);
+        assertEquals(
+                "astMapRegion(Polygon): The region which results from using the supplied ZoomMap to transform the"
+                        + " supplied Polygon is undefined.",
+                e.getMsgText(),
+                name);
+    }
+
+    /**
+     * A vertex at infinity is a vertex, as in C and the Rust port, and the Polygon is taken with
+     * its infinite values as numbers, as C takes them. The first is the Rust port's {@code
+     * infinite_vertex} (its {@code polygons} hardening case), which C makes bounded, from (0, 0) to
+     * (inf, 1), and which leaves out (0.1, 0.1), though it is inside the triangle.
+     */
+    @Test
+    void infiniteVertexMatchesC() {
+        checkInfinite("right", 0.0, 0.0, INF, 0.0, 0.0, 1.0);
+        checkInfinite("left", 0.0, 0.0, 0.0, 1.0, -INF, 0.0);
+        checkInfinite("up", 0.0, 0.0, 1.0, 0.0, 0.0, INF);
+        checkInfinite("diag", 0.0, 0.0, INF, INF, 0.0, 1.0);
+        checkInfinite("corner", -INF, -INF, 1.0, 0.0, 0.0, 1.0);
+        checkInfinite("all", INF, 0.0, 0.0, INF, -INF, -INF);
+        checkInfinite("square", 0.0, 0.0, 1.0, 0.0, INF, 1.0, 0.0, 1.0);
     }
 
     @Test

@@ -11,6 +11,8 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `pointlist_mapped_grid` | none | The grid of a Region with more base Frame axes than current Frame axes fails |
 | `pointlist_subset_overlap` | none | The overlap of a PointList and a PointList holding some of its points fails |
 | `polygon_far_vertices` | none | A Polygon with vertices near 1e308 contains positions outside it |
+| `polygon_infinite_vertex` | none | The boundary mesh of a Polygon with a vertex at infinity converts NaN to `int` |
+| `polygon_infinite_vertex` | `dump` | A Channel writes an infinite value that it refuses to read |
 | `polygon_box_overlap` | none, or `circle` | The overlap of a Region with no boundary mesh and a Region about the origin recurses without end |
 | `pointlist_grid_growth` | none, or a MeshSize such as `2500` | The grid of a PointList grows to about the cube of its MeshSize |
 | `selectormap_merge` | none | Two equal 1-D SelectorMaps in series simplify to a UnitMap |

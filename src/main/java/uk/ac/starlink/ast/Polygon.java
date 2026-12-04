@@ -46,14 +46,14 @@ public class Polygon extends Region {
      * @param frame the two-dimensional Frame the Polygon is defined in; a copy is held. For a
      *     FrameSet or a Region, its current Frame
      * @param npnt the number of vertices; one or two are accepted
-     * @param xcoords the value on the first axis of each vertex, in order. A value that is not
-     *     finite is bad
+     * @param xcoords the value on the first axis of each vertex, in order. A value that is not a
+     *     number is bad; an infinite value is a vertex at infinity
      * @param ycoords the value on the second axis of each vertex
      * @param unc the uncertainty of positions on the boundary, such as a Box, Circle or Ellipse; a
      *     copy is held, centred on the first vertex as given. Null for the default, a Box one
      *     millionth of the size of the Polygon
      * @throws AstException with status {@code AST__BADIN} if {@code frame} does not have two axes
-     *     or a vertex has a bad value, {@code AST__NPTIN} if {@code npnt} is less than one, {@code
+     *     or a vertex has a bad value or one that is not a number, {@code AST__NPTIN} if {@code npnt} is less than one, {@code
      *     AST__DIMIN} if an array has fewer than {@code npnt} values, or the error of {@link
      *     #setUnc} for the uncertainty
      * @throws NullPointerException if {@code frame}, {@code xcoords} or {@code ycoords} is null
@@ -69,7 +69,10 @@ public class Polygon extends Region {
     /**
      * The defining points of a Polygon, its vertices, checked as C's {@code astInitPolygon} checks
      * them: the Frame's number of axes, then the number of vertices (C's {@code astPointSet}), then
-     * each first-axis value before any second-axis value.
+     * each first-axis value before any second-axis value. C refuses a value equal to {@code
+     * AST__BAD}; a value that is not a number is refused too, as the Rust port refuses it, taking
+     * a NaN to be bad on any input. An infinite value is accepted, as C and the Rust port accept
+     * it, and the Polygon's geometry takes it as a number, as C's does.
      */
     private static double[][] vertices(Frame frame, int npnt, double[] xcoords, double[] ycoords) {
         Objects.requireNonNull(frame, "frame");
@@ -94,7 +97,7 @@ public class Polygon extends Region {
         for (int i = 0; i < 2; i++) {
             for (int j = 0; j < npnt; j++) {
                 double v = given[i][j];
-                if (isBad(v)) {
+                if (v == AST__BAD || Double.isNaN(v)) {
                     throw Ast.err(
                             AstException.AST__BADIN,
                             "astInitPolygon(Polygon): One or more bad axis values supplied for the vertex number "

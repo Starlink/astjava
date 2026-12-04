@@ -1282,7 +1282,7 @@ public abstract class Region extends Frame {
                 lbnd[i] = 0.0;
             }
         }
-        return new Box(bfrm, 1, lbnd, ubnd, null);
+        return Box.internal(bfrm, 1, lbnd, ubnd, null);
     }
 
     /** Whether an uncertainty has been set (C's {@code astTestUnc}). */
@@ -1450,7 +1450,7 @@ public abstract class Region extends Frame {
         double[] lbnd = new double[naxb];
         double[] ubnd = new double[naxb];
         regBaseBox(lbnd, ubnd);
-        Box box = new Box(frameset.getFrame(FrameSet.AST__BASE), 1, lbnd, ubnd, null);
+        Box box = Box.internal(frameset.getFrame(FrameSet.AST__BASE), 1, lbnd, ubnd, null);
         int ipr = 0;
         int np = meshsize;
         int ntry = 0;

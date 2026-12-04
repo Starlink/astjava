@@ -282,7 +282,7 @@ final class RegionOverlap {
                     "astBndBaseMesh(" + cls + "): The part of the boundary of the " + cls + " that is within a box"
                             + " cannot be found, since the " + cls + " has no boundary mesh of its own.");
         }
-        Box box = new Box(reg, 1, lbnd, ubnd, null);
+        Box box = Box.internal(reg, 1, lbnd, ubnd, null);
         if (reg.overlapForBndBaseMesh(box) > Region.OVERLAP_OUTSIDE) {
             return new CmpRegion(reg, box, CmpRegion.AST__AND).regBaseMesh();
         }

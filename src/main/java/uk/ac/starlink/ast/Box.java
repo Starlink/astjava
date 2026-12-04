@@ -52,14 +52,33 @@ public class Box extends Region {
      *     #setUnc} for the uncertainty
      */
     public Box(Frame frame, int form, double[] point1, double[] point2, Region unc) {
-        super(frame, boxPoints(frame, form, point1, point2), unc);
+        this(frame, form, point1, point2, unc, true);
+    }
+
+    /**
+     * Creates a Box, refusing a coordinate that is not finite if {@code finiteOnly}, and otherwise
+     * only one equal to {@code AST__BAD}, as C's {@code astInitBox} does.
+     */
+    private Box(Frame frame, int form, double[] point1, double[] point2, Region unc, boolean finiteOnly) {
+        super(frame, boxPoints(frame, form, point1, point2, finiteOnly), unc);
+    }
+
+    /**
+     * A Box the library makes for its own use, as C's {@code astBox} makes one: only a coordinate
+     * equal to {@code AST__BAD} is refused (C's {@code astInitBox}), so that a Box over bounds that
+     * are infinite or not a number, such as those of a Polygon with a vertex at infinity, is made
+     * as C makes it. The public constructor also refuses a coordinate that is not finite, by the
+     * library's rule for the coordinates a caller gives.
+     */
+    static Box internal(Frame frame, int form, double[] point1, double[] point2, Region unc) {
+        return new Box(frame, form, point1, point2, unc, false);
     }
 
     /**
      * The defining points of a Box, as C's {@code astInitBox} makes them: the centre, then the
      * corner, the centre being the mean of the two points given when they are corners.
      */
-    private static double[][] boxPoints(Frame frame, int form, double[] point1, double[] point2) {
+    private static double[][] boxPoints(Frame frame, int form, double[] point1, double[] point2, boolean finiteOnly) {
         Objects.requireNonNull(frame, "frame");
         Objects.requireNonNull(point1, "point1");
         Objects.requireNonNull(point2, "point2");
@@ -73,12 +92,12 @@ public class Box extends Region {
         checkLength("point2", point2, nc);
         double[][] pts = new double[nc][2];
         for (int i = 0; i < nc; i++) {
-            if (isBad(point1[i])) {
+            if (finiteOnly ? isBad(point1[i]) : isCBad(point1[i])) {
                 throw Ast.err(
                         AstException.AST__BADIN,
                         "astInitBox(Box): The value of axis " + (i + 1) + " is undefined at point 1 of the box.");
             }
-            if (isBad(point2[i])) {
+            if (finiteOnly ? isBad(point2[i]) : isCBad(point2[i])) {
                 throw Ast.err(
                         AstException.AST__BADIN,
                         "astInitBox(Box): The value of axis " + (i + 1) + " is undefined at point 2 of the box.");
@@ -653,8 +672,8 @@ public class Box extends Region {
             }
             small[i] += centre[i];
         }
-        Box largeBox = new Box(frm, 0, centre, large, null);
-        Box smallBox = new Box(frm, 0, centre, small, null);
+        Box largeBox = internal(frm, 0, centre, large, null);
+        Box smallBox = internal(frm, 0, centre, small, null);
         smallBox.negate();
         int np = pset[0].length;
         double[][] ps1 = largeBox.transform(pset, np, true);
@@ -715,7 +734,7 @@ public class Box extends Region {
             cen[i] = pts[axes[i]][0];
             cor[i] = pts[axes[i]][1];
         }
-        return new Box(frm, 0, cen, cor, u);
+        return internal(frm, 0, cen, cor, u);
     }
     // ------------------------------------------------------------------
     // Simplification
@@ -807,7 +826,7 @@ public class Box extends Region {
                 } else if (isInterval) {
                     nw = new Interval(frm, lbnd, ubnd, unc);
                 } else {
-                    nw = new Box(frm, 1, lbnd, ubnd, unc);
+                    nw = internal(frm, 1, lbnd, ubnd, unc);
                 }
                 if (neg) {
                     nw.negate();
@@ -1019,7 +1038,7 @@ public class Box extends Region {
             blbnd[ic] = nLow > 0 ? sumLow / nLow : lb;
             bubnd[ic] = nUp > 0 ? sumUp / nUp : ub;
         }
-        return new Box(unc, 1, blbnd, bubnd, unc);
+        return internal(unc, 1, blbnd, bubnd, unc);
     }
 
     /** C's {@code MapMerge} (box.c): {@link RegionMerge#mapMerge} with {@link RegionMerge#mergeBox}. */
