@@ -1,0 +1,14 @@
+# Pending work: colours by name or RGB
+
+Status: open, for the Rust and Java ports together.
+
+AST gives a Plot element's colour as an integer (`Colour(grid)=3`), which each graphics backend interprets: PGPLOT and PLplot as an index into their colour tables, C's logging backend as an index into a 16-colour table, jniast's `DefaultGrf` as a packed RGB value.
+Phase 11 of the Java port settles one rule for its backends: 0 to 15 is an index into C's table and any other value is a packed RGB colour (`docs/superpowers/specs/2026-12-04-pure-java-ast-phase11-plot-design.md`, "Colour values").
+
+Modern plotting systems let a colour be given as `#rrggbb` or by name, and AST would be easier to use if it did too, for example `Colour(grid)=#ffbbcc` or `Colour(grid)=salmon`.
+To take up:
+
+- Whether both ports can accept such a setting, how it is stored (the attribute is an integer in C, in Native dumps and in FITS-AST headers), and what `getC` gives back.
+- How a backend that only knows colour indices draws an RGB colour.
+- Whether the Rust port takes up the same integer rule as the Java port meanwhile.
+- Whether to propose it to C upstream; until then it is API that C does not have, so each port needs a discussion issue before adding it.
