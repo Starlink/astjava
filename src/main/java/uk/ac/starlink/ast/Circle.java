@@ -47,12 +47,31 @@ public class Circle extends Region {
      *     coordinate is bad, {@code AST__DIMIN} if an array has fewer values than needed, or the
      *     error of {@link #setUnc} for the uncertainty
      */
+    public Circle(Frame frame, int form, double[] centre, double[] point, Region unc) {
+        this(frame, form, centre, point, unc, true);
+    }
+
+    /**
+     * Creates a Circle, refusing a coordinate that is {@code AST__BAD}, as C's {@code
+     * astInitCircle} does, and also one that is not a number if {@code nanBad}.
+     */
     // C's astInitCircle works out the kept values once the Region is made; cache() reads only the
     // Region's own FrameSet and points.
     @SuppressWarnings({"this-escape", "PMD.ConstructorCallsOverridableMethod"})
-    public Circle(Frame frame, int form, double[] centre, double[] point, Region unc) {
-        super(frame, circlePoints(frame, form, centre, point), unc);
+    private Circle(Frame frame, int form, double[] centre, double[] point, Region unc, boolean nanBad) {
+        super(frame, circlePoints(frame, form, centre, point, nanBad), unc);
         cache();
+    }
+
+    /**
+     * A Circle the library makes for its own use, as C's {@code astCircle} makes one: only a
+     * coordinate equal to {@code AST__BAD} is refused (C's {@code astInitCircle}), so that a Circle
+     * worked out from values at infinity, whose centre or radius may then not be a number, is made
+     * as C makes it. The public constructors also refuse a coordinate that is not a number, as the
+     * Rust port does.
+     */
+    static Circle internal(Frame frame, int form, double[] centre, double[] point, Region unc) {
+        return new Circle(frame, form, centre, point, unc, false);
     }
 
     /**
@@ -85,7 +104,7 @@ public class Circle extends Region {
      * The defining points of a Circle, as C's {@code astInitCircle} makes them: the centre, then a
      * point on the circumference, found from a radius where the circle crosses the first axis.
      */
-    private static double[][] circlePoints(Frame frame, int form, double[] centre, double[] point) {
+    private static double[][] circlePoints(Frame frame, int form, double[] centre, double[] point, boolean nanBad) {
         Objects.requireNonNull(frame, "frame");
         Objects.requireNonNull(centre, "centre");
         Objects.requireNonNull(point, "point");
@@ -103,16 +122,20 @@ public class Circle extends Region {
         }
         checkLength("centre", centre, nc);
         checkLength("point", point, form == 1 ? 1 : nc);
+        if (nanBad) {
+            checkNotNaN(centre, nc, "at the circle centre");
+            checkNotNaN(point, form == 1 ? 1 : nc, "on the circumference of the circle");
+        }
         double[] cen = Arrays.copyOf(centre, nc);
         double[] circum = form == 1 ? circumPoint(frame, nc, cen, point[0]) : Arrays.copyOf(point, nc);
         double[][] pts = new double[nc][2];
         for (int i = 0; i < nc; i++) {
-            if (isBad(cen[i])) {
+            if (isCBad(cen[i])) {
                 throw Ast.err(
                         AstException.AST__BADIN,
                         "astInitCircle(Circle): The value of axis " + (i + 1) + " is undefined at the circle centre.");
             }
-            if (isBad(circum[i])) {
+            if (isCBad(circum[i])) {
                 throw Ast.err(
                         AstException.AST__BADIN,
                         "astInitCircle(Circle): The value of axis " + (i + 1)
@@ -122,6 +145,22 @@ public class Circle extends Region {
             pts[i][1] = circum[i];
         }
         return pts;
+    }
+
+    /**
+     * An {@code AST__BADIN} error, with C's message for a bad value, if one of the first {@code n}
+     * values given is not a number: the Rust port takes a NaN given to be bad. A value worked out
+     * from those given, such as the point on the circumference found from an infinite radius, is
+     * not checked, as C does not check it.
+     */
+    private static void checkNotNaN(double[] values, int n, String where) {
+        for (int i = 0; i < n; i++) {
+            if (Double.isNaN(values[i])) {
+                throw Ast.err(
+                        AstException.AST__BADIN,
+                        "astInitCircle(Circle): The value of axis " + (i + 1) + " is undefined " + where + ".");
+            }
+        }
     }
 
     /** An {@code AST__DIMIN} error if {@code values} has fewer than {@code n} elements. */
@@ -514,8 +553,8 @@ public class Circle extends Region {
         }
         cache();
         double drad = 0.5 * (l1 + l2);
-        Circle largeCircle = new Circle(frm, 1, centre, new double[] {radius + 0.5 * drad}, null);
-        Circle smallCircle = new Circle(frm, 1, centre, new double[] {radius - 0.5 * drad}, null);
+        Circle largeCircle = internal(frm, 1, centre, new double[] {radius + 0.5 * drad}, null);
+        Circle smallCircle = internal(frm, 1, centre, new double[] {radius - 0.5 * drad}, null);
         smallCircle.negate();
         int np = pset[0].length;
         double[][] ps1 = largeCircle.transform(pset, np, true);
@@ -591,7 +630,7 @@ public class Circle extends Region {
         }
         if (n > 0) {
             double rad = Math.sqrt(nc * s2r / n);
-            return new Circle(unc, 1, cen, new double[] {rad}, unc);
+            return internal(unc, 1, cen, new double[] {rad}, unc);
         }
         return null;
     }

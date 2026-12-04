@@ -44,6 +44,9 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A QV card with a string value crashes `SpecTrans`](#a-qv-card-with-a-string-value-crashes-spectrans)
 - [A FrameSet whose nodes form a long chain overflows the stack](#a-frameset-whose-nodes-form-a-long-chain-overflows-the-stack)
 - [A dump of a few kilobytes of large LutMaps needs gigabytes of memory](#a-dump-of-a-few-kilobytes-of-large-lutmaps-needs-gigabytes-of-memory)
+- [An Ellipse whose primary axis has a length that is not a number reads uninitialised values](#an-ellipse-whose-primary-axis-has-a-length-that-is-not-a-number-reads-uninitialised-values)
+- [A Region with a coordinate at infinity reaches `AST__INTER`](#a-region-with-a-coordinate-at-infinity-reaches-ast__inter)
+- [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
 ## Open
@@ -409,6 +412,41 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
   No input is in `fuzz/open/` of `src/test/resources`: reading one is enough to exhaust the 2 GB heap the tests run in, so `OpenFindingsTest`, which reads each input as far as its slow part, could not hold it; the reproducer keeps the record.
 - Rust: the same (`LutMap` `from_node` allocates `vec![BAD_VALUE; nlut]`), with the same per-Object bound: its fuzz target, built for release, takes 20.1 s and its largest resident set is 10248 MB; its quirks entry "The port refuses any count in a dump that needs more than 9999999 values" records the bound on each count, not the total.
 - Reproducer: `lutmap_tree` (five levels), against the build with the default flags: `read a CmpMap of 32 LutMaps from 4544 bytes in 20.320 s, status 0` and `maximum resident set size 2564 MB`; `lutmap_tree 2` reads 4 LutMaps from 512 bytes in 2.5 s with 324 MB.
+
+### An Ellipse whose primary axis has a length that is not a number reads uninitialised values
+
+- C location: `ellipse.c` `CalcPars` (728 at `51123135`, the newest upstream commit checked), which sets the secondary half-length `b` and the angle only when the primary half-length `a`, the distance from the centre to the end of the primary axis, is greater than zero; `Cache` (610), whose `b` and `angle` are uninitialised locals, then checks `a <= 0.0 || a == AST__BAD || b <= 0.0 || b == AST__BAD` (683) and keeps all three.
+- What happens: `astInitEllipse` refuses only `AST__BAD`, so an Ellipse centred at infinity, or with an axis of infinite length, is made; the distance to the end of its primary axis is then `inf - inf`, a NaN, which is not greater than zero, so `b` and `angle` are never set, and the check, which a NaN `a` passes, reads `b` uninitialised.
+- Consequence: undefined behaviour, which depends on the value read: every use of `b` and `angle` is combined with the NaN `a`, so when the value read is positive the bounds, mesh and membership come out the same whatever it is, as in the reproducer, but when it is zero or negative the Ellipse is refused with `AST__BADIN` "The supplied points do not determine an ellipse"; the sanitiser build does that for the mesh and membership of Ellipses with an infinite axis or centre in the review's sweep.
+- Java: `Ellipse.calcPars` gives NaN for `b` and the angle when `a` is not a number, which gives what C gives when the value read is positive (`RegionInfiniteTest`, cases `ellipse_axis` and `ellipse_centre`); `docs/rust-c-differences.md`, "Bad and non-finite coordinates of a Circle or an Ellipse".
+- Rust: its Ellipse refuses an infinite value when it is made, and a half-axis that is not finite in `cache`, so it does not reach this.
+- Reproducer: `ellipse_nan_axis` (the Ellipse centred on (inf, 0) with half-axes 1 and 0.5): `bounds inf 1.7976931348623157e+308 inf -1.7976931348623157e+308 status 0` and `inside 0 status 0` on all four builds, for its two calls; neither sanitiser reports the read, which MemorySanitizer, not available on macOS, would.
+
+### A Region with a coordinate at infinity reaches `AST__INTER`
+
+- C location: `box.c` `RegBaseMesh` (2256 at `51123135`, the newest upstream commit checked), which shares MeshSize among the edges in proportion to their lengths only when the total length is greater than zero (2504) and otherwise reports `AST__INTER` "Distance around box perimeter is zero (internal AST programming error)" (2521); `region.c` `Overlap` (7081), whose `OverlapX` (7165) reports `AST__INTER` "The current implementation of astOverlap cannot determine the overlap between the supplied Regions" when `astBndBaseMesh` finds no mesh (7529), and "Neither of the two supplied Regions ... has a finite boundary" when neither Region gives a usable mesh (7348).
+- What happens: `astInitBox`, `astInitCircle` and `astInitEllipse` refuse only `AST__BAD`, so a Region with an infinite coordinate is made; the length round a Box with an infinite side is infinite or NaN, not greater than zero, so its mesh is reported as an internal error, and so is every overlap, mask or CmpRegion that needs it; and overlaps of such Regions with each other or with finite ones that `OverlapX` cannot settle end at its two `AST__INTER`s.
+- Consequence: public input reaches the status AST keeps for its own programming errors, with a message that blames AST (and that calls an infinite length zero); in the review's sweep of 336 calls on twelve such Regions, C gives `AST__INTER` in 47.
+- Java: as C for these 47, except 6 where its Mappings make the infinite values bad first and it gives `AST__NODEF`; it reaches `AST__INTER` in 46 more calls where C answers or gives the other message (`docs/rust-c-differences.md`, "Regions with a coordinate at infinity").
+- Rust: refuses most such Circles and every such Ellipse; for the Boxes it gives C's `AST__INTER`s, and also the mesh error for the Box from (-inf, -inf) to (inf, inf), where C makes a mesh.
+- Reproducer: `infinite_region_inter`: with no argument the mesh of the Box from (0, 0) to (inf, 1), `mesh 0 points status 233933410` after the "perimeter is zero" report; `cannot`, its overlap with the Circle of infinite radius about (0, 0), `overlap 0 status 233933410` after "cannot determine the overlap"; `neither`, its overlap with the Box centred on (0, 0) with a corner at (inf, 1), `overlap 0 status 233933410` after "Neither of the two supplied Regions ... has a finite boundary"; the same against the default and sanitiser builds.
+
+## For discussion upstream, not a bug: Regions with infinite bounds
+
+This is a question for upstream, not a fault, and a list of the places where C and the Rust port do not yet agree on it, so that they can be made consistent there first.
+`astInitBox`, `astInitCircle`, `astInitEllipse` and `astInitPolygon` refuse only `AST__BAD`, so a Region can be made with an infinite coordinate, and the Java port, by its user's decision, now accepts one, as C does.
+What such a Region then gives is mostly a consequence of IEEE arithmetic rather than a designed behaviour: a Box from (0, 0) to (inf, 1) has its centre at infinity, NaN bounds on that axis, no boundary mesh (`AST__INTER`, the entry above) and a default uncertainty of NaN width; a Circle of infinite radius has a NaN point on its circumference; an Ellipse with an infinite axis reads uninitialised values (the entry above); a Polygon with a vertex at infinity leaves out positions inside it; overlaps between such Regions end at `AST__INTER`; and a dump of any of them holds `inf`, which the reader refuses (the entries above and `docs/rust-c-differences.md`).
+Upstream may wish to consider whether accepting infinite bounds is what users expect, and if so to give them defined behaviour.
+The Java port's user thinks accepting them is right, since the IVOA Simple Image Access protocol accepts infinite bounds: the SIA 2.0 Recommendation (2015-12-23), §2.1.1, gives `POS=RANGE 0 360.0 89.0 +Inf` (the north pole) and `POS=RANGE -Inf +Inf -Inf +Inf` (the whole sky), and §2.1 makes an unspecified bound of a range open-ended, written `-Inf` or `+Inf`.
+Those are ranges of longitude and latitude, which a client could clamp to the sphere, so SIA by itself does not require a Region with infinite coordinates; but a Box built from such a constraint as given would have infinite corners.
+If upstream agrees, the cases above suggest what would need defining: the centre and width of a Box with an infinite side, the mesh of a Region with an infinite edge, the circumference of a Circle of infinite radius, the axes of an Ellipse with an infinite axis, the overlap of two such Regions, and a dump format that can be read back.
+
+Where C and the Rust port (`reference/starlink-ast-rs` at `c767069a`) disagree now:
+
+- Rust's Ellipse refuses every value that is not finite (`ellipse.rs` 466, `is_bad`), and its `cache` every half-axis that is not finite (609), where C accepts infinities; this is a remaining instance of the `is_bad` checks the Rust port is replacing with C's tests (its `PLAN.md` 54; `b08409fa` changed the Ellipse's `reg_centre_set` and overlap box), not a recorded departure.
+- Rust's Circle refuses the NaN that an infinite centre or radius makes of its circumference point (`circle.rs` 279-282), so it refuses every Circle given by an infinite centre or radius, where C accepts them; this is recorded nowhere in Rust and goes against its own rule that NaN from arithmetic on infinities passes as in C.
+- Both refuse a NaN coordinate in Rust (its rule that a NaN input is bad, `c-library-quirks.md` 2720-2728), where C accepts it; the Java port follows Rust here.
+- Two Rust-port bugs found while comparing them (a copy of the Rust tree at `c767069a`): a `CmpRegion` AND of the Circle given by its centre (0, 0) and the circumference point (inf, 0) with a unit Box panics ("PointSet::from_rows requires at least one row"), and, for the Box from (0, 0) to (inf, 1) given a Circle uncertainty, its overlap with a unit Box overflows an 8 MB stack in a debug build (it finishes with `AST__INTER` given a 2 GB stack), where C gives 5.
 
 ## C quirks recorded with the differences from Rust
 

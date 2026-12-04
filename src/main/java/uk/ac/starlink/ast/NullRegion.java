@@ -150,7 +150,7 @@ public class NullRegion extends Region {
     Region getDefUnc() {
         Frame bfrm = baseFrame();
         double[] cen = new double[bfrm.getNaxes()];
-        return new Circle(bfrm, 1, cen, new double[] {0.0}, null);
+        return Circle.internal(bfrm, 1, cen, new double[] {0.0}, null);
     }
 
     /**

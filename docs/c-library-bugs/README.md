@@ -11,6 +11,8 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `pointlist_mapped_grid` | none | The grid of a Region with more base Frame axes than current Frame axes fails |
 | `pointlist_subset_overlap` | none | The overlap of a PointList and a PointList holding some of its points fails |
 | `polygon_far_vertices` | none | A Polygon with vertices near 1e308 contains positions outside it |
+| `ellipse_nan_axis` | none | An Ellipse whose primary axis has a length that is not a number reads uninitialised values |
+| `infinite_region_inter` | none, `cannot` or `neither` | A Region with a coordinate at infinity reaches `AST__INTER` |
 | `polygon_infinite_vertex` | none | The boundary mesh of a Polygon with a vertex at infinity converts NaN to `int` |
 | `polygon_infinite_vertex` | `dump` | A Channel writes an infinite value that it refuses to read |
 | `polygon_box_overlap` | none, or `circle` | The overlap of a Region with no boundary mesh and a Region about the origin recurses without end |

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static uk.ac.starlink.ast.RegionProbeText.bounds;
 import static uk.ac.starlink.ast.RegionProbeText.check;
+import static uk.ac.starlink.ast.RegionProbeText.checkText;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -24,9 +25,10 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * docs/rust-c-differences.md}, "Regions whose extent overflows"): mapping the default
  * uncertainty, whose centre is not a number, or a Box whose corners are infinite, gives {@code
  * AST__NODEF}, since Java's Mappings take a value that is not finite to be bad ("Infinite input
- * coordinates"); and an Ellipse whose axes overflow cannot be remade, since the Circles and
- * Ellipses the library makes refuse values that are not finite, as the public constructors do
- * ({@code AST__BADIN}). No case gives {@code AST__INTER} or another exception.
+ * coordinates"); and the bounds of the Ellipse mapped by a ZoomMap are bad where C's are NaN
+ * ({@link #JAVA_TEXT}). The Ellipse whose axes overflow is remade as C remakes it, by the Circles
+ * and Ellipses the library makes for itself ({@link Ellipse#internal}), which refuse only {@code
+ * AST__BAD}. No case gives {@code AST__INTER} or another exception.
  */
 class RegionOverflowTest {
 
@@ -53,15 +55,26 @@ class RegionOverflowTest {
         }) {
             DIFFERS.put(name, AstException.AST__NODEF);
         }
-        for (String name : new String[] {"ellipse_overlap_unit", "ellipse_unit_overlap", "ellipse_simplify"}) {
-            DIFFERS.put(name, AstException.AST__BADIN);
-        }
     }
 
-    /** C's text for the case, or, where Java differs, the status Java gives. */
+    /**
+     * The cases where Java gives a result other than C's, with Java's text: the bounds of the
+     * Ellipse mapped by a ZoomMap, whose base Frame corners the Mapping makes bad, are each {@code
+     * AST__BAD} where C's are NaN ("The bounds of a mapped Interval with no limit on an axis").
+     */
+    private static final Map<String, String> JAVA_TEXT = new HashMap<>();
+
+    static {
+        String bad = CFormat.format("%.17g", AstObject.AST__BAD);
+        JAVA_TEXT.put("ellipse_mapped", "class Ellipse\nbounds " + bad + " " + bad + " " + bad + " " + bad + "\n");
+    }
+
+    /** C's text for the case, or, where Java differs, the status or text Java gives. */
     private static void checkCase(String name, Supplier<String> text) {
         Integer status = DIFFERS.get(name);
-        if (status == null) {
+        if (JAVA_TEXT.containsKey(name)) {
+            checkText(JAVA_TEXT.get(name), text.get(), name);
+        } else if (status == null) {
             check(PROBE, name, text.get());
         } else {
             AstException e = assertThrows(AstException.class, text::get, name);
@@ -116,31 +129,18 @@ class RegionOverflowTest {
                 new Polygon(new Frame(2), 3, new double[] {-BIG, BIG, 0.0}, new double[] {-BIG, -BIG, BIG}, null));
     }
 
-    /**
-     * An Ellipse whose axes overflow: C's bounds, uncertainty and overlap with itself; its overlaps
-     * with another Region and its simplification remake it as a Circle or an Ellipse, which refuse
-     * values that are not finite; mapped by a ZoomMap its bounds are each the largest double where
-     * C's are NaN.
-     */
+    /** An Ellipse whose axes overflow, which the library remakes as C does ({@link Ellipse#internal}). */
     @Test
-    void ellipseMatchesCWhereItCan() {
-        Ellipse e = new Ellipse(
-                new Frame(2), 1, new double[] {0.0, 0.0}, new double[] {BIG, BIG / 2}, new double[] {0.3}, null);
-        String name = "ellipse";
-        checkCase(name + "_make", () -> bounds(e));
-        checkCase(name + "_overlap_self", () -> "overlap " + e.overlap(e) + "\n");
-        checkCase(name + "_overlap_unit", () -> "overlap " + e.overlap(unit(2)) + "\n");
-        checkCase(name + "_unit_overlap", () -> "overlap " + unit(2).overlap(e) + "\n");
-        checkCase(name + "_simplify", () -> classAndBounds((Region) e.simplify()));
-        checkCase(name + "_unc", () -> {
-            Region u = e.getUnc(true);
-            return "unc " + u.astClass() + " " + (u.getNegated() ? 1 : 0) + "\n" + bounds(u);
-        });
-        Region m = e.mapRegion(new ZoomMap(2, 2.0), new Frame(2));
-        assertEquals(
-                "class Ellipse\nbounds -1.7976931348623157e+308 -1.7976931348623157e+308 -1.7976931348623157e+308"
-                        + " -1.7976931348623157e+308\n",
-                classAndBounds(m));
+    void ellipseMatchesC() {
+        checkCases(
+                "ellipse",
+                new Ellipse(
+                        new Frame(2),
+                        1,
+                        new double[] {0.0, 0.0},
+                        new double[] {BIG, BIG / 2},
+                        new double[] {0.3},
+                        null));
     }
 
     @Test

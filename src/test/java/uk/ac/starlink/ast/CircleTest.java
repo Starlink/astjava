@@ -519,16 +519,22 @@ class CircleTest {
         checkCase("circle_unc_shape", error(() -> new Circle(new Frame(2), cen, 1.0, half)));
     }
 
+    /**
+     * A coordinate that is not a number is bad, as in the Rust port, which takes a NaN given to be
+     * bad; C refuses only {@code AST__BAD}. An infinite coordinate is a coordinate, as in C and the
+     * Rust port ({@code RegionInfiniteTest}).
+     */
     @Test
-    void nonFiniteCoordinatesAreBad() {
+    void nanCoordinatesAreBadAndInfiniteOnesAreNot() {
         assertEquals(
                 AstException.AST__BADIN,
                 assertThrows(AstException.class, () -> circle2(Double.NaN, 0.0, 1.0))
                         .getStatus());
         assertEquals(
                 AstException.AST__BADIN,
-                assertThrows(AstException.class, () -> circle2(0.0, 0.0, Double.POSITIVE_INFINITY))
+                assertThrows(AstException.class, () -> circle2(0.0, 0.0, Double.NaN))
                         .getStatus());
+        assertEquals(2, circle2(0.0, 0.0, Double.POSITIVE_INFINITY).getNaxes());
     }
 
     @Test

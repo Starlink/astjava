@@ -1395,8 +1395,10 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 - C: `astInitBox` rejects a coordinate equal to `AST__BAD` (`AST__BADIN`) and accepts NaN and the infinities.
 - Rust: rejects `AST__BAD` and NaN, and accepts the infinities.
-- Java: the public constructor rejects `AST__BAD`, NaN and the infinities with C's message, by the library's rule that a non-finite coordinate given by a caller is bad; the membership test treats them as bad too.
-  The Boxes the library makes for itself (`Box.internal`: a default uncertainty, a grid's or a mesh's Box, a Region mapped or simplified into a Box) reject only `AST__BAD`, as C's do, so a Box over infinite or NaN bounds can come from `getUnc`, `mapRegion` or `simplify` ("Regions whose extent overflows").
+  `check_box_points` (`box_region.rs` 83-90) refuses `v == BAD_VALUE || v.is_nan()`, under the port's rule that a NaN input is bad (its quirk "C treats a NaN input as a number, not as a bad value", `c-library-quirks.md` 2720-2728).
+- Java: as Rust: the public constructor rejects `AST__BAD` and NaN with C's message and accepts the infinities, by the user's decision (`RegionInfiniteTest`, against `probes/region_infinite_probe.c`); a position given to the Box with a value that is not finite is bad, as for every Region.
+  The Boxes the library makes for itself (`Box.internal`: a default uncertainty, a grid's or a mesh's Box, a Region mapped or simplified into a Box) reject only `AST__BAD`, as C's do, so a Box over NaN bounds can come from `getUnc`, `mapRegion` or `simplify` ("Regions whose extent overflows").
+  What a Box with an infinite coordinate then gives, against C, is in "Regions with a coordinate at infinity".
 
 ### Regions whose extent overflows
 
@@ -1404,10 +1406,11 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
   Its overlaps with a unit Box both ways, its overlap with itself, its mapping by a ZoomMap of 2 (bounds -inf, -inf, NaN, NaN) and its simplification go on with those values (`probes/region_overflow_probe.c`).
 - Rust (a scratch program at `c767069a`): its Box and Interval give C's overlaps with a unit Box both ways (3 and 2) and with themselves, its PointList C's (1 both ways), its Polygon `AST__INTER` ("cannot determine the overlap") both ways where C gives 1, and mapping any of them by a ZoomMap of 2 gives `AST__NODEF`, where C gives the Region; its Box refuses a NaN coordinate (`box_region.rs` 89), but the Boxes here have finite corners; its Ellipse reaching 1.7e308 is made, but every use of it fails with `AST__BADIN` "The supplied points do not determine an ellipse", as its `cache` refuses a half-axis that is not finite (`ellipse.rs` 609), where C and Java use it.
 - Java: the internal Boxes accept those values as C's do, so the bounds, default uncertainty, the Region's overlap with another Region and with itself, its mapping and its simplification are C's (`RegionOverflowTest`), where before the default uncertainty was refused with `AST__BADIN` and every use of it failed.
-  Three uses still differ, each with an `AstException`:
+  Three uses still differ:
   - the overlap of another Region with it (C gives 2 for the Box, Interval and mapped Box, 1 for the PointList and Polygon), the overlap of the Interval and of the Prism with themselves (C: 5), and the Prism's uncertainty, fail with `AST__NODEF`, since mapping the NaN-centred default uncertainty, even through a UnitMap, gives bad values ("Infinite input coordinates");
   - the mapped Box mapped again by a ZoomMap fails with `AST__NODEF`, where C gives a Box, since its corners are infinite;
-  - the Ellipse's overlaps with a unit Box and its simplification fail with `AST__BADIN`, as before, since they remake it as a Circle or an Ellipse, which the library makes with the public constructors' rule; mapped by a ZoomMap its bounds are each the largest double (lower -1.797e308 and upper -1.797e308 on both axes) where C's are NaN, a result not traced further.
+  - mapped by a ZoomMap, the Ellipse's bounds are each `AST__BAD` (-1.797e308, the most negative double) where C's are NaN: the mapped Ellipse keeps the empty base Frame box it found from its mesh of NaN points (`DBL_MAX` below, `-DBL_MAX` above), which C maps through the ZoomMap of 2 to infinities and then NaN bounds, and which Java's Mapping makes bad ("The bounds of a mapped Interval with no limit on an axis").
+  The Ellipse's overlaps and simplification, which remake it as a Circle or an Ellipse, are C's now that those the library makes for itself refuse only `AST__BAD` (they failed with `AST__BADIN` before).
   None gives `AST__INTER`, another exception or a hang.
 
 ### Negating a Region in place to test overlap or to mask
@@ -1552,9 +1555,29 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### Bad and non-finite coordinates of a Circle or an Ellipse
 
-- C: `astInitCircle` and `astInitEllipse` reject a coordinate equal to `AST__BAD` (`AST__BADIN`) and accept NaN.
-- Rust: rejects `AST__BAD` and NaN.
-- Java: rejects `AST__BAD`, NaN and the infinities with C's message, by the library's rule that a non-finite coordinate is bad, as for a Box.
+- C: `astInitCircle` and `astInitEllipse` reject a coordinate equal to `AST__BAD` (`AST__BADIN`) and accept NaN and the infinities; a point they work out from those given (the point on the circumference from a radius, the ends of the axes from their half-lengths and angle) is checked the same way, so a NaN worked out from an infinite value is accepted.
+- Rust: the Circle builder refuses `v == BAD_VALUE || v.is_nan()` on the centre and on the circumference point, after a radius has become that point (`circle.rs` 279-282); the offset from a centre at infinity, or by an infinite radius, is a NaN, so Rust refuses a Circle given by its centre and radius whenever either is infinite, and accepts an infinite value only when the circumference point is given (form 0) and is not a NaN.
+  The Ellipse refuses every value that is not finite (`is_bad`, `ellipse.rs` 466, from `cbf57267`, which presents it as C's check), infinities included; its `cache` refuses half-axes that are not finite (609), and its `calc_pars` makes the secondary half-length and angle `BAD_VALUE` when the primary is not positive.
+  The NaN refusal rests on the port's rule that a NaN input is bad (`c-library-quirks.md` 2720-2728); refusing the NaN an infinite value produces is recorded nowhere in Rust (no test, no quirk) and goes against its own rule that NaN from arithmetic on infinities passes as in C (`PLAN.md` 54); and the Ellipse's refusal of infinities is a remaining instance of the `is_bad` checks Rust is replacing with C's (`b08409fa` changed the Ellipse's `reg_centre_set` and overlap box from `is_bad` to C's test), not a departure.
+- Java: by the user's decision, a value given that is `AST__BAD` or NaN is refused with C's message, as Rust refuses a NaN input, and an infinite value is accepted, as C accepts it, for the Ellipse too; a point worked out from the values given is checked for `AST__BAD` alone, as C checks it, so an infinite radius or half-axis is accepted (`CircleTest.nanCoordinatesAreBadAndInfiniteOnesAreNot`, `RegionInfiniteTest`, against `probes/region_infinite_probe.c`).
+  The Circles and Ellipses the library makes for itself (`Circle.internal`, `Ellipse.internal`: the larger and smaller ones of `RegPins`, the fitted ones of simplification, a NullRegion's) refuse only `AST__BAD`, as C's do.
+  So Java departs from Rust for a Circle given by an infinite centre or radius, and for every Ellipse with an infinite value, which Rust refuses, as well as for NaN in C's direction.
+  Java checks a NaN in the values given, Rust in the points it works out, so their messages for a NaN in an Ellipse given by half-axes and angle differ: a NaN secondary half-axis is "axis 2 ... at point 1" in Java and "axis 1 ... at point 2" in Rust, and a NaN angle "point 2" in Java and "point 1" in Rust; C accepts both.
+  When the length of an Ellipse's primary axis is not a number, C's `CalcPars` leaves the secondary half-length and the angle unset and `Cache` reads them uninitialised (a C bug, `docs/c-library-bugs.md`); Java makes them NaN, which gives what C gives when the value read is positive, since each use combines them with the NaN primary half-length (C refuses the Ellipse when the value read is zero or negative, as its sanitiser build does).
+  What such a Circle or Ellipse then gives, against C, is in "Regions with a coordinate at infinity".
+
+### Regions with a coordinate at infinity
+
+- C: a Box, Circle, Ellipse or Polygon with an infinite coordinate is made and used with IEEE arithmetic on its infinities and NaNs; C itself gives `AST__INTER` for some uses (box.c `RegBaseMesh`, "Distance around box perimeter is zero (internal AST programming error)", for a Box with an infinite side; region.c `Overlap` 7529, "cannot determine the overlap", when `astBndBaseMesh` finds no mesh; region.c `OverlapX` 7348, "Neither of the two supplied Regions ... has a finite boundary"), recorded as C bugs in `docs/c-library-bugs.md`.
+- Rust: refuses most of these Regions (above); where it makes both Regions it parts from C as Java does, and two of its own bugs show (`docs/c-library-bugs.md`, the discussion note).
+- Java: each Region's points, Bounded, bounds, membership, uncertainty, boundary mesh, grid, masks without a Mapping, overlaps with finite Regions, simplification, dump and read-back error are C's, including C's own `AST__INTER`s for them (`RegionInfiniteTest`, `PolygonTest.infiniteVertexMatchesC`, against `probes/region_infinite_probe.c` and `probes/region_polygon_infinite_probe.c`).
+  Everything else that differs follows from "Infinite input coordinates", which makes a value that is not finite bad in every Mapping:
+  - `getRegionPoints` gives a NaN defining point (the circumference point of an infinite radius) as `AST__BAD`;
+  - mapping the Region by a Mapping other than a UnitMap, masking through a Mapping, and making a Prism of it (whose bounds map each component through a UnitMap) give `AST__NODEF`, where C answers (a mask of 0 or 30 pixels, the Prism's bounds), and so does another Region's overlap with a Region whose default uncertainty is centred on a NaN;
+  - the overlap of two such Regions ends at region.c's "Neither ... has a finite boundary" (`AST__INTER`), since each mesh, carried into the other's Frame, is all bad, where C, whose Mappings pass infinities, answers 1 or reaches its "cannot determine the overlap" (`AST__INTER`) by another path.
+  In a sweep of 28 calls on each of twelve such Regions and its overlaps with each (336 calls; the review's `Sweep.java` against `csweep/sweep.c` at `51123135`), C gives `AST__INTER` in 47 and Java in 93: 9 are C's status and message, 32 C's status with region.c's other message, and 52 are overlaps between two such Regions that C answers with 1; Java gives `AST__NODEF` in 6 calls where C gives `AST__INTER` (a mask through a ZoomMap of the Box with an infinite side, and that Box's overlaps with the Circle given by a circumference point at infinity), and in the masks and Prisms where C answers.
+  `RegionInfiniteTest.pairsMasksAndPrismsMatchCOrTheInfiniteInputRule` pins a case of each.
+  So, once these Regions are accepted, public input reaches `AST__INTER` in calls where C answers; changing that would mean changing the rule for every Mapping.
 
 ### Bad and non-finite vertices of a Polygon
 

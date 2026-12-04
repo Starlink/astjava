@@ -45,6 +45,14 @@ final class RegionProbeText {
     }
 
     /**
+     * Checks that {@code actual} is {@code want}, a text made from C's probe output or a text Java
+     * is pinned to give, whatever the sign of a NaN in either ({@link #unsignedNan}).
+     */
+    static void checkText(String want, String actual, String name) {
+        assertEquals(unsignedNan(want), unsignedNan(actual), name);
+    }
+
+    /**
      * Checks a case of {@code probe} as {@link #check(Map, String, String)} does, except that a
      * word of each line (separated by a space or a tab) that reads as a number in both texts need
      * only be within {@code tol} of C's.
@@ -102,13 +110,17 @@ final class RegionProbeText {
         }
     }
 
-    /** C's text for a case, less the lines naming the probe's source line. */
+    /**
+     * C's text for a case, less the lines naming the probe's source line: the first line of an
+     * error report ({@code !! AST: Error in routine ...}), or the same line within one when a call
+     * reports a second error ({@code !  AST: Error in routine ...}).
+     */
     private static String want(Map<String, String> probe, String name) {
         String want = probe.get(name);
         assertNotNull(want, "no probe case " + name);
         StringBuilder sb = new StringBuilder();
         for (String line : want.split("\n", -1)) {
-            if (!line.isEmpty() && !line.startsWith("!! ")) {
+            if (!line.isEmpty() && !line.startsWith("!! ") && !line.startsWith("!  AST: Error in routine ")) {
                 sb.append(line).append('\n');
             }
         }
