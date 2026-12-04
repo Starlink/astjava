@@ -21,6 +21,10 @@ class RegionProbeTextTest {
         RegionProbeText.check(probe("bounds 2 inf inf nan\n"), "c", "bounds 2 inf inf -nan\n");
         RegionProbeText.check(probe("-nan nan\n"), "c", "nan -nan\n");
         RegionProbeText.checkCloseText("bounds\t-nan 1\n", "bounds\tnan 1.0000001\n", 1.0e-6, "c");
+        RegionProbeText.check(
+                probe("!  astRead(Channel): Illegal double precision floating point value \"nan\" read for \"x3\".\n"),
+                "c",
+                "!  astRead(Channel): Illegal double precision floating point value \"-nan\" read for \"x3\".\n");
     }
 
     /** Everything else is compared as it is. */
@@ -30,6 +34,7 @@ class RegionProbeTextTest {
         assertThrows(AssertionFailedError.class, () -> RegionProbeText.check(probe("a inf\n"), "c", "a -inf\n"));
         assertThrows(AssertionFailedError.class, () -> RegionProbeText.check(probe("a nan\n"), "c", "a -nanx\n"));
         assertThrows(AssertionFailedError.class, () -> RegionProbeText.check(probe("a-nan\n"), "c", "anan\n"));
+        assertThrows(AssertionFailedError.class, () -> RegionProbeText.check(probe("\"a-nan\"\n"), "c", "\"anan\"\n"));
         assertThrows(AssertionFailedError.class, () -> RegionProbeText.checkCloseText("a -nan\n", "a 0\n", 1.0, "c"));
     }
 }

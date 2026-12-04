@@ -22,7 +22,7 @@ final class RegionProbeText {
     static final Map<String, String> PROBE = ProbeOutput.load("region_null_interval_pointlist_probe");
 
     /** A word {@code -nan}, with the space or tab before it, if any, as group 1. */
-    private static final Pattern SIGNED_NAN = Pattern.compile("(^|[ \t])-nan(?=[ \t]|$)", Pattern.MULTILINE);
+    private static final Pattern SIGNED_NAN = Pattern.compile("(^|[ \t\"])-nan(?=[ \t\"]|$)", Pattern.MULTILINE);
 
     private RegionProbeText() {}
 
@@ -87,8 +87,9 @@ final class RegionProbeText {
     }
 
     /**
-     * The text with each word {@code -nan} (between spaces, tabs and line ends) written {@code
-     * nan}, so that the sign of a NaN is not compared. IEEE 754 leaves the sign of the NaN an
+     * The text with each word {@code -nan} (between spaces, tabs, line ends and the double quotes
+     * an error message puts round a value it read) written {@code nan}, so that the sign of a NaN
+     * is not compared. IEEE 754 leaves the sign of the NaN an
      * invalid operation gives, such as infinity less infinity, to the platform: x86-64 sets it and
      * AArch64 clears it. C's {@code printf}, and {@link CFormat} as it does, write the sign, so the
      * same arithmetic is written {@code -nan} on x86-64 and {@code nan} on AArch64, in C's probe
