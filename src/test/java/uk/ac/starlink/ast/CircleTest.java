@@ -521,8 +521,9 @@ class CircleTest {
 
     /**
      * A coordinate that is not a number is bad, as in the Rust port, which takes a NaN given to be
-     * bad; C refuses only {@code AST__BAD}. An infinite coordinate is a coordinate, as in C and the
-     * Rust port ({@code RegionInfiniteTest}).
+     * bad; C refuses only {@code AST__BAD}. An infinite coordinate is a coordinate, as in C; the
+     * Rust port refuses a Circle given by an infinite centre or radius, and accepts one only when
+     * it is given by its centre and a point on its circumference ({@code RegionInfiniteTest}).
      */
     @Test
     void nanCoordinatesAreBadAndInfiniteOnesAreNot() {
