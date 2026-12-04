@@ -255,19 +255,35 @@ final class RegionOverlap {
      *
      * <p>The CmpRegion's mesh needs a mesh of the Region's own ({@link Region#hasMesh}).
      *
+     * <p>{@link #overlap} asks for this mesh of a Region whose own boundary mesh it cannot make, so
+     * when the overlap of such a Region and the box is tested here by {@link #overlap}, it asks
+     * again for the same Region, with a box of twice the bounds of the first's mesh. In C each visit
+     * asks again: a Region that has a mesh of its own never comes back here, and one that has none
+     * can give no mesh from any box, since the CmpRegion's mesh needs the Region's own, so every
+     * visit fails in the end; C recurses until the box is infinite, or, for a box about the origin,
+     * which never grows, until the stack overflows. The second visit for the same Region is refused
+     * here instead ({@link Region#isInBndBaseMesh}), which gives the first visit the failure C's
+     * would end in.
+     *
      * @throws AstException with status {@code AST__INTER} if neither the Region nor its negation is
-     *     bounded
+     *     bounded, or this is a second visit for the same Region
      */
     static double[][] bndBaseMesh(Region reg, double[] lbnd, double[] ubnd) {
+        String cls = reg.astClass();
         if (!reg.hasMesh()) {
-            String cls = reg.astClass();
             throw Ast.err(
                     AstException.AST__INTER,
                     "astBndBaseMesh(" + cls + "): The part of the boundary of the " + cls + " that is within a box"
                             + " cannot be found, since neither the " + cls + " nor its negation is bounded.");
         }
+        if (reg.isInBndBaseMesh()) {
+            throw Ast.err(
+                    AstException.AST__INTER,
+                    "astBndBaseMesh(" + cls + "): The part of the boundary of the " + cls + " that is within a box"
+                            + " cannot be found, since the " + cls + " has no boundary mesh of its own.");
+        }
         Box box = new Box(reg, 1, lbnd, ubnd, null);
-        if (reg.overlap(box) > Region.OVERLAP_OUTSIDE) {
+        if (reg.overlapForBndBaseMesh(box) > Region.OVERLAP_OUTSIDE) {
             return new CmpRegion(reg, box, CmpRegion.AST__AND).regBaseMesh();
         }
         int nc = reg.getRegFS().getNin();

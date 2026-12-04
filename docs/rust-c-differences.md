@@ -1629,6 +1629,14 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: as C.
 - Java: as C (`RegionOverlap.bndBaseMesh`); `RegionOverlapTest` and `RegionHardeningCTest.overlaps` check the overlaps of such Prisms, and `RegionOverlapTest.anAndHoldingAPrismWithNoMeshCanStillOverlap` and `meshOfTheAndOfAPrismWithNoMeshIsAnError` take their values from `src/test/resources/probes/region_and_open_prism_probe.c`: the AND of the Prism above and the Circle of radius 3 about (5, 0.5) and the Circle of radius 3 about (0, 0.5) give 4 in either order.
 
+### A second visit to `BndBaseMesh` for the same Region
+
+- C: region.c `OverlapX`, when it cannot make a boundary mesh of the first Region, asks `BndBaseMesh` for the part of its boundary inside a box of twice the bounds of the second Region's mesh, and `BndBaseMesh` tests the Region against the box with `astOverlap`, which comes back to `OverlapX` and so to `BndBaseMesh` with a box twice the size.
+  The Region's check that it or its negation is bounded passes a bounded Region with no mesh, such as a Polygon of one vertex, and since the AND of the Region and the box has a mesh only if the Region has one, every visit ends by failing: after about 1000 visits, when the box becomes infinite, or never, when the box is about the origin and keeps its size, so the stack overflows. **C bug** (`docs/c-library-bugs.md`).
+- Rust: as C; the overlap of a Polygon of one vertex and a PointList of the origin overflows the stack.
+- Java: refuses a second visit to `BndBaseMesh` for the Region whose overlap with the box it is testing (`RegionOverlap.bndBaseMesh`, `Region.isInBndBaseMesh`), which fails the first visit as it would fail in C, so `astOverlap` reports C's error ("The current implementation of astOverlap cannot determine the overlap between the supplied Regions") at once: `PolygonTest.coincidentVerticesMatchC` takes the error for a Circle from `src/test/resources/probes/region_polygon_probe.c`, and `PolygonTest.overlapAskingForABoxThatCannotGrowEnds` checks the PointList of the origin, which C cannot run.
+  A Region with a mesh of its own never comes back to `BndBaseMesh`, so nothing else changes.
+
 ### Moving a Prism (`RegCentre`)
 
 - C: since `b222d947`, prism.c `RegCentre` moves its components and discards what the Prism keeps about its boundary; before, its boundary mesh stayed where it was until something else reset it.

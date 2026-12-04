@@ -463,6 +463,28 @@ class PolygonTest {
         checkCase("sky_one", bounds(poly(new SkyFrame(), null, 1.0, 0.5)));
     }
 
+    /**
+     * The overlap of a Polygon of one vertex, which has no boundary mesh, with a PointList of the
+     * origin: region.c's {@code OverlapX} asks for the part of the Polygon's boundary inside a box
+     * of twice the bounds of the PointList, and {@code BndBaseMesh} tests the Polygon against that
+     * box with {@code astOverlap}, which asks again with a box twice the size. A box about the
+     * origin keeps its size, so C calls the two without end and overflows its stack ({@code
+     * docs/c-library-bugs.md}); the second visit to {@code BndBaseMesh} is refused here, and the
+     * overlap fails as C's does when the box grows until it is infinite ({@link
+     * #coincidentVerticesMatchC}).
+     */
+    @Test
+    void overlapAskingForABoxThatCannotGrowEnds() {
+        Polygon p = poly(1.0, 2.0);
+        PointList origin = new PointList(new Frame(2), 1, new double[][] {{0.0}, {0.0}}, null);
+        AstException e = assertThrows(AstException.class, () -> p.overlap(origin));
+        assertEquals(AstException.AST__INTER, e.getStatus());
+        assertEquals(
+                "astOverlap(Polygon): The current implementation of astOverlap cannot determine the overlap between"
+                        + " the supplied Regions (a Polygon and a PointList).",
+                e.getMsgText());
+    }
+
     @Test
     void constructorErrorsMatchC() {
         double[] tri3x = {0.0, 4.0, 0.0};

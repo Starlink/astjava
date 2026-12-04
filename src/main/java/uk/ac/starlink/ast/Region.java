@@ -80,6 +80,15 @@ public abstract class Region extends Frame {
     /** A negated copy of the Region, kept once made (C's {@code negation}), or null. */
     private Region negation;
 
+    /**
+     * Whether region.c's generic {@code BndBaseMesh} is testing the overlap of this Region with its
+     * box ({@link #overlapForBndBaseMesh}), so that a second visit is recognised: in C it begins a
+     * chain of visits that can only fail, after about 1000 visits when the box grows until it is
+     * infinite, and never for a box about the origin, which keeps its size; a copy starts without
+     * it.
+     */
+    private boolean inBndBaseMesh;
+
     /** The Negated attribute: 0, 1 or {@link #UNSET}. */
     private int negated = UNSET;
 
@@ -359,6 +368,7 @@ public abstract class Region extends Frame {
             defunc = (Region) defunc.copy();
         }
         regionFs = UNSET;
+        inBndBaseMesh = false;
     }
 
     /** A deep copy of {@code [ncoord][npoint]} values, or null. */
@@ -2237,6 +2247,28 @@ public abstract class Region extends Frame {
      */
     double[][] bndBaseMesh(double[] lbnd, double[] ubnd) {
         return RegionOverlap.bndBaseMesh(this, lbnd, ubnd);
+    }
+
+    /**
+     * Whether region.c's generic {@code BndBaseMesh} is testing the overlap of this Region with its
+     * box ({@link #overlapForBndBaseMesh}).
+     */
+    final boolean isInBndBaseMesh() {
+        return inBndBaseMesh;
+    }
+
+    /**
+     * How this Region and {@code box} overlap ({@link #overlap}), as region.c's generic {@code
+     * BndBaseMesh} tests them, recording for the while that the test is in progress ({@link
+     * #isInBndBaseMesh}).
+     */
+    final int overlapForBndBaseMesh(Box box) {
+        inBndBaseMesh = true;
+        try {
+            return overlap(box);
+        } finally {
+            inBndBaseMesh = false;
+        }
     }
 
     /**

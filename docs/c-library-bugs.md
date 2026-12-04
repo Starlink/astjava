@@ -19,6 +19,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [The grid of a Region with more base Frame axes than current Frame axes fails](#the-grid-of-a-region-with-more-base-frame-axes-than-current-frame-axes-fails)
 - [The overlap of a PointList and a PointList holding some of its points fails](#the-overlap-of-a-pointlist-and-a-pointlist-holding-some-of-its-points-fails)
 - [A Polygon with vertices near 1e308 contains positions outside it](#a-polygon-with-vertices-near-1e308-contains-positions-outside-it)
+- [The overlap of a Region with no boundary mesh and a Region about the origin recurses without end](#the-overlap-of-a-region-with-no-boundary-mesh-and-a-region-about-the-origin-recurses-without-end)
 - [Two equal 1-D SelectorMaps in series simplify to a UnitMap](#two-equal-1-d-selectormaps-in-series-simplify-to-a-unitmap)
 - [Reading a `-TAB` header whose table is missing annuls a UnitMap twice](#reading-a--tab-header-whose-table-is-missing-annuls-a-unitmap-twice)
 - [SwitchMap converts selector values outside the `int` range to `int`](#switchmap-converts-selector-values-outside-the-int-range-to-int)
@@ -117,6 +118,18 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as C: its Frame geometry, as C's and Rust's since `0573fd06`, tests a coordinate only for `AST__BAD`, so it draws its lines from the point inside and keeps every position (`RegionHardeningCTest.polygons`); `docs/rust-c-differences.md`, "A Polygon with vertices near 1e308".
 - Rust: its quirks file records it ("A Polygon with vertices near 1e308 contains positions outside it"), and the port mirrors it.
 - Reproducer: `polygon_far_vertices`: `kept 1 1 1 1 1 status 0`.
+
+### The overlap of a Region with no boundary mesh and a Region about the origin recurses without end
+
+- C location: `region.c` `OverlapX` (7165 at `51123135`, the newest upstream commit checked), which, when no boundary mesh of the first Region can be made (`astRegBaseMesh`, 7487), asks `astBndBaseMesh` (7522) for the part of its boundary inside a box of twice the bounds of the second Region's mesh; `BndBaseMesh` (1758), which tests the Region against that box with `astOverlap` (1850).
+- What happens: since `93432265` `BndBaseMesh` refuses a Region that neither it nor its negation bounds, but a bounded Region can still have no boundary mesh: a Polygon of one vertex, or of coincident vertices, whose `RegBaseMesh` reports "The boundary of the supplied Polygon has an undefined length".
+  `astOverlap` of such a Region and the box goes to `OverlapX` again, which finds no mesh of the Region again and asks `BndBaseMesh` again, for a box of twice the bounds of the first box's mesh, and so on.
+  A visit can succeed only through the boundary mesh of the AND of the Region and the box, which needs the Region's own mesh, so each visit ends by failing: when the bounds grow they become infinite after about 1000 visits, and the overlap fails with "The current implementation of astOverlap cannot determine the overlap between the supplied Regions"; when every bound is zero, a box about the origin, they never grow, and the recursion has no end.
+- Consequence: `astOverlap` of a Polygon of one vertex and a PointList holding only the origin (or a Region whose mesh points are all at the origin) overflows the stack; with any other second Region it fails as above, after recursing more than 1000 deep (6134 frames of the unoptimised build for a Circle of radius 1 about the vertex).
+- Java: refuses the second visit to `BndBaseMesh` for the same Region, so the first visit fails at once and `astOverlap` reports C's error (`RegionOverlap.bndBaseMesh`, `Region.isInBndBaseMesh`; `PolygonTest.overlapAskingForABoxThatCannotGrowEnds`, and `PolygonTest.coincidentVerticesMatchC` for C's error); `docs/rust-c-differences.md`, "A second visit to `BndBaseMesh` for the same Region".
+- Rust: recurses as C does: the overlap of a Polygon of one vertex and a PointList of the origin overflows the stack of the main thread; not in its quirks file.
+- Reproducer: `polygon_box_overlap`: against the build with the default flags, a SIGSEGV (exit status 139) after 0.7 s, with a peak of 400 MB; against the sanitiser build, AddressSanitizer reports a stack-overflow, the stack repeating `BndBaseMesh` at `region.c:1850`, `Overlap` at `region.c:7162` and `OverlapX` at `region.c:7522`.
+  `polygon_box_overlap circle` gives the error, then `overlap 0 status 233933410`, in 0.05 s.
 
 ### Two equal 1-D SelectorMaps in series simplify to a UnitMap
 
