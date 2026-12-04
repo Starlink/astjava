@@ -45,11 +45,12 @@ Three outputs matter beyond jniast parity:
 - **Demo panels**: for the chosen case, Java's live drawing through `DefaultGrf`, the SVG Java's `SvgGrf` writes, and C's reference SVG, side by side.
 - **SVG display in the demo**: a small SVG library, used by the demo only, so that the two SVGs are drawn by code independent of the port.
 - **New public API** beyond jniast is allowed; API that only Java would have needs a GitHub issue for discussion first, drafted for the user to file. `SvgGrf` and `LogGrf` are the user's decision and need no separate discussion.
-- **Colour values**: a colour of 0 to 15 is an index into C's 16-colour table (`grf_log.c`'s `cmap0`, PLplot's default map: 0 black, 1 red, 2 yellow, 3 green, 4 aquamarine, 5 pink, 6 wheat, 7 grey, 8 brown, 9 blue, 10 blue-violet, 11 cyan, 12 turquoise-khaki `#f0e68c`, 13 salmon, 14 silver, 15 white), and any other value is a packed RGB colour (`0xRRGGBB`), as `DefaultGrf` reads every value today.
-  `DefaultGrf` and `SvgGrf` both follow this rule, so all three demo panels show the same colours.
+- **Colour values follow PGPLOT, whose plugin came first**: a colour of 0 to 15 is an index into PGPLOT's default table (0 background, black; 1 foreground, white; 2 red; 3 green; 4 blue; 5 cyan; 6 magenta; 7 yellow; 8 orange; 9 yellow-green; 10 green-cyan; 11 blue-cyan; 12 blue-magenta; 13 red-magenta; 14 dark grey; 15 light grey), and any other value is a packed RGB colour (`0xRRGGBB`), as `DefaultGrf` reads every value today.
+  `DefaultGrf` and `SvgGrf` both follow this rule; `LogGrf` logs the value as C's logging module does, whatever it is.
   For `DefaultGrf` the only values whose meaning changes are 1 to 15, which today draw as near-black blues (`#000001` to `#00000f`); 0 stays black.
-  For `SvgGrf`, values 0 to 15 are byte for byte C's, and a value C would map to its fallback (red) is written as its RGB colour instead, a departure recorded in `docs/rust-c-differences.md`.
-  `LogGrf` logs the value as C's logging module does, whatever it is.
+- **C's PLplot and logging plugins disagree with PGPLOT, which is a C bug**: `grf_pgplot.c` passes the index to PGPLOT, but `grf_plplot.c` passes it unchanged to PLplot's own colour map and `grf_log.c` copies PLplot's map, so the same `Colour` is white under PGPLOT and red under the other two.
+  Stage 2 records it in `docs/c-library-bugs.md` with a reproducer and the proposed fix (both plugins map 0 to 15 through PGPLOT's table), and every C capture this phase compares colours against is made with that fix applied to `grf_log.c`, the patch committed beside the reproducer, as earlier phases built probes against patched C.
+  C's committed reference SVGs (`fixtures/plot/expected`) draw everything in colour 1 as red; the phase's own captures from the patched C stand in for them where colours are compared, and the Rust port is to follow the same rule (`docs/issues/colour-specification.md`).
 - **Colours by name or `#rrggbb`** (for example `Colour(grid)=#ffbbcc`) are wanted in both ports and are not part of this phase: `docs/issues/colour-specification.md` records the idea for the Rust and Java ports to take up together.
 
 ## Constraints
@@ -71,7 +72,8 @@ Three outputs matter beyond jniast parity:
 
 The gates are the Rust port's (`reference/starlink-ast-rs/docs/superpowers/specs/2026-10-30-plot-design.md`, "The gates for the port"), with expected values from C at the pin.
 
-1. **Labels against C's references.** A port of `ast_tester/testgrid.c` runs every case of `fixtures/plot/cases.txt` and compares the sorted `<text>` lines with `fixtures/plot/expected/*.svg`, as C's own `run_grid_test.cmake` does, including C's `cobe` exception.
+1. **Labels against C's references.** A port of `ast_tester/testgrid.c` runs every case of `fixtures/plot/cases.txt` and compares the sorted `<text>` lines with C's, as C's own `run_grid_test.cmake` does, including C's `cobe` exception.
+   C's lines are taken from `testgrid` at the pin with the colour fix applied (see "Decisions made with the user"); a test also checks that they differ from `fixtures/plot/expected/*.svg` only in the colour of their `fill`, so that the fix is the only change.
 2. **Every drawing call against C.** For each case, `testgrid` at the pin writes `grf_log.c`'s call log; `LogGrf`'s log of the same Plot must equal it.
    The logs are captured through `tools/probes.sh` (or a companion recipe for `testgrid` itself) from the `-ffp-contract=off` build, so that a fused multiply-add cannot move a coordinate.
 3. **The backends alone.** A C program driving `grf_log.c` with a fixed sequence covering every function and attribute (`ast_tester/testgrflog.c`, or a probe built on it); `LogGrf` and `SvgGrf` reproduce its log and SVG byte for byte.
@@ -107,7 +109,7 @@ A Swing application, `demo/plot-demo`, for checking by eye that Java's Plot look
 - The case's attributes in an editable field, applied to the Java Plot as `Plot.set` applies a setting string; the two Java panels redraw on every change, and the C panel keeps showing C's reference for the case's own attributes, marked as such once the attributes differ from the case's.
 - Resizing the window redraws the live panel for the new size, building a new Plot for the new graphics box, as the egui demo does.
 - The live panel's Plot is built with jniast's pixel constructor for the panel's size, as an application builds one; the two SVG panels show `testgrid.c`'s layout (graphics box 0.1 to 0.9 on a 720 by 540 page) for the Java Plot built with C's constructor, and C's reference.
-- Colours follow the rule under "Decisions made with the user", so the three panels show the same colours.
+- Colours follow PGPLOT's table in all three panels: the C panel shows the phase's capture from C with the colour fix applied, beside C's committed reference, which a toggle can show instead and which draws colour 1 as red.
 - Unit tests that need no window: every case draws through each backend without an exception, and the attribute editor applies and reports a setting error as `Plot.set` does.
 - It runs on macOS, Linux and Windows; CI builds it and runs its headless tests, and the window itself is checked by eye.
 

@@ -3,7 +3,9 @@
 Status: open, for the Rust and Java ports together.
 
 AST gives a Plot element's colour as an integer (`Colour(grid)=3`), which each graphics backend interprets: PGPLOT and PLplot as an index into their colour tables, C's logging backend as an index into a 16-colour table, jniast's `DefaultGrf` as a packed RGB value.
-Phase 11 of the Java port settles one rule for its backends: 0 to 15 is an index into C's table and any other value is a packed RGB colour (`docs/superpowers/specs/2026-12-04-pure-java-ast-phase11-plot-design.md`, "Colour values").
+AST's convention comes from PGPLOT, whose plugin came first and passes the index straight to PGPLOT, but C's PLplot plugin passes it unchanged to PLplot's colour map and C's logging plugin copies PLplot's map, so the same index is white under PGPLOT and red under the others; `docs/c-library-bugs.md` records this, with the proposed fix of mapping 0 to 15 through PGPLOT's table in both.
+Phase 11 of the Java port settles one rule for its backends: 0 to 15 is an index into PGPLOT's table and any other value is a packed RGB colour (`docs/superpowers/specs/2026-12-04-pure-java-ast-phase11-plot-design.md`, "Colour values follow PGPLOT").
+The Rust port is to follow the same rule in its backends, and to recapture its colour-bearing C fixtures once C adopts the fix.
 
 Modern plotting systems let a colour be given as `#rrggbb` or by name, and AST would be easier to use if it did too, for example `Colour(grid)=#ffbbcc` or `Colour(grid)=salmon`.
 To take up:
