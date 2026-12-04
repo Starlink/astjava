@@ -367,11 +367,12 @@ public class DssMap extends Mapping {
      * C's {@code Transform} (dssmap.c): the forward transformation gives the right ascension and
      * declination ({@code platepos}, in degrees, converted to radians) of each pixel position, and
      * the inverse the pixel position ({@code platepix}) of each sky position (converted to
-     * degrees). A point with a bad coordinate gives bad values on both axes; a coordinate that is
-     * not finite is bad (C tests only for {@link #AST__BAD}). A sky position 90 degrees or more
-     * from the plate centre, which the plate cannot show, and a position for which the plate
-     * solution gives a value that is not finite, as for an enormous pixel position or a pixel size
-     * of zero, are bad too.
+     * degrees). A point with a coordinate that is bad or not finite gives bad values on both axes:
+     * C tests the inputs only for {@link #AST__BAD}, but a coordinate that is not finite makes the
+     * result of the plate solution not finite, which C's test of the result makes bad. A sky
+     * position 90 degrees or more from the plate centre, which the plate cannot show, and a
+     * position for which the plate solution gives a value that is not finite, as for an enormous
+     * pixel position or a pixel size of zero, are bad too.
      */
     @Override
     void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
