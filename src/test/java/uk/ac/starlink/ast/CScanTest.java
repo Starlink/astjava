@@ -110,6 +110,46 @@ class CScanTest {
     }
 
     /**
+     * C's {@code strtof} reads a decimal with many leading zeros and an exponent that makes up for
+     * them as its value, on Java 8 too: {@link Float#parseFloat} shares the reader {@link
+     * CScan#parseDecimal} works round ({@link CScan#decimalText}).
+     */
+    @Test
+    void scanFloatReadsLeadingZerosWithALargeExponent() {
+        String million = zeros(1 << 20);
+        assertEquals(1500.0f, CScan.scanFloat("." + million + "15e+" + ((1 << 20) + 4)), 0.0f);
+        assertEquals(-2.5f, CScan.scanFloat(" -0." + million + "25E" + ((1 << 20) + 1) + " "), 0.0f);
+        assertEquals(-0.0f, CScan.scanFloat("-000.000e99"), 0.0f);
+    }
+
+    /** Every decimal number gives as a float what Java's own parse, correctly rounded, gives. */
+    @Test
+    void decimalsGiveJavasCorrectlyRoundedFloat() {
+        Random rnd = new Random(20261205L);
+        for (int n = 0; n < 20_000; n++) {
+            StringBuilder sb = new StringBuilder();
+            if (rnd.nextBoolean()) {
+                sb.append(rnd.nextBoolean() ? '-' : '+');
+            }
+            for (int k = rnd.nextInt(4); k > 0; k--) {
+                sb.append('0');
+            }
+            for (int k = rnd.nextInt(12); k > 0; k--) {
+                sb.append((char) ('0' + rnd.nextInt(10)));
+            }
+            sb.append('.');
+            for (int k = rnd.nextInt(12) + 1; k > 0; k--) {
+                sb.append((char) ('0' + rnd.nextInt(10)));
+            }
+            if (rnd.nextBoolean()) {
+                sb.append('e').append(rnd.nextInt(90) - 45);
+            }
+            String s = sb.toString();
+            assertEquals(Float.floatToRawIntBits(Float.parseFloat(s)), Float.floatToRawIntBits(CScan.scanFloat(s)), s);
+        }
+    }
+
+    /**
      * C's {@code strtod} reads a decimal with many leading zeros and an exponent that makes up for
      * them as its value, on Java 8 too ({@link CScan#parseDecimal}).
      */

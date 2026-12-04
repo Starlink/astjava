@@ -112,6 +112,19 @@ final class CScan {
      * @throws NumberFormatException if the text is not such a number
      */
     static double parseDecimal(String s, int from, int to) {
+        return Double.parseDouble(decimalText(s, from, to));
+    }
+
+    /**
+     * The decimal number in {@code s} from {@code from} to {@code to}, as {@link #parseDecimal}
+     * reads it, written for Java's parse with its leading zeros dropped and its exponent changed to
+     * match: a sign if it is negative, then one digit, a point, the rest and the exponent, or
+     * {@code 0} for zero. {@link Double#parseDouble} and {@link Float#parseFloat} share the Java 8
+     * reader {@link #parseDecimal} describes, so each is given this text.
+     *
+     * @throws NumberFormatException if the text is not such a number
+     */
+    static String decimalText(String s, int from, int to) {
         int i = from;
         boolean neg = false;
         if (i < to && (s.charAt(i) == '+' || s.charAt(i) == '-')) {
@@ -159,15 +172,18 @@ final class CScan {
             throw new NumberFormatException("not a decimal number: \"" + s.substring(from, to) + "\"");
         }
         if (sig.length() == 0) {
-            return neg ? -0.0 : 0.0;
+            return neg ? "-0" : "0";
         }
         long x = exp - fraction + sig.length() - 1;
-        StringBuilder text = new StringBuilder(sig.length() + 24).append(sig.charAt(0));
+        StringBuilder text = new StringBuilder(sig.length() + 25);
+        if (neg) {
+            text.append('-');
+        }
+        text.append(sig.charAt(0));
         if (sig.length() > 1) {
             text.append('.').append(sig, 1, sig.length());
         }
-        double v = Double.parseDouble(text.append('e').append(x).toString());
-        return neg ? -v : v;
+        return text.append('e').append(x).toString();
     }
 
     /**
@@ -345,7 +361,7 @@ final class CScan {
         // the last bit.
         String tok = s.substring(start, n.end);
         boolean decimal = Double.isFinite(n.value) && !toLower(tok).contains("x");
-        return decimal ? Float.parseFloat(tok) : (float) n.value;
+        return decimal ? Float.parseFloat(decimalText(tok, 0, tok.length())) : (float) n.value;
     }
 
     /**
