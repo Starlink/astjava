@@ -354,6 +354,12 @@ public class Prism extends Region {
     // Membership
     // ------------------------------------------------------------------
 
+    /** What a transformation moves in either component ({@link Region#transformState}). */
+    @Override
+    BlockState movedState() {
+        return bothStates(region1.transformState(), region2.transformState());
+    }
+
     /**
      * Which base Frame points are in the Prism (prism.c {@code Transform}): the two components, in
      * parallel, transform the points, and a point is in the un-negated Prism if no coordinate is

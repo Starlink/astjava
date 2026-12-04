@@ -722,6 +722,12 @@ public abstract class Stc extends Region {
     // Membership, bounds and boundary
     // ------------------------------------------------------------------
 
+    /** What a transformation moves in the Region the Stc holds ({@link Region#transformState}). */
+    @Override
+    BlockState movedState() {
+        return region.transformState();
+    }
+
     /**
      * Which base Frame points are in the Stc (stc.c {@code Transform}): those the encapsulated
      * Region, with its own Negated value, leaves good on some axis. As C does, Negated is set on

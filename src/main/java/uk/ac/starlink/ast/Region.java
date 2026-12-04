@@ -54,6 +54,9 @@ public abstract class Region extends Frame {
     /** The Ident of the FrameSet a Region read without a Frame holds (C's {@code DUMMY_FS}). */
     static final String DUMMY_FS = "ASTREGION-DUMMY";
 
+    /** The number of grid points {@link #regBaseGrid} transforms at a time. */
+    private static final int GRID_BLOCK = 4096;
+
     /** The attribute names that are read-only on a Region. */
     private static final String[] READ_ONLY = {
         "class", "nin", "nobject", "bounded", "nout", "refcount", "tranforward", "traninverse"
@@ -1426,6 +1429,12 @@ public abstract class Region extends Frame {
      * Region, and adjusts the Box's grid size by the ratio by which the count missed MeshSize,
      * until the count is within 5% of MeshSize or three grids have been made. Box has its own.
      *
+     * <p>Where few points of the Box's grid are inside, as for a PointList, the grid grows by that
+     * ratio twice, to tens of millions of points. C transforms the whole grid with the Region at
+     * once into a second PointSet and copies the points inside into a third as large; here {@link
+     * #gridInside} transforms it a block at a time and keeps only the points inside, giving the
+     * points C gives and leaving the Region as C leaves it.
+     *
      * @return the grid, or null if the Region is not bounded
      * @throws AstException with status {@code AST__NPTIN} if no grid point lies in the Region
      */
@@ -1451,22 +1460,8 @@ public abstract class Region extends Frame {
             box.setMeshSizeValue(np);
             double[][] ps1 = box.regBaseGrid();
             npnt2 = ps1[0].length;
-            double[][] ps2 = bTransform(ps1, npnt2);
-            result = new double[naxb][npnt2];
-            ipr = 0;
-            for (int ip = 0; ip < npnt2; ip++) {
-                boolean good = true;
-                for (int ic = 0; ic < naxb; ic++) {
-                    if (ps2[ic][ip] == AST__BAD) {
-                        good = false;
-                        break;
-                    }
-                    result[ic][ipr] = ps2[ic][ip];
-                }
-                if (good) {
-                    ipr++;
-                }
-            }
+            result = gridInside(ps1, npnt2);
+            ipr = result[0].length;
             if (Math.abs(ipr - meshsize) / (double) meshsize < 0.05) {
                 break;
             }
@@ -1484,12 +1479,166 @@ public abstract class Region extends Frame {
                     "astSetNpoint(PointSet): Number of points (" + ipr + ") is not valid.\nShould be in the range 1 to "
                             + npnt2 + ".");
         }
-        double[][] trimmed = new double[naxb][];
-        for (int ic = 0; ic < naxb; ic++) {
-            trimmed[ic] = Arrays.copyOf(result[ic], ipr);
-        }
-        keptGrid = trimmed;
+        keptGrid = result;
         return keptGrid;
+    }
+
+    /**
+     * The points of a grid in the base Frame that are inside the Region, in their order: those
+     * that {@link #bTransform} leaves with no bad value, as region.c {@code RegBaseGrid} keeps
+     * them after transforming the whole grid with one call. The grid is transformed {@link
+     * #GRID_BLOCK} points at a time, so that no copy of the whole grid is made.
+     *
+     * <p>Transforming points can change the Region in the last bit: a PointList moves its
+     * uncertainty to each of its points and back (pointlist.c {@code Transform}), and the move
+     * back can leave the uncertainty different in the last bit; a Region holding a PointList, as
+     * a component or a negation, does the same through it. C's single call tests every grid point
+     * with the Region as it was when the call began, so each block is given that state ({@link
+     * #transformState}): every block but the last is transformed with copies of the uncertainties
+     * a transformation moves, made from the Region's own, which are left untouched, and the last
+     * with the Region's own, which leaves it as C's call leaves it, since what a transformation
+     * moves does not depend on the points transformed. Transforming every block with the Region's
+     * own would test the points of the first block with one uncertainty and those of the later
+     * blocks with another, and a grid point within the change of an uncertainty's edge would then
+     * be decided differently from C. Only what a transformation moves is copied, so a block costs
+     * no more than its transformation. Two caches a transformation makes when first needed depend
+     * on the points (an Interval's default uncertainty, made only for a point on an axis of zero
+     * width, and a Polygon's edges, made only for a good point), but each is made the same
+     * whenever it is made and is not moved, so no block sees it differently.
+     *
+     * @param grid the grid, {@code [naxes][npoint or more]}
+     * @param npoint the number of grid points
+     * @return the points inside, {@code [naxes][count]}
+     */
+    private double[][] gridInside(double[][] grid, int npoint) {
+        int naxb = grid.length;
+        double[][] result = new double[naxb][Math.min(npoint, GRID_BLOCK)];
+        int ipr = 0;
+        double[][] block = new double[naxb][];
+        BlockState state = transformState();
+        boolean own = true;
+        try {
+            for (int start = 0; start < npoint; start += GRID_BLOCK) {
+                int n = Math.min(GRID_BLOCK, npoint - start);
+                if (state != null) {
+                    own = start + n >= npoint;
+                    state.prepare(own);
+                }
+                for (int ic = 0; ic < naxb; ic++) {
+                    block[ic] = Arrays.copyOfRange(grid[ic], start, start + n);
+                }
+                double[][] out = bTransform(block, n);
+                if (result[0].length < ipr + n) {
+                    int size = (int) Math.min(npoint, Math.max(2L * result[0].length, (long) ipr + n));
+                    for (int ic = 0; ic < naxb; ic++) {
+                        result[ic] = Arrays.copyOf(result[ic], size);
+                    }
+                }
+                for (int ip = 0; ip < n; ip++) {
+                    boolean good = true;
+                    for (int ic = 0; ic < naxb; ic++) {
+                        if (out[ic][ip] == AST__BAD) {
+                            good = false;
+                            break;
+                        }
+                    }
+                    if (good) {
+                        for (int ic = 0; ic < naxb; ic++) {
+                            result[ic][ipr] = out[ic][ip];
+                        }
+                        ipr++;
+                    }
+                }
+            }
+        } finally {
+            if (!own) {
+                state.prepare(true);
+            }
+        }
+        if (result[0].length != ipr) {
+            for (int ic = 0; ic < naxb; ic++) {
+                result[ic] = Arrays.copyOf(result[ic], ipr);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * What a transformation of a Region moves, for {@link #gridInside} to give each block of a
+     * grid the Region as it was before the first.
+     */
+    @FunctionalInterface
+    interface BlockState {
+        /**
+         * Gives the Region what the next block is to be transformed with: copies of what a
+         * transformation moves, made from the Region's own as they were when this state was taken,
+         * for a block before the last, and the Region's own for the last.
+         *
+         * @param last whether the next block is the last
+         */
+        void prepare(boolean last);
+    }
+
+    /**
+     * What a transformation of this Region moves, or null if it moves nothing a later
+     * transformation reads: what its class moves ({@link #movedState}), and what its negated copy
+     * moves, if it has one. A Region that moves something and has no negated copy is given none
+     * again for each block, so that one made in a block, from the Region as it was, and then moved,
+     * is not used by the next.
+     */
+    final BlockState transformState() {
+        BlockState own = movedState();
+        Region n = negation;
+        BlockState ns = n == null ? null : n.transformState();
+        if (own == null && ns == null) {
+            return null;
+        }
+        return last -> {
+            if (own != null) {
+                own.prepare(last);
+            }
+            negation = n;
+            if (ns != null) {
+                ns.prepare(last);
+            }
+        };
+    }
+
+    /**
+     * What a transformation of this Region's class moves, or null. This version, for a class whose
+     * transformation moves nothing, is null; a PointList, which moves its uncertainty, and a class
+     * holding other Regions override it.
+     */
+    BlockState movedState() {
+        return null;
+    }
+
+    /** The state of both {@code a} and {@code b}, either of which may be null, or null if both are. */
+    static BlockState bothStates(BlockState a, BlockState b) {
+        if (a == null) {
+            return b;
+        }
+        if (b == null) {
+            return a;
+        }
+        return last -> {
+            a.prepare(last);
+            b.prepare(last);
+        };
+    }
+
+    /** The negated copy kept by {@link #getNegation}, or null. */
+    final Region negationCache() {
+        return negation;
+    }
+
+    /**
+     * Gives the Region the uncertainty and default uncertainty given, keeping what it has worked
+     * out about its boundary, which neither changes; for {@link BlockState}.
+     */
+    final void setUncertainties(Region u, Region d) {
+        unc = u;
+        defunc = d;
     }
 
     /** The grid kept by the class's {@link #regBaseGrid}, or null. */

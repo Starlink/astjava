@@ -556,6 +556,12 @@ public class CmpRegion extends Region {
     // Membership
     // ------------------------------------------------------------------
 
+    /** What a transformation moves in either component ({@link Region#transformState}). */
+    @Override
+    BlockState movedState() {
+        return bothStates(region1.transformState(), region2.transformState());
+    }
+
     /**
      * Which base Frame points are in the CmpRegion (cmpregion.c {@code Transform}): each component,
      * negated as {@link #regions} gives it, transforms the points, and a point is in an AND if both

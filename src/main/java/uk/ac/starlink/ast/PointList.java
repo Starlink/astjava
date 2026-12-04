@@ -210,6 +210,19 @@ public class PointList extends Region {
     }
 
     /**
+     * What a transformation of the PointList moves: its uncertainty, set or default ({@link
+     * #regBaseMask}). For a block before the last the PointList is given copies of them, so that
+     * its own are left as they were; for the last, its own.
+     */
+    @Override
+    BlockState movedState() {
+        Region u = explicitUnc();
+        Region d = defaultUncCache();
+        return last ->
+                setUncertainties(last || u == null ? u : (Region) u.copy(), last || d == null ? d : (Region) d.copy());
+    }
+
+    /**
      * Which base Frame points are in the PointList (C's {@code Transform}, pointlist.c). The
      * PointList's own uncertainty is negated and centred on each of its points in turn, and the
      * points given are passed through it each time, so that a point inside any of them is made
