@@ -10,9 +10,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.awt.Graphics;
 import java.awt.geom.Rectangle2D;
+import java.io.IOException;
 import java.io.StringWriter;
+import java.io.UncheckedIOException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -712,6 +717,40 @@ class PlotDrawTest {
         AstException e = assertThrows(AstException.class, none::grid);
         assertEquals(AstException.AST__GRFER, e.getStatus());
         assertTrue(e.getMessage().contains("Graphics error in astG"), e.getMessage());
+    }
+
+    /**
+     * A grid whose axis 1 has empty numerical labels is drawn as C draws it (the entry "{@code
+     * Overlap} reads the bounding box of an empty label that {@code DrawText} never set" of {@code
+     * docs/c-library-bugs.md}): the labels are left out, and the ticks and the labels of axis 2 are
+     * those of C's call log, captured with {@code docs/c-library-bugs/plot_empty_label.c} on the
+     * builds at the pin. The axis labels and the title are not compared: C places them from a
+     * bounding box that holds an uninitialised value, so the title differs from run to run.
+     */
+    @Test
+    void anEmptyNumericalLabelIsLeftOut() {
+        Frame frame = new Frame(2);
+        frame.set("Format(1)=");
+        Plot plot = new Plot(frame, UNIT_BOX, new double[] {0.0, 0.0, 10.0, 10.0});
+        String log = logOf(plot, Plot::grid);
+        String want;
+        try {
+            Path file = Paths.get(
+                    System.getProperty("basedir", System.getProperty("user.dir")),
+                    "src",
+                    "test",
+                    "resources",
+                    "oracle",
+                    "plot_empty_label_head.log");
+            want = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        assertEquals(want, log.substring(0, Math.min(want.length(), log.length())));
+        String rest = log.substring(want.length());
+        assertTrue(rest.contains("GText \"Axis 1\"") && rest.contains("GText \"Axis 2\""), rest);
+        assertTrue(rest.contains("GText \"2-d coordinate system\""), rest);
+        assertFalse(log.contains("GText \"\""), log);
     }
 
     private static Plot styled() {

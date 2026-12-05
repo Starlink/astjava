@@ -2,6 +2,7 @@ package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -9,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.StringWriter;
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -182,5 +184,79 @@ class OpenFindingsTest {
         assertTrue(failure.get() == null || failure.get() instanceof OutOfMemoryError, "failed with " + failure.get());
         assertNull(
                 failure.get() instanceof AstException ? failure.get() : null, "the grid failed with an AstException");
+    }
+
+    /** A Writer that discards what it is given, and fails once told to stop, so that a grid that never ends can be ended. */
+    private static final class StoppableSink extends Writer {
+        private final AtomicBoolean stopped = new AtomicBoolean();
+
+        @Override
+        public void write(char[] buf, int off, int len) throws IOException {
+            if (stopped.get()) {
+                throw new IOException("stopped");
+            }
+        }
+
+        @Override
+        public void flush() {
+            // Nothing is kept.
+        }
+
+        @Override
+        public void close() {
+            // Nothing is held.
+        }
+    }
+
+    /**
+     * A grid whose MajTickLen or MinTickLen is NaN or infinite never ends, in C and here: {@code
+     * Fpoly} marks polyline 0 and not the one it chose as drawn, and a polyline with a NaN end is
+     * chosen and drawn again for ever (the entry "A grid whose MajTickLen or MinTickLen is not a
+     * finite number never ends" of {@code docs/c-library-bugs.md}). Without {@value #OPEN_PROPERTY}
+     * only the entry is checked; with it each grid is run on a daemon thread and must still be going
+     * at {@link FuzzEntry#LIMIT_MILLIS}; the thread is then ended by failing its graphics output.
+     */
+    @Test
+    void aNonFiniteTickLengthGridIsStillEndless() throws IOException, InterruptedException {
+        assertTrue(
+                bugs().contains("A grid whose MajTickLen or MinTickLen is not a finite number never ends"),
+                "docs/c-library-bugs.md has no entry for a grid with a non-finite tick length");
+        if (!Boolean.getBoolean(OPEN_PROPERTY)) {
+            return;
+        }
+        for (String attr : new String[] {"MajTickLen=nan", "MajTickLen=inf", "MinTickLen=nan", "MinTickLen=inf"}) {
+            checkEndless(attr);
+        }
+    }
+
+    // The thread records whatever kills it.
+    @SuppressWarnings("PMD.AvoidCatchingGenericException")
+    private static void checkEndless(String attr) throws InterruptedException {
+        Plot plot = PlotDrawTest.gridCasePlot("car3");
+        plot.set(attr);
+        try (StoppableSink sink = new StoppableSink()) {
+            plot.setGrf(new LogGrf(sink));
+            AtomicBoolean returned = new AtomicBoolean();
+            AtomicReference<Throwable> failure = new AtomicReference<>();
+            Thread t = new Thread(
+                    () -> {
+                        try {
+                            plot.grid();
+                            returned.set(true);
+                        } catch (Throwable e) {
+                            failure.set(e);
+                        }
+                    },
+                    "non-finite-tick-grid");
+            t.setDaemon(true);
+            t.start();
+            t.join(FuzzEntry.LIMIT_MILLIS);
+            boolean ended = !t.isAlive();
+            sink.stopped.set(true);
+            t.join();
+            assertFalse(ended, attr + ": the grid ended within the limit: the finding is fixed");
+            assertFalse(returned.get(), attr);
+            assertInstanceOf(AstException.class, failure.get(), attr);
+        }
     }
 }

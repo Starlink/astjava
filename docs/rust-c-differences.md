@@ -1314,6 +1314,7 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
   A gap that is NaN or infinite, or so small that its power of ten underflows to zero, makes the ratio NaN or infinite, which is undefined; `AST__BAD` (-DBL_MAX) is not tested for and gives an infinite gap.
 - Rust: reports AST__BDPAR for such a gap, and gives the infinite gap for `AST__BAD` as C does.
 - Java: as Rust (`Axis.axisGap`; `PlotFrameMethodsTest.gapThatCannotBeMadeNiceIsAnError`).
+- C's conversion is a **C bug** with an out-of-bounds read of its tables (`docs/c-library-bugs.md`, "`AxisGap` converts a NaN to an `int` and reads its table before the start").
 
 ## Regions
 
@@ -2604,6 +2605,12 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: uses the platform libm, so draws what C draws on that platform; its grid test leaves out the two label ties off Linux.
 - Java: uses `Math`, whose last bits differ from the libm's at some arguments, so the call logs of those three grids differ from C's (`GridCTest.LOG_TIES`, with `theExcludedLogsStillDiffer`); the sorted `<text>` lines of `cobe` match C's references, and those of `hpxsky-gal` match the references drawn on Linux, which is where its capture on macOS differs.
   The geometry of every grid line still passes `GridGeomCTest`, which checks each segment against the Mapping.
+
+### An empty numerical label
+
+- C: `Overlap` measures a label with `DrawText`, which returns at once for empty text and leaves the box unset, and then reads the box; an axis with `Format(1)=` has empty labels, which are left out of the drawing, while their uninitialised boxes extend the bounding box from which the axis labels and the title are placed. **C bug.** (`docs/c-library-bugs.md`, "`Overlap` reads the bounding box of an empty label that `DrawText` never set".)
+- Rust: reports `AST__INTER` (`text.rs` 632-638), an internal error for an ordinary attribute string.
+- Java: an empty label (or one at a bad position, or with a zero up vector) does not overlap anything and adds no box, so the grid is drawn with the empty labels left out (`PlotLabels.overlap`, `PlotDrawTest.anEmptyNumericalLabelIsLeftOut`).
 
 ### What a grid does not do
 

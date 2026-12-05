@@ -300,7 +300,9 @@ final class PlotLabels {
 
     /**
      * C's {@code Overlap} in mode -1: whether a label would overlap a label already in {@code
-     * boxes}, adding its box to them (and to the grid's bounding box) if not.
+     * boxes}, adding its box to them (and to the grid's bounding box) if not. Text that has no
+     * box (empty, at a bad position or with a zero up vector) does not overlap anything and adds
+     * none: C reads the box of such text uninitialised, and in practice leaves the text out.
      */
     private static boolean overlap(
             Plot p,
@@ -312,7 +314,10 @@ final class PlotLabels {
             float upx,
             float upy,
             List<float[]> boxes) {
-        TextBounds b = PlotText.renderText(p, false, esc, text, x, y, just, upx, upy);
+        TextBounds b = PlotText.renderTextOpt(p, false, esc, text, x, y, just, upx, upy);
+        if (b == null) {
+            return false;
+        }
         float[] box = {
             b.xbn[0], b.xbn[1], b.xbn[2], b.xbn[3], b.ybn[0], b.ybn[1], b.ybn[2], b.ybn[3],
         };

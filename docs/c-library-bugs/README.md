@@ -43,6 +43,9 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `grf_colours` | none | The PLplot and logging graphics modules draw a Colour index in colours other than PGPLOT's |
 | `border_tiny_tol` | `HEADER [TOL]`, with `aitoff.head` | The border of a Plot with an invalid-coordinate boundary takes a time that grows as 1/Tol |
 | `grid_huge_mintick` | `HEADER [MINTICK]`, with `car3.head` | A grid with a huge MinTick draws millions of tick marks and its time grows as the square of MinTick |
+| `grid_nonfinite_ticklen` | `HEADER [ATTRIBUTE [VALUE [SECONDS]]]`, with `car3.head` | A grid whose MajTickLen or MinTickLen is not a finite number never ends |
+| `axisgap_nan_gap` | none | `AxisGap` converts a NaN to an `int` and reads its table before the start |
+| `plot_empty_label` | none, or a FORMAT | `Overlap` reads the bounding box of an empty label that `DrawText` never set |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 `fuzz_entry` does with an input what the fuzz targets of the Java tests (`FuzzEntry`) do, and prints the time of each step; it is the way to see what C does with an input the fuzz driver finds.

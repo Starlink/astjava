@@ -48,6 +48,9 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A Region with a coordinate at infinity reaches `AST__INTER`](#a-region-with-a-coordinate-at-infinity-reaches-ast__inter)
 - [CmpFrame `Centre` lends the Format of the wrong axis](#cmpframe-centre-lends-the-format-of-the-wrong-axis)
 - [The PLplot and logging graphics modules draw a Colour index in colours other than PGPLOT's](#the-plplot-and-logging-graphics-modules-draw-a-colour-index-in-colours-other-than-pgplots)
+- [A grid whose MajTickLen or MinTickLen is not a finite number never ends](#a-grid-whose-majticklen-or-minticklen-is-not-a-finite-number-never-ends)
+- [`AxisGap` converts a NaN to an `int` and reads its table before the start](#axisgap-converts-a-nan-to-an-int-and-reads-its-table-before-the-start)
+- [`Overlap` reads the bounding box of an empty label that `DrawText` never set](#overlap-reads-the-bounding-box-of-an-empty-label-that-drawtext-never-set)
 - [CmpRegion `RegTrace` tests its first component twice](#cmpregion-regtrace-tests-its-first-component-twice)
 - [CmpRegion `RegSplit` maps an unsplit CmpRegion into its own Frame again](#cmpregion-regsplit-maps-an-unsplit-cmpregion-into-its-own-frame-again)
 - [CmpRegion `RegSplit` ignores the CmpRegion's own Negated](#cmpregion-regsplit-ignores-the-cmpregions-own-negated)
@@ -477,6 +480,40 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as C with no bound of its own, and the same quadratic work (the search of `Fpoly` through the many tick polylines that start at the same x): 0.7 s at `MinTick=1000` and 66 s at `MinTick=10000`, about three times C's time, with a 61 MB heap (248 MB resident, which is mostly the JVM) against C's 15 MB; `MinTick=1000000` is out of reach in time and memory (`PlotCurves.fpoly`; `OpenFindingsTest.aHugeMinTickGridIsStillSlow`, run with `-Dast.fuzz.open=true`).
 - Rust: the same, no limit (`attrs.rs` clamps MinTick to at least 1; `axes.rs` `draw_ticks` has none); not in its quirks file.
 - Reproducer: `grid_huge_mintick` (`grid_huge_mintick HEADER [MINTICK]` with `reference/starlink-ast/ast_tester/fixtures/wcsconv/inputs/car3.head`), against the build with the default flags and the reproducer built without the sanitisers: `astGrid with MinTick=1000 took 0.226 s, peak memory 8 MB, status 0`, `MinTick=10000` 20.872 s, 15 MB.
+
+### A grid whose MajTickLen or MinTickLen is not a finite number never ends
+
+- C location: `plot.c` `Fpoly` (13437 at `51123135`), which sets `drawn[ 0 ] = 1` (13579) where it means the polyline it has just chosen, `drawn[ ipoly ]`, reached from `DrawTicks` (10312) through `Ticker`.
+- What happens: `Fpoly` starts each joined line from the first polyline not yet drawn and marks polyline 0 as drawn, not that one.
+  A polyline other than the first is marked only when the search for a polyline that continues the line finds it by the coordinates of its end, and an end that is NaN is equal to nothing, so the same polyline is chosen and drawn again for ever.
+  A MajTickLen or MinTickLen that is NaN or infinite gives tick marks with NaN ends.
+  Finite extremes such as 1e308 are drawn in a few milliseconds.
+- Consequence: a program that lets a user set either attribute can be made to run for ever, writing graphics output that grows without bound, by one attribute setting.
+  Marking `drawn[ ipoly ]` ends the loop, but it also changes every finite grid (a polyline that starts a joined line other than the first is drawn a second time in C, reversed on the end of itself), so it is a decision for upstream and not a fix to follow here.
+- Java: as C, never returns (`PlotCurves.fpoly`; `OpenFindingsTest.aNonFiniteTickLengthGridIsStillEndless`, run with `-Dast.fuzz.open=true`).
+  Marking `drawn[ ipoly ]` in Java was tried and changes the output of 11 comparisons with C (borders, grids, Region grids, tick values, methods and the dropped-longest-polyline case), so Java keeps `drawn[ 0 ]`.
+- Rust: the same `drawn[ 0 ]` (`curve.rs` 384); not in its quirks file.
+- Reproducer: `grid_nonfinite_ticklen` (`grid_nonfinite_ticklen HEADER [ATTRIBUTE [VALUE [SECONDS]]]` with `reference/starlink-ast/ast_tester/fixtures/wcsconv/inputs/car3.head`): for `MajTickLen` and `MinTickLen` set to `nan` and to `inf`, `astGrid still running when the time limit expired` after 10 s on the default and sanitiser builds, and `MajTickLen 1e308` finishes in 0.005 s with status 0.
+
+### `AxisGap` converts a NaN to an `int` and reads its table before the start
+
+- C location: `axis.c` `AxisGap` (1026 at `51123135`): `index = (int) round( absgap / b ) - 1;`, then `table1[ index ]` (1027) and `table2[ index ]` (1033).
+- What happens: for a gap that is NaN or infinite, or so small that its power of ten underflows to zero, `absgap / b` is NaN or infinite and the conversion is undefined; on AArch64 a NaN gives 0, so that the index is -1, and an infinity saturates, so that the index is far out of range, and the tables, of ten entries, are read out of bounds.
+  `astGrid` of a Plot whose base box is `{1e308, 0, -1e308, 1}` reaches this.
+- Consequence: a read outside a global table (a value that depends on the platform picks the gap), reachable from the public API with `astPlot` on a very wide base box and `astGrid`.
+- Java: reports `AST__BDPAR` for a gap that cannot be made nice (`Axis.axisGap`), and for the box above the drawing fails with `AST__VSMAL`; `docs/rust-c-differences.md`, "A gap that cannot be made nice".
+- Rust: reports `AST__BDPAR` for such a gap.
+- Reproducer: `axisgap_nan_gap`: against the sanitiser build `axis.c:1026:15: runtime error: nan is outside the range of representable values of type 'int'`, `axis.c:1027:20` and `axis.c:1033:29` `index -1 out of bounds`, then an AddressSanitizer `global-buffer-overflow` in `AxisGap`; the build with the default flags reports `astGrid(Plot): No grid curves can be drawn for axis 1.` with status 233933410.
+
+### `Overlap` reads the bounding box of an empty label that `DrawText` never set
+
+- C location: `plot.c` `Overlap` (23432 at `51123135`), which calls `DrawText( this, 0, esc, text, ..., xbn, ybn, NULL, ... )` (23583) and then compares `xbn` and `ybn` (23594-23622) with the boxes of the labels already placed; `DrawText` (9907) returns at once for empty text (10046), before it sets the box.
+- What happens: an axis whose formatted values are empty (a Plot of a plain Frame with `Format(1)=`) gives an empty numerical label for each tick, and `Overlap` reads two arrays of four uninitialised `float`s as that label's box.
+  Neither AddressSanitizer nor UndefinedBehaviorSanitizer reports a read of uninitialised memory; MemorySanitizer, not available on macOS, would.
+- Consequence: undefined behaviour in ordinary use; the pinned library draws the grid with status 0 and no text call for the empty labels, but the garbage box extends the grid's bounding box, from which the axis labels and the title are placed: the title's y is 0.95 on the sanitiser build and 4e26 and the like, different on each run, on the default builds (`plot_empty_label`).
+- Java: draws the grid as C does for the ticks and the other labels, leaving out the empty labels, and adds no box for them, so the axis labels and the title are placed from the boxes that exist (`PlotLabels.overlap`; `PlotDrawTest.anEmptyNumericalLabelIsLeftOut`); `docs/rust-c-differences.md`, "An empty numerical label".
+- Rust: reports `AST__INTER` (`text.rs` 632-638).
+- Reproducer: `plot_empty_label` (`plot_empty_label [FORMAT]`): `astGrid status 0` and a log with the labels of axis 2, the axis labels and the title and no text for axis 1.
 
 ### CmpRegion `RegTrace` tests its first component twice
 
