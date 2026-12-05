@@ -61,17 +61,15 @@ final class PlotBorder {
 
     /**
      * C's {@code Boundary}: draws the boundary inside the plotting area between valid and invalid
-     * coordinates. (C disables {@code astRate} while tracing, for speed; Mappings here have no such
+     * coordinates, or the outline of a Region that traces its own. (C disables {@code astRate} while tracing, for speed; Mappings here have no such
      * switch.)
      *
      * @return whether any invalid coordinates were found
      */
     private static boolean boundary(Plot p) {
-        if (p.getFrame(FrameSet.AST__CURRENT) instanceof Region) {
-            throw Ast.err(
-                    AstException.AST__INTER,
-                    "astBorder(" + p.astClass() + "): the border of a Plot whose current Frame is a Region is not"
-                            + " available yet; it is ported in Task 7 (Region outlines) of phase 11.");
+        // A Region that can trace its own boundary is drawn from that.
+        if (PlotCurves.drawRegion(p, "astBorder")) {
+            return false;
         }
         double tol = 0.25 * p.tol();
         // C: `(int) 4*pow( tol, power ) + 10`, which casts only the 4.

@@ -1,5 +1,7 @@
 package uk.ac.starlink.ast;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -19,8 +21,7 @@ import java.util.Objects;
  * clears it on them; the CmpRegion takes the first component's MeshSize and Closed when they are
  * set. Its default FillFactor is the first component's.
  *
- * <p>Ported from C {@code cmpregion.c}, with Rust {@code regions/cmpregion.rs}. C's {@code
- * RegTrace}, {@code RegSplit} and the boundary breaks they use are not ported (they serve Plot).
+ * <p>Ported from C {@code cmpregion.c}, with Rust {@code regions/cmpregion.rs}.
  */
 public class CmpRegion extends Region {
 
@@ -50,6 +51,39 @@ public class CmpRegion extends Region {
 
     /** Whether the CmpRegion is bounded, 0 or 1, kept once found, or {@link #UNSET}. */
     private int bounded = UNSET;
+
+    /** The number of positions {@link #breakInfo} spreads over the boundary of a component (C's {@code NP}). */
+    private static final int BREAK_NP = 101;
+
+    /**
+     * Which parts of the boundary of a component are on the boundary of the CmpRegion (C's {@code
+     * rvals}, {@code offs}, {@code d0} and {@code dtot} for one component). The distance round the
+     * whole boundary is normalised to a total of {@code dtot} and that round the parts used to a
+     * total of {@code d0}.
+     */
+    private static final class BreakInfo {
+        /** The distance round the parts used at which each break comes. */
+        final double[] rvals;
+
+        /** The distance round the whole boundary that each break skips. */
+        final double[] offs;
+
+        /** The length of the parts of the boundary used. */
+        final double d0;
+
+        /** The approximate length of the whole boundary. */
+        final double dtot;
+
+        BreakInfo(double[] rvals, double[] offs, double d0, double dtot) {
+            this.rvals = rvals;
+            this.offs = offs;
+            this.d0 = d0;
+            this.dtot = dtot;
+        }
+    }
+
+    /** What {@link #breakInfo} found for each component, kept until the CmpRegion changes; null where not found. */
+    private final BreakInfo[] breaks = new BreakInfo[2];
 
     /** What {@code astInitCmpRegion} works out before the Region part is made. */
     private static final class Parts {
@@ -528,6 +562,8 @@ public class CmpRegion extends Region {
     @Override
     void resetCache() {
         bounded = UNSET;
+        breaks[0] = null;
+        breaks[1] = null;
         if (region1 != null) {
             region1.resetCache();
         }
@@ -535,6 +571,287 @@ public class CmpRegion extends Region {
             region2.resetCache();
         }
         super.resetCache();
+    }
+
+    // ------------------------------------------------------------------
+    // Tracing and splitting the boundary
+    // ------------------------------------------------------------------
+
+    /**
+     * Positions on the boundary of the CmpRegion (C's {@code RegTrace}, cmpregion.c): the parts of
+     * each component's boundary that are on the CmpRegion's, the first component's first, each
+     * weighted by its length, so that a distance falls on one component and is traced there.
+     *
+     * <p>C means to test whether both components can be traced but tests the first twice, so a
+     * CmpRegion whose second component cannot be traced claims that it can be. Its positions on
+     * that component, which C reads from arrays nothing filled, are bad here.
+     */
+    @Override
+    double[][] regTrace(double[] dist) {
+        boolean result = baseFrame().getNaxes() == 2;
+        // C tests the first component twice, so the second is never tested.
+        if (region1.regTrace(new double[0]) == null) {
+            result = false;
+        }
+        if (!result) {
+            return null;
+        }
+        if (dist.length == 0) {
+            return noTracedPositions();
+        }
+        BreakInfo[] info = {cachedBreakInfo(0), cachedBreakInfo(1)};
+        // A component that cannot be traced keeps C's initial values.
+        double[] d0 = new double[2];
+        double[] dtotc = new double[2];
+        for (int i = 0; i < 2; i++) {
+            d0[i] = info[i] == null ? AST__BAD : info[i].d0;
+            dtotc[i] = info[i] == null ? AST__BAD : info[i].dtot;
+        }
+        double dtot = d0[0] + d0[1];
+        double dbreak = d0[0] / dtot;
+        int n = dist.length;
+        double[] r1d = new double[n];
+        double[] r2d = new double[n];
+        int r1n = 0;
+        int r2n = 0;
+        for (int i = 0; i < n; i++) {
+            if (dist[i] > dbreak) {
+                r2d[r2n++] = alongBoundary(info[1], (dist[i] - dbreak) * dtot, dtotc[1]);
+            } else {
+                r1d[r1n++] = alongBoundary(info[0], dist[i] * dtot, dtotc[0]);
+            }
+        }
+        r1d = Arrays.copyOf(r1d, r1n);
+        r2d = Arrays.copyOf(r2d, r2n);
+        double[][] r1 = traceComponent(region1, r1d);
+        double[][] r2 = traceComponent(region2, r2d);
+        // Positions the boundary samples were too sparse to exclude are made bad.
+        double[][] r1b = r1n > 0 ? boundaryMask(region2).transform(r1, r1n, true) : r1;
+        double[][] r2b = r2n > 0 ? boundaryMask(region1).transform(r2, r2n, true) : r2;
+        double[][] base = new double[2][n];
+        int i1 = 0;
+        int i2 = 0;
+        for (int i = 0; i < n; i++) {
+            if (dist[i] > dbreak) {
+                base[0][i] = r2b[0][i2];
+                base[1][i] = r2b[1][i2++];
+            } else {
+                base[0][i] = r1b[0][i1];
+                base[1][i] = r1b[1][i1++];
+            }
+        }
+        return tracedPositions(base);
+    }
+
+    /**
+     * The distance round the whole boundary of a component, as a fraction of it, that is {@code x0}
+     * round the parts of it that are on the CmpRegion's boundary.
+     */
+    private static double alongBoundary(BreakInfo info, double x0, double dtot) {
+        double x = x0;
+        if (info != null) {
+            for (int j = 0; j < info.rvals.length; j++) {
+                if (info.rvals[j] >= x0) {
+                    break;
+                }
+                x += info.offs[j];
+            }
+        }
+        return x / dtot;
+    }
+
+    /**
+     * The positions on the boundary of a component at {@code dist}, taken from its negation if it
+     * is unbounded, in the hope that that is bounded; bad if it cannot be traced, where C leaves
+     * its arrays unfilled.
+     */
+    private static double[][] traceComponent(Region reg, double[] dist) {
+        double[][] traced = (reg.getBounded() ? reg : reg.getNegation()).regTrace(dist);
+        if (traced == null) {
+            traced = new double[2][dist.length];
+            Arrays.fill(traced[0], AST__BAD);
+            Arrays.fill(traced[1], AST__BAD);
+        }
+        return traced;
+    }
+
+    /**
+     * The component whose area the parts of the other component's boundary that are on the
+     * CmpRegion's boundary lie in: the component itself for an AND, which keeps what is inside it,
+     * and its negation for an OR, which keeps what is outside.
+     */
+    private Region boundaryMask(Region reg) {
+        return oper == AST__OR ? reg.getNegation() : reg;
+    }
+
+    /** {@link #breakInfo} for a component, kept until the CmpRegion changes (C's {@code SetBreakInfo}). */
+    private BreakInfo cachedBreakInfo(int comp) {
+        if (breaks[comp] == null) {
+            breaks[comp] = breakInfo(comp);
+        }
+        return breaks[comp];
+    }
+
+    /**
+     * Which parts of the boundary of component {@code comp} (0 or 1), sampled at {@link
+     * #BREAK_NP} points, are on the boundary of the CmpRegion (the work of C's {@code
+     * SetBreakInfo}), as distances in the component's current Frame.
+     *
+     * @return the information, or null if the component cannot be traced
+     */
+    private BreakInfo breakInfo(int comp) {
+        Region reg = comp == 1 ? region2 : region1;
+        Region other = comp == 1 ? region1 : region2;
+        if (reg.regTrace(new double[0]) == null) {
+            return null;
+        }
+        // Evenly spaced positions round the whole boundary, the distances to those not on the
+        // CmpRegion's boundary made bad.
+        double delta = 1.0 / (BREAK_NP - 1);
+        double[] d = new double[BREAK_NP];
+        for (int i = 0; i < BREAK_NP; i++) {
+            d[i] = i * delta;
+        }
+        double[][] ptr1 = traceComponent(reg, d);
+        double[][] ptr2 = boundaryMask(other).transform(ptr1, BREAK_NP, true);
+        for (int i = 0; i < BREAK_NP; i++) {
+            if (ptr2[0][i] == AST__BAD || ptr2[1][i] == AST__BAD) {
+                d[i] = AST__BAD;
+            }
+        }
+        // Each used section is extended by one point at each end, so that the sections of the two
+        // components meet.
+        boolean prevgood = d[0] != AST__BAD;
+        for (int i = 1; i < BREAK_NP; i++) {
+            if (d[i] == AST__BAD) {
+                if (prevgood) {
+                    d[i] = i * delta;
+                }
+                prevgood = false;
+            } else {
+                if (!prevgood) {
+                    d[i - 1] = (i - 1) * delta;
+                }
+                prevgood = true;
+            }
+        }
+        // The approximate length of the whole boundary, which weights the component within the
+        // CmpRegion, as a geodesic distance so that a component higher in a nested CmpRegion has no
+        // priority over a lower one.
+        Frame frm = reg.regFrame();
+        double totdist = 0;
+        double[] pnt1 = {ptr1[0][0], ptr1[1][0]};
+        for (int i = 1; i < BREAK_NP; i++) {
+            double[] pnt2 = {ptr1[0][i], ptr1[1][i]};
+            double dist = frm.distance(pnt1, pnt2);
+            if (dist != AST__BAD) {
+                totdist += dist;
+            }
+            pnt1 = pnt2;
+        }
+        delta *= totdist;
+        // The distance round the parts used at which each break comes, and the distance round the
+        // whole boundary each skips.
+        double[] rvals = new double[BREAK_NP];
+        double[] offs = new double[BREAK_NP];
+        int nn = 0;
+        int j = 0;
+        double rbad;
+        double rval;
+        if (d[0] == AST__BAD) {
+            rvals[nn] = -0.5 * delta;
+            offs[nn++] = 0.0;
+            rbad = 0.5;
+            prevgood = false;
+            rval = -0.5 * delta;
+        } else {
+            prevgood = true;
+            rbad = 0.0;
+            rval = 0.0;
+        }
+        for (int i = 1; i < BREAK_NP; i++) {
+            if (d[i] == AST__BAD) {
+                if (prevgood) {
+                    j = nn++;
+                    rvals[j] = rval + 0.5 * delta;
+                    rbad = 0.0;
+                    prevgood = false;
+                }
+                rbad += 1.0;
+            } else {
+                if (!prevgood) {
+                    offs[j] = rbad * delta;
+                    prevgood = true;
+                }
+                rval += delta;
+            }
+        }
+        if (!prevgood) {
+            rval += 0.5 * delta;
+            offs[j] = rbad * delta;
+        }
+        return new BreakInfo(Arrays.copyOf(rvals, nn), Arrays.copyOf(offs, nn), rval, totdist);
+    }
+
+    /**
+     * The CmpRegion as Regions that do not overlap and cover the same area (C's {@code RegSplit},
+     * cmpregion.c): an OR of components that are not negated splits into the parts of each
+     * component, those that overlap joined by OR, unless a part is unbounded; any other CmpRegion
+     * is returned whole. Each is then mapped through the base to current Mapping into the Frame the
+     * CmpRegion represents. As in C the CmpRegion's own Negated is not looked at, so a negated OR
+     * splits into the parts of the area it excludes, which have the same boundary.
+     */
+    @Override
+    List<Region> regSplit() {
+        List<Region> list = new ArrayList<>();
+        boolean unbounded = false;
+        if (oper == AST__OR && !region1.getNegated() && !region2.getNegated()) {
+            for (int icomp = 0; icomp < 2 && !unbounded; icomp++) {
+                Region cmpreg = icomp == 1 ? region2 : region1;
+                for (Region part : cmpreg.regSplit()) {
+                    unbounded = unbounded || !part.getBounded();
+                    if (unbounded) {
+                        continue;
+                    }
+                    // The part is joined to every entry it overlaps, all into the first of them.
+                    int ifirst = -1;
+                    for (int ilist = 0; ilist < list.size(); ilist++) {
+                        Region entry = list.get(ilist);
+                        if (entry == null || part.overlap(entry) <= OVERLAP_NONE) {
+                            continue;
+                        }
+                        if (ifirst == -1) {
+                            list.set(ilist, new CmpRegion(part, entry, AST__OR));
+                            ifirst = ilist;
+                        } else {
+                            list.set(ifirst, new CmpRegion(entry, list.get(ifirst), AST__OR));
+                            list.set(ilist, null);
+                        }
+                    }
+                    if (ifirst == -1) {
+                        list.add(part);
+                    }
+                }
+            }
+        }
+        List<Region> result = new ArrayList<>();
+        if (!unbounded) {
+            for (Region r : list) {
+                if (r != null) {
+                    result.add(r);
+                }
+            }
+        }
+        if (result.isEmpty()) {
+            result.add(this);
+        }
+        Mapping map = getRegFS().getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT);
+        Frame frm = regFrame();
+        List<Region> mapped = new ArrayList<>(result.size());
+        for (Region r : result) {
+            mapped.add(r.mapRegionInto(map, frm));
+        }
+        return mapped;
     }
 
     /**
@@ -840,7 +1157,7 @@ public class CmpRegion extends Region {
             }
         } else {
             for (int ic = 0; ic < nc; ic++) {
-                result[ic] = java.util.Arrays.copyOf(ptr[ic], jp);
+                result[ic] = Arrays.copyOf(ptr[ic], jp);
             }
         }
         keepBaseMesh(result);

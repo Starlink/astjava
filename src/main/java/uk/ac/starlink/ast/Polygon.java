@@ -22,6 +22,12 @@ public class Polygon extends Region {
     /** The edges in the base Frame, edge {@code i} ending at vertex {@code i}, kept until the Polygon changes. */
     private Frame.LineDef[] edges;
 
+    /** The distance round the Polygon at which each edge starts, kept with the edges (C's {@code startsat}). */
+    private double[] startsat;
+
+    /** The distance round the Polygon, the sum of the lengths of the edges, kept with them (C's {@code totlen}). */
+    private double totlen;
+
     /** A point well inside the Polygon in the base Frame, kept with the edges (C's {@code in}). */
     private double[] in;
 
@@ -328,7 +334,15 @@ public class Polygon extends Region {
         } else {
             acw = true;
         }
+        double[] starts = new double[nv];
+        double total = 0.0;
+        for (int i = 0; i < nv; i++) {
+            starts[i] = total;
+            total += e[i].length;
+        }
         edges = e;
+        startsat = starts;
+        totlen = total;
         in = inside;
         stale = false;
     }
@@ -608,6 +622,56 @@ public class Polygon extends Region {
         frm.normBox(lbnd, ubnd, reg);
         boxLbnd = new double[] {lbnd[0], lbnd[1]};
         boxUbnd = new double[] {ubnd[0], ubnd[1]};
+    }
+
+    /**
+     * Positions on the boundary (C's {@code RegTrace}, polygon.c). A distance is in proportion to
+     * the length of the edges, measured in the base Frame, starting along edge 0, from the last
+     * vertex to the first. As in C, the base Frame is not checked to be two-dimensional, which a
+     * Polygon's always is.
+     */
+    @Override
+    double[][] regTrace(double[] dist) {
+        if (dist.length == 0) {
+            return noTracedPositions();
+        }
+        cache();
+        Frame frm = baseFrame();
+        int nv = edges.length;
+        int n = dist.length;
+        // With enough distances and vertices, a list that never decreases lets each search start at
+        // the vertex the last one reached. As in C the test looks for a decrease, which a NaN never is.
+        boolean monotonic = false;
+        if (n > 5 && nv > 5) {
+            monotonic = true;
+            for (int i = 1; i < n; i++) {
+                if (dist[i] < dist[i - 1]) {
+                    monotonic = false;
+                    break;
+                }
+            }
+        }
+        double[][] base = new double[2][n];
+        double[] p = new double[2];
+        int j0 = 1;
+        for (int i = 0; i < n; i++) {
+            double d = dist[i] * totlen;
+            int j = j0;
+            while (j < nv) {
+                if (startsat[j] > d) {
+                    break;
+                }
+                j++;
+            }
+            if (monotonic) {
+                j0 = j;
+            }
+            d -= startsat[j - 1];
+            frm.lineOffset(edges[j - 1], d, 0.0, p);
+            base[0][i] = p[0];
+            base[1][i] = p[1];
+        }
+        return tracedPositions(base);
     }
 
     /**
