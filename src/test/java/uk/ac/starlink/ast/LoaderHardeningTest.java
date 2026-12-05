@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
  * <ul>
  *   <li>The C test checks only the status; the messages are checked too, against C's as {@link
  *       CHardening} records them, and each dump is checked to be the one the C test read.
- *   <li>The Plot, Plot3D and Moc cases are not translated: this library has none of these classes.
+ *   <li>The Plot3D and Moc cases are not translated: this library has neither class.
  *   <li>The checks of C's memory allocation functions have no counterpart here.
  * </ul>
  */
@@ -433,5 +433,32 @@ class LoaderHardeningTest {
         MathMap selector = new MathMap(1, 1, new String[] {"y=1+qif(x>0.5,1,0)"}, new String[] {"x"});
         SwitchMap sm = new SwitchMap(selector, null, new Mapping[] {new UnitMap(1), new ZoomMap(1, 2.0)});
         checkCoords(107, sm, 1, 2);
+    }
+
+    /**
+     * A Plot's base Frame must not have more axes than the per-axis arrays hold, the numbers of tick
+     * mark values cannot be negative, and the clipping Frame must be a Frame of the Plot with one pair
+     * of bounds for each of its axes; a valid Plot loads, with and without clipping.
+     */
+    @Test
+    void plotLimits() {
+        CHardening.assertRejected(
+                TEST,
+                38,
+                " Begin Plot\n Nframe = 2\n Currnt = 2\n Lnk2 = 1\n"
+                        + " Frm1 =\n Begin Frame\n Naxes = 4\n Domain = \"GRAPHICS\"\n End Frame\n"
+                        + " Frm2 =\n Begin Frame\n Naxes = 4\n Domain = \"GRID\"\n End Frame\n"
+                        + " Map2 =\n Begin WinMap\n Nin = 4\n IsA Mapping\n End WinMap\n"
+                        + " IsA FrameSet\n End Plot\n",
+                AstException.AST__NAXIN);
+        Plot plot = new Plot(null, new float[] {0f, 0f, 1f, 1f}, new double[] {0, 0, 1, 1});
+        String dump = ChannelText.toCString(plot);
+        CHardening.assertRejected(TEST, 39, addLines(dump, " NMjTk1 = -1\n"), AstException.AST__LDERR);
+        CHardening.assertRejected(TEST, 40, addLines(dump, " NMnTk2 = -3\n"), AstException.AST__LDERR);
+        CHardening.assertRejected(TEST, 41, addLines(dump, " ClpAxs = 2\n ClpFrm = 77\n"), AstException.AST__LDERR);
+        CHardening.assertRejected(TEST, 42, addLines(dump, " ClpAxs = 50\n ClpFrm = 2\n"), AstException.AST__LDERR);
+        checkValid(43, plot);
+        plot.clip(FrameSet.AST__CURRENT, new double[] {0.1, 0.1}, new double[] {0.9, 0.9});
+        checkValid(44, plot);
     }
 }

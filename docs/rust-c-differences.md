@@ -2534,6 +2534,38 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Java: counts characters (code points), so an accented letter, and a character outside the Basic Multilingual Plane, is as wide as any other.
   The three calls of the probe whose text is not ASCII are left out of the comparison with C and checked to still differ (`GrfTest.textWidthExclusionsStillDiffer`).
 
+## Plot
+
+### A Plot read from a Channel, or made with a null Frame, has a graphics system
+
+- C: a Plot read from a dump has no graphics functions until `astGrfSet` gives it some, and drawing then fails.
+- jniast: a Plot made by the Rectangle2D constructors has a `DefaultGrf`; one read from a Channel has none, and drawing through it throws `NullPointerException`; its constructor throws `NullPointerException` for a null Frame, though its documentation says null gives a default 2-D Frame.
+- Java: a Plot read from a Channel draws through a `DefaultGrf` until `setGrf` gives it another, as a constructed one does (`PlotTest.aPlotReadFromAChannelDrawsThroughADefaultGrf`); a null Frame gives a default 2-D Frame, as C and jniast's documentation say (`PlotTest.aNullFrameGivesADefaultFrame`).
+
+### An exception a Grf throws becomes an `AstException` that names the Grf call
+
+- C: the graphics function's failure becomes `AST__GRFER` with the message `Graphics error in astGLine.` and the like.
+- jniast: the Java exception is still pending when C's error is reported, which JNI leaves undefined.
+- Java: the caller sees an `AstException` with status `AST__GRFER`, C's message and the Grf's exception as its cause (`Plot.grfError`, `PlotTest.aGrfExceptionBecomesAnAstExceptionWithItAsTheCause`).
+
+### `Plot.clip` takes bounds of at least the clipping Frame's number of axes
+
+- C: reads as many bounds as the Frame has axes from the arrays it is given.
+- Rust: the bounds must be exactly that long, with `ErrorCode::Clpax`.
+- Java: as jniast, which throws `IllegalArgumentException` for an array that is too short and ignores any extra elements.
+
+### A third axis of an inverted Plot whose current Frame has two axes
+
+- C: `GetLabelUnits` asks for the primary Frame of an axis the current Frame lacks, which is an `AST__AXIIN` error, so the Native dump of such a Plot (more than two inputs, used inverted) fails.
+- Rust: `primary_frame` has no error, so the Plot dumps.
+- Java: as C (`PlotTest.aFourthAxisOfAPlotAttributeIsRejected`).
+
+### Negative axis numbers in a Plot attribute name
+
+- C: reports the index it was given.
+- Rust: reports 0 for a negative index.
+- Java: as C.
+
 ## Test harness
 
 ### Round trips where C's own recorded inverse fails

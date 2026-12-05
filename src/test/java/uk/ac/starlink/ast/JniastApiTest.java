@@ -80,6 +80,7 @@ class JniastApiTest {
             "NullRegion",
             "PcdMap",
             "PermMap",
+            "Plot",
             "PointList",
             "PolyMap",
             "Polygon",

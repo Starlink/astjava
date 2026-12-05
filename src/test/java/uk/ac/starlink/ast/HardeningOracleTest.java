@@ -53,9 +53,6 @@ class HardeningOracleTest {
             m.put("testcorruptinput#" + i, "needs Table");
         }
         m.put("testcorruptinput#26", "needs FitsTable");
-        for (int i = 38; i <= 44; i++) {
-            m.put("testloaderhardening#" + i, "needs Plot");
-        }
         for (int i = 45; i <= 51; i++) {
             m.put("testloaderhardening#" + i, "needs Plot3D");
         }
