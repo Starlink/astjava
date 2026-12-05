@@ -46,6 +46,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A dump of a few kilobytes of large LutMaps needs gigabytes of memory](#a-dump-of-a-few-kilobytes-of-large-lutmaps-needs-gigabytes-of-memory)
 - [An Ellipse whose primary axis has a length that is not a number reads uninitialised values](#an-ellipse-whose-primary-axis-has-a-length-that-is-not-a-number-reads-uninitialised-values)
 - [A Region with a coordinate at infinity reaches `AST__INTER`](#a-region-with-a-coordinate-at-infinity-reaches-ast__inter)
+- [CmpFrame `Centre` lends the Format of the wrong axis](#cmpframe-centre-lends-the-format-of-the-wrong-axis)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -430,6 +431,15 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as C for these 47, except 6 where its Mappings make the infinite values bad first and it gives `AST__NODEF`; it reaches `AST__INTER` in 52 more calls, overlaps of two such Regions where C answers 1 (`docs/rust-c-differences.md`, "Regions with a coordinate at infinity").
 - Rust: refuses most such Circles and every such Ellipse; for the Boxes it gives C's `AST__INTER`s, and also the mesh error for the Box from (-inf, -inf) to (inf, inf), where C makes a mesh.
 - Reproducer: `infinite_region_inter`: with no argument the mesh of the Box from (0, 0) to (inf, 1), `mesh 0 points status 233933410` after the "perimeter is zero" report; `cannot`, its overlap with the Circle of infinite radius about (0, 0), `overlap 0 status 233933410` after "cannot determine the overlap"; `neither`, its overlap with the Box centred on (0, 0) with a corner at (inf, 1), `overlap 0 status 233933410` after "Neither of the two supplied Regions ... has a finite boundary"; the same against the default and sanitiser builds.
+
+### CmpFrame `Centre` lends the Format of the wrong axis
+
+- C location: `cmpframe.c` `Centre` (1445 at `51123135`), which replaces `axis` by the axis's number in its component Frame and then calls `astGetFormat( this, axis )` on the CmpFrame to find the Format to lend to a component axis that has none.
+- What happens: the CmpFrame's `GetFormat` takes the number as an axis of the CmpFrame, so for an axis of the second component it returns the Format of the axis of the CmpFrame that has the same number as the axis has in its component, which is in the first component for an unpermuted CmpFrame.
+- Consequence: a TimeFrame that is the second component of a CmpFrame is centred as a date if the first component's axis has a date Format, as a plain axis if it has none, whatever its own Format is: `astCentre` of 56000.37 with a gap of 1 on a plain TimeFrame gives 55986 where 56000 is meant.
+  Only Plot calls `astCentre`.
+- Java: lends the Format of the axis itself, `CmpFrame.centre` (`PlotFrameMethodsTest.cmpFrameCentreLendsTheFormatOfTheAxisItself`); the Rust port does the same, without recording it.
+- Reproducer: `cmpframe_centre_format` (a CmpFrame of a TimeFrame with the Format `iso.0` and a TimeFrame with its default): both axes print 55986.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 
