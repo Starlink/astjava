@@ -402,4 +402,18 @@ class PlotFrameMethodsTest {
                 AstException.class, () -> timeFrame("time_iso").gap(1, Double.POSITIVE_INFINITY, new int[1]));
         assertEquals(AstException.AST__BDPAR, e.getStatus());
     }
+
+    /**
+     * A CmpFrame's {@code centre} on an axis of its second component lends that axis's own Format,
+     * so a component whose Format is not a date is centred as a plain axis whatever the first
+     * component's Format is. C lends the Format of the axis of the CmpFrame that has the axis's
+     * number in its component (a C bug, {@code docs/c-library-bugs.md}), so it centres the second
+     * TimeFrame here as a date, 55986; there is no C value to compare with.
+     */
+    @Test
+    void cmpFrameCentreLendsTheFormatOfTheAxisItself() {
+        CmpFrame cmp = new CmpFrame(timeFrame("time_iso"), new TimeFrame());
+        assertEquals(55987.0, cmp.centre(1, 56000.37, 1.0));
+        assertEquals(56000.0, cmp.centre(2, 56000.37, 1.0));
+    }
 }

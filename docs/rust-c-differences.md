@@ -1292,6 +1292,29 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Java: as C (`Frame.frameGrid`, `SkyFrame.frameGrid`, `CmpFrame.frameGrid`; `RegionHardeningCTest.grids`, from `testregionhardening.c`, and `FrameGridTest`, against the probe regenerated at `51123135`).
   The grid of a sky Box with no height has two parallels of 15 samples each in exact arithmetic, and the truncation of the computed count, which the last bit of `cos` decides, gives 14 with C's library and 15 with `java.lang.Math`.
 
+### TimeFrame `Centre` for a date Format
+
+- C: `Centre` (timeframe.c) formats the dates one gap below and one gap above the value, finds the first numeric field that differs, sets that field and every later one to zero in the lower date, and reads the text back.
+  A day of zero is the last day of the previous month, so a gap of a day centres 2012-03-14 on 2012-02-29 (MJD 55986); a month or a year of zero is not a date, so C uses the Frame's `Centre`, which rounds the value to a multiple of the gap (56010 for a gap of 30 days).
+  **C quirk** ("TimeFrame `Centre` zeroes a calendar field that has no zero" in the Rust port's `docs/issues/c-library-quirks.md`).
+- Rust: by decision (2026-11-24) starts a day at 1, sets later fields to their lowest values (1 for the month and day, 0 otherwise), and when the month or year differs takes the start of that unit inside the window, in the later date: 55987 and 56018 for the two examples.
+  It uses the magnitude of a negative gap, so that the lower date is the one a gap below the value; C, which subtracts the gap as it is given, takes the later date as the lower one.
+- Java: as Rust (`TimeFrame.centre`; `PlotFrameMethodsTest.centreMatchesTheCLibrary`, whose `CENTRE_EXCLUDED` names each case that differs from C, and `FieldsCTest.centre`, where two of the `check_centre` calls of `testfields.c` use these values).
+
+### CmpFrame `Centre` lends the Format of the axis itself
+
+- C: `Centre` (cmpframe.c) lends a component the Format `astGetFormat( this, axis )` gives after `axis` has become the number in the component, so for an axis of the second component it is the Format of an axis of the first.
+  **C bug** (`docs/c-library-bugs.md`).
+- Rust: lends the Format of the axis itself.
+- Java: as Rust (`CmpFrame.centre`; `PlotFrameMethodsTest.cmpFrameCentreLendsTheFormatOfTheAxisItself`).
+
+### A gap that cannot be made nice
+
+- C: `AxisGap` (axis.c) turns `absgap/b` into an `int`, where `b` is the power of ten at the gap's most significant digit, whatever the gap is.
+  A gap that is NaN or infinite, or so small that its power of ten underflows to zero, makes the ratio NaN or infinite, which is undefined; `AST__BAD` (-DBL_MAX) is not tested for and gives an infinite gap.
+- Rust: reports AST__BDPAR for such a gap, and gives the infinite gap for `AST__BAD` as C does.
+- Java: as Rust (`Axis.axisGap`; `PlotFrameMethodsTest.gapThatCannotBeMadeNiceIsAnError`).
+
 ## Regions
 
 ### The default uncertainty of a Region that moves

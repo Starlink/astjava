@@ -2361,11 +2361,12 @@ public class CmpFrame extends Frame {
     /**
      * Finds a "nice" tick value on an axis (C's {@code Centre}) with the component Frame holding
      * it, lending the CmpFrame's Digits to a component that has none set, and the CmpFrame's Format
-     * to an axis of it that has none.
+     * for the axis to an axis of the component that has none.
      *
      * <p>C finds that Format with {@code astGetFormat( this, axis )} after {@code axis} has become
-     * the axis's number in its component, so for an axis of the second component it is the Format
-     * of the axis of the CmpFrame with that number, which is in the first.
+     * the axis's number in its component, so for an axis of the second component it lends the Format
+     * of the axis of the CmpFrame with that number, which is in the first (a C bug, in {@code
+     * docs/c-library-bugs.md}). This uses the Format of the axis itself, as the Rust port does.
      */
     @Override
     double centre(int axis, double value, double gap) {
@@ -2376,7 +2377,7 @@ public class CmpFrame extends Frame {
         boolean formatSet = frame.testFormat(local);
         try {
             if (!formatSet) {
-                frame.setFormat(local, getFormat(local));
+                frame.setFormat(local, getFormat(axis));
             }
             return frame.centre(local, value, gap);
         } finally {
