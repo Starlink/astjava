@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.awt.Graphics;
+import java.awt.geom.Rectangle2D;
 import java.io.StringWriter;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
@@ -40,6 +41,8 @@ class PlotDrawTest {
     private static final JsonNode BORDER = ProbeData.load("plot_border");
 
     private static final JsonNode TEXT = ProbeData.load("plot_text").get("CASES");
+
+    private static final JsonNode METHODS = ProbeData.load("plot_methods");
 
     private static final JsonNode TICK_VALUES =
             ProbeData.load("plot_tick_values").get("CASES");
@@ -671,5 +674,305 @@ class PlotDrawTest {
                         plot,
                         p -> p.text("Label", new double[] {AstObject.AST__BAD, 5.0}, new float[] {0.0f, 1.0f}, "CC")));
         assertEquals("", logOf(plot, p -> p.text("   ", new double[] {5.0, 5.0}, new float[] {0.0f, 1.0f}, "CC")));
+    }
+
+    // ------------------------------------------------------------------
+    // The other drawing methods
+    // ------------------------------------------------------------------
+
+    /** The Mapping from distance to position that {@code plot_methods_probe} builds for {@code id}. */
+    private static Mapping methodMap(String id) {
+        double[] c;
+        switch (id) {
+            case "parabola":
+                c = new double[] {1.0, 1, 0, 8.0, 1, 1, 2.0, 2, 0, 6.0, 2, 2};
+                break;
+            case "sky_arc":
+                c = new double[] {0.5, 1, 0, 1.0, 1, 1, 0.2, 2, 0, 0.4, 2, 1};
+                break;
+            default:
+                throw new IllegalArgumentException("no Mapping " + id);
+        }
+        return new PolyMap(1, 2, 4, c, 0, null);
+    }
+
+    private static Circle circle(Frame frame, double x, double y, double r) {
+        return new Circle(frame, 1, new double[] {x, y}, new double[] {r}, null);
+    }
+
+    private static SkyFrame galactic() {
+        SkyFrame sky = new SkyFrame();
+        sky.setSystem("Galactic");
+        return sky;
+    }
+
+    /** The Region whose outline {@code plot_methods_probe} draws for {@code id}. */
+    private static Region methodRegion(String id) {
+        double bad = AstObject.AST__BAD;
+        switch (id) {
+            case "box":
+                return new Box(new Frame(2), 1, new double[] {2.0, 3.0}, new double[] {7.0, 6.0}, null);
+            case "circle":
+                return circle(new Frame(2), 5.0, 5.0, 3.0);
+            case "ellipse":
+                return new Ellipse(
+                        new Frame(2), 1, new double[] {5.0, 5.0}, new double[] {3.0, 1.5}, new double[] {0.5}, null);
+            case "interval":
+                return new Interval(new Frame(2), new double[] {2.0, 3.0}, new double[] {8.0, 7.0}, null);
+            case "interval_open":
+                return new Interval(new Frame(2), new double[] {2.0, bad}, new double[] {8.0, 7.0}, null);
+            case "polygon":
+                return new Polygon(
+                        new Frame(2),
+                        7,
+                        new double[] {2.0, 5.0, 8.0, 9.5, 8.0, 5.0, 2.6},
+                        new double[] {2.0, 0.5, 2.0, 5.0, 8.0, 7.4, 5.0},
+                        null);
+            case "and_overlap":
+                return new CmpRegion(
+                        circle(new Frame(2), 4.0, 5.0, 2.0), circle(new Frame(2), 6.0, 5.0, 2.0), CmpRegion.AST__AND);
+            case "or_disjoint":
+                return new CmpRegion(
+                        circle(new Frame(2), 3.0, 3.0, 1.5), circle(new Frame(2), 7.0, 7.0, 1.5), CmpRegion.AST__OR);
+            case "sky_circle":
+                return circle(galactic(), -2.75, -0.45, 0.1);
+            case "sky_polygon":
+                return new Polygon(
+                        galactic(),
+                        4,
+                        new double[] {-2.3, -2.2, -2.4, -2.5},
+                        new double[] {-0.2, -0.4, -0.5, -0.3},
+                        null);
+            case "icrs_circle":
+                return circle(icrs(), 1.512434, -0.106751, 0.08);
+            default:
+                throw new IllegalArgumentException("no Region " + id);
+        }
+    }
+
+    /** Whether an operation of a {@code plot_methods} case draws the outline of a Moc, which is not ported. */
+    private static boolean isMocOutline(JsonNode op) {
+        return "Outline".equals(op.get("variant").textValue())
+                && "moc".equals(op.get("value").textValue());
+    }
+
+    /** Draws the operations of a {@code plot_methods} case on {@code plot}, leaving out any Moc outline. */
+    private static void runOps(Plot plot, JsonNode ops) {
+        for (JsonNode op : ops) {
+            JsonNode v = op.get("value");
+            switch (op.get("variant").textValue()) {
+                case "Curve":
+                    plot.curve(doubles(v.get(0)), doubles(v.get(1)));
+                    break;
+                case "PolyCurve":
+                    plot.polyCurve(v.get(0).size(), 2, new double[][] {doubles(v.get(0)), doubles(v.get(1))});
+                    break;
+                case "GenCurve":
+                    plot.genCurve(methodMap(v.textValue()));
+                    break;
+                case "Mark":
+                    JsonNode axes = v.get(0);
+                    plot.mark(
+                            axes.get(0).size(),
+                            2,
+                            new double[][] {doubles(axes.get(0)), doubles(axes.get(1))},
+                            v.get(1).intValue());
+                    break;
+                case "Clip":
+                    int frame;
+                    switch (v.get(0).get("variant").textValue()) {
+                        case "None":
+                            frame = FrameSet.AST__NOFRAME;
+                            break;
+                        case "Base":
+                            frame = FrameSet.AST__BASE;
+                            break;
+                        case "Current":
+                            frame = FrameSet.AST__CURRENT;
+                            break;
+                        case "Index":
+                            frame = v.get(0).get("value").intValue();
+                            break;
+                        default:
+                            throw new IllegalArgumentException("clip frame " + v.get(0));
+                    }
+                    plot.clip(frame, doubles(v.get(1)), doubles(v.get(2)));
+                    break;
+                case "Outline":
+                    if (!isMocOutline(op)) {
+                        plot.regionOutline(methodRegion(v.textValue()));
+                    }
+                    break;
+                default:
+                    throw new IllegalArgumentException("operation " + op);
+            }
+        }
+    }
+
+    private static Plot methodPlot(JsonNode c) {
+        Plot plot = plotOf(c.get("head"), floats(c.get("gbox")), doubles(c.get("pbox")));
+        if (!c.get("attr").textValue().isEmpty()) {
+            plot.set(c.get("attr").textValue());
+        }
+        return plot;
+    }
+
+    private static boolean hasMocOutline(JsonNode c) {
+        for (JsonNode op : c.get("ops")) {
+            if (isMocOutline(op)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Curves, polycurves, curves given by a Mapping, markers, Region outlines and clip regions, on
+     * a plain Plot and a sky Plot, with the call log, SVG and bounding box C gives. The one case
+     * that ends with the outline of a Moc (not ported) is compared up to that outline: what is
+     * drawn before it must be the start of C's log.
+     */
+    @Test
+    void methodsMatchTheCLibrary() {
+        List<String> failures = new ArrayList<>();
+        int checked = 0;
+        for (JsonNode c : METHODS.get("CASES")) {
+            String name = c.get("name").textValue();
+            Plot plot = methodPlot(c);
+            String[] drawn = logAndSvg(plot, p -> runOps(p, c.get("ops")));
+            if (hasMocOutline(c)) {
+                if (drawn[0].isEmpty() || !c.get("log").textValue().startsWith(drawn[0])) {
+                    failures.add(name + ": log "
+                            + firstDifference(drawn[0], c.get("log").textValue()));
+                }
+                continue;
+            }
+            checked++;
+            compare(name, drawn, c.get("log").textValue(), c.get("svg"), failures);
+            Plot box = copyOf(plot);
+            box.setGrf(new LogGrf(new StringWriter()));
+            runOps(box, c.get("ops"));
+            Rectangle2D got = box.boundingBox();
+            float[] want = floats(c.get("bbox"));
+            // The box is a corner and a size, as C's float bounds make them.
+            if ((float) got.getX() != want[0]
+                    || (float) got.getY() != want[1]
+                    || (float) got.getWidth() != want[2] - want[0]
+                    || (float) got.getHeight() != want[3] - want[1]) {
+                failures.add(name + ": bounding box " + got + ", C gives " + java.util.Arrays.toString(want));
+            }
+        }
+        assertEquals(METHODS.get("CASES").size() - 1, checked);
+        assertNoFailures(failures);
+    }
+
+    /** The Native dump of a Plot after drawing is C's: drawing and clipping change nothing else. */
+    @Test
+    void dumpsAfterDrawingMatchTheCLibrary() {
+        for (JsonNode d : METHODS.get("DUMPS")) {
+            String name = d.get(0).textValue();
+            JsonNode c = null;
+            for (JsonNode k : METHODS.get("CASES")) {
+                if (k.get("name").textValue().equals(name)) {
+                    c = k;
+                }
+            }
+            assertNotNull(c, name);
+            Plot plot = methodPlot(c);
+            plot.setGrf(new LogGrf(new StringWriter()));
+            runOps(plot, c.get("ops"));
+            assertEquals(d.get(1).textValue(), ChannelText.dump(plot), name);
+        }
+    }
+
+    /** A drawing method that draws nothing leaves C's initial bounding box. */
+    @Test
+    void aBoundingBoxOfNothingIsCsInitialBox() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        Rectangle2D box = plot.boundingBox();
+        assertEquals(Float.MAX_VALUE, (float) box.getX());
+        assertEquals(Float.MAX_VALUE, (float) box.getY());
+    }
+
+    @Test
+    void drawCurveRejectsAShortStart() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        assertThrows(IllegalArgumentException.class, () -> plot.curve(new double[] {1.0}, new double[] {2.0, 3.0}));
+        assertThrows(NullPointerException.class, () -> plot.curve(null, new double[] {2.0, 3.0}));
+        AstException e = assertThrows(
+                AstException.class, () -> PlotCurves.curve(plot, new double[] {1.0}, new double[] {2.0, 3.0}));
+        assertEquals(AstException.AST__NCPIN, e.getStatus());
+    }
+
+    @Test
+    void drawPolyCurveRejectsTheWrongAxisCount() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        double[] axis = {1.0, 2.0};
+        AstException e =
+                assertThrows(AstException.class, () -> plot.polyCurve(2, 3, new double[][] {axis, axis, axis}));
+        assertEquals(AstException.AST__NAXIN, e.getStatus());
+        assertTrue(
+                e.getMessage()
+                        .contains("astPolyCurve(Plot): Number of axes (2) in the current Frame of the supplied Plot is "
+                                + "invalid - this number should be 3 (possible programming error)."),
+                e.getMessage());
+        assertThrows(IllegalArgumentException.class, () -> plot.polyCurve(3, 2, new double[][] {axis, axis}));
+    }
+
+    @Test
+    void drawGenCurveRejectsATwoInputMapping() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        plot.setGrf(new LogGrf(new StringWriter()));
+        AstException e = assertThrows(AstException.class, () -> plot.genCurve(new UnitMap(2)));
+        assertEquals(AstException.AST__NCPIN, e.getStatus());
+    }
+
+    @Test
+    void setClipRegionRejectsBoundsOfTheWrongLength() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> plot.clip(FrameSet.AST__CURRENT, new double[] {1.0}, new double[] {2.0, 3.0}));
+    }
+
+    @Test
+    void setClipRegionRejectsAnInvalidFrame() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        AstException e =
+                assertThrows(AstException.class, () -> plot.clip(9, new double[] {1.0, 1.0}, new double[] {2.0, 2.0}));
+        assertEquals(AstException.AST__FRMIN, e.getStatus());
+    }
+
+    /** A Region outline leaves the Plot's Frames, base and current Frame, and clip region as they were. */
+    @Test
+    void drawRegionOutlineLeavesThePlotAsItWas() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        plot.addFrame(FrameSet.AST__CURRENT, new ZoomMap(2, 2.0), new Frame(2));
+        plot.setCurrent(2);
+        plot.clip(3, new double[] {0.0, 0.0}, new double[] {12.0, 12.0});
+        String before = ChannelText.dump(plot);
+        plot.setGrf(new LogGrf(new StringWriter()));
+        plot.regionOutline(methodRegion("circle"));
+        assertEquals(3, plot.getNframe());
+        assertEquals(1, plot.getBase());
+        assertEquals(2, plot.getCurrent());
+        // Restoring the base Frame marks it set, as C's astSetBase does, so the dump writes it as
+        // set; nothing else changes.
+        assertEquals(before.replaceFirst("#   Base = 1 ", "    Base = 1 "), ChannelText.dump(plot));
+    }
+
+    @Test
+    void drawRegionOutlineRejectsARegionItCannotConvert() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        plot.setGrf(new LogGrf(new StringWriter()));
+        Region cube = new Box(new Frame(3), 1, new double[] {0.0, 0.0, 0.0}, new double[] {1.0, 1.0, 1.0}, null);
+        AstException e = assertThrows(AstException.class, () -> plot.regionOutline(cube));
+        assertEquals(AstException.AST__NOCNV, e.getStatus());
+        assertTrue(
+                e.getMessage()
+                        .contains("astRegionOutline(Plot): Cannot find a mapping from the 2-dimensional Plot "
+                                + "coordinate system (2-d coordinate system) to the 3-dimensional Region coordinate "
+                                + "system (3-d coordinate system)."),
+                e.getMessage());
     }
 }
