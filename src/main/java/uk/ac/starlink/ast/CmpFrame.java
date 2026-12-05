@@ -1594,10 +1594,10 @@ public class CmpFrame extends Frame {
             res.permAxes0(outpermSuff);
             if (rnax == naxes) {
                 if (testDomain()) {
-                    res.setDomain(getDomain());
+                    res.setDomain(rawDomain());
                 }
                 if (testTitle()) {
-                    res.setTitle(getTitle());
+                    res.setTitle(rawTitle());
                 }
             }
             result[0] = res;

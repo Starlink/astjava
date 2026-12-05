@@ -671,9 +671,9 @@ public abstract class Region extends Frame {
             case "class":
                 return astClass();
             case "id":
-                return getID();
+                return rawID();
             case "ident":
-                return getIdent();
+                return rawIdent();
             case "invert":
                 return getInvert() ? "1" : "0";
             case "nin":
@@ -1027,7 +1027,7 @@ public abstract class Region extends Frame {
 
     /** Whether the FrameSet is the stand-in a description without a Frame gives (C's {@code astRegDummyFS}). */
     final boolean regDummyFS() {
-        return DUMMY_FS.equals(frameset.getIdent());
+        return DUMMY_FS.equals(frameset.rawIdent());
     }
 
     /**

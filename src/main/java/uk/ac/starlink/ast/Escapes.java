@@ -42,6 +42,9 @@ public final class Escapes {
      */
     private static final AtomicBoolean KEEP = new AtomicBoolean();
 
+    /** On each thread, how many {@link #beginRaw} calls are open. */
+    private static final ThreadLocal<int[]> RAW_DEPTH = ThreadLocal.withInitial(() -> new int[1]);
+
     /** The size of C's buffer for text without its escape sequences ({@code AST__PLOT_STRIPESCAPES_BUFF_LEN}). */
     private static final int STRIP_BUFF_LEN = 50;
 
@@ -218,6 +221,31 @@ public final class Escapes {
             return b - from;
         }
         return -1 - ((b >= 0 ? perc : n) - from);
+    }
+
+    /**
+     * The value of a string attribute as C's {@code astGetC} gives it, which jniast's typed getters
+     * return: the escape sequences removed unless {@link #getEscapes} is on.
+     *
+     * @param value the stored value
+     * @return the value to give the caller
+     */
+    static String visible(String value) {
+        return KEEP.get() || RAW_DEPTH.get()[0] > 0 ? value : strip(value);
+    }
+
+    /**
+     * Makes {@link #visible} give values as stored on this thread until the matching {@link
+     * #endRaw}, for code that describes an Object, such as the text dump, rather than reports a
+     * value to a caller.
+     */
+    static void beginRaw() {
+        RAW_DEPTH.get()[0]++;
+    }
+
+    /** Ends one {@link #beginRaw}. */
+    static void endRaw() {
+        RAW_DEPTH.get()[0]--;
     }
 
     /**

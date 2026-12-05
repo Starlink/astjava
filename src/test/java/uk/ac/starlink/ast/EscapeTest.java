@@ -14,9 +14,8 @@ import uk.ac.starlink.ast.grf.GrfEscape;
 
 /**
  * A translation of jniast's {@code EscapeTest}: the escape sequences of AST text and the switch
- * that keeps them in a value read as a string, which is what {@code getC} gives (the typed getters
- * return the value as set). Its cases that draw through a Plot wait for Plot; the same checks are
- * made here on Frames.
+ * that keeps them in a value read as a string. Its cases that draw through a Plot wait for Plot;
+ * the same checks are made here on Frames.
  */
 class EscapeTest {
 
@@ -32,12 +31,12 @@ class EscapeTest {
         Frame f1 = new Frame(2);
         f1.setTitle(H2SO4);
         assertFalse(GrfEscape.getEscapes());
-        assertEquals("H2SO4", f1.getC("Title"));
+        assertEquals("H2SO4", f1.getTitle());
         GrfEscape.setEscapes(true);
         assertTrue(GrfEscape.getEscapes());
-        assertEquals(H2SO4, f1.getC("Title"));
+        assertEquals(H2SO4, f1.getTitle());
         GrfEscape.setEscapes(false);
-        assertEquals("H2SO4", f1.getC("Title"));
+        assertEquals("H2SO4", f1.getTitle());
     }
 
     @Test
@@ -141,14 +140,35 @@ class EscapeTest {
         Frame frm = new Frame(1);
         frm.setID(tricky);
         GrfEscape.setEscapes(true);
-        assertEquals(tricky, frm.getC("ID"));
+        assertEquals(tricky, frm.getID());
         GrfEscape.setEscapes(false);
-        assertEquals(tidy, frm.getC("ID"));
+        assertEquals(tidy, frm.getID());
         frm.set("ID=" + tricky);
         GrfEscape.setEscapes(true);
-        assertEquals(tricky, frm.getC("ID"));
+        assertEquals(tricky, frm.getID());
         GrfEscape.setEscapes(false);
-        assertEquals(tidy, frm.getC("ID"));
+        assertEquals(tidy, frm.getID());
+    }
+
+    /** The typed getters give what getC gives, and the other readers see the value as set. */
+    @Test
+    void typedGettersStripLikeGetC() {
+        String tricky = "Axis %^50+ %s50+ one %s+ %^+";
+        String tidy = "Axis   one  ";
+        Frame frm = new Frame(1);
+        frm.setTitle(tricky);
+        frm.setLabel(1, tricky);
+        frm.setSymbol(1, tricky);
+        frm.setIdent(tricky);
+        assertEquals(tidy, frm.getTitle());
+        assertEquals(tidy, frm.getLabel(1));
+        assertEquals(tidy, frm.getSymbol(1));
+        assertEquals(tidy, frm.getIdent());
+        // A copy keeps the stored value, and so does the text dump.
+        Frame copy = (Frame) frm.copy();
+        GrfEscape.setEscapes(true);
+        assertEquals(tricky, copy.getTitle());
+        assertEquals(tricky, copy.getIdent());
     }
 
     @Test
@@ -163,8 +183,8 @@ class EscapeTest {
     private static void exerciseSet(String l1, String l2) {
         Frame frm = new Frame(2);
         frm.set("label(1)=" + l1 + ",label(2)=" + l2);
-        assertEquals(l1, frm.getC("Label(1)"));
-        assertEquals(l2, frm.getC("Label(2)"));
+        assertEquals(l1, frm.getLabel(1));
+        assertEquals(l2, frm.getLabel(2));
     }
 
     /** The switch is one for the whole program: set on one thread, it is seen on another. */
@@ -177,7 +197,7 @@ class EscapeTest {
         String[] title = new String[1];
         Thread t = new Thread(() -> {
             seen.set(GrfEscape.getEscapes());
-            title[0] = frm.getC("Title");
+            title[0] = frm.getTitle();
             GrfEscape.setEscapes(false);
         });
         t.start();
@@ -185,6 +205,6 @@ class EscapeTest {
         assertTrue(seen.get());
         assertEquals(H2SO4, title[0]);
         assertFalse(GrfEscape.getEscapes());
-        assertNotEquals(H2SO4, frm.getC("Title"));
+        assertNotEquals(H2SO4, frm.getTitle());
     }
 }

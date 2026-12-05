@@ -662,7 +662,7 @@ final class FitsFsetToStore {
             for (ifr = 1; ifr <= nfr; ifr++) {
                 fs.setCurrent(ifr);
                 Frame tfrm = fs.getFrame(ifr);
-                String id = tfrm.test("Ident") ? tfrm.getIdent() : null;
+                String id = tfrm.test("Ident") ? tfrm.rawIdent() : null;
                 if (id != null && id.length() == 1 && id.charAt(0) == s) {
                     break;
                 }

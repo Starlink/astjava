@@ -1305,9 +1305,9 @@ public class FrameSet extends Frame {
             case "current":
                 return Integer.toString(getCurrent());
             case "id":
-                return getID();
+                return rawID();
             case "ident":
-                return getIdent();
+                return rawIdent();
             case "invert":
                 return getInvert() ? "1" : "0";
             case "nframe":

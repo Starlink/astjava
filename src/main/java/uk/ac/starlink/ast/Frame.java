@@ -1263,13 +1263,13 @@ public class Frame extends Mapping {
             result.setDigits(getDigits());
         }
         if (testDomain()) {
-            result.setDomain(getDomain());
+            result.setDomain(rawDomain());
         }
         if (testEpoch()) {
             result.setEpochMjd(getEpochMjd());
         }
         if (testTitle()) {
-            result.setTitle(getTitle());
+            result.setTitle(rawTitle());
         }
         if (testObsLat()) {
             result.setObsLatValue(getObsLatValue());
@@ -2386,7 +2386,7 @@ public class Frame extends Mapping {
      * @return the Title
      */
     public String getTitle() {
-        return title != null ? title : getNaxes() + "-d coordinate system";
+        return Escapes.visible(title != null ? title : getNaxes() + "-d coordinate system");
     }
 
     /**
@@ -2414,7 +2414,7 @@ public class Frame extends Mapping {
      * @return the Domain
      */
     public String getDomain() {
-        return domain != null ? domain : "";
+        return Escapes.visible(domain != null ? domain : "");
     }
 
     /**
@@ -2431,6 +2431,16 @@ public class Frame extends Mapping {
             }
         }
         this.domain = sb.toString();
+    }
+
+    /** The Title as set, or null, without the escape sequences {@link #getTitle} removes. */
+    String rawTitle() {
+        return title;
+    }
+
+    /** The Domain as set, or null, without the escape sequences {@link #getDomain} removes. */
+    String rawDomain() {
+        return domain;
     }
 
     boolean testDomain() {
@@ -3009,7 +3019,7 @@ public class Frame extends Mapping {
         Axis ax = getAxis(axis);
         boolean lent = lendDigits(ax);
         try {
-            return ax.testAxisLabel() ? ax.getAxisLabel() : "Axis " + internal;
+            return Escapes.visible(ax.testAxisLabel() ? ax.getAxisLabel() : "Axis " + internal);
         } finally {
             returnDigits(ax, lent);
         }
@@ -3051,7 +3061,7 @@ public class Frame extends Mapping {
         Axis ax = getAxis(axis);
         boolean lent = lendDigits(ax);
         try {
-            return ax.testAxisSymbol() ? ax.getAxisSymbol() : defaultSymbol(internal);
+            return Escapes.visible(ax.testAxisSymbol() ? ax.getAxisSymbol() : defaultSymbol(internal));
         } finally {
             returnDigits(ax, lent);
         }
@@ -3109,7 +3119,7 @@ public class Frame extends Mapping {
         Axis ax = getAxis(axis);
         boolean lent = lendDigits(ax);
         try {
-            return ax.getAxisUnit();
+            return Escapes.visible(ax.getAxisUnit());
         } finally {
             returnDigits(ax, lent);
         }
@@ -3198,7 +3208,7 @@ public class Frame extends Mapping {
         boolean lent = lendDigits(ax);
         try {
             if (ax.testAxisNormUnit()) {
-                return ax.getAxisNormUnit();
+                return Escapes.visible(ax.getAxisNormUnit());
             }
             String norm = Units.normUnit(getUnit(axis));
             if (norm.length() > NORMUNIT_BUFF_LEN) {
@@ -3207,7 +3217,7 @@ public class Frame extends Mapping {
                         "astGetNormUnit(" + astClass() + "): Internal buffer overflow while normalising the units "
                                 + "string '" + norm + "' - result exceeds " + NORMUNIT_BUFF_LEN + " characters.");
             }
-            return norm;
+            return Escapes.visible(norm);
         } finally {
             returnDigits(ax, lent);
         }
@@ -3243,7 +3253,7 @@ public class Frame extends Mapping {
         Axis ax = getAxis(axis);
         boolean lent = lendDigits(ax);
         try {
-            return ax.getAxisFormat();
+            return Escapes.visible(ax.getAxisFormat());
         } finally {
             returnDigits(ax, lent);
         }

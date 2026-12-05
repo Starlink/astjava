@@ -2515,7 +2515,9 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: `astEscapes` turns escape sequences in values read as strings on or off for the current thread.
 - Rust: the switch is per thread.
 - Java: `GrfEscape.setEscapes` is one switch for the whole program, held in an `AtomicBoolean` (`Escapes.setEscapes`), as jniast's public static method is: an application may set it on one thread and draw on Swing's event thread.
-  It acts on `getC`, which keeps the escape sequences while it is on; the typed getters (`getTitle` and the like) return the value as set, with or without it.
+  It acts on `getC` and on the typed getters of the free-text attributes (`getID`, `getIdent`, `getTitle`, `getDomain`, and `getLabel`, `getSymbol`, `getUnit`, `getNormUnit` and `getFormat` of a Frame), which jniast routes through `astGetC`: they remove the escape sequences unless it is on.
+  The text dump, a copy and `get` read the value as set.
+  The getters of attributes that cannot hold an escape sequence (`getSystem`, `getProjection` and the like) are not wrapped, since removing escape sequences would change nothing.
   `GrfEscape.findEscapes` gives the escape type and value of `astFindEscape`, which reads `%-` as `GRF__ESPSH` and `%+` as `GRF__ESPOP`, the other way round from `GrfEscape.getText` (jniast's text for the two codes).
   `EscapeTest` checks the switch from two threads.
 

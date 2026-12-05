@@ -134,9 +134,9 @@ public class AstObject implements Cloneable {
      * @param node the description being written
      */
     void dump(NativeNode node) {
-        String sval = getID();
+        String sval = rawID();
         node.writeString("ID", id != null, !sval.isEmpty(), sval, "Object identification string");
-        sval = getIdent();
+        sval = rawIdent();
         node.writeString("Ident", ident != null, !sval.isEmpty(), sval, "Permanent Object identification string");
         boolean ival = getUseDefs();
         node.writeInt(
@@ -489,7 +489,7 @@ public class AstObject implements Cloneable {
      */
     public String getC(String attrib) {
         String value = get(attrib);
-        return value == null ? "" : Escapes.getEscapes() ? value : Escapes.strip(value);
+        return value == null ? "" : Escapes.visible(value);
     }
 
     private AstException atger(String code, String attrib, String value) {
@@ -862,9 +862,9 @@ public class AstObject implements Cloneable {
             case "class":
                 return astClass();
             case "id":
-                return getID();
+                return rawID();
             case "ident":
-                return getIdent();
+                return rawIdent();
             case "usedefs":
                 return Integer.toString(getUseDefs() ? 1 : 0);
             case "nobject":
@@ -969,7 +969,17 @@ public class AstObject implements Cloneable {
      * @return the ID
      */
     public String getID() {
+        return Escapes.visible(id == null ? "" : id);
+    }
+
+    /** The ID as set, without the escape sequences {@link #getID} removes. */
+    String rawID() {
         return id == null ? "" : id;
+    }
+
+    /** The Ident as set, without the escape sequences {@link #getIdent} removes. */
+    String rawIdent() {
+        return ident == null ? "" : ident;
     }
 
     /**
@@ -988,7 +998,7 @@ public class AstObject implements Cloneable {
      * @return the Ident
      */
     public String getIdent() {
-        return ident == null ? "" : ident;
+        return Escapes.visible(ident == null ? "" : ident);
     }
 
     /**
