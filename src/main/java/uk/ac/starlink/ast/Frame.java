@@ -1406,6 +1406,82 @@ public class Frame extends Mapping {
     }
 
     // ------------------------------------------------------------------
+    // Placing labels
+    // ------------------------------------------------------------------
+
+    /**
+     * Finds a "nice" gap for tabulating values on an axis (C's {@code astGap}, a protected method
+     * that Plot uses to space tick marks). The Axis object chooses it; a Frame lends it nothing,
+     * though {@link #format} lends the Frame's Digits.
+     *
+     * @param axis the axis number, from 1
+     * @param gap the target gap
+     * @param ntick receives the number of divisions to draw within the gap returned, in its first
+     *     element; it is left alone if {@code gap} is zero
+     * @return the gap, as close as possible to {@code gap} and with its sign, or zero if it is
+     *     zero
+     * @throws AstException with status {@code AST__AXIIN} if the axis does not exist, or {@code
+     *     AST__BDPAR} if no nice gap can be found
+     */
+    double gap(int axis, double gap, int[] ntick) {
+        validateAxis(axis, true, "astGap");
+        return getAxis(axis).axisGap(gap, ntick);
+    }
+
+    /**
+     * Finds a "nice" value close to {@code value} at which to put a major tick mark, given the gap
+     * between them (C's {@code astCentre}). The result is a whole number of gaps from the origin
+     * for a plain axis.
+     *
+     * @param axis the axis number, from 1
+     * @param value a value in the section being plotted
+     * @param gap the gap between major ticks
+     * @return the value, which is zero if {@code value} is bad or {@code gap} is zero or bad
+     * @throws AstException with status {@code AST__AXIIN} if the axis does not exist
+     */
+    double centre(int axis, double value, double gap) {
+        validateAxis(axis, true, "astCentre");
+        return getAxis(axis).axisCentre(value, gap);
+    }
+
+    /**
+     * Abbreviates a formatted axis value by skipping its leading fields that are the same as those
+     * of another formatted value (C's {@code astAbbrev}).
+     *
+     * @param axis the axis number, from 1
+     * @param fmt the Format the values were formatted with
+     * @param str1 the first value, or null to ask for the start of the last field of {@code str2}
+     * @param str2 the second value
+     * @return the offset in {@code str2} of the first field that differs from the matching field of
+     *     {@code str1}, zero if the first fields differ, and the length of {@code str2} if every
+     *     field matches
+     * @throws AstException with status {@code AST__AXIIN} if the axis does not exist, or {@code
+     *     AST__FMTER} if a sky axis is given a {@code %} Format that cannot be used for an axis
+     *     value
+     */
+    int abbrev(int axis, String fmt, String str1, String str2) {
+        validateAxis(axis, true, "astAbbrev");
+        return getAxis(axis).axisAbbrev(fmt, str1, str2);
+    }
+
+    /**
+     * Splits a formatted axis value into its fields (C's {@code astFields}).
+     *
+     * @param axis the axis number, from 1
+     * @param fmt the Format the value was formatted with
+     * @param str the formatted value
+     * @param maxfld the most fields to find
+     * @return the fields, most significant first, and the axis value they represent, which is the
+     *     bad value if {@code str} cannot be read
+     * @throws AstException with status {@code AST__AXIIN} if the axis does not exist, or {@code
+     *     AST__FMTER} if {@code fmt} is a {@code %} Format that cannot be used for an axis value
+     */
+    FieldSplit fields(int axis, String fmt, String str, int maxfld) {
+        validateAxis(axis, true, "astFields");
+        return getAxis(axis).axisFields(fmt, str, maxfld);
+    }
+
+    // ------------------------------------------------------------------
     // Geometry
     // ------------------------------------------------------------------
 

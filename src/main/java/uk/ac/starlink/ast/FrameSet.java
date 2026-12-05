@@ -1967,6 +1967,26 @@ public class FrameSet extends Frame {
     }
 
     @Override
+    double gap(int axis, double gap, int[] ntick) {
+        return axisFrame(axis, "astGap").gap(axis, gap, ntick);
+    }
+
+    @Override
+    double centre(int axis, double value, double gap) {
+        return axisFrame(axis, "astCentre").centre(axis, value, gap);
+    }
+
+    @Override
+    int abbrev(int axis, String fmt, String str1, String str2) {
+        return axisFrame(axis, "astAbbrev").abbrev(axis, fmt, str1, str2);
+    }
+
+    @Override
+    FieldSplit fields(int axis, String fmt, String str, int maxfld) {
+        return axisFrame(axis, "astFields").fields(axis, fmt, str, maxfld);
+    }
+
+    @Override
     Frame primaryFrame(int axis, int[] primaryAxis) {
         return axisFrame(axis, "astPrimaryFrame").primaryFrame(axis, primaryAxis);
     }

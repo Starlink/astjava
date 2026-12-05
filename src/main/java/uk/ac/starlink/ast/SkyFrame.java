@@ -22,7 +22,7 @@ import uk.ac.starlink.ast.internal.pal.Pal;
  * <p>Ported from C {@code skyframe.c}, with Rust {@code frames/skyframe.rs}. The SkyFrame holds a
  * {@link SkyAxis} for each axis and reaches its per-axis behaviour (formatting, axis distances and
  * offsets) through {@link #getAxis}, as C does; it overrides the Frame methods C's SkyFrame
- * overrides. Axis numbers count from 1. C's {@code Gap}, which only Plot uses, is not ported.
+ * overrides. Axis numbers count from 1.
  */
 public class SkyFrame extends Frame {
 
@@ -1257,6 +1257,26 @@ public class SkyFrame extends Frame {
                     ax.clearAxisDigits();
                 }
             }
+        } finally {
+            if (!formatSet) {
+                super.clearFormat(axis);
+            }
+        }
+    }
+
+    /**
+     * Finds a "nice" gap on an axis (C's {@code Gap}), lending the axis this class's Format, set or
+     * default, so that the gap suits the Format the axis is drawn with.
+     */
+    @Override
+    double gap(int axis, double gap, int[] ntick) {
+        validateAxis(axis, true, "astGap");
+        boolean formatSet = super.testFormat(axis);
+        if (!formatSet) {
+            super.setFormat(axis, getFormat(axis));
+        }
+        try {
+            return super.gap(axis, gap, ntick);
         } finally {
             if (!formatSet) {
                 super.clearFormat(axis);

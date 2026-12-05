@@ -2750,6 +2750,31 @@ public abstract class Region extends Frame {
         frameset.getFrame(FrameSet.AST__CURRENT).setAxis(axis, ax);
     }
 
+    /**
+     * Finds a "nice" gap on an axis of the Region's current Frame (C's {@code Gap}, region.c).
+     * Unlike {@link #fields}, which a Region inherits and which reaches its Frame's Axis object,
+     * this uses the Frame's own method.
+     */
+    @Override
+    double gap(int axis, double gap, int[] ntick) {
+        validateAxis(axis, true, "astGap");
+        return frameset.getFrame(FrameSet.AST__CURRENT).gap(axis, gap, ntick);
+    }
+
+    /** Finds a "nice" tick value on an axis of the Region's current Frame (C's {@code Centre}, region.c). */
+    @Override
+    double centre(int axis, double value, double gap) {
+        validateAxis(axis, true, "astCentre");
+        return frameset.getFrame(FrameSet.AST__CURRENT).centre(axis, value, gap);
+    }
+
+    /** Abbreviates a value on an axis of the Region's current Frame (C's {@code Abbrev}, region.c). */
+    @Override
+    int abbrev(int axis, String fmt, String str1, String str2) {
+        validateAxis(axis, true, "astAbbrev");
+        return frameset.getFrame(FrameSet.AST__CURRENT).abbrev(axis, fmt, str1, str2);
+    }
+
     @Override
     void checkPerm(int[] p, String method) {
         frameset.getFrame(FrameSet.AST__CURRENT).checkPerm(p, method);
