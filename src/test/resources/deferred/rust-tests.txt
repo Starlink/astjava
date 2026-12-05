@@ -240,3 +240,6 @@ tests/test_cmpframe_mapping.rs::excluded_split_dumps_still_differ | Rust-only AP
 tests/test_corruptinput.rs::long_table_column_name | needs Table
 tests/test_corruptinput.rs::attributes | needs Plot3D (its Plot3D names; the rest is FrameCorruptInputTest.longAttributeNamesAndValues)
 tests/test_plot.rs::plot_forwards_the_frameset_methods_c_inherits | Rust-only API (checks the generated forwarding of Frame and Mapping methods that a Java subclass inherits)
+tests/test_plot_draw.rs::region_grids_match_the_c_library | needs Region boundary tracing (phase 11 Task 7; PlotDrawTest.aRegionGridWaitsForRegionTracing pins the refusal)
+tests/test_plot_draw.rs::dumps_after_drawing_match_the_c_library | needs Plot curve, genCurve, polyCurve, mark and regionOutline (phase 11 Tasks 7 and 8; tickValuesMatchTheCLibrary compares the dump after a grid)
+tests/test_gridgeom.rs::the_seam_abort_reproduces_with_the_macos_rotation_matrix | Rust-only API (a defect of Rust's libm-dependent seam abort; GridGeomCTest draws every row)
