@@ -2505,7 +2505,8 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: `SvgGrf` copies PLplot's map 0, as `grf_log.c` does, and the Rust demo uses PGPLOT's table.
 - Java: 1 to 15 are PGPLOT's table in `DefaultGrf` and `SvgGrf` (1 white, 2 red, 3 green, 4 blue, 5 cyan, 6 magenta, 7 yellow, 8 orange, 9 yellow-green, 10 green-cyan, 11 blue-cyan, 12 blue-magenta, 13 red-magenta, 14 dark grey, 15 light grey).
   `DefaultGrf` also reads 0 as opaque white, as jniast does, and any other value as a 32-bit `0xAARRGGBB`, a zero top byte meaning an opaque `0xRRGGBB`; jniast drew 1 to 15 and every value with a zero top byte fully transparent.
-  `SvgGrf` draws 0 as the black of its background, rounds a fractional index half away from zero and draws an index outside 0 to 15 as colour 1, as the patched `grf_log.c` does (`grf_log_probe_pgplot.out`); it has no ARGB values.
+  `SvgGrf` reads the value the same way, rounded half away from zero as C rounds an index: 0 is the black of its background, and any other value is `0xAARRGGBB` with a zero top byte meaning an opaque `0xRRGGBB`; an alpha byte below 255 is written as `stroke-opacity` or `fill-opacity`.
+  The patched `grf_log.c` draws a value outside 0 to 15 as colour 1, so the one line of the probe that draws after setting colour 16 differs (C `#ffffff`, Java `#000010`); `GrfTest` leaves it out of the comparison and checks that it still differs.
   `LogGrf` logs the value it is given, as `grf_log.c` does.
   `GrfTest` and `DefaultGrfTest` check the table.
 

@@ -5,6 +5,11 @@
  *     31-MAY-2002 (Peter W. Draper):
  *       Original version.
  */
+/*
+ * Derived from jniast's uk.ac.starlink.ast.grf.DefaultGrfState, part of starjava, distributed under the
+ * GNU Lesser General Public License, version 2.1 or (at your option) any later version.
+ * Changes: layout, @Override and an initCause in clone.
+ */
 package uk.ac.starlink.ast.grf;
 
 import java.awt.Color;

@@ -11,11 +11,13 @@ import uk.ac.starlink.ast.Grf;
  * A {@link Grf} that draws to SVG, on a black background.
  *
  * <p>Graphics coordinates 0 to 1 span the image on each axis, with y upwards. Lines and markers are
- * drawn in the colour their colour attribute indexes in PGPLOT's default table: 1 white, 2 red, 3
- * green, 4 blue, 5 cyan, 6 magenta, 7 yellow, 8 orange, 9 yellow-green, 10 green-cyan, 11
- * blue-cyan, 12 blue-magenta, 13 red-magenta, 14 dark grey and 15 light grey, with 0 the black of the
- * background; a fractional index is rounded half away from zero, and an index outside the table
- * draws as colour 1. Markers are small filled circles of every type, and text is in a sans-serif
+ * drawn in the colour their colour attribute gives, rounded half away from zero: 1 to 15 index
+ * PGPLOT's default table (1 white, 2 red, 3 green, 4 blue, 5 cyan, 6 magenta, 7 yellow, 8 orange, 9
+ * yellow-green, 10 green-cyan, 11 blue-cyan, 12 blue-magenta, 13 red-magenta, 14 dark grey and 15
+ * light grey), 0 is the black of the background, and any other value is {@code 0xAARRGGBB}, a zero
+ * top byte meaning the opaque {@code 0xRRGGBB}; an alpha byte below 255 is written as SVG's {@code
+ * stroke-opacity} or {@code fill-opacity}. The patched C module of the tests draws any other value
+ * as colour 1. Markers are small filled circles of every type, and text is in a sans-serif
  * font 14 pixels high at a text size of 1. Text is turned the way its up vector points, to the
  * nearest whole degree, as the C library's logging module turns it. By default the box of each text
  * is first filled with the background, so lines drawn earlier stop short of labels, as the C
@@ -103,12 +105,29 @@ public final class SvgGrf implements Grf, Closeable {
         return (int) GrfPage.roundHalfAway((double) (height - wy * height));
     }
 
-    private String colour(int prim) {
-        int idx = (int) GrfPage.roundHalfAway(page.get(GRF__COLOUR, prim));
-        if (idx < 0 || idx >= PgplotColours.COUNT) {
-            idx = 1;
+    /**
+     * The SVG paint attribute {@code name} (such as {@code fill}) for the colour of a primitive, with
+     * {@code name-opacity} after it for a partly transparent colour.
+     */
+    private String paint(int prim, String name) {
+        int value = (int) GrfPage.roundHalfAway(page.get(GRF__COLOUR, prim));
+        int rgb;
+        int alpha = 255;
+        if (value == 0) {
+            rgb = PgplotColours.rgb(0);
+        } else if (value < PgplotColours.COUNT && value > 0) {
+            rgb = PgplotColours.rgb(value);
+        } else if ((value & 0xff000000) == 0) {
+            rgb = value;
+        } else {
+            rgb = value & 0x00ffffff;
+            alpha = value >>> 24;
         }
-        return PgplotColours.hex(idx);
+        String attr = name + "=\"" + String.format("#%06x", rgb) + "\"";
+        if (alpha < 255) {
+            attr += " " + name + "-opacity=\"" + GrfPage.fixed(3, alpha / 255.0) + "\"";
+        }
+        return attr;
     }
 
     private int fontSize() {
@@ -183,9 +202,9 @@ public final class SvgGrf implements Grf, Closeable {
             if (w < 1.0) {
                 w = 1.0;
             }
-            StringBuilder sb = new StringBuilder("<polyline fill=\"none\" stroke=\"");
-            sb.append(colour(GRF__LINE))
-                    .append("\" stroke-width=\"")
+            StringBuilder sb = new StringBuilder("<polyline fill=\"none\" ");
+            sb.append(paint(GRF__LINE, "stroke"))
+                    .append(" stroke-width=\"")
                     .append((int) GrfPage.roundHalfAway(w))
                     .append("\" points=\"");
             for (int i = 0; i < n; i++) {
@@ -205,9 +224,9 @@ public final class SvgGrf implements Grf, Closeable {
                     .append(svgX(x[i]))
                     .append("\" cy=\"")
                     .append(svgY(y[i]))
-                    .append("\" r=\"2\" fill=\"")
-                    .append(colour(GRF__MARK))
-                    .append("\"/>\n");
+                    .append("\" r=\"2\" ")
+                    .append(paint(GRF__MARK, "fill"))
+                    .append("/>\n");
         }
         write(sb.toString());
     }
@@ -245,9 +264,9 @@ public final class SvgGrf implements Grf, Closeable {
                 .append(sy)
                 .append("\" font-family=\"sans-serif\" font-size=\"")
                 .append(fontSize())
-                .append("\" fill=\"")
-                .append(colour(GRF__TEXT))
-                .append("\" text-anchor=\"")
+                .append("\" ")
+                .append(paint(GRF__TEXT, "fill"))
+                .append(" text-anchor=\"")
                 .append(anchor)
                 .append("\" dominant-baseline=\"")
                 .append(baseline)

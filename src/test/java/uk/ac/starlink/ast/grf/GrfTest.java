@@ -257,7 +257,10 @@ class GrfTest {
         try (SvgGrf grf = new SvgGrf(out)) {
             replay(grf);
         }
-        assertLinesEqual(withoutExcluded(PGPLOT_PROBE.svg()), withoutExcluded(out.toString()), "svg");
+        assertLinesEqual(
+                withoutColourExcluded(withoutExcluded(PGPLOT_PROBE.svg())),
+                withoutColourExcluded(withoutExcluded(out.toString())),
+                "svg");
     }
 
     @Test
@@ -468,20 +471,83 @@ class GrfTest {
         }
     }
 
+    /**
+     * The one line of the probe's SVG that differs from C's by design, apart from the text boxes
+     * of {@link #TEXT_WIDTH_EXCLUDED}: the line the probe draws after setting its colour to 16.
+     * The patched C module draws a colour outside 0 to 15 as colour 1 (white); {@code SvgGrf} reads 16
+     * as the opaque {@code 0x000010}, as the colour rule says.
+     */
+    private static final String COLOUR_16_POINTS = "points=\"216,324 504,324 \"/>";
+
+    private static String withoutColourExcluded(String svg) {
+        StringBuilder sb = new StringBuilder();
+        for (String l : svg.split("\n", -1)) {
+            if (!isColourExcluded(l)) {
+                sb.append(l).append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
+    private static boolean isColourExcluded(String line) {
+        return line.startsWith("<polyline ") && line.endsWith(COLOUR_16_POINTS);
+    }
+
     @Test
-    void svgColoursFollowPgplotsTable() throws Exception {
+    void theColourSixteenLineStillDiffersFromC() throws Exception {
+        StringWriter out = new StringWriter();
+        try (SvgGrf grf = new SvgGrf(out)) {
+            replay(grf);
+        }
+        String mine = null;
+        for (String l : out.toString().split("\n", -1)) {
+            if (isColourExcluded(l)) {
+                mine = l;
+            }
+        }
+        String c = null;
+        for (String l : PGPLOT_PROBE.svg().split("\n", -1)) {
+            if (isColourExcluded(l)) {
+                c = l;
+            }
+        }
+        assertEquals("<polyline fill=\"none\" stroke=\"#ffffff\" stroke-width=\"1\" " + COLOUR_16_POINTS, c);
+        assertEquals("<polyline fill=\"none\" stroke=\"#000010\" stroke-width=\"1\" " + COLOUR_16_POINTS, mine);
+    }
+
+    @Test
+    void svgColoursFollowTheColourRule() throws Exception {
         String[] table = {
             "#000000", "#ffffff", "#ff0000", "#00ff00", "#0000ff", "#00ffff", "#ff00ff", "#ffff00", "#ff8000",
             "#80ff00", "#00ff80", "#0080ff", "#8000ff", "#ff0080", "#555555", "#aaaaaa"
         };
         for (int i = 0; i < table.length; i++) {
-            assertEquals(table[i], strokeColour(i));
+            assertEquals("stroke=\"" + table[i] + "\"", strokeColour(i));
         }
-        // An index outside the table draws as colour 1, and a fraction rounds half away from zero.
-        assertEquals("#ffffff", strokeColour(16));
-        assertEquals("#ffffff", strokeColour(-1));
-        assertEquals("#00ff00", strokeColour(2.5));
-        assertEquals("#ff0000", strokeColour(1.5));
+        // A fraction rounds half away from zero.
+        assertEquals("stroke=\"#00ff00\"", strokeColour(2.5));
+        assertEquals("stroke=\"#ff0000\"", strokeColour(1.5));
+        // A zero top byte is an opaque RGB, an opaque ARGB is the same colour.
+        assertEquals("stroke=\"#ffbbcc\"", strokeColour(0xffbbcc));
+        assertEquals("stroke=\"#000010\"", strokeColour(16));
+        assertEquals("stroke=\"#ffbbcc\"", strokeColour(0xffffbbcc));
+        assertEquals("stroke=\"#ffffff\"", strokeColour(-1));
+        // A partly transparent ARGB writes the opacity too.
+        assertEquals("stroke=\"#ff0000\" stroke-opacity=\"0.502\"", strokeColour(0x80ff0000));
+    }
+
+    @Test
+    void fillColoursAndOpacityApplyToTextAndMarks() throws Exception {
+        StringWriter out = new StringWriter();
+        try (SvgGrf grf = new SvgGrf(out, 720, 540, false)) {
+            grf.attr(Grf.GRF__COLOUR, 0x80ff0000, Grf.GRF__MARK);
+            grf.mark(1, new float[] {0.5f}, new float[] {0.5f}, 1);
+            grf.attr(Grf.GRF__COLOUR, 0x80ff0000, Grf.GRF__TEXT);
+            grf.text("t", 0.5f, 0.5f, "CC", 0f, 1f);
+        }
+        String svg = out.toString();
+        assertTrue(svg.contains("r=\"2\" fill=\"#ff0000\" fill-opacity=\"0.502\"/>"), svg);
+        assertTrue(svg.contains("fill=\"#ff0000\" fill-opacity=\"0.502\" text-anchor"), svg);
     }
 
     private static String strokeColour(double colour) throws Exception {
@@ -492,6 +558,6 @@ class GrfTest {
         }
         String line = out.toString().split("\n", -1)[3];
         int at = line.indexOf("stroke=\"");
-        return line.substring(at + 8, at + 15);
+        return line.substring(at, line.indexOf(" stroke-width"));
     }
 }

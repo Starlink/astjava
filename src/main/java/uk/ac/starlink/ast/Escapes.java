@@ -8,7 +8,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * as a string has them removed unless the program has switched them on ({@code astEscapes}).
  *
  * <p>This class is public only so that {@code GrfEscape}, in another package, can reach it; it is
- * not part of the library's API.
+ * support for {@code GrfEscape}, which is the class to use.
  *
  * <p>Ported from C {@code plot.c} ({@code astFindEscape}, {@code HasEscapes}, {@code
  * astStripEscapes} and {@code astEscapes}), with Rust {@code plot/text.rs} and {@code

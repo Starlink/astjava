@@ -1,3 +1,8 @@
+/*
+ * Derived from jniast's uk.ac.starlink.ast.grf.GrfEscape, part of starjava, distributed under the
+ * GNU Lesser General Public License, version 2.1 or (at your option) any later version.
+ * Changes: the natives are replaced by uk.ac.starlink.ast.Escapes (the escape type and value of C's astFindEscape, and a program-wide switch), and the constants are literals with the values of C's grf.h.
+ */
 package uk.ac.starlink.ast.grf;
 
 import java.util.ArrayList;
@@ -112,6 +117,8 @@ public class GrfEscape {
      * Code for popping the current graphics attribute values from the stack.
      * <p><code>value</code> is ignored.
      * <p>Textual representation is "%-".
+     * <p>AST's own documentation and <code>astFindEscape</code> read "%-" as the push and "%+" as the pop,
+     * the reverse of this constant's text and of {@link #getText}.
      */
     public static final int GRF__ESPOP = 11;
 
@@ -119,6 +126,8 @@ public class GrfEscape {
      * Code for pushing the current graphics attribute values onto the stack.
      * <p><code>value</code> is ignored.
      * <p>Textual representation is "%+".
+     * <p>AST's own documentation and <code>astFindEscape</code> read "%+" as the pop and "%-" as the push,
+     * the reverse of this constant's text and of {@link #getText}.
      */
     public static final int GRF__ESPSH = 12;
 

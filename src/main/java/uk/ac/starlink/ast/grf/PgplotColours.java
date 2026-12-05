@@ -26,9 +26,4 @@ final class PgplotColours {
     static int rgb(int index) {
         return TABLE[index];
     }
-
-    /** The colour of index {@code index}, 0 to 15, as {@code #rrggbb}. */
-    static String hex(int index) {
-        return String.format("#%06x", TABLE[index]);
-    }
 }

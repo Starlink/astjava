@@ -9,6 +9,11 @@
  *    14-NOV-2013 (Mark Taylor):
  *       Internal state now held by FontRenderContext instance not JComponent.
  */
+/*
+ * Derived from jniast's uk.ac.starlink.ast.grf.DefaultGrf, part of starjava, distributed under the
+ * GNU Lesser General Public License, version 2.1 or (at your option) any later version.
+ * Changes: the colour rule in attr (0 opaque white, 1 to 15 PGPLOT's table, a zero top byte an opaque RGB), generics, @Override, and no overridable call in the constructor.
+ */
 package uk.ac.starlink.ast.grf;
 
 import java.awt.AlphaComposite;

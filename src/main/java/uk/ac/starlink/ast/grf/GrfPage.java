@@ -2,6 +2,7 @@ package uk.ac.starlink.ast.grf;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Arrays;
 import uk.ac.starlink.ast.AstException;
 import uk.ac.starlink.ast.AstObject;
 import uk.ac.starlink.ast.Grf;
@@ -33,7 +34,7 @@ final class GrfPage {
 
     GrfPage() {
         for (double[] row : values) {
-            java.util.Arrays.fill(row, 1.0);
+            Arrays.fill(row, 1.0);
         }
     }
 

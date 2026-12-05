@@ -5,6 +5,11 @@
  *    28-SEP-2000 (Peter W. Draper):
  *       Original version.
  */
+/*
+ * Derived from jniast's uk.ac.starlink.ast.grf.DefaultGrfFontManager, part of starjava, distributed under the
+ * GNU Lesser General Public License, version 2.1 or (at your option) any later version.
+ * Changes: the font list is guarded by a lock so that threads drawing at once share it safely; generics.
+ */
 package uk.ac.starlink.ast.grf;
 
 import java.awt.Font;
@@ -59,7 +64,8 @@ public class DefaultGrfFontManager {
     protected Font defaultFont;
 
     /**
-     * List of references to all fonts.
+     * List of references to all fonts. The manager's own methods hold its lock while they use the
+     * list; a subclass that uses the list directly bypasses it.
      */
     @SuppressWarnings("PMD.LooseCoupling") // jniast declares this protected field as an ArrayList
     protected final ArrayList<Font> fonts = new ArrayList<>();
