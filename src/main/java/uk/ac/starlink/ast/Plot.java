@@ -933,7 +933,7 @@ public class Plot extends FrameSet {
      * @throws AstException if the outline cannot be drawn
      */
     public void regionOutline(Region region) {
-        throw notYet("astRegionOutline", "Task 7 (Region outlines)");
+        throw notYet("astRegionOutline", "Task 8");
     }
 
     // ------------------------------------------------------------------

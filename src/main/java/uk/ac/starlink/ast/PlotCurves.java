@@ -198,6 +198,38 @@ final class PlotCurves {
     }
 
     /**
+     * C's {@code Map5}: the boundary of a Region in the current Frame, as the Region traces it
+     * ({@link Region#regTrace}), mapped into graphics coordinates by the Plot's base to current
+     * Mapping with any Regions in it removed.
+     */
+    private static final class RegionMap implements CurveMap {
+        private final Region region;
+        private final Mapping toGraphics;
+
+        RegionMap(Region region, Mapping map) {
+            this.region = region;
+            this.toGraphics = map;
+        }
+
+        @Override
+        public void map(Plot p, double[] d, double[] x, double[] y) {
+            int n = d.length;
+            double[][] phys = region.regTrace(d);
+            if (phys == null) {
+                // A part of a split Region that cannot be traced, which C reads from an array
+                // nothing filled, is bad.
+                phys = new double[region.getNaxes()][n];
+                for (double[] axis : phys) {
+                    Arrays.fill(axis, BAD);
+                }
+            }
+            double[][] graph = p.trans(null, toGraphics, phys, n, false, true);
+            System.arraycopy(graph[0], 0, x, 0, n);
+            System.arraycopy(graph[1], 0, y, 0, n);
+        }
+    }
+
+    /**
      * C's {@code CrvChordCheck}: whether the point {@code (px, py)}, which the curve passes through
      * between the ends of the chord {@code (xa, ya)} to {@code (xb, yb)}, is near the chord's
      * middle and within {@code sqrt(limit2)} of it.
@@ -1015,6 +1047,31 @@ final class PlotCurves {
         CurveData cdata = trace(p, map, crv);
         PlotGrfAttrs.grfAttrs(p, gridid, false, Grf.GRF__LINE);
         return cdata;
+    }
+
+    /**
+     * C's {@code DrawRegion}: draws the outline of the current Frame if it is a Region of a class
+     * that can trace its boundary, each part of it that does not overlap the others in turn. One
+     * tracer state serves every part, as C sets the {@code Crv} globals once before its loop.
+     *
+     * @return whether the outline was drawn
+     */
+    static boolean drawRegion(Plot p, String method) {
+        Frame frm = p.getFrame(FrameSet.AST__CURRENT);
+        if (!(frm instanceof Region) || ((Region) frm).regTrace(new double[0]) == null) {
+            return false;
+        }
+        Region region = (Region) frm;
+        Mapping map = p.getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT).removeRegions();
+        // A tenth of the usual tolerance, since a Region's edges, a Polygon's especially, can be
+        // crinkly.
+        double tol = 0.1 * p.tol() * dmax(p.xhi - p.xlo, p.yhi - p.ylo);
+        PlotGrfAttrs.gScales(p);
+        Crv crv = new Crv(p, tol, 2 * tol, true, method);
+        for (Region part : region.regSplit()) {
+            traceCurve(p, new RegionMap(part, map), crv);
+        }
+        return true;
     }
 
     /** C's {@code LinePlot}: draws a straight line in graphics coordinates, as the border does. */

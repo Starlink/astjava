@@ -1,6 +1,8 @@
 package uk.ac.starlink.ast;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -1384,6 +1386,64 @@ public abstract class Region extends Frame {
             }
         }
         return mask;
+    }
+
+    /**
+     * Positions on the boundary of the Region, in the current Frame (C's protected {@code
+     * astRegTrace}), for the outline a Plot draws. A distance is a fraction, 0 to 1, of the way
+     * round the boundary from a starting position the class chooses; what a distance measures
+     * differs by class. A position that falls in a break in the boundary is bad. With no
+     * distances, the result only says whether the Region can be traced.
+     *
+     * <p>This version, region.c's, is for a class that cannot trace its boundary.
+     *
+     * @param dist the distances
+     * @return one array of positions for each axis of the current Frame, or null if the Region
+     *     cannot be traced
+     */
+    double[][] regTrace(double[] dist) {
+        return null;
+    }
+
+    /** The result of {@link #regTrace} when there are no distances and the Region can be traced. */
+    final double[][] noTracedPositions() {
+        return new double[regFrame().getNaxes()][0];
+    }
+
+    /**
+     * What a class that traces its boundary returns from {@link #regTrace} once it has the
+     * positions in the base Frame: they are put in the current Frame, through the base to current
+     * Mapping of the FrameSet, which is not simplified, unless that is a UnitMap. A position that is
+     * NaN, as a NaN distance gives, is bad (C leaves it NaN, which a Mapping that is not a UnitMap
+     * may turn into anything).
+     *
+     * @param base the two-dimensional positions in the base Frame; this array is changed
+     */
+    final double[][] tracedPositions(double[][] base) {
+        for (double[] axis : base) {
+            for (int i = 0; i < axis.length; i++) {
+                if (Double.isNaN(axis[i])) {
+                    axis[i] = AST__BAD;
+                }
+            }
+        }
+        Mapping map = frameset.getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT);
+        if (isUnitMap(map)) {
+            return base;
+        }
+        return map.transform(base, base[0].length, true);
+    }
+
+    /**
+     * This Region as a list of Regions that do not overlap each other and together cover the same
+     * area, each in the Frame this Region represents, so that a Plot can trace the outline of each
+     * in turn (C's protected {@code astRegSplit}). This version, region.c's, cannot split the
+     * Region and returns it whole, the Region itself.
+     */
+    List<Region> regSplit() {
+        List<Region> list = new ArrayList<>();
+        list.add(this);
+        return list;
     }
 
     /**
