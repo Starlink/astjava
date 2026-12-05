@@ -2578,11 +2578,6 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: `get_axis` answers "plain" for a missing axis, so `astGridLine` draws.
 - Java: as C (`Frame.getAxis` throws).
 
-### The border of a Plot with a boundary at a tiny Tol
-
-- C and Rust: the cost of `astBorder` grows in proportion to the length of the boundary between valid and invalid coordinates divided by `Tol`, which is at least 1e-7; an all-sky Plot at 1e-7 takes minutes.
-- Java: as C, with no bound of its own (`PlotDrawTest.aTinyTolStaysBounded`).
-
 ## Test harness
 
 ### Round trips where C's own recorded inverse fails

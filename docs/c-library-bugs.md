@@ -457,6 +457,15 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Reproducer: `grf_colours` (a line in colour 1 through `grf_log`): it prints the stroke `#ff0000`, where PGPLOT draws `#ffffff`, which is what it prints with the patch.
   The probe `src/test/resources/probes/grf_log_probe.c` makes both captures (`grf_log_probe.out` unpatched and `grf_log_probe_pgplot.out` patched); they differ only in the colours of the SVG.
 
+### The border of a Plot with an invalid-coordinate boundary takes a time that grows as 1/Tol
+
+- C location: `plot.c` `Boundary` (4909 at `51123135`, the newest upstream commit checked), which sets the cell size of its sampling grid from `Tol` and calls `TraceBorder` (27863), which refines every cell that holds the boundary between valid and invalid coordinates, recursively, until the cells are smaller than `Tol` times the larger extent of the plotting area; `astMAKE_SET( Plot, Tol, ... )` (2447) clamps `Tol` to 1e-7 to 1 and nothing else bounds the work.
+- What happens: the number of cells refined is the length of the boundary divided by `Tol`; a Plot of an all-sky (Aitoff) header drawn through the logging graphics module takes 0.09 s at `Tol=1e-3`, 5.9 s at `1e-5` and 92 s at `1e-6`, about sixteen times longer for each factor of ten, so `Tol=1e-7`, the least the attribute takes (and what `Tol=1e-30` is clamped to), takes tens of minutes.
+- Consequence: a program that lets a user set `Tol` can be made to run for hours by one attribute setting; no limit on the work or the time exists.
+- Java: as C, with no bound of its own: the same Plot takes 0.13 s, 3.0 s and 44 s at the three tolerances (`PlotBorder.traceBorder`; `OpenFindingsTest.aTinyTolBorderIsStillSlow`, run with `-Dast.fuzz.open=true`).
+- Rust: the same (`Plot::set_tol` clamps to 1e-7 to 1, `border.rs` `boundary` and `trace_border` have no bound); not in its quirks file.
+- Reproducer: `border_tiny_tol` (`border_tiny_tol HEADER [TOL]` with `reference/starlink-ast/ast_tester/fixtures/wcsconv/inputs/aitoff.head`), against the build with the default flags and the reproducer built without the sanitisers: `astBorder with Tol=1e-3 took 0.093 s, status 0`, `Tol=1e-5` 5.892 s, `Tol=1e-6` 91.655 s.
+
 ## For discussion upstream, not a bug: Regions with infinite bounds
 
 This is a question for upstream, not a fault, and a list of the places where C and the Rust port do not yet agree on it, so that they can be made consistent there first.

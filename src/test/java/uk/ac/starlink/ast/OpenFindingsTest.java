@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,7 +15,11 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import uk.ac.starlink.ast.grf.LogGrf;
+import uk.ac.starlink.ast.testsupport.CValues;
+import uk.ac.starlink.ast.testsupport.Fixtures;
 
 /**
  * The inputs under {@code src/test/resources/fuzz/open/<target>/}: inputs that take longer than
@@ -97,5 +102,38 @@ class OpenFindingsTest {
     @TestFactory
     List<DynamicTest> fitschanReadWrite() throws IOException {
         return check(FuzzEntry.Target.FITSCHAN_READ_WRITE, 3);
+    }
+
+    /**
+     * The border of the Plot of {@code wcsconv/inputs/aitoff.head} at {@code Tol=1e-30}, which is
+     * clamped to 1e-7, costs in proportion to 1/Tol in C and here, and takes tens of minutes (the
+     * entry "The border of a Plot with an invalid-coordinate boundary takes a time that grows as
+     * 1/Tol" of {@code docs/c-library-bugs.md}). Without {@value #OPEN_PROPERTY} only the entry is
+     * checked; with it the border is run on a daemon thread, which carries on until the JVM exits,
+     * and must still be going at {@link FuzzEntry#LIMIT_MILLIS}: if it is not, the entry is to be
+     * removed.
+     */
+    @Test
+    void aTinyTolBorderIsStillSlow() throws IOException, InterruptedException {
+        assertTrue(
+                bugs().contains("takes a time that grows as 1/Tol"),
+                "docs/c-library-bugs.md has no entry for the border at a tiny Tol");
+        if (!Boolean.getBoolean(OPEN_PROPERTY)) {
+            return;
+        }
+        FitsChan fc = new FitsChan();
+        for (String line : CValues.lines(Fixtures.read("wcsconv/inputs/aitoff.head"))) {
+            fc.putFits(line, false);
+        }
+        fc.clear("Card");
+        Plot plot = new Plot(
+                (Frame) fc.read(), new float[] {0.1f, 0.1f, 0.9f, 0.9f}, new double[] {0.5, 0.5, 300.5, 300.5});
+        plot.set("Tol=1e-30");
+        plot.setGrf(new LogGrf(new StringWriter()));
+        Thread t = new Thread(plot::border, "tiny-tol-border");
+        t.setDaemon(true);
+        t.start();
+        t.join(FuzzEntry.LIMIT_MILLIS);
+        assertTrue(t.isAlive(), "the border at Tol=1e-30 finished within the limit: the finding is fixed");
     }
 }

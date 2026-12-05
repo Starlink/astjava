@@ -316,14 +316,12 @@ class PlotDrawTest {
     }
 
     /**
-     * A Tol far below the least the Plot allows is raised to it (1e-7). Curves are bounded by the
-     * tracer's limits on subdivision and breaks whatever the tolerance; a border costs in
-     * proportion to the length of the boundary between valid and invalid coordinates divided by
-     * the tolerance, so a Plot with no such boundary finishes at once, and one with a boundary
-     * takes time that grows as the tolerance falls, as in C, without growing in memory.
+     * A Tol far below the least the Plot allows is raised to it (1e-7), and grid lines, whose
+     * subdivision and breaks the tracer bounds whatever the tolerance, finish at once on Plots
+     * with and without invalid coordinates; so does the border of a Plot with none.
      */
     @Test
-    void aTinyTolStaysBounded() {
+    void aTinyTolDrawsGridLinesAndABorderWithNoInvalidCoordinates() {
         for (String name : new String[] {"car1", "aitoff", "zpn"}) {
             Plot plot = gridCasePlot(name);
             plot.set("Tol=1e-30");
@@ -338,6 +336,15 @@ class PlotDrawTest {
         plain.set("Tol=1e-30");
         plain.setGrf(new LogGrf(new StringWriter()));
         assertTimeoutPreemptively(Duration.ofMinutes(1), plain::border);
+    }
+
+    /**
+     * The border of a Plot with an invalid-coordinate boundary costs in proportion to 1/Tol, as in
+     * C (docs/c-library-bugs.md); at 1e-5 it finishes in seconds. The tolerance of 1e-7 is
+     * {@code OpenFindingsTest.aTinyTolBorderIsStillSlow}.
+     */
+    @Test
+    void aBorderWithAnInvalidBoundaryFinishesAtASmallTol() {
         Plot holed = gridCasePlot("aitoff");
         holed.set("Tol=1e-5");
         holed.setGrf(new LogGrf(new StringWriter()));
