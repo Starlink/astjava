@@ -234,6 +234,167 @@ public class Axis extends AstObject {
         return lo < val && val < hi;
     }
 
+    // ------------------------------------------------------------------
+    // Placing labels
+    // ------------------------------------------------------------------
+
+    /** The decimal gaps {@link #axisGap} chooses between, by the leading digit of the target. */
+    private static final double[] NICE_GAPS = {1.0, 2.0, 2.0, 5.0, 5.0, 5.0, 5.0, 10.0, 10.0, 10.0};
+
+    /** The number of divisions of each gap of {@link #NICE_GAPS} that suits its leading digit. */
+    private static final int[] NICE_DIVISIONS = {5, 4, 4, 5, 5, 5, 5, 5, 5, 5};
+
+    /**
+     * Finds a "nice" gap for tabulating values on this axis (C's {@code AxisGap}): 1, 2, 5 or 10
+     * times a power of ten, the closest to {@code gap}, with its sign. The bad value is not
+     * tested for, so it gives an infinite gap, as in C.
+     *
+     * @param gap the target gap
+     * @param ntick receives the number of divisions to draw within the gap it returns, in its first
+     *     element, or null; it is left alone if {@code gap} is zero
+     * @return the nice gap, which is zero if {@code gap} is
+     * @throws AstException with status {@code AST__BDPAR} if {@code gap} is not finite, or so small
+     *     that its power of ten underflows: C converts a NaN or infinite ratio to {@code int}
+     *     there, which is undefined
+     */
+    double axisGap(double gap, int[] ntick) {
+        if (gap == 0.0) {
+            return 0.0;
+        }
+        boolean positive = gap >= 0.0;
+        double absgap = positive ? gap : -gap;
+        // The step is a 1 at the most significant decimal digit of the target and zeros after it.
+        double b = CMath.powTen(Math.floor(Math.log10(absgap)));
+        double nsteps = CMath.roundHalfAway(absgap / b);
+        if (Double.isNaN(gap) || Double.isInfinite(gap) || b == 0.0 || nsteps < 1 || nsteps > NICE_GAPS.length) {
+            throw Ast.err(
+                    AstException.AST__BDPAR,
+                    "astGap(" + astClass() + "): No nice gap can be found close to " + CFormat.format("%.17g", gap)
+                            + ".");
+        }
+        int index = (int) nsteps - 1;
+        double result = b * NICE_GAPS[index];
+        if (ntick != null) {
+            ntick[0] = NICE_DIVISIONS[index];
+        }
+        return positive ? result : -result;
+    }
+
+    /**
+     * Finds a "nice" value near {@code value} for a major tick mark (C's {@code AxisCentre}): a
+     * whole number of gaps from the origin, so that the origin falls on a major tick.
+     *
+     * @return the value, or zero if {@code value} or {@code gap} is bad, or {@code gap} is zero
+     */
+    double axisCentre(double value, double gap) {
+        if (gap != 0.0 && gap != AST__BAD && value != AST__BAD) {
+            return gap * Math.floor(0.5 + value / gap);
+        }
+        return 0.0;
+    }
+
+    /**
+     * Abbreviates a formatted value by skipping the leading fields it shares with another (C's
+     * {@code AxisAbbrev}). A plain axis has one field, so the whole of {@code str2} is skipped if
+     * the strings are identical and none of it otherwise.
+     *
+     * @param fmt the Format the values were formatted with
+     * @param str1 the first value, or null to ask for the start of the last field of {@code str2}
+     * @param str2 the second value
+     * @return the offset in {@code str2} of the first field that differs from the matching field of
+     *     {@code str1}, or the length of {@code str2} if every field matches
+     */
+    int axisAbbrev(String fmt, String str1, String str2) {
+        return str1 != null && str1.equals(str2) ? str2.length() : 0;
+    }
+
+    /**
+     * Splits a value formatted with {@code fmt} into its fields, up to {@code maxfld} of them (C's
+     * {@code AxisFields}). A decimal value is one field, without the blanks round it. A value in log
+     * form (a Format with the {@code &} flag) is two, {@code 10} with its sign and the exponent,
+     * except that zero, which is never written as a power, is one. A text that is not a value
+     * formatted with {@code fmt} has no fields and the bad value.
+     *
+     * @param fmt the Format the value was formatted with
+     * @param str the formatted value
+     * @param maxfld the most fields to find
+     * @return the fields and the value they represent
+     * @throws AstException with status {@code AST__FMTER} if {@code fmt} cannot format an axis
+     *     value
+     */
+    FieldSplit axisFields(String fmt, String str, int maxfld) {
+        AxisFormat.Parsed parsed = AxisFormat.parseAxisFormat(fmt, getAxisDigits());
+        int len = str.length();
+        if (parsed.log) {
+            if (maxfld <= 1) {
+                return FieldSplit.none();
+            }
+            int start = 0;
+            while (start < len && str.charAt(start) == ' ') {
+                start++;
+            }
+            int p = start;
+            boolean neg = p < len && str.charAt(p) == '-';
+            if (neg || (p < len && str.charAt(p) == '+')) {
+                p++;
+            }
+            String del = Escapes.keeping() ? Escapes.EXDEL : AxisFormat.LOG_TXT;
+            if (str.startsWith(del, p)) {
+                // C counts two characters from the sign, the "10", whatever the delimiter's length.
+                int nc0 = p + 2 - start;
+                p += del.length();
+                CScan.Num num = scanLg(str, p);
+                if (num != null) {
+                    double value = CMath.powTen(num.value);
+                    return new FieldSplit(new int[] {start, p}, new int[] {nc0, num.end - p}, neg ? -value : value);
+                } else if (str.startsWith("<bad>", p)) {
+                    return new FieldSplit(new int[] {start, p}, new int[] {nc0, 5}, 0.0);
+                }
+            } else {
+                CScan.Num num = scanLg(str, p);
+                if (num != null && num.value == 0.0) {
+                    return new FieldSplit(new int[] {start}, new int[] {num.end - start}, 0.0);
+                }
+            }
+            return FieldSplit.none();
+        }
+        // C reads "%lg %n": the space before %n also consumes trailing white space, and the whole
+        // string must have been read.
+        CScan.Num num = scanLg(str, 0);
+        if (num != null) {
+            int n = num.end;
+            while (n < len && CScan.isCSpace(str.charAt(n))) {
+                n++;
+            }
+            if (n >= len && maxfld > 0) {
+                int start = 0;
+                while (start < len && str.charAt(start) == ' ') {
+                    start++;
+                }
+                int end = len;
+                while (end > 0 && str.charAt(end - 1) == ' ') {
+                    end--;
+                }
+                return new FieldSplit(new int[] {start}, new int[] {end - start}, num.value);
+            }
+        }
+        return FieldSplit.none();
+    }
+
+    /**
+     * C's {@code sscanf( s + from, "%lg" )}: a number after any white space, as {@code strtod}
+     * reads it.
+     *
+     * @return the value and the index after it, or null if the text does not start with a number
+     */
+    static CScan.Num scanLg(String s, int from) {
+        int i = from;
+        while (i < s.length() && CScan.isCSpace(s.charAt(i))) {
+            i++;
+        }
+        return CScan.strtod(s, i);
+    }
+
     /**
      * Copies the attributes set on this Axis, the template, to {@code result} (C's {@code
      * AxisOverlay}): Digits, Direction, Label, Symbol, Unit and Format. Top and Bottom are not

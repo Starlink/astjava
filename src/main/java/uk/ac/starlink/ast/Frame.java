@@ -329,9 +329,9 @@ public class Frame extends Mapping {
         }
 
         node.writeString(
-                "Title", title != null, true, title != null ? title : getTitle(), "Title of coordinate system");
+                "Title", title != null, true, title != null ? title : rawTitle(), "Title of coordinate system");
         node.writeInt("Naxes", naxes != 0, true, naxes != 0 ? naxes : numAxes, "Number of coordinate axes");
-        String sval = domain != null ? domain : getDomain();
+        String sval = domain != null ? domain : rawDomain();
         node.writeString("Domain", domain != null, !sval.isEmpty(), sval, "Coordinate system domain");
         double dval = epoch != AST__BAD ? epoch : getEpochMjd();
         boolean bessyr = dval < Pal.epj2d(1984.0);
@@ -344,11 +344,11 @@ public class Frame extends Mapping {
                 bessyr ? "Besselian epoch of observation" : "Julian epoch of observation");
         for (int axis = 0; axis < numAxes; axis++) {
             node.writeString(
-                    "Lbl" + (axis + 1), false, true, getLabel(invperm[axis] + 1), "Label for axis " + (axis + 1));
+                    "Lbl" + (axis + 1), false, true, rawLabel(invperm[axis] + 1), "Label for axis " + (axis + 1));
         }
         for (int axis = 0; axis < numAxes; axis++) {
             node.writeString(
-                    "Sym" + (axis + 1), false, false, getSymbol(invperm[axis] + 1), "Symbol for axis " + (axis + 1));
+                    "Sym" + (axis + 1), false, false, rawSymbol(invperm[axis] + 1), "Symbol for axis " + (axis + 1));
         }
         sval = system != AST__BADSYSTEM
                 ? checkedSystemString(system, "System", "astWrite(Channel)")
@@ -359,7 +359,7 @@ public class Frame extends Mapping {
                 : getAttrib("alignsystem");
         node.writeString("AlSys", alignSystem != AST__BADSYSTEM, false, sval, "Alignment coordinate system");
         for (int axis = 0; axis < numAxes; axis++) {
-            sval = getUnit(invperm[axis] + 1);
+            sval = rawUnit(invperm[axis] + 1);
             String lab = Units.unitLabel(sval);
             String comment = lab != null && !lab.equals(sval)
                     ? "Units for axis " + (axis + 1) + " (" + lab + ")"
@@ -383,7 +383,7 @@ public class Frame extends Mapping {
                 digits != UNSET ? digits : getDigits(),
                 "Default formatting precision");
         for (int axis = 0; axis < numAxes; axis++) {
-            sval = getFormat(invperm[axis] + 1);
+            sval = rawFormat(invperm[axis] + 1);
             boolean helpful = getAxis(invperm[axis] + 1).testAxisDigits();
             node.writeString("Fmt" + (axis + 1), false, helpful, sval, "Format specifier for axis " + (axis + 1));
         }
@@ -812,7 +812,7 @@ public class Frame extends Mapping {
         if (targetNaxes < minAxes || targetNaxes > maxAxes) {
             return null;
         }
-        if (testDomain() && !getDomain().equals(target.getDomain())) {
+        if (testDomain() && !rawDomain().equals(target.rawDomain())) {
             return null;
         }
         boolean preserveAxes = getPreserveAxes();
@@ -1217,7 +1217,7 @@ public class Frame extends Mapping {
             for (int resultAxis = 0; resultAxis < rnax; resultAxis++) {
                 int targetAxis = unit ? resultAxis : outperm[resultAxis];
                 Mapping aumap =
-                        targetAxis > -1 ? Units.unitMapper(getUnit(targetAxis + 1), res.getUnit(resultAxis + 1)) : null;
+                        targetAxis > -1 ? Units.unitMapper(rawUnit(targetAxis + 1), res.rawUnit(resultAxis + 1)) : null;
                 if (aumap == null) {
                     umap = null;
                     match = false;
@@ -1263,13 +1263,13 @@ public class Frame extends Mapping {
             result.setDigits(getDigits());
         }
         if (testDomain()) {
-            result.setDomain(getDomain());
+            result.setDomain(rawDomain());
         }
         if (testEpoch()) {
             result.setEpochMjd(getEpochMjd());
         }
         if (testTitle()) {
-            result.setTitle(getTitle());
+            result.setTitle(rawTitle());
         }
         if (testObsLat()) {
             result.setObsLatValue(getObsLatValue());
@@ -1376,7 +1376,7 @@ public class Frame extends Mapping {
         } catch (AstException e) {
             AstException err = Ast.err(
                     e.getStatus(),
-                    e.getMsgText() + "\nastUnformat(" + astClass() + "): Unable to read \"" + getLabel(axis)
+                    e.getMsgText() + "\nastUnformat(" + astClass() + "): Unable to read \"" + rawLabel(axis)
                             + "\" value.");
             err.initCause(e);
             throw err;
@@ -1403,6 +1403,82 @@ public class Frame extends Mapping {
         double[] value = {AST__BAD};
         unformat(axis, string, value);
         return value[0];
+    }
+
+    // ------------------------------------------------------------------
+    // Placing labels
+    // ------------------------------------------------------------------
+
+    /**
+     * Finds a "nice" gap for tabulating values on an axis (C's {@code astGap}, a protected method
+     * that Plot uses to space tick marks). The Axis object chooses it; a Frame lends it nothing,
+     * though {@link #format} lends the Frame's Digits.
+     *
+     * @param axis the axis number, from 1
+     * @param gap the target gap
+     * @param ntick receives the number of divisions to draw within the gap returned, in its first
+     *     element; it is left alone if {@code gap} is zero
+     * @return the gap, as close as possible to {@code gap} and with its sign, or zero if it is
+     *     zero
+     * @throws AstException with status {@code AST__AXIIN} if the axis does not exist, or {@code
+     *     AST__BDPAR} if no nice gap can be found
+     */
+    double gap(int axis, double gap, int[] ntick) {
+        validateAxis(axis, true, "astGap");
+        return getAxis(axis).axisGap(gap, ntick);
+    }
+
+    /**
+     * Finds a "nice" value close to {@code value} at which to put a major tick mark, given the gap
+     * between them (C's {@code astCentre}). The result is a whole number of gaps from the origin
+     * for a plain axis.
+     *
+     * @param axis the axis number, from 1
+     * @param value a value in the section being plotted
+     * @param gap the gap between major ticks
+     * @return the value, which is zero if {@code value} is bad or {@code gap} is zero or bad
+     * @throws AstException with status {@code AST__AXIIN} if the axis does not exist
+     */
+    double centre(int axis, double value, double gap) {
+        validateAxis(axis, true, "astCentre");
+        return getAxis(axis).axisCentre(value, gap);
+    }
+
+    /**
+     * Abbreviates a formatted axis value by skipping its leading fields that are the same as those
+     * of another formatted value (C's {@code astAbbrev}).
+     *
+     * @param axis the axis number, from 1
+     * @param fmt the Format the values were formatted with
+     * @param str1 the first value, or null to ask for the start of the last field of {@code str2}
+     * @param str2 the second value
+     * @return the offset in {@code str2} of the first field that differs from the matching field of
+     *     {@code str1}, zero if the first fields differ, and the length of {@code str2} if every
+     *     field matches
+     * @throws AstException with status {@code AST__AXIIN} if the axis does not exist, or {@code
+     *     AST__FMTER} if a sky axis is given a {@code %} Format that cannot be used for an axis
+     *     value
+     */
+    int abbrev(int axis, String fmt, String str1, String str2) {
+        validateAxis(axis, true, "astAbbrev");
+        return getAxis(axis).axisAbbrev(fmt, str1, str2);
+    }
+
+    /**
+     * Splits a formatted axis value into its fields (C's {@code astFields}).
+     *
+     * @param axis the axis number, from 1
+     * @param fmt the Format the value was formatted with
+     * @param str the formatted value
+     * @param maxfld the most fields to find
+     * @return the fields, most significant first, and the axis value they represent, which is the
+     *     bad value if {@code str} cannot be read
+     * @throws AstException with status {@code AST__AXIIN} if the axis does not exist, or {@code
+     *     AST__FMTER} if {@code fmt} is a {@code %} Format that cannot be used for an axis value
+     */
+    FieldSplit fields(int axis, String fmt, String str, int maxfld) {
+        validateAxis(axis, true, "astFields");
+        return getAxis(axis).axisFields(fmt, str, maxfld);
     }
 
     // ------------------------------------------------------------------
@@ -2193,9 +2269,9 @@ public class Frame extends Mapping {
                 nsame[iax] = 0;
                 gmean[iax] = 1.0;
             }
-            String unit = getUnit(iax + 1);
+            String unit = rawUnit(iax + 1);
             for (int jax = 0; jax < numAxes; jax++) {
-                if (jax != iax && unit.equals(getUnit(jax + 1))) {
+                if (jax != iax && unit.equals(rawUnit(jax + 1))) {
                     width = ubnd[jax] - lbnd[jax];
                     if (width != 0.0) {
                         nsame[iax]++;
@@ -2310,7 +2386,7 @@ public class Frame extends Mapping {
      * @return the Title
      */
     public String getTitle() {
-        return title != null ? title : getNaxes() + "-d coordinate system";
+        return Escapes.visible(title != null ? title : getNaxes() + "-d coordinate system");
     }
 
     /**
@@ -2338,7 +2414,7 @@ public class Frame extends Mapping {
      * @return the Domain
      */
     public String getDomain() {
-        return domain != null ? domain : "";
+        return Escapes.visible(domain != null ? domain : "");
     }
 
     /**
@@ -2355,6 +2431,41 @@ public class Frame extends Mapping {
             }
         }
         this.domain = sb.toString();
+    }
+
+    /** The Title as {@link #getTitle} gives it, with the escape sequences as stored. */
+    String rawTitle() {
+        return Escapes.raw(this::getTitle);
+    }
+
+    /** The Domain as {@link #getDomain} gives it, with the escape sequences as stored. */
+    String rawDomain() {
+        return Escapes.raw(this::getDomain);
+    }
+
+    /** The Label of an axis as {@link #getLabel} gives it, with the escape sequences as stored. */
+    String rawLabel(int axis) {
+        return Escapes.raw(() -> getLabel(axis));
+    }
+
+    /** The Symbol of an axis as {@link #getSymbol} gives it, with the escape sequences as stored. */
+    String rawSymbol(int axis) {
+        return Escapes.raw(() -> getSymbol(axis));
+    }
+
+    /** The Unit of an axis as {@link #getUnit} gives it, with the escape sequences as stored. */
+    String rawUnit(int axis) {
+        return Escapes.raw(() -> getUnit(axis));
+    }
+
+    /** The NormUnit of an axis as {@link #getNormUnit} gives it, with the escape sequences as stored. */
+    String rawNormUnit(int axis) {
+        return Escapes.raw(() -> getNormUnit(axis));
+    }
+
+    /** The Format of an axis as {@link #getFormat} gives it, with the escape sequences as stored. */
+    String rawFormat(int axis) {
+        return Escapes.raw(() -> getFormat(axis));
     }
 
     boolean testDomain() {
@@ -2933,7 +3044,7 @@ public class Frame extends Mapping {
         Axis ax = getAxis(axis);
         boolean lent = lendDigits(ax);
         try {
-            return ax.testAxisLabel() ? ax.getAxisLabel() : "Axis " + internal;
+            return Escapes.visible(ax.testAxisLabel() ? ax.getAxisLabel() : "Axis " + internal);
         } finally {
             returnDigits(ax, lent);
         }
@@ -2975,7 +3086,7 @@ public class Frame extends Mapping {
         Axis ax = getAxis(axis);
         boolean lent = lendDigits(ax);
         try {
-            return ax.testAxisSymbol() ? ax.getAxisSymbol() : defaultSymbol(internal);
+            return Escapes.visible(ax.testAxisSymbol() ? ax.getAxisSymbol() : defaultSymbol(internal));
         } finally {
             returnDigits(ax, lent);
         }
@@ -2984,7 +3095,7 @@ public class Frame extends Mapping {
     /** C's {@code GetDefaultSymbol}: the Domain if set, else "x", then the internal axis number. */
     private String defaultSymbol(int internal) {
         String num = Integer.toString(internal);
-        String prefix = testDomain() ? getDomain() : "x";
+        String prefix = testDomain() ? rawDomain() : "x";
         int room = SYMBOL_BUFF_LEN - num.length();
         if (prefix.length() > room) {
             prefix = prefix.substring(0, room);
@@ -3033,7 +3144,7 @@ public class Frame extends Mapping {
         Axis ax = getAxis(axis);
         boolean lent = lendDigits(ax);
         try {
-            return ax.getAxisUnit();
+            return Escapes.visible(ax.getAxisUnit());
         } finally {
             returnDigits(ax, lent);
         }
@@ -3058,7 +3169,7 @@ public class Frame extends Mapping {
         validateAxis(axis, true, "astSetUnit");
         Axis ax = getAxis(axis);
         if (getActiveUnit()) {
-            newUnit(ax, getUnit(axis), c);
+            newUnit(ax, rawUnit(axis), c);
         }
         ax.setAxisUnit(c);
     }
@@ -3078,7 +3189,7 @@ public class Frame extends Mapping {
             Axis ax = getAxis(axis);
             String oldUnits = ax.getAxisUnit();
             ax.clearAxisUnit();
-            String units = getUnit(axis);
+            String units = rawUnit(axis);
             if (getActiveUnit()) {
                 newUnit(ax, oldUnits, units);
             }
@@ -3122,16 +3233,16 @@ public class Frame extends Mapping {
         boolean lent = lendDigits(ax);
         try {
             if (ax.testAxisNormUnit()) {
-                return ax.getAxisNormUnit();
+                return Escapes.visible(ax.getAxisNormUnit());
             }
-            String norm = Units.normUnit(getUnit(axis));
+            String norm = Units.normUnit(rawUnit(axis));
             if (norm.length() > NORMUNIT_BUFF_LEN) {
                 throw Ast.err(
                         AstException.AST__FMTER,
                         "astGetNormUnit(" + astClass() + "): Internal buffer overflow while normalising the units "
                                 + "string '" + norm + "' - result exceeds " + NORMUNIT_BUFF_LEN + " characters.");
             }
-            return norm;
+            return Escapes.visible(norm);
         } finally {
             returnDigits(ax, lent);
         }
@@ -3148,7 +3259,7 @@ public class Frame extends Mapping {
         Axis ax = getAxis(axis);
         boolean lent = lendDigits(ax);
         try {
-            return ax.testAxisInternalUnit() ? ax.getAxisInternalUnit() : getUnit(axis);
+            return ax.testAxisInternalUnit() ? ax.getAxisInternalUnit() : rawUnit(axis);
         } finally {
             returnDigits(ax, lent);
         }
@@ -3167,7 +3278,7 @@ public class Frame extends Mapping {
         Axis ax = getAxis(axis);
         boolean lent = lendDigits(ax);
         try {
-            return ax.getAxisFormat();
+            return Escapes.visible(ax.getAxisFormat());
         } finally {
             returnDigits(ax, lent);
         }
@@ -3435,11 +3546,11 @@ public class Frame extends Mapping {
         } else if ("bottom".equals(ix)) {
             return CFormat.format("%.17g", getBottom(axis));
         } else if ("domain".equals(attrib)) {
-            return getDomain();
+            return rawDomain();
         } else if ("format".equals(ix)) {
-            return getFormat(axis);
+            return rawFormat(axis);
         } else if ("label".equals(ix)) {
-            return getLabel(axis);
+            return rawLabel(axis);
         } else if ("matchend".equals(attrib)) {
             return getMatchEnd() ? "1" : "0";
         } else if ("maxaxes".equals(attrib)) {
@@ -3453,17 +3564,17 @@ public class Frame extends Mapping {
         } else if ("preserveaxes".equals(attrib)) {
             return getPreserveAxes() ? "1" : "0";
         } else if ("symbol".equals(ix)) {
-            return getSymbol(axis);
+            return rawSymbol(axis);
         } else if ("alignsystem".equals(attrib)) {
             return checkedSystemString(alignSystemValue(), "AlignSystem", "astGetAttrib(" + astClass() + ")");
         } else if ("system".equals(attrib)) {
             return checkedSystemString(systemValue(), "System", "astGetAttrib(" + astClass() + ")");
         } else if ("title".equals(attrib)) {
-            return getTitle();
+            return rawTitle();
         } else if ("unit".equals(ix)) {
-            return getUnit(axis);
+            return rawUnit(axis);
         } else if ("normunit".equals(ix)) {
-            return getNormUnit(axis);
+            return rawNormUnit(axis);
         } else if ("internalunit".equals(ix)) {
             return getInternalUnit(axis);
         } else if ("obslat".equals(attrib)) {

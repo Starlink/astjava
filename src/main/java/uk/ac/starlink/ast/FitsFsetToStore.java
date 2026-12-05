@@ -202,7 +202,7 @@ final class FitsFsetToStore {
 
         if (ret) {
             if (wcsfrm.testDomain()) {
-                store.wcsname = wcsfrm.getDomain();
+                store.wcsname = wcsfrm.rawDomain();
             }
             if (wcsfrm.testDut1() && s == ' ') {
                 store.dut1 = wcsfrm.getDut1() / SPD;
@@ -306,7 +306,7 @@ final class FitsFsetToStore {
                     ilat = iax;
                 }
             } else {
-                String extunit = pframe.getUnit(paxis[0]);
+                String extunit = pframe.rawUnit(paxis[0]);
                 String intunit = pframe.getInternalUnit(paxis[0]);
                 if (!extunit.equals(intunit)) {
                     // An error from the unit mapper is ignored, as C ignores it.
@@ -662,13 +662,13 @@ final class FitsFsetToStore {
             for (ifr = 1; ifr <= nfr; ifr++) {
                 fs.setCurrent(ifr);
                 Frame tfrm = fs.getFrame(ifr);
-                String id = tfrm.test("Ident") ? tfrm.getIdent() : null;
+                String id = tfrm.test("Ident") ? tfrm.rawIdent() : null;
                 if (id != null && id.length() == 1 && id.charAt(0) == s) {
                     break;
                 }
             }
             if (ifr <= nfr && fs.getNaxes() == hii) {
-                FrameSet tfs = fs.convert(wcsfrm, wcsfrm.getDomain());
+                FrameSet tfs = fs.convert(wcsfrm, wcsfrm.rawDomain());
                 if (tfs != null) {
                     ret = tfs.tranN(1, hii, crval, true, wcsfrm.getNaxes());
                 }

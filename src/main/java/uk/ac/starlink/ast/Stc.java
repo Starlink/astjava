@@ -107,7 +107,7 @@ public abstract class Stc extends Region {
         this.coords = new KeyMap[0];
         regOverlay(reg, true);
         if (reg.testAttrib("ident")) {
-            setIdent(reg.getIdent());
+            setIdent(reg.rawIdent());
         }
         reg.setRegionFS(false);
         if (coords != null && coords.length > 0) {

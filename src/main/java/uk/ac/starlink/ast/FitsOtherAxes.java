@@ -141,8 +141,8 @@ final class FitsOtherAxes {
 
                 ret = ret != null ? new CmpMap(ret, axmap, true) : axmap;
 
-                String sym = wcsfrm.getSymbol(iax + 1);
-                String lab = wcsfrm.getLabel(iax + 1);
+                String sym = wcsfrm.rawSymbol(iax + 1);
+                String lab = wcsfrm.rawLabel(iax + 1);
                 String buf = !sym.isEmpty() ? sym : "AXIS" + (iax + 1);
                 if (logAxis) {
                     buf = setAlgCode(buf, "-LOG");
@@ -157,7 +157,7 @@ final class FitsOtherAxes {
                 }
 
                 if (wcsfrm.testUnit(iax + 1)) {
-                    store.cunit[fitsI] = wcsfrm.getUnit(iax + 1);
+                    store.cunit[fitsI] = wcsfrm.rawUnit(iax + 1);
                 }
 
                 axisDone[iax] = true;

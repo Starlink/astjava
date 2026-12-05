@@ -45,6 +45,9 @@ class JniastApiTest {
 
     private static final String PACKAGE = "uk.ac.starlink.ast";
 
+    /** The subpackages of {@link #PACKAGE} whose public classes are API, besides the package itself (the empty name). */
+    private static final List<String> SUBPACKAGES = Arrays.asList("", "grf");
+
     /** The jniast classes this library provides. */
     static final List<String> IN_SCOPE = Arrays.asList(
             "AstException",
@@ -64,6 +67,7 @@ class JniastApiTest {
             "FluxFrame",
             "Frame",
             "FrameSet",
+            "Grf",
             "GrismMap",
             "Interval",
             "IntraMap",
@@ -76,6 +80,7 @@ class JniastApiTest {
             "NullRegion",
             "PcdMap",
             "PermMap",
+            "Plot",
             "PointList",
             "PolyMap",
             "Polygon",
@@ -109,7 +114,13 @@ class JniastApiTest {
             "UnitMap",
             "WcsMap",
             "WinMap",
-            "ZoomMap");
+            "ZoomMap",
+            "grf.DefaultGrf",
+            "grf.DefaultGrfContainer",
+            "grf.DefaultGrfFontManager",
+            "grf.DefaultGrfMarker",
+            "grf.DefaultGrfState",
+            "grf.GrfEscape");
 
     /** One line of {@code jniast-api.txt} or {@code astjava-api.txt}. */
     static final class Member {
@@ -349,7 +360,13 @@ class JniastApiTest {
 
     /** A class as jniast names it: {@code Mapping.Interpolator} for a nested class. */
     private static String jniastName(Class<?> c) {
-        return display(c);
+        Class<?> top = c;
+        while (top.getEnclosingClass() != null) {
+            top = top.getEnclosingClass();
+        }
+        String pkg = top.getPackage().getName();
+        String sub = pkg.length() > PACKAGE.length() ? pkg.substring(PACKAGE.length() + 1) + "." : "";
+        return sub + display(c);
     }
 
     /** Whether a member with access modifiers {@code mods} is part of the API. */
@@ -492,8 +509,16 @@ class JniastApiTest {
         URL url = AstObject.class.getResource("AstObject.class");
         List<String> files = new ArrayList<>();
         if ("file".equals(url.getProtocol())) {
-            try (Stream<Path> list = Files.list(Paths.get(url.toURI()).getParent())) {
-                list.forEach(f -> files.add(f.getFileName().toString()));
+            try {
+                Path dir = Paths.get(url.toURI()).getParent();
+                for (String sub : SUBPACKAGES) {
+                    Path d = sub.isEmpty() ? dir : dir.resolve(sub);
+                    if (Files.isDirectory(d)) {
+                        try (Stream<Path> list = Files.list(d)) {
+                            list.forEach(f -> files.add((sub.isEmpty() ? "" : sub + ".") + f.getFileName()));
+                        }
+                    }
+                }
             } catch (URISyntaxException e) {
                 throw new IOException(e);
             }
@@ -502,8 +527,15 @@ class JniastApiTest {
             try (JarFile jar = ((JarURLConnection) url.openConnection()).getJarFile()) {
                 for (JarEntry e : Collections.list(jar.entries())) {
                     String name = e.getName();
-                    if (name.startsWith(dir) && name.indexOf('/', dir.length()) < 0) {
-                        files.add(name.substring(dir.length()));
+                    if (!name.startsWith(dir)) {
+                        continue;
+                    }
+                    String rest = name.substring(dir.length());
+                    int slash = rest.indexOf('/');
+                    if (slash < 0) {
+                        files.add(rest);
+                    } else if (SUBPACKAGES.contains(rest.substring(0, slash)) && rest.indexOf('/', slash + 1) < 0) {
+                        files.add(rest.replace('/', '.'));
                     }
                 }
             }
@@ -512,7 +544,7 @@ class JniastApiTest {
         }
         Set<String> out = new TreeSet<>();
         for (String f : files) {
-            if (f.endsWith(".class") && f.indexOf('$') < 0 && !"package-info.class".equals(f)) {
+            if (f.endsWith(".class") && f.indexOf('$') < 0 && !f.endsWith("package-info.class")) {
                 String name = f.substring(0, f.length() - ".class".length());
                 Class<?> c = lookup(name);
                 if (c != null && Modifier.isPublic(c.getModifiers())) {

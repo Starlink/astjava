@@ -382,6 +382,35 @@ public class Ellipse extends Region {
     }
 
     /**
+     * Positions on the boundary (C's {@code RegTrace}, ellipse.c). A distance is the parametric
+     * angle {@code phi} of the Ellipse, {@code dx = a*cos(phi)} and {@code dy = b*sin(phi)}, a full
+     * turn over the boundary: the base Frame's {@code offset2} moves {@code dx} from the centre
+     * along the primary axis, then {@code dy} at right angles to the curve there.
+     */
+    @Override
+    double[][] regTrace(double[] dist) {
+        if (dist.length == 0) {
+            return noTracedPositions();
+        }
+        cache();
+        Frame frm = baseFrame();
+        int n = dist.length;
+        double[][] base = new double[2][n];
+        double[] p = new double[2];
+        double[] p2 = new double[2];
+        for (int i = 0; i < n; i++) {
+            double phi = dist[i] * 2 * Math.PI;
+            double dx = a * Math.cos(phi);
+            double dy = b * Math.sin(phi);
+            double ang = frm.offset2(centre, angle, dx, p);
+            frm.offset2(p, ang + PIBY2, dy, p2);
+            base[0][i] = p2[0];
+            base[1][i] = p2[1];
+        }
+        return tracedPositions(base);
+    }
+
+    /**
      * A mesh over the boundary in the base Frame (C's {@code RegBaseMesh}, ellipse.c), kept until
      * the Ellipse changes: MeshSize points at equal steps of the parametric angle {@code phi},
      * each found by moving {@code a*cos(phi)} from the centre along the primary axis and then

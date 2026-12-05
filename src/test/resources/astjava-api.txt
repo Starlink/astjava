@@ -7,6 +7,10 @@
 ChebyMap|constructor|public||<init>(int,int,int,double[],int,double[],double[],double[],double[],double[])
 ChebyMap|method|public|double[][]|chebyDomain(boolean)
 ChebyMap|type|public|class|ChebyMap
+Escapes|method|public static|boolean|getEscapes()
+Escapes|method|public static|boolean|setEscapes(boolean)
+Escapes|method|public static|int|findEscape(String,int,int[])
+Escapes|type|public|class|Escapes
 NormMap|constructor|public||<init>(Frame)
 NormMap|type|public|class|NormMap
 SplineMap|constructor|public||<init>(int,int,int,int,double[],double[],double[],double[])
@@ -25,3 +29,10 @@ SplineMap|method|public|void|setOutUnit(boolean)
 SplineMap|type|public|class|SplineMap
 UnitNormMap|constructor|public||<init>(int,double[])
 UnitNormMap|type|public|class|UnitNormMap
+grf.LogGrf|constructor|public||<init>(Writer)
+grf.LogGrf|method|public|void|close()
+grf.LogGrf|type|public|class|grf.LogGrf
+grf.SvgGrf|constructor|public||<init>(Writer)
+grf.SvgGrf|constructor|public||<init>(Writer,int,int,boolean)
+grf.SvgGrf|method|public|void|close()
+grf.SvgGrf|type|public|class|grf.SvgGrf

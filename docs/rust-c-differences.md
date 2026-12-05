@@ -47,10 +47,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### Escape sequences in a value read as a string
 
-- C: `astGetC` passes every value through `astStripEscapes` (plot.c) unless escapes are turned on with `astEscapes`, which this library never does: a value with a graphical escape sequence (`%^50+`, `%+`, `%%` and the others) loses them, and is copied into a buffer of 50 characters, so is cut to its first 50. **C quirk.**
+- C: `astGetC` passes every value through `astStripEscapes` (plot.c) unless escapes are turned on with `astEscapes`, which this library never does by default: a value with a graphical escape sequence (`%^50+`, `%+`, `%%` and the others) loses them, and is copied into a buffer of 50 characters, so is cut to its first 50. **C quirk.**
   `astFindEscape` reads the digits of a sequence with `sscanf( "%d%n+" )` and takes any result but zero as a match, so where only white space follows the escape character, and `sscanf` returns `EOF`, the escape character and the next character are taken as a sequence: the Title `ab%^ ` reads as `ab`, and `ab%^ \t` as `ab\t`. **C quirk.**
 - Rust: as C (`attributes::strip_escapes`), except that `find_escape` takes no match where `sscanf` returns `EOF`, so `ab%^ ` reads as it is; text that is not ASCII is cut before a character that would not fit whole in the 50 bytes.
-- Java: as C, the `EOF` case included, and as Rust for text that is not ASCII (`Escapes.strip`, from `AstObject.getC`; `EscapesTest`, `AttrStringsOracleTest`).
+- Java: as C, the `EOF` case included, and as Rust for text that is not ASCII (`Escapes.strip`, from `AstObject.getC`; `EscapesTest`, `AttrStringsOracleTest`); `GrfEscape.setEscapes` turns the stripping off for the whole program (see "The switch for escape sequences in text is one for the whole program").
 
 ### A setting with no value that names a read-only attribute
 
@@ -1292,6 +1292,30 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Java: as C (`Frame.frameGrid`, `SkyFrame.frameGrid`, `CmpFrame.frameGrid`; `RegionHardeningCTest.grids`, from `testregionhardening.c`, and `FrameGridTest`, against the probe regenerated at `51123135`).
   The grid of a sky Box with no height has two parallels of 15 samples each in exact arithmetic, and the truncation of the computed count, which the last bit of `cos` decides, gives 14 with C's library and 15 with `java.lang.Math`.
 
+### TimeFrame `Centre` for a date Format
+
+- C: `Centre` (timeframe.c) formats the dates one gap below and one gap above the value, finds the first numeric field that differs, sets that field and every later one to zero in the lower date, and reads the text back.
+  A day of zero is the last day of the previous month, so a gap of a day centres 2012-03-14 on 2012-02-29 (MJD 55986); a month or a year of zero is not a date, so C uses the Frame's `Centre`, which rounds the value to a multiple of the gap (56010 for a gap of 30 days).
+  **C quirk** ("TimeFrame `Centre` zeroes a calendar field that has no zero" in the Rust port's `docs/issues/c-library-quirks.md`).
+- Rust: by decision (2026-11-24) starts a day at 1, sets later fields to their lowest values (1 for the month and day, 0 otherwise), and when the month or year differs takes the start of that unit inside the window, in the later date: 55987 and 56018 for the two examples.
+  It uses the magnitude of a negative gap, so that the lower date is the one a gap below the value; C, which subtracts the gap as it is given, takes the later date as the lower one.
+- Java: as Rust (`TimeFrame.centre`; `PlotFrameMethodsTest.centreMatchesTheCLibrary`, whose `CENTRE_EXCLUDED` names each case that differs from C, and `FieldsCTest.centre`, where two of the `check_centre` calls of `testfields.c` use these values).
+
+### CmpFrame `Centre` lends the Format of the axis itself
+
+- C: `Centre` (cmpframe.c) lends a component the Format `astGetFormat( this, axis )` gives after `axis` has become the number in the component, so for an axis of the second component it is the Format of an axis of the first.
+  **C bug** (`docs/c-library-bugs.md`).
+- Rust: lends the Format of the axis itself.
+- Java: as Rust (`CmpFrame.centre`; `PlotFrameMethodsTest.cmpFrameCentreLendsTheFormatOfTheAxisItself`).
+
+### A gap that cannot be made nice
+
+- C: `AxisGap` (axis.c) turns `absgap/b` into an `int`, where `b` is the power of ten at the gap's most significant digit, whatever the gap is.
+  A gap that is NaN or infinite, or so small that its power of ten underflows to zero, makes the ratio NaN or infinite, which is undefined; `AST__BAD` (-DBL_MAX) is not tested for and gives an infinite gap.
+- Rust: reports AST__BDPAR for such a gap, and gives the infinite gap for `AST__BAD` as C does.
+- Java: as Rust (`Axis.axisGap`; `PlotFrameMethodsTest.gapThatCannotBeMadeNiceIsAnError`).
+- C's conversion is a **C bug** with an out-of-bounds read of its tables (`docs/c-library-bugs.md`, "`AxisGap` converts a NaN to an `int` and reads its table before the start").
+
 ## Regions
 
 ### The default uncertainty of a Region that moves
@@ -1747,6 +1771,19 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
   A CmpMap is not affected, since `astInitCmpMap` holds a FrameSet's Mapping in its place.
 - Rust: keeps a FrameSet component, with its own Regions removed.
 - Java: as C (`Mapping.frameToUnitMap`); `RemoveRegionsTest.aTranMapTurnsAFrameSetIntoAUnitMap`, `aSwitchMapTurnsAChangedFrameSetRouteIntoAUnitMap` and `aRateMapTurnsAChangedFrameSetIntoAUnitMap` pin it.
+
+### CmpRegion `RegTrace` and `RegSplit`
+
+- C: `RegTrace` tests the first component twice where it means both, so a CmpRegion whose second component cannot be traced claims that it can and reads positions from arrays nothing filled; `RegSplit` maps an unsplit CmpRegion through its own base to current Mapping again, and tests the Negated attribute of its components, not its own. **C bug.**
+- Rust: keeps the claim and gives bad positions where C reads unfilled arrays; mirrors both `RegSplit` behaviours.
+- Java: as Rust (`CmpRegion.regTrace`, `CmpRegion.regSplit`; `RegionTraceTest`); the open C bugs are in `docs/c-library-bugs.md`.
+
+### The position at a NaN distance in `RegTrace`
+
+- C: `RegTrace` of a Polygon, whose search along its edges a NaN distance reaches the last edge of, puts a NaN position in the Plot's array, and a Region whose base to current Mapping is a UnitMap passes a NaN through; a Mapping that is not a UnitMap turns it into whatever the Mapping makes of a NaN.
+- Rust: a NaN position is bad (`traced_positions`).
+- Java: as Rust (`Region.tracedPositions`; `RegionTraceTest.aNanDistanceLeavesTheListInOrder`).
+  A Plot never passes a NaN distance.
 
 ## FitsChan
 
@@ -2473,6 +2510,112 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: as C.
 - Java: the kernels call `java.lang.Math`, which can differ from C's library in the last bit; seven `double` cases of the rebin oracle miss their hash on AArch64 macOS.
   `RebinOracleTest` compares every case whose kernel calls these functions value by value with probe `src/test/resources/probes/rebin_kernel_probe.c`, within a bound worked out for each output pixel from the contributions it receives (about 1e-14 to 1e-12 for `double`; for `int`, one for each contribution lying within its bound of a half-integer), and checks that each sum of weights lies clear of the weight limit.
+
+## Graphics
+
+### The value of the `Colour` attribute
+
+- C: `grf_pgplot.c` takes the value as an index into PGPLOT's table; `grf_plplot.c` and `grf_log.c` pass it to PLplot's own colour map 0, where 1 is red (**C bug**, recorded in `c-library-bugs.md`).
+- Rust: `SvgGrf` copies PLplot's map 0, as `grf_log.c` does, and the Rust demo uses PGPLOT's table.
+- Java: 1 to 15 are PGPLOT's table in `DefaultGrf` and `SvgGrf` (1 white, 2 red, 3 green, 4 blue, 5 cyan, 6 magenta, 7 yellow, 8 orange, 9 yellow-green, 10 green-cyan, 11 blue-cyan, 12 blue-magenta, 13 red-magenta, 14 dark grey, 15 light grey).
+  `DefaultGrf` also reads 0 as opaque white, as jniast does, and any other value as a 32-bit `0xAARRGGBB`, a zero top byte meaning an opaque `0xRRGGBB`; jniast drew 1 to 15 and every value with a zero top byte fully transparent.
+  `SvgGrf` reads the value the same way, rounded half away from zero as C rounds an index: 0 is the black of its background, and any other value is `0xAARRGGBB` with a zero top byte meaning an opaque `0xRRGGBB`; an alpha byte below 255 is written as `stroke-opacity` or `fill-opacity`.
+  The patched `grf_log.c` draws a value outside 0 to 15 as colour 1, so the one line of the probe that draws after setting colour 16 differs (C `#ffffff`, Java `#000010`); `GrfTest` leaves it out of the comparison and checks that it still differs.
+  `LogGrf` logs the value it is given, as `grf_log.c` does.
+  `GrfTest` and `DefaultGrfTest` check the table.
+
+### The switch for escape sequences in text is one for the whole program
+
+- C: `astEscapes` turns escape sequences in values read as strings on or off for the current thread.
+- Rust: the switch is per thread.
+- Java: `GrfEscape.setEscapes` is one switch for the whole program, held in an `AtomicBoolean` (`Escapes.setEscapes`), as jniast's public static method is: an application may set it on one thread and draw on Swing's event thread.
+  It acts on `getC` and on the typed getters of the free-text attributes (`getID`, `getIdent`, `getTitle`, `getDomain`, and `getLabel`, `getSymbol`, `getUnit`, `getNormUnit` and `getFormat` of a Frame), which jniast routes through `astGetC`: they remove the escape sequences unless it is on.
+  Everything inside the library reads the value as set, as C's internal readers (`astGetLabel`, `astGetDomain` and the like) do: the text dump, copies, the FITS writers, Domain and Unit comparisons, parsing and error text go through the `raw*` readers of `Frame` and `AstObject`, and `get` returns the stored value, so `getC` strips once, as `astGetC` does after its `GetAttrib`.
+  The getters of attributes that cannot hold an escape sequence (`getSystem`, `getProjection` and the like) are not wrapped, since removing escape sequences would change nothing.
+  `GrfEscape.findEscapes` gives the escape type and value of `astFindEscape`, which reads `%-` as `GRF__ESPSH` and `%+` as `GRF__ESPOP`, the other way round from `GrfEscape.getText` (jniast's text for the two codes).
+  `EscapeTest` checks the switch from two threads.
+
+### `SvgGrf` writes the characters XML cannot hold as U+FFFD
+
+- C: `SvgEscaped` escapes `&`, `<`, `>` and `"` and writes every other byte of the text as given, so a control character other than tab, newline and carriage return makes the SVG not well formed.
+- Rust: replaces the control characters other than tab, newline and carriage return, U+FFFE and U+FFFF with U+FFFD.
+- Java: as Rust, and an unpaired surrogate too (`GrfTest.charactersXmlForbidsAreReplaced`, `GrfBackendsTest.awkwardTextThroughEveryBackend`).
+
+### `LogGrf` and `SvgGrf` measure text in characters
+
+- C: `TextBox` takes the width of the text as `strlen( text ) * chr_ht * 0.6`, so each byte of a UTF-8 character counts, and the box of `"°"` is two characters wide.
+- Rust: counts characters.
+- Java: counts characters (code points), so an accented letter, and a character outside the Basic Multilingual Plane, is as wide as any other.
+  The three calls of the probe whose text is not ASCII are left out of the comparison with C and checked to still differ (`GrfTest.textWidthExclusionsStillDiffer`).
+
+## Plot
+
+### A Plot read from a Channel, or made with a null Frame, has a graphics system
+
+- C: a Plot read from a dump has no graphics functions until `astGrfSet` gives it some, and drawing then fails.
+- jniast: a Plot made by the Rectangle2D constructors has a `DefaultGrf`; one read from a Channel has none, and drawing through it throws `NullPointerException`; its constructor throws `NullPointerException` for a null Frame, though its documentation says null gives a default 2-D Frame.
+- Java: a Plot read from a Channel draws through a `DefaultGrf` until `setGrf` gives it another, as a constructed one does (`PlotTest.aPlotReadFromAChannelDrawsThroughADefaultGrf`); a null Frame gives a default 2-D Frame, as C and jniast's documentation say (`PlotTest.aNullFrameGivesADefaultFrame`).
+
+### An exception a Grf throws becomes an `AstException` that names the Grf call
+
+- C: the graphics function's failure becomes `AST__GRFER` with the message `Graphics error in astGLine.` and the like.
+- jniast: the Java exception is still pending when C's error is reported, which JNI leaves undefined.
+- Java: the caller sees an `AstException` with status `AST__GRFER`, C's message and the Grf's exception as its cause (`Plot.grfError`, `PlotTest.aGrfExceptionBecomesAnAstExceptionWithItAsTheCause`).
+
+### `Plot.clip` takes bounds of at least the clipping Frame's number of axes
+
+- C: reads as many bounds as the Frame has axes from the arrays it is given.
+- Rust: the bounds must be exactly that long, with `ErrorCode::Clpax`.
+- Java: as jniast, which throws `IllegalArgumentException` for an array that is too short and ignores any extra elements.
+
+### A third axis of an inverted Plot whose current Frame has two axes
+
+- C: `GetLabelUnits` asks for the primary Frame of an axis the current Frame lacks, which is an `AST__AXIIN` error, so the Native dump of such a Plot (more than two inputs, used inverted) fails.
+- Rust: `primary_frame` has no error, so the Plot dumps.
+- Java: as C (`PlotTest.aFourthAxisOfAPlotAttributeIsRejected`).
+
+### Negative axis numbers in a Plot attribute name
+
+- C: reports the index it was given.
+- Rust: reports 0 for a negative index.
+- Java: as C.
+
+### Drawing polylines and text
+
+- C: `Fpoly` and `Text`'s layers sort polylines with `qsort`, whose order of equal keys depends on the platform; `astFindEscape` takes an escape character followed by only white space as an escape sequence.
+- Rust: sorts stably; its `find_escape` does not take the white-space case as an escape sequence.
+- Java: sorts stably (`PlotCurves.fpoly`) and follows C for the white space (`Escapes.findEscape`), which `PlotDrawTest.textMatchesTheCLibrary` checks against C.
+
+### A sky-axis check on a one-axis current Frame
+
+- C: `AxPlot` asks whether axes 1 and 2 of the current Frame are sky axes, and `astGetAxis` reports `AST__AXIIN` for the axis a one-axis Frame lacks.
+- Rust: `get_axis` answers "plain" for a missing axis, so `astGridLine` draws.
+- Java: as C (`Frame.getAxis` throws).
+
+### A failed grid puts back the attributes it set
+
+- C: `astGrid` sets LogTicks, LogLabel, Edge, Clip and other attributes of the Plot as it works out the grid and clears them at the end; when it reports an error part way it returns without clearing them, so the Plot keeps them (a get of a used value whose grid fails leaves LogTicks and LogLabel set). **C quirk.**
+- Rust: a failed grid puts the Plot's attributes back, and forgets the polylines it had not drawn.
+- Java: as Rust (`PlotGrid.grid`; `GridTest.aFailingBackendLeavesThePlotUnchanged`, and `AttrStringsOracleTest.DUMP_EXCLUDED` for the dump that differs from C's).
+  The Format and Digits that tick finding sets on the current Frame are put back whether or not it fails.
+
+### Grid lines along the edge between two faces of a projection
+
+- C: a grid line along the edge between two faces of a cube or HEALPix projection (`cobe`, `tsc`, `hpxsky-gal`) is drawn on one face or the other according to a last bit of the projection's trigonometry, which are the platform libm's; no test or probe has pinned which function and argument differ, so the cause is an unidentified last-bit difference.
+- Rust: uses the platform libm, so draws what C draws on that platform; its grid test leaves out the two label ties off Linux.
+- Java: uses `Math`, whose last bits differ from the libm's at some arguments, so the call logs of those three grids differ from C's (`GridCTest.LOG_TIES`, with `theExcludedLogsStillDiffer`); the sorted `<text>` lines of `cobe` match C's references, and those of `hpxsky-gal` match the references drawn on Linux, which is where its capture on macOS differs.
+  The geometry of every grid line still passes `GridGeomCTest`, which checks each segment against the Mapping.
+
+### An empty numerical label
+
+- C: `Overlap` measures a label with `DrawText`, which returns at once for empty text and leaves the box unset, and then reads the box; an axis with `Format(1)=` has empty labels, which are left out of the drawing, while their uninitialised boxes extend the bounding box from which the axis labels and the title are placed. **C bug.** (`docs/c-library-bugs.md`, "`Overlap` reads the bounding box of an empty label that `DrawText` never set".)
+- Rust: reports `AST__INTER` (`text.rs` 632-638), an internal error for an ordinary attribute string.
+- Java: an empty label (or one at a bad position, or with a zero up vector) does not overlap anything and adds no box, so the grid is drawn with the empty labels left out (`PlotLabels.overlap`, `PlotDrawTest.anEmptyNumericalLabelIsLeftOut`).
+
+### What a grid does not do
+
+- Java does not record the positions of the tick marks a grid draws (C's `SaveTick`, which only a 3-D Plot reads), and does not write the minus signs of numerical labels as U+2212 where a Grf can draw any Unicode character, which Rust does and C cannot (the Java `Grf` has no such capability).
+- Numerical labels of equal index are sorted stably, as Rust sorts them; C's `qsort` breaks the ties as the platform does.
 
 ## Test harness
 

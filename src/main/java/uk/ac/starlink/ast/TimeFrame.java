@@ -1,6 +1,8 @@
 package uk.ac.starlink.ast;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import uk.ac.starlink.ast.internal.erfa.D2tf;
 import uk.ac.starlink.ast.internal.erfa.Jd2cal;
 import uk.ac.starlink.ast.internal.pal.Pal;
@@ -35,9 +37,7 @@ import uk.ac.starlink.ast.internal.pal.Pal;
  * without an axis number. A TimeFrame always uses the Unit of its axis when it is aligned with
  * another (its ActiveUnit flag is always true).
  *
- * <p>Ported from C {@code timeframe.c}, with Rust {@code frames/timeframe.rs}. The Plot-only
- * methods of C's TimeFrame ({@code Abbrev}, {@code Centre}, {@code Fields}, {@code Gap}) are not
- * ported.
+ * <p>Ported from C {@code timeframe.c}, with Rust {@code frames/timeframe.rs}.
  */
 public class TimeFrame extends Frame {
 
@@ -606,7 +606,7 @@ public class TimeFrame extends Frame {
      *     System's default units
      */
     public void setTimeOrigin(double timeOrigin) {
-        setTimeOriginValue(toUnits(getUnit(1), timeOrigin, "astSetTimeOrigin"));
+        setTimeOriginValue(toUnits(rawUnit(1), timeOrigin, "astSetTimeOrigin"));
     }
 
     /**
@@ -651,7 +651,7 @@ public class TimeFrame extends Frame {
         double result = getTimeOriginValue();
         if (result != 0.0 && result != AST__BAD) {
             String def = defUnit(systemValue(), "astGetTimeOrigin", "TimeFrame");
-            String cur = getUnit(1);
+            String cur = rawUnit(1);
             if (!cur.equals(def)) {
                 Mapping map = Units.unitMapper(def, cur);
                 if (map == null) {
@@ -840,7 +840,7 @@ public class TimeFrame extends Frame {
      * iso.0} set for the purpose, as C's {@code GetLabel} and {@code GetTitle} do.
      */
     private String formatOrigin() {
-        String fmt = getFormat(1);
+        String fmt = rawFormat(1);
         boolean fmtSet = testFormat(1);
         setFormat(1, "iso.0");
         try {
@@ -876,7 +876,7 @@ public class TimeFrame extends Frame {
             return super.getLabel(axis);
         }
         String result;
-        DateFmt df = dateFormat(getFormat(1));
+        DateFmt df = dateFormat(rawFormat(1));
         if (df.isDate) {
             result = df.ndp >= 0 ? "Date/Time" : "Date";
         } else {
@@ -889,7 +889,7 @@ public class TimeFrame extends Frame {
             }
             if (testUnit(axis)) {
                 Units.LabelledMapping lm =
-                        Units.unitMapperLabel(defUnit(system, "astGetLabel", astClass()), getUnit(axis), result);
+                        Units.unitMapperLabel(defUnit(system, "astGetLabel", astClass()), rawUnit(axis), result);
                 if (lm != null && lm.label != null) {
                     result = lm.label;
                 }
@@ -931,7 +931,7 @@ public class TimeFrame extends Frame {
         }
         if (testUnit(axis)) {
             Units.LabelledMapping lm =
-                    Units.unitMapperLabel(defUnit(system, "astGetSymbol", astClass()), getUnit(axis), result);
+                    Units.unitMapperLabel(defUnit(system, "astGetSymbol", astClass()), rawUnit(axis), result);
             if (lm != null && lm.label != null) {
                 result = lm.label;
             }
@@ -963,7 +963,7 @@ public class TimeFrame extends Frame {
             }
             sb.append(']');
         }
-        if (orig != 0.0 && !dateFormat(getFormat(1)).isDate) {
+        if (orig != 0.0 && !dateFormat(rawFormat(1)).isDate) {
             sb.append(" offset from ").append(formatOrigin());
         }
         return sb.toString();
@@ -1058,14 +1058,14 @@ public class TimeFrame extends Frame {
         if (isBad(value)) {
             return "<bad>";
         }
-        DateFmt df = dateFormat(getFormat(1));
+        DateFmt df = dateFormat(rawFormat(1));
         if (!df.isDate) {
             return super.format(axis, value);
         }
         int ts = timeScaleValue();
         int sys = systemValue();
         double off = getTimeOriginValue();
-        String u = getUnit(1);
+        String u = rawUnit(1);
         Mapping map = makeMap(sys, AST__MJD, ts, ts, off, 0.0, u, "d", "astFormat");
         if (map == null) {
             return null;
@@ -1124,7 +1124,7 @@ public class TimeFrame extends Frame {
     @Override
     int unformat(int axis, String string, double[] value) {
         validateAxis(axis, true, "astUnformat");
-        String txt = getFormat(axis);
+        String txt = rawFormat(axis);
         boolean dateFmt = dateFormat(txt).isDate;
         if (dateFmt) {
             clearFormat(axis);
@@ -1168,7 +1168,7 @@ public class TimeFrame extends Frame {
         boolean bes = c < string.length() && (string.charAt(c) == 'B' || string.charAt(c) == 'b');
         int ts1 = bes ? AST__TT : ts2;
         Mapping map =
-                makeMap(AST__MJD, systemValue(), ts1, ts2, 0.0, getTimeOriginValue(), "d", getUnit(1), "astFormat");
+                makeMap(AST__MJD, systemValue(), ts1, ts2, 0.0, getTimeOriginValue(), "d", rawUnit(1), "astFormat");
         if (map == null) {
             throw Ast.err(
                     AstException.AST__INCTS,
@@ -1177,6 +1177,383 @@ public class TimeFrame extends Frame {
         }
         value[0] = transformValue(map, mjd, true);
         return lt;
+    }
+
+    // ------------------------------------------------------------------
+    // Placing labels
+    // ------------------------------------------------------------------
+
+    /**
+     * Finds a "nice" gap (C's {@code Gap}). With a date Format the gap is a round number of
+     * calendar units, found from the current time: a number of years, or 180, 120, 60, 30, 15, 10,
+     * 5, 4, 2 or 1 days, or a round number of hours, minutes or seconds, so the result depends on
+     * the clock to the rounding of a value the size of the current time. Otherwise, or if the Unit
+     * cannot be converted to days, it is the Frame's.
+     *
+     * <p>Below half a second C hands the Frame's {@code Gap} the gap divided by 86400 where seconds
+     * would be the gap multiplied by it, and scales the result back up, so the gap stays a power of
+     * ten times 1, 2 or 5 of a smaller unit; this does the same. A negative gap fails every
+     * comparison of the ladder and takes that branch too.
+     */
+    @Override
+    double gap(int axis, double gap, int[] ntick0) {
+        validateAxis(axis, true, "astGap");
+        int[] ntick = ntick0 != null ? ntick0 : new int[1];
+        DateFmt df = dateFormat(rawFormat(1));
+        if (!df.isDate) {
+            return super.gap(axis, gap, ntick);
+        }
+        int ts = timeScaleValue();
+        Mapping map = makeMap(systemValue(), AST__MJD, ts, ts, getTimeOriginValue(), 0.0, rawUnit(1), "d", "astGap");
+        if (map == null) {
+            return super.gap(axis, gap, ntick);
+        }
+        // The target gap in days, from the current time to the current time plus the gap.
+        double now = currentTime();
+        double x0 = transformValue(map, now, true);
+        double x1 = transformValue(map, now + gap, true);
+        double mjdgap = x1 - x0;
+        if (mjdgap >= 365.25) {
+            // A nice number of years.
+            mjdgap = 365.25 * super.gap(axis, mjdgap / 365.25, ntick);
+        } else if (mjdgap > 270.0) {
+            mjdgap = 365.25;
+            ntick[0] = 4;
+        } else if (mjdgap > 150.0) {
+            // Roughly half a year, in roughly months.
+            mjdgap = 180.0;
+            ntick[0] = 6;
+        } else if (mjdgap > 90.0) {
+            mjdgap = 120.0;
+            ntick[0] = 4;
+        } else if (mjdgap > 45.0) {
+            mjdgap = 60.0;
+            ntick[0] = 2;
+        } else if (mjdgap > 22.0) {
+            mjdgap = 30.0;
+            ntick[0] = 3;
+        } else if (mjdgap > 12.0) {
+            mjdgap = 15.0;
+            ntick[0] = 3;
+        } else if (mjdgap > 7.5) {
+            mjdgap = 10.0;
+            ntick[0] = 5;
+        } else if (mjdgap > 4.5) {
+            mjdgap = 5.0;
+            ntick[0] = 5;
+        } else if (mjdgap > 3.0) {
+            mjdgap = 4.0;
+            ntick[0] = 4;
+        } else if (mjdgap > 1.5) {
+            mjdgap = 2.0;
+            ntick[0] = 2;
+        } else if (mjdgap > 0.5) {
+            mjdgap = 1.0;
+            ntick[0] = 4;
+        } else if (df.ndp < 0) {
+            // The Format has no time field.
+            mjdgap = 1.0;
+            ntick[0] = 2;
+        } else if (mjdgap >= 6.0 / 24.0) {
+            mjdgap = 12.0 / 24.0;
+            ntick[0] = 4;
+        } else if (mjdgap >= 3.0 / 24.0) {
+            mjdgap = 6.0 / 24.0;
+            ntick[0] = 3;
+        } else if (mjdgap >= 1.0 / 24.0) {
+            mjdgap = 2.0 / 24.0;
+            ntick[0] = 4;
+        } else if (mjdgap >= 30.0 / 1440.0) {
+            mjdgap = 60.0 / 1440.0;
+            ntick[0] = 4;
+        } else if (mjdgap >= 15.0 / 1440.0) {
+            mjdgap = 30.0 / 1440.0;
+            ntick[0] = 3;
+        } else if (mjdgap >= 5.0 / 1440.0) {
+            mjdgap = 10.0 / 1440.0;
+            ntick[0] = 5;
+        } else if (mjdgap >= 2.5 / 1440.0) {
+            mjdgap = 5.0 / 1440.0;
+            ntick[0] = 5;
+        } else if (mjdgap >= 1.0 / 1440.0) {
+            mjdgap = 2.0 / 1440.0;
+            ntick[0] = 4;
+        } else if (mjdgap >= 0.5 / 1440.0) {
+            mjdgap = 1.0 / 1440.0;
+            ntick[0] = 4;
+        } else if (mjdgap >= 15.0 / 86400.0) {
+            mjdgap = 30.0 / 86400.0;
+            ntick[0] = 3;
+        } else if (mjdgap >= 5.0 / 86400.0) {
+            mjdgap = 10.0 / 86400.0;
+            ntick[0] = 5;
+        } else if (mjdgap >= 2.5 / 86400.0) {
+            mjdgap = 5.0 / 86400.0;
+            ntick[0] = 5;
+        } else if (mjdgap >= 1.0 / 86400.0) {
+            mjdgap = 2.0 / 86400.0;
+            ntick[0] = 4;
+        } else if (mjdgap >= 0.5 / 86400.0) {
+            mjdgap = 1.0 / 86400.0;
+            ntick[0] = 4;
+        } else {
+            mjdgap = 86400.0 * super.gap(axis, mjdgap / 86400.0, ntick);
+        }
+        // The gap in the units of the TimeFrame.
+        double y0 = transformValue(map, x0, false);
+        double y1 = transformValue(map, x0 + mjdgap, false);
+        return y1 - y0;
+    }
+
+    /** Whether C's {@code isdigit} holds for {@code c} in the C locale. */
+    private static boolean isDigit(char c) {
+        return c >= '0' && c <= '9';
+    }
+
+    /** The {@code {start, end}} of each run of digits in {@code s}. */
+    private static List<int[]> digitRuns(String s) {
+        List<int[]> runs = new ArrayList<>();
+        int i = 0;
+        while (i < s.length()) {
+            if (isDigit(s.charAt(i))) {
+                int start = i;
+                while (i < s.length() && isDigit(s.charAt(i))) {
+                    i++;
+                }
+                runs.add(new int[] {start, i});
+            } else {
+                i++;
+            }
+        }
+        return runs;
+    }
+
+    /** The digits {@code run} of {@code s} without leading zeros, which compare as integers do without overflow. */
+    private static String runValue(String s, int[] run) {
+        int start = run[0];
+        while (start < run[1] && s.charAt(start) == '0') {
+            start++;
+        }
+        return s.substring(start, run[1]);
+    }
+
+    /**
+     * Finds a "nice" value near {@code value} for a major tick mark (C's {@code Centre}). With a
+     * date Format the value is formatted a gap either side, and the two dates are compared field by
+     * field. When the first field that differs is the day or a time field, the result is the start
+     * of the coarser unit, taken from the earlier date, so that ticks a whole number of units apart
+     * fall on round values: midnight, or the first of the month. When it is the month or the year,
+     * whose lengths vary so that no gap divides them, the result is the start of that unit in the
+     * later date, the calendar boundary inside the window. If the two dates are the same the result
+     * is {@code value}; otherwise the Frame's.
+     *
+     * <p>This differs from C by decision, as the Rust port does (its quirk "TimeFrame {@code Centre}
+     * zeroes a calendar field that has no zero"): C sets the first field that differs, and every
+     * later one, to zero in the lower date, so a day or month of zero is the last day of the
+     * previous month or no date at all, and a year of zero is no date, whereupon C uses the Frame's
+     * {@code Centre}. A negative gap is taken as its magnitude. The fields are compared as C
+     * compares them, as runs of digits read as integers.
+     *
+     * @throws AstException with status {@code AST__BADUN} if the Unit cannot be converted to days
+     */
+    @Override
+    double centre(int axis, double value, double gap) {
+        validateAxis(axis, true, "astCentre");
+        if (!dateFormat(rawFormat(1)).isDate) {
+            return super.centre(axis, value, gap);
+        }
+        String early = format(1, value - Math.abs(gap));
+        String late = format(1, value + Math.abs(gap));
+        if (early == null || late == null) {
+            throw Ast.err(
+                    AstException.AST__BADUN,
+                    "astCentre(" + astClass() + "): Cannot format a date because the Unit " + rawUnit(1)
+                            + " cannot be converted to days.");
+        }
+        List<int[]> runs1 = digitRuns(early);
+        List<int[]> runs2 = digitRuns(late);
+        int first = -1;
+        for (int i = 0; i < runs1.size() && i < runs2.size(); i++) {
+            if (!runValue(early, runs1.get(i)).equals(runValue(late, runs2.get(i)))) {
+                first = i;
+                break;
+            }
+        }
+        if (first < 0) {
+            return value;
+        }
+        // The year and month are the first two fields. Each field from "from" on is set to its
+        // lowest value: the month and day, the second and third fields, start at 1.
+        String base;
+        List<int[]> baseRuns;
+        int from;
+        if (first >= 2) {
+            base = early;
+            baseRuns = runs1;
+            from = first;
+        } else {
+            base = late;
+            baseRuns = runs2;
+            from = first + 1;
+        }
+        char[] fres = base.toCharArray();
+        for (int ifld = from; ifld < baseRuns.size(); ifld++) {
+            int[] run = baseRuns.get(ifld);
+            Arrays.fill(fres, run[0], run[1], '0');
+            if (ifld == 1 || ifld == 2) {
+                fres[run[1] - 1] = '1';
+            }
+        }
+        String text = new String(fres);
+        // Text that cannot be read in full is no date; C then uses the Frame's Centre.
+        double[] result = {value};
+        if (unformat(1, text, result) != text.length()) {
+            return super.centre(axis, value, gap);
+        }
+        return result[0];
+    }
+
+    /**
+     * Abbreviates a formatted value (C's {@code Abbrev}). With a date Format, {@code str2} is
+     * abbreviated by skipping the leading fields it shares with {@code str1}, or with no {@code
+     * str1} to its last field. A date field is a run of digits and dots, so seconds and their
+     * fraction are one field.
+     */
+    @Override
+    int abbrev(int axis, String fmt, String str1, String str2) {
+        validateAxis(axis, true, "astAbbrev");
+        if (!dateFormat(fmt).isDate) {
+            return super.abbrev(axis, fmt, str1, str2);
+        }
+        int p2 = skipSpace(str2, 0);
+        if (str1 == null) {
+            // The start of the last field: step over each field and the delimiters after it.
+            int result = 0;
+            while (p2 < str2.length()) {
+                result = p2;
+                p2 = skipField(str2, p2);
+                p2 = skipDelimiters(str2, p2);
+            }
+            return result;
+        }
+        int p1 = skipSpace(str1, 0);
+        int result = p2;
+        while (p1 < str1.length() && p2 < str2.length()) {
+            int nc1 = skipField(str1, p1) - p1;
+            int nc2 = skipField(str2, p2) - p2;
+            if (nc1 != nc2 || !str1.regionMatches(p1, str2, p2, nc1)) {
+                break;
+            }
+            p1 = skipDelimiters(str1, p1 + nc1);
+            p2 = skipDelimiters(str2, p2 + nc2);
+            result = p2;
+        }
+        return result;
+    }
+
+    private static boolean isFieldChar(char c) {
+        return isDigit(c) || c == '.';
+    }
+
+    private static int skipSpace(String s, int from) {
+        int i = from;
+        while (i < s.length() && CScan.isCSpace(s.charAt(i))) {
+            i++;
+        }
+        return i;
+    }
+
+    /** The index after the digits and dots of {@code s} from {@code from}. */
+    private static int skipField(String s, int from) {
+        int i = from;
+        while (i < s.length() && isFieldChar(s.charAt(i))) {
+            i++;
+        }
+        return i;
+    }
+
+    /** The index after the characters of {@code s} from {@code from} that are not digits or dots. */
+    private static int skipDelimiters(String s, int from) {
+        int i = from;
+        while (i < s.length() && !isFieldChar(s.charAt(i))) {
+            i++;
+        }
+        return i;
+    }
+
+    /**
+     * Splits a formatted value into fields (C's {@code Fields}). With a date Format no fields are
+     * returned, but the value is: C checks that the text is a date and time of the form {@code
+     * yyyy-mm-dd[ hh:mm:ss[.s]]} and reads it, but never counts the fields it finds, so its result
+     * stays zero (quirk "TimeFrame {@code Fields} never counts the fields of a date"). Plot acts on
+     * the count, so it is mirrored. A text of another form has the bad value.
+     */
+    @Override
+    FieldSplit fields(int axis, String fmt, String str, int maxfld) {
+        validateAxis(axis, true, "astFields");
+        if (!dateFormat(fmt).isDate) {
+            return super.fields(axis, fmt, str, maxfld);
+        }
+        // The text is read a character at a time by a state machine. Each even state wants the
+        // first digit of a field; each odd one reads digits until the separator that leads to the
+        // next field.
+        boolean bad = false;
+        int state = 0;
+        int ifld = 0;
+        for (int i = 0; i < str.length() && ifld < maxfld && !bad; i++) {
+            char c = str.charAt(i);
+            boolean digit = isDigit(c);
+            switch (state) {
+                case 0:
+                    if (digit) {
+                        state = 1;
+                    } else if (!CScan.isCSpace(c)) {
+                        bad = true;
+                    }
+                    break;
+                case 2:
+                case 4:
+                case 6:
+                case 8:
+                case 10:
+                case 12:
+                    if (digit) {
+                        state++;
+                    } else {
+                        bad = true;
+                    }
+                    break;
+                case 1:
+                case 3:
+                case 5:
+                case 7:
+                case 9:
+                case 11:
+                    if (!digit) {
+                        char sep = state == 1 || state == 3 ? '-' : state == 7 || state == 9 ? ':' : '.';
+                        if (state == 5 ? c == ' ' || c == 'T' : c == sep) {
+                            state++;
+                            ifld++;
+                        } else {
+                            bad = true;
+                        }
+                    }
+                    break;
+                case 13:
+                    if (!digit && !CScan.isCSpace(c)) {
+                        bad = true;
+                    }
+                    break;
+                default:
+                    bad = true;
+                    break;
+            }
+        }
+        double[] value = {AST__BAD};
+        if (!bad) {
+            unformat(axis, str, value);
+        }
+        return new FieldSplit(new int[0], new int[0], value[0]);
     }
 
     // ------------------------------------------------------------------
@@ -1211,7 +1588,7 @@ public class TimeFrame extends Frame {
                 UNIX_EPOCH,
                 getTimeOriginValue(),
                 "s",
-                getUnit(1),
+                rawUnit(1),
                 "astCurrentTime");
         if (map == null) {
             throw Ast.err(
@@ -1559,12 +1936,12 @@ public class TimeFrame extends Frame {
         int sys1 = target.systemValue();
         int ts1 = target.timeScaleValue();
         double off1 = target.getTimeOriginValue();
-        String u1 = target.getUnit(1);
+        String u1 = target.rawUnit(1);
         double ltoff1 = target.getLtOffset();
         int sys2 = result.systemValue();
         int ts2 = result.timeScaleValue();
         double off2 = result.getTimeOriginValue();
-        String u2 = result.getUnit(1);
+        String u2 = result.rawUnit(1);
         double ltoff2 = result.getLtOffset();
         int alignTs = alignFrm.alignTimeScaleValue();
 
@@ -1739,19 +2116,19 @@ public class TimeFrame extends Frame {
         } else {
             TimeFrame temp = (TimeFrame) copy();
             if (!temp.testDomain()) {
-                temp.setDomain(temp.getDomain());
+                temp.setDomain(temp.rawDomain());
             }
             if (!temp.testTitle()) {
-                temp.setTitle(temp.getTitle());
+                temp.setTitle(temp.rawTitle());
             }
             if (!temp.testLabel(1)) {
-                temp.setLabel(1, temp.getLabel(1));
+                temp.setLabel(1, temp.rawLabel(1));
             }
             if (!temp.testSymbol(1)) {
-                temp.setSymbol(1, temp.getSymbol(1));
+                temp.setSymbol(1, temp.rawSymbol(1));
             }
             if (!temp.testUnit(1)) {
-                temp.setUnit(1, temp.getUnit(1));
+                temp.setUnit(1, temp.rawUnit(1));
             }
             temp.clearSystem();
             temp.clearAlignSystem();
@@ -1936,7 +2313,7 @@ public class TimeFrame extends Frame {
         } else if ("ltoffset".equals(attrib) && dval != null) {
             setLtOffset(dval);
         } else if ("timeorigin".equals(attrib) && dval != null) {
-            setTimeOriginValue(toUnits(getUnit(1), dval, "astSetTimeOrigin"));
+            setTimeOriginValue(toUnits(rawUnit(1), dval, "astSetTimeOrigin"));
         } else if ("timeorigin".equals(attrib) && CScan.numberThenWord(value) != null) {
             double[] nw = CScan.numberThenWord(value);
             double origin;

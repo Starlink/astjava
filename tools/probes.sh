@@ -40,14 +40,37 @@
 #   * probes.sh args: <arguments; <fixtures> is the C fixtures directory>
 #   * probes.sh env: <NAME=value ... set when the probe runs>
 #   * probes.sh stderr: merged | dropped
+#   * probes.sh grf: log
+#   * probes.sh include: src
+#   * probes.sh compile: [<output file>] <file> [<patch>]
 #   * probes.sh output: <file> <build> [<further flags>]
-# args and env are optional; there is one output line for each output file,
-# <build> being build-ast, build-ast-o3 or build-ast-nofma.  A probe is
+# args, env, grf, include and compile are optional; there is one output line
+# for each output file, <build> being build-ast, build-ast-o3 or
+# build-ast-nofma.
+#   "grf: log" links <build>/libast_grf_log.a (C's logging and SVG graphics
+#   module, which writes the call log and the SVG of a drawing) in place of
+#   libast_grf_2.0.a, libast_grf_3.2.a and libast_grf_5.6.a.
+#   "include: src" adds -I<build>/src, the headers the build generates, and
+#   -IDIR/src/src, the directory of C's source files and their headers
+#   (grf_log.h, for instance), to the include path.
+#   "compile: [<output file>] <file> [<patch>]" compiles <file>, a C source file named by its
+#   path in the exported source (src/grf_log.c, for instance), into the probe
+#   in place of a library's copy of it.  With a <patch>, a path from the
+#   repository root (docs/c-library-bugs/grf_colours.patch, for instance), the
+#   file compiled is a copy to which the patch has been applied (patch -p1,
+#   the patch naming paths in the exported source) in a scratch directory;
+#   the exported source is never changed.  The probe then needs "include: src"
+#   for the headers the file includes, and cflags -DHAVE_CONFIG_H.  A line that
+#   begins with the name of an output file (ending in .out or .json) applies to
+#   that output only; a line that does not applies to every output that has no
+#   line of its own; there is at most one for each output.
+# A probe is
 # compiled as
 #   cc <cflags> <further flags> -I<build> -o <exe> <source> <build>/libast.a
 #      <build>/libast_pal.a <build>/libast_err.a <build>/libast_grf3d.a
 #      <build>/libast_grf_2.0.a <build>/libast_grf_3.2.a
 #      <build>/libast_grf_5.6.a <build>/libast_cminpack.a <libyaml> -lm
+# (with the additions the grf, include and compile items make)
 # (<libyaml> being the YAML library the build found), <source> being
 # <probe>.c in src/test/resources/probes for "name" and
 # src/test/resources/probes/<probe>.c from the repository root for "path"
@@ -63,7 +86,7 @@
 # Environment: CC (cc), PYTHON (python3), JOBS (8).
 set -eu
 
-KEYS="cflags source args env stderr output"
+KEYS="cflags source args env grf include compile stderr output"
 BUILDS="build-ast build-ast-o3 build-ast-nofma build-ast-san"
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -144,6 +167,29 @@ else:
 EOF
 }
 
+# Prints the path of the copy, in the scratch directory, of the source file
+# FILE (a path in the exported source) to compile into probe TAG, with the
+# patch PATCH (a path from the repository root; none if empty) applied.
+compile_copy() {
+    [ -n "$1" ] || die "$name: compile needs a file"
+    [ -f "$dir/src/$1" ] || die "$name: no source file $dir/src/$1"
+    copy="$work/$3.src"
+    rm -rf "$copy"
+    mkdir -p "$copy/$(dirname "$1")"
+    cp "$dir/src/$1" "$copy/$1"
+    if [ -n "$2" ]; then
+        [ -f "$root/$2" ] || die "$name: no patch $root/$2"
+        # Every file the patch changes is copied before it is applied.
+        sed -n 's|^+++ [^/]*/||p' "$root/$2" | while read -r f; do
+            mkdir -p "$copy/$(dirname "$f")"
+            [ -f "$copy/$f" ] || cp "$dir/src/$f" "$copy/$f"
+        done
+        patch -s -p1 -d "$copy" < "$root/$2" > /dev/null ||
+            die "$name: patch $2 does not apply to the source at $built"
+    fi
+    echo "$copy/$1"
+}
+
 # Builds and runs one probe against the builds in DIR, writing to OUTDIR.
 run_probe() {
     name=$1
@@ -155,6 +201,10 @@ run_probe() {
             *) die "$name: unknown recipe item $key" ;;
         esac
     done
+    for key in grf include; do
+        [ "$(sed -n -e "/^ \\* probes\\.sh $key:/p" "$src" | wc -l)" -le 1 ] ||
+            die "$name: the recipe needs at most one $key line"
+    done
     for key in cflags source stderr; do
         [ "$(sed -n -e "/^ \\* probes\\.sh $key:/p" "$src" | wc -l)" -eq 1 ] ||
             die "$name: the recipe needs one $key line"
@@ -163,6 +213,17 @@ run_probe() {
     args=$(recipe "$src" args | sed "s|<fixtures>|$fixtures|g")
     envs=$(recipe "$src" env)
     stderr=$(recipe "$src" stderr)
+    grf=$(recipe "$src" grf)
+    include=$(recipe "$src" include)
+    compiles=$(recipe "$src" compile)
+    case $grf in
+        "" | log) ;;
+        *) die "$name: grf must be log, not '$grf'" ;;
+    esac
+    case $include in
+        "" | src) ;;
+        *) die "$name: include must be src, not '$include'" ;;
+    esac
     case $(recipe "$src" source) in
         name) srcdir=$probes srcarg=$name.c ;;
         path) srcdir=$root srcarg=src/test/resources/probes/$name.c ;;
@@ -179,11 +240,29 @@ run_probe() {
         [ -f "$lib/libast.a" ] || die "$name: no $lib/libast.a"
         yaml=$(sed -n 's/^YAML_LIBRARY:FILEPATH=//p' "$lib/CMakeCache.txt")
         exe="$work/${file%.*}"
+        if [ "$grf" = log ]; then
+            grflibs="$lib/libast_grf_log.a"
+        else
+            grflibs="$lib/libast_grf_2.0.a $lib/libast_grf_3.2.a $lib/libast_grf_5.6.a"
+        fi
+        incs=-I"$lib"
+        [ "$include" != src ] || incs="$incs -I$lib/src -I$dir/src/src"
+        compile=$(echo "$compiles" | awk -v f="$file" '
+            $1 == f { sub(/^[^ \t]+[ \t]+/, ""); mine = $0; found = 1 }
+            $1 !~ /\.(out|json)$/ && !found { general = $0 }
+            END { print found ? mine : general }')
+        extrasrc=
+        if [ -n "$compile" ]; then
+            # $compile is split into the file and the patch on purpose.
+            # shellcheck disable=SC2086
+            set -- $compile
+            extrasrc=$(compile_copy "${1:-}" "${2:-}" "${file%.*}") || exit 1
+        fi
         # $cflags, $extra, $yaml, $envs and $args are split into words on purpose.
         # shellcheck disable=SC2086
-        (cd "$srcdir" && "${CC:-cc}" $cflags $extra -I"$lib" -o "$exe" "$srcarg" "$lib/libast.a" \
-            "$lib/libast_pal.a" "$lib/libast_err.a" "$lib/libast_grf3d.a" "$lib/libast_grf_2.0.a" \
-            "$lib/libast_grf_3.2.a" "$lib/libast_grf_5.6.a" "$lib/libast_cminpack.a" $yaml -lm) ||
+        (cd "$srcdir" && "${CC:-cc}" $cflags $extra $incs -o "$exe" "$srcarg" $extrasrc "$lib/libast.a" \
+            "$lib/libast_pal.a" "$lib/libast_err.a" "$lib/libast_grf3d.a" $grflibs \
+            "$lib/libast_cminpack.a" $yaml -lm) ||
             die "$name: compiling for $file failed"
         status=0
         if [ "$stderr" = merged ]; then
