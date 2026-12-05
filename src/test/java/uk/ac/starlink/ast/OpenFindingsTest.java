@@ -136,4 +136,30 @@ class OpenFindingsTest {
         t.join(FuzzEntry.LIMIT_MILLIS);
         assertTrue(t.isAlive(), "the border at Tol=1e-30 finished within the limit: the finding is fixed");
     }
+
+    /**
+     * A grid with MinTick=1000000 draws millions of tick marks and its time grows as the square of
+     * MinTick, in C and here (the entry "A grid with a huge MinTick draws millions of tick marks and
+     * its time grows as the square of MinTick" of {@code docs/c-library-bugs.md}). Without {@value
+     * #OPEN_PROPERTY} only the entry is checked; with it the grid is run on a daemon thread, which
+     * carries on until the JVM exits, and must still be going at {@link FuzzEntry#LIMIT_MILLIS}: if
+     * it is not, the entry is to be removed.
+     */
+    @Test
+    void aHugeMinTickGridIsStillSlow() throws IOException, InterruptedException {
+        assertTrue(
+                bugs().contains("A grid with a huge MinTick draws millions of tick marks"),
+                "docs/c-library-bugs.md has no entry for a grid with a huge MinTick");
+        if (!Boolean.getBoolean(OPEN_PROPERTY)) {
+            return;
+        }
+        Plot plot = PlotDrawTest.gridCasePlot("car3");
+        plot.set("MinTick=1000000");
+        plot.setGrf(new LogGrf(new StringWriter()));
+        Thread t = new Thread(plot::grid, "huge-mintick-grid");
+        t.setDaemon(true);
+        t.start();
+        t.join(FuzzEntry.LIMIT_MILLIS);
+        assertTrue(t.isAlive(), "the grid at MinTick=1000000 finished within the limit: the finding is fixed");
+    }
 }

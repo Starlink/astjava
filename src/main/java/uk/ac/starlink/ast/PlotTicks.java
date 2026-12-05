@@ -823,6 +823,8 @@ final class PlotTicks {
         val[axis] = tick;
         val[1 - axis] = refval;
         frame.norm(val);
+        // The text is raw (its escape sequences are kept) because PlotGrid.grid has called
+        // Escapes.beginKeep; a caller outside a grid would get the text with them removed.
         return frame.format(axis + 1, val[axis]);
     }
 
@@ -902,6 +904,7 @@ final class PlotTicks {
                 oldFormat = fr.rawFormat(a1);
             }
             fr.setFormat(a1, "%&g");
+            // Raw for the same reason: PlotGrid.grid has called Escapes.beginKeep.
             String text = fr.format(a1, 1.0e4);
             FieldSplit split = fr.fields(a1, "%&g", text, maxfld);
             boolean ok = split.count() == 2 && split.length(0) == 2 && text.startsWith("10", split.start(0));

@@ -466,6 +466,15 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Rust: the same (`Plot::set_tol` clamps to 1e-7 to 1, `border.rs` `boundary` and `trace_border` have no bound); not in its quirks file.
 - Reproducer: `border_tiny_tol` (`border_tiny_tol HEADER [TOL]` with `reference/starlink-ast/ast_tester/fixtures/wcsconv/inputs/aitoff.head`), against the build with the default flags and the reproducer built without the sanitisers: `astBorder with Tol=1e-3 took 0.093 s, status 0`, `Tol=1e-5` 5.892 s, `Tol=1e-6` 91.655 s.
 
+### A grid with a huge MinTick draws millions of tick marks and its time grows as the square of MinTick
+
+- C location: `plot.c` `astMAKE_SET( Plot, MinTick, ... )` (4023) clamps MinTick to at least 1 and nothing else bounds it; `DrawTicks` (10148) calls `Ticker` once for each of the MinTick divisions of each major tick of each axis, and each call draws a polyline that `Fpoly` (13273) later joins to the others, so the work for one grid is quadratic in the number of polylines.
+- What happens: a Plot of the `car3.head` header drawn through the logging graphics module takes 0.23 s at `MinTick=1000` and 20.9 s at `MinTick=10000`, a hundred times longer for ten times as many tick marks, so `MinTick=1000000` takes about 21 s times ten thousand, some 58 hours (extrapolated); the memory stays small (15 MB at `MinTick=10000`).
+- Consequence: a program that lets a user set MinTick can be made to run for days by one attribute setting; no limit on the work or the time exists.
+- Java: as C with no bound of its own, and slower and larger: the same grid takes 1.6 s at `MinTick=1000` and 148 s at `MinTick=10000`, with 916 MB resident, and `MinTick=1000000` exhausts the heap (`PlotAxes.drawEdgeTicks`; `OpenFindingsTest.aHugeMinTickGridIsStillSlow`, run with `-Dast.fuzz.open=true`).
+- Rust: the same, no limit (`attrs.rs` clamps MinTick to at least 1; `axes.rs` `draw_ticks` has none); not in its quirks file.
+- Reproducer: `grid_huge_mintick` (`grid_huge_mintick HEADER [MINTICK]` with `reference/starlink-ast/ast_tester/fixtures/wcsconv/inputs/car3.head`), against the build with the default flags and the reproducer built without the sanitisers: `astGrid with MinTick=1000 took 0.226 s, peak memory 8 MB, status 0`, `MinTick=10000` 20.872 s, 15 MB.
+
 ## For discussion upstream, not a bug: Regions with infinite bounds
 
 This is a question for upstream, not a fault, and a list of the places where C and the Rust port do not yet agree on it, so that they can be made consistent there first.
