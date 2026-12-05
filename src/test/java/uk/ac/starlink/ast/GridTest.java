@@ -265,4 +265,43 @@ class GridTest {
         String log = PlotDrawTest.logOf(plot, Plot::grid);
         assertTrue(log.contains("Déclinaison du ciel"), "the call log lacks the title");
     }
+
+    /**
+     * The typed getters of the attributes whose value a grid works out each run a grid with Ink off
+     * when the attribute is not set, as C's {@code GetUsed*} functions do: nothing is drawn, and
+     * they give what the string getter gives.
+     */
+    @Test
+    void theGridDependentGettersRunAnInvisibleGrid() {
+        Plot plot = PlotDrawTest.gridCasePlot("car3");
+        StringWriter log = new StringWriter();
+        try (LogGrf grf = new LogGrf(log)) {
+            plot.setGrf(grf);
+            assertEquals(plot.getC("Grid"), plot.getGrid() ? "1" : "0");
+            assertEquals(plot.getC("Border"), plot.getBorder() ? "1" : "0");
+            assertEquals(plot.getC("Labelling"), plot.getLabelling());
+            assertEquals(plot.getC("Edge(2)"), plot.getEdge(2));
+            assertEquals(Double.parseDouble(plot.getC("Gap(1)")), plot.getGap(1));
+            assertEquals(Double.parseDouble(plot.getC("LogGap(1)")), plot.getLogGap(1));
+            assertEquals(Integer.parseInt(plot.getC("MinTick(1)")), plot.getMinTick(1));
+            assertEquals(Double.parseDouble(plot.getC("LabelAt(1)")), plot.getLabelAt(1));
+            assertEquals(plot.getC("LogTicks(1)"), plot.getLogTicks(1) ? "1" : "0");
+            assertEquals(plot.getC("LogLabel(1)"), plot.getLogLabel(1) ? "1" : "0");
+            assertEquals(plot.getC("TextLab(2)"), plot.getTextLab(2) ? "1" : "0");
+            assertEquals(plot.getC("LabelUnits(1)"), plot.getLabelUnits(1) ? "1" : "0");
+            assertEquals(Double.parseDouble(plot.getC("MajTickLen(1)")), plot.getMajTickLen(1));
+        }
+        String drawn = log.toString();
+        assertTrue(drawn.contains("GScales"), "a grid was run");
+        assertTrue(!drawn.contains("GLine") && !drawn.contains("GText") && !drawn.contains("GMark"), drawn);
+        // A value that is set is not worked out.
+        Plot set = PlotDrawTest.gridCasePlot("car3");
+        set.setGap(1, 30.0 * Math.PI / 180);
+        StringWriter quiet = new StringWriter();
+        try (LogGrf grf = new LogGrf(quiet)) {
+            set.setGrf(grf);
+            assertEquals(30.0 * Math.PI / 180, set.getGap(1));
+        }
+        assertEquals("", quiet.toString());
+    }
 }
