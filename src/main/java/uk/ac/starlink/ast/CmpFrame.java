@@ -1862,7 +1862,7 @@ public class CmpFrame extends Frame {
         String dom1 = frame1.rawDomain();
         String dom2 = frame2.rawDomain();
         if (!dom1.isEmpty() || !dom2.isEmpty()) {
-            return dom1 + "-" + dom2;
+            return Escapes.visible(dom1 + "-" + dom2);
         }
         return "CMP";
     }

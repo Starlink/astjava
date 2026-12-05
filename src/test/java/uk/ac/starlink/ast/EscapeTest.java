@@ -234,4 +234,14 @@ class EscapeTest {
         assertNotNull(a.convert(same, ""));
         assertNull(a.convert(stripped, ""));
     }
+
+    /** A CmpFrame's composed default Domain is stripped of escapes like any other typed getter. */
+    @Test
+    void cmpFrameDefaultDomainIsStripped() {
+        Frame a = new Frame(1);
+        a.setDomain("A%^5+B");
+        Frame b = new Frame(1);
+        b.setDomain("C");
+        assertEquals("AB-C", new CmpFrame(a, b).getDomain());
+    }
 }
