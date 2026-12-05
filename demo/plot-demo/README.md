@@ -4,8 +4,9 @@ A Swing application for checking by eye that the Java library's `Plot` draws as 
 Choose a grid test case from the list of `ast_tester/fixtures/plot/cases.txt`; three panels show it side by side:
 
 - Java's live drawing through `DefaultGrf`, built with jniast's pixel constructor for the panel's size and rebuilt when the window is resized;
-- the SVG that `SvgGrf` writes for the same case in `testgrid.c`'s layout (graphics box 0.1 to 0.9 on a page of 720 by 540), drawn by JSVG;
-- C's reference SVG for the case, drawn by the same library.
+  `DefaultGrf` blanks the box under each text with the panel's background, as PGPLOT does, so grid lines stop short of labels;
+- the SVG that `SvgGrf` writes for the same case in `testgrid.c`'s layout (graphics box 0.1 to 0.9), drawn by JSVG; `SvgGrf` draws with equal aspect by default, on the largest centred square of the 720 by 540 page inside a margin of four character heights as PGPLOT does, so circles stay round;
+- C's reference SVG for the case, drawn by the same library; C's `grf_log.c` maps the page's width and height separately, so it draws circles as ellipses and its labels at a different size.
 
 The case's attributes are in an editable field, applied as `Plot.set` applies a setting string (`Grid=1,Colour(axes)=3`).
 The two Java panels redraw on Apply or Enter, and an attribute error appears under the field.
@@ -42,4 +43,5 @@ Run with `-Dplot.demo.fixtures=<directory>` to name another copy.
 ## Tests
 
 `mvn test` needs no window (surefire runs with `java.awt.headless=true`).
+The Java SVG panel differs from the C panel in layout by design, so the two are compared by eye for the content of the drawing, not for its pixels.
 The tests check that every case draws through `DefaultGrf`, `SvgGrf` and `LogGrf`, that every panel paints every case onto an off-screen image, that the graphics box keeps the plot box's aspect ratio, that an attribute error is reported as `Plot.set` reports it, and that a panel under 100 pixels in either direction is refused with a message.

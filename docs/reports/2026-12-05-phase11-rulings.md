@@ -4,7 +4,7 @@ These are the decisions made while executing the phase 11 plan ([`2026-12-04-pur
 They are copied from the execution ledger (the controller's rulings) and from each task's report (the implementer's rulings), grouped by task; within a task the implementer's come first, in the order of the report, fix rounds included, then the controller's.
 Each ruling gives what was decided, why, and what it costs if wrong.
 A later ruling can reverse or amend an earlier one; a ruling that a later one replaced carries a bracketed note saying so.
-There are 42 rulings: 4 by the controller (3 of them `Ruling:` lines of the ledger, the fourth the resolution of Task 2's warning) and 38 by the implementers of Tasks 1 to 9, fix rounds included; Task 10 made none.
+There are 45 rulings: 7 by the controller (3 of them `Ruling:` lines of the ledger, the fourth the resolution of Task 2's warning) and 38 by the implementers of Tasks 1 to 9, fix rounds included; Task 10 made none; the three of the follow-up after the checking tool was viewed are the controller's.
 The deferred minor findings of the task reviews follow the rulings, each under its own heading; none was fixed in this phase unless its entry says so.
 The phase report is [`2026-12-05-phase11-report.md`](2026-12-05-phase11-report.md).
 
@@ -106,6 +106,14 @@ The phase report is [`2026-12-05-phase11-report.md`](2026-12-05-phase11-report.m
 - Ruling: the full patched C SVGs are not committed (only `<text>` lines and a hash, in `oracle/plot_grid.json`); every C reference uses only colour 1 (`#ff0000`) and `GridCTest` proves the capture differs from the reference only in `fill`, so the C panel's patched view is the committed reference with `#ff0000` replaced by `#ffffff` — cost if wrong: a case with a colour other than 1 would show the wrong colour; none exists.
 - Ruling: `DefaultGrf`'s default ink is black (jniast's), so the live panel sets `Colour=1` before the case's attributes to draw PGPLOT's foreground white on a black page like the SVG panels — cost if wrong: the live panel does not show `DefaultGrf`'s unset-colour default.
 - Ruling: JSVG's minimum is Java 8 (version 2.2.0, released 2026-09-10, MIT), so the demo is built `--release 8` and no newer Java than the library is needed — cost if wrong: a Java 8 incompatibility found only by the CI demo job.
+
+## Follow-up: after the checking tool was viewed
+
+### Controller
+
+- Ruling: `DefaultGrf` blanks the box under each text with the background colour behind the drawing at paint time (the component's if given one, else the `Graphics2D`'s), matching PGPLOT and C's logging module, and departing from jniast — cost if wrong: remove the fill in `drawText`; a caller that paints onto a `Graphics2D` whose background is not the surface's gets a wrong-coloured box until it sets the background.
+- Ruling: `SvgGrf` draws with equal aspect by default (the Rust port's `equal_aspect`), keeping PGPLOT's colour table, and `SvgGrf(Writer, int, int, boolean, boolean)` replaces the 4-argument constructor; every comparison with C passes `equalAspect` false — cost if wrong: the default would revert to false and the demo title change; the C-comparing tests need no change.
+- Ruling: C's stretched SVG page is recorded as a C bug for upstream (`docs/c-library-bugs.md`, reproducer `grf_svg_aspect`), with the proposal to draw on a centred square — cost if wrong: remove the entry.
 
 ## Deferred minor findings
 

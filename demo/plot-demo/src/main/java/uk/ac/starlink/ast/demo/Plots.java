@@ -168,7 +168,8 @@ public final class Plots {
     }
 
     /**
-     * The SVG {@link SvgGrf} writes for a case in {@code testgrid.c}'s layout.
+     * The SVG {@link SvgGrf} writes for a case in {@code testgrid.c}'s layout, with its default equal-aspect
+     * drawing on a centred square.
      *
      * @param c the case
      * @param attr Plot attributes to apply

@@ -463,6 +463,30 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Reproducer: `grf_colours` (a line in colour 1 through `grf_log`): it prints the stroke `#ff0000`, where PGPLOT draws `#ffffff`, which is what it prints with the patch.
   The probe `src/test/resources/probes/grf_log_probe.c` makes both captures (`grf_log_probe.out` unpatched and `grf_log_probe_pgplot.out` patched); they differ only in the colours of the SVG.
 
+### The logging module's SVG draws every circle as an ellipse
+
+- C location: `grf_log.c` `SvgX` and `SvgY` (146-152 at `51123135`): `SvgX = round( wx * svg_w )` and `SvgY = round( svg_h - wy * svg_h )`.
+- What happens: the square graphics world 0 to 1 is mapped onto the page of `astGrfLogSetSvg` with a different scale on each axis, so on its usual 720 by 540 page a figure is stretched by 4/3 in x.
+  Characters keep a size fixed in pixels (`SvgFontSize`) while the geometry is stretched, so text and drawing do not keep their proportions either.
+- Consequence: every circle a Plot draws, and every grid of a projection with round latitude circles, is an ellipse in the committed reference SVGs (`ast_tester/fixtures/plot/expected`), and a picture drawn at one image size is a different shape at another.
+- Proposal: draw on the largest centred square inside a margin of four character heights, as PGPLOT lays out its default viewport after `PGWNAD(0, 1, 0, 1)`, with characters 1/40 of the image's shorter side high at a text size of 1.
+  The Rust port's `SvgOptions.equal_aspect` does this, and so does the Java `SvgGrf` by default.
+- Java: `SvgGrf` draws with equal aspect by default and as C does when constructed with `equalAspect` false, which every test that compares with C's SVG uses (`docs/rust-c-differences.md`, "`SvgGrf` draws on a centred square by default").
+- Rust: `SvgOptions.equal_aspect`, off by default.
+- Reproducer: `grf_svg_aspect` (a circle of radius 0.4 drawn as a polyline through `grf_log` on a 720 by 540 page): it prints `circle drawn 576 pixels wide and 432 high`, where a circle has them equal.
+
+### The logging module's SVG blanks the curve beside a numerical label
+
+- C location: `grf_log.c` `TextBox` (263-264 at `51123135`): the box `astGTxExt` returns, and the SVG blanks under each text (`svg_erase`), reaches `phys_hd`, a fifth of the character height of 4 mm, below the text's reference point; `plot.c` puts a numerical label justified at its bottom `NumLabGap` (0.01 by default) times the smaller side of the plotting area from the curve it labels.
+- What happens: on `grf_log`'s 200 mm page the box reaches 0.8 mm below the reference and the gap is 0.8 mm only for a plotting area 80 mm (0.4 of the page) high; any smaller and the box covers the curve, any near that and its edge runs along the curve's middle.
+  The `hpx` grid of `ast_tester/fixtures/plot/expected/hpx.svg` is near that: the box under its label `-60` ends within a quarter of a pixel of the labelled curve, so half the curve's width is blanked beside each of `-90`, `-60` and `-30`.
+- Consequence: a numerical label drawn inside the plotting area (`Labelling=interior`) on a small plot erases part or all of the curve it labels in the SVG; whether it does depends on the plot's size, not on anything the caller sets on purpose.
+- Proposal: blank a box that reaches less far below the reference than the default gap can be, for example a tenth of the character height around the text, and keep `astGTxExt`'s box as it is, since `Plot` lays labels out with it.
+  The Java `DefaultGrf` blanks the glyphs' own box with a margin of a tenth of the font's height for this reason (`docs/rust-c-differences.md`, "`DefaultGrf` blanks the box under each text").
+- Java: `SvgGrf` blanks the box of `astGTxExt` as C does, in both its modes; in its default equal-aspect mode, where characters are 1/40 of the shorter side high, the box reaches 1/200 of that side below the reference and the `hpx` grid's gap is about the same, so its curve is shaved beside the labels as in C.
+- Rust: the same: `SvgGrf` with `erase_under_text` blanks the box of `GrfPage::text_box` (`grf/page.rs`, `phys_hd` -0.2 times the character height).
+- Reproducer: `grf_svg_label_gap` (the axes of a Plot of a plain Frame on a plotting area 0.25 of the page high, labelled inside along the line where axis 2 is 0.5, written on a 7200 by 5400 page so that rounding does not hide the overlap): it prints `the line labelled is on row 2565` and, for each label, `the box blanked under "0.5" reaches row 2573`, 0.3 mm past the line (the output of both the sanitiser and the `-O3` builds of `51123135`).
+
 ### The border of a Plot with an invalid-coordinate boundary takes a time that grows as 1/Tol
 
 - C location: `plot.c` `Boundary` (4909 at `51123135`, the newest upstream commit checked), which sets the cell size of its sampling grid from `Tol` and calls `TraceBorder` (27863), which refines every cell that holds the boundary between valid and invalid coordinates, recursively, until the cells are smaller than `Tol` times the larger extent of the plotting area; `astMAKE_SET( Plot, Tol, ... )` (2447) clamps `Tol` to 1e-7 to 1 and nothing else bounds the work.

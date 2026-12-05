@@ -75,6 +75,8 @@ public final class LivePanel extends JPanel {
                 }
             }
             if (grf != null) {
+                // DefaultGrf blanks the box under each text with the background it paints onto.
+                g2.setBackground(getBackground());
                 grf.paint(g2);
             } else {
                 g2.setColor(Color.LIGHT_GRAY);

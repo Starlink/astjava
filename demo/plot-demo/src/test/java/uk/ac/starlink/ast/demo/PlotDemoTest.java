@@ -85,6 +85,12 @@ class PlotDemoTest {
     }
 
     @Test
+    void theJavaSvgDrawsWithEqualAspect() throws DrawException {
+        String svg = Plots.drawSvg(cases.get(0), cases.get(0).attr());
+        assertTrue(svg.contains("font-family=\"Helvetica, Arial, 'Liberation Sans', sans-serif\""), svg);
+    }
+
+    @Test
     void everyCaseDrawsThroughEachBackend() throws DrawException {
         for (GridCase c : cases) {
             DefaultGrf live = Plots.drawLive(c, c.attr(), 800, 600, FRC);

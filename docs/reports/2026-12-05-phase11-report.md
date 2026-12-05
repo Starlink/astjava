@@ -112,6 +112,20 @@ The user ruled in the design that Java follows PGPLOT's table: `DefaultGrf` and 
 History: Task 2 patched a copy of `grf_log.c` (and `grf_plplot.c`) to PGPLOT's table and captured the probes with it; Task 3 first made `SvgGrf` draw indices above 15 as colour 1 to match the patched probe, the review found this contradicted the ARGB part of the rule, and the fix made the ARGB rule apply to `SvgGrf` too, leaving the probe's two out-of-range calls (colour 16 polyline, colour -1) as a named exclusion with a still-differs test; Task 9's demo shows C's reference recoloured from `#ff0000` to `#ffffff`, and its live panel sets `Colour=1` first because `DefaultGrf`'s unset ink is black as jniast's is.
 `GridCTest` proves the patched capture differs from C's committed SVGs only in `fill`, so the rule changes nothing else.
 
+## Changes after the checking tool was viewed
+
+Two decisions of the user, made on seeing the live and SVG panels:
+
+- `DefaultGrf` blanks the box under each text (the box `txExt` reports, rotation included) with the background before drawing the text, as PGPLOT does and as C's logging module and `SvgGrf` do, so grid lines no longer run through labels.
+  The background is the component's if the `DefaultGrf` was built from one, else the `Graphics2D`'s.
+  It departs from jniast, which drew text over whatever was there (`docs/rust-c-differences.md`, "`DefaultGrf` blanks the box under each text").
+- `SvgGrf` draws with the Rust port's equal-aspect mode by default: graphics coordinates 0 to 1 span the largest centred square inside a margin of four character heights, text is Helvetica-measured, turned to a tenth of a degree and 1/40 of the shorter side high.
+  The constructor `SvgGrf(Writer, int, int, boolean, boolean)` takes an `equalAspect` flag and replaces the 4-argument one; every test that compares with C's SVG passes false, so those stay byte-identical.
+  The default departs from C's `grf_log.c`, recorded in `docs/rust-c-differences.md` ("`SvgGrf` draws on a centred square by default").
+  The demo's Java SVG panel uses the default and says so; its C panel keeps C's stretched reference.
+
+C's stretching of the SVG page (every circle an ellipse) is a further C bug for upstream, entered in `docs/c-library-bugs.md` with the reproducer `grf_svg_aspect`.
+
 ## Deferred
 
 - **Plot3D**: the Plot3D class and its tests (`test_cast.rs::casts` and `test_corruptinput.rs::attributes` in part, the `testcorruptinput.c` Plot parts, `testloaderhardening.c` cases for Plot3D); it is a separate class with 3-D graphics of its own, outside this phase by design.

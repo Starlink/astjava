@@ -77,8 +77,8 @@ public final class PlotDemo {
 
         JPanel panels = new JPanel(new GridLayout(1, 3, 4, 0));
         panels.add(titled("Java: DefaultGrf, live (every primitive in Colour=1, white; DefaultGrf alone draws black)", new JLabel(), live));
-        panels.add(titled("Java: SvgGrf", new JLabel(), javaSvg));
-        panels.add(titled("C reference", committedBox, cSvg, cTitle));
+        panels.add(titled("Java: SvgGrf (equal aspect: PGPLOT's centred square, circles stay round)", new JLabel(), javaSvg));
+        panels.add(titled("C reference (720 by 540 page, x and y scaled separately, so circles are ellipses)", committedBox, cSvg, cTitle));
 
         frame.add(north, BorderLayout.NORTH);
         frame.add(new JScrollPane(list), BorderLayout.WEST);

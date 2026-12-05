@@ -2524,6 +2524,24 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
   `LogGrf` logs the value it is given, as `grf_log.c` does.
   `GrfTest` and `DefaultGrfTest` check the table.
 
+### `SvgGrf` draws on a centred square by default
+
+- C: `grf_log.c` maps graphics coordinates 0 to 1 onto the page with a different scale on each axis, draws text 14 pixels high whatever the page, and measures it as 0.6 of its height per character (**C bug**, recorded in `c-library-bugs.md`, "The logging module's SVG draws every circle as an ellipse").
+- Rust: `SvgOptions.equal_aspect`, off by default, draws as PGPLOT draws after `PGWNAD(0, 1, 0, 1)`: on the largest square centred in the page inside a margin of four character heights, with characters 1/40 of the shorter side high, text turned to a tenth of a degree, drawn in Helvetica and measured with its widths.
+- Java: `SvgGrf(Writer)` and `SvgGrf(Writer, int, int, boolean, boolean)` with `equalAspect` true do the same as Rust, so the default departs from C's drawing; with `equalAspect` false the SVG is C's byte for byte.
+  Every test that compares `SvgGrf` with C (`GrfTest`, `GrfLogTest`, `GridCTest` and the others that name C's output) passes `equalAspect` false; `SvgGrfEqualAspectTest` translates the four equal-aspect tests of the Rust port.
+  The colours stay PGPLOT's table in both modes, and a `Plot` still sees the 200 mm page of C's queries, resized in equal-aspect mode so that a character is as high as it is drawn.
+  The checking tool's Java SVG panel uses the default, and its C panel shows C's stretched reference.
+
+### `DefaultGrf` blanks the box under each text
+
+- C: `grf_log.c` writes a polygon of the text's box in the background colour before each SVG text (`svg_erase`, "as PGPLOT does", `grf_log.c:92`), so lines drawn earlier stop short of labels.
+- Rust: `SvgGrf` does the same by default (`erase_under_text`).
+- Java: `DefaultGrf` fills the quadrilateral that `txExt` reports for each text, rotation included, with the background before it draws the text, so grid lines stop short of labels in a live panel as they do in the SVG.
+  The colour is the background of the component given to the `DefaultGrf(JComponent)` constructor, or else the background of the `Graphics2D` painted onto, since either is what shows behind the drawing when it is painted; a caller painting onto a `Graphics2D` should set its background to the surface's.
+  jniast drew text over whatever was there, so this departs from jniast and matches PGPLOT and C's logging module.
+  `DefaultGrfTest.textBlanksItsBoxWithTheBackground` and `aComponentSuppliesTheBackground` check it.
+
 ### The switch for escape sequences in text is one for the whole program
 
 - C: `astEscapes` turns escape sequences in values read as strings on or off for the current thread.
