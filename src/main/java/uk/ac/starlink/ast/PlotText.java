@@ -84,6 +84,7 @@ final class PlotText {
         float[] h;
         try {
             h = p.grf().qch();
+            PlotGrfAttrs.checkLength("qch", h, 2);
         } catch (Exception e) {
             d.chh = 1.0;
             d.chv = 1.0;
@@ -118,7 +119,13 @@ final class PlotText {
     /** C's {@code GTxExt}: the corners of the box the text would occupy, {@code {xbn, ybn}}. */
     private static float[][] gTxExt(Plot p, String text, float x, float y, char[] just, float upx, float upy) {
         try {
-            return p.grf().txExt(text, x, y, new String(just), upx, upy);
+            float[][] box = p.grf().txExt(text, x, y, new String(just), upx, upy);
+            if (box == null || box.length < 2) {
+                throw new IllegalStateException("txExt returned " + (box == null ? "null" : "too few arrays"));
+            }
+            PlotGrfAttrs.checkLength("txExt", box[0], 4);
+            PlotGrfAttrs.checkLength("txExt", box[1], 4);
+            return box;
         } catch (Exception e) {
             throw p.grfError("astGTxExt", p.draw.method, e);
         }

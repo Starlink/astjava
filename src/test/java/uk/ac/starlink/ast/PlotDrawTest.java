@@ -613,6 +613,107 @@ class PlotDrawTest {
         }
     }
 
+    /** A Grf that does what a LogGrf does except for one call, which fails or returns arrays of the wrong shape. */
+    private static final class MisbehavingGrf implements Grf {
+        private final LogGrf inner = new LogGrf(new StringWriter());
+        private final String bad;
+
+        MisbehavingGrf(String bad) {
+            this.bad = bad;
+        }
+
+        @Override
+        public void paint(Graphics g2) {
+            inner.paint(g2);
+        }
+
+        @Override
+        public void clear() {
+            inner.clear();
+        }
+
+        @Override
+        public void flush() {
+            inner.flush();
+        }
+
+        @Override
+        public void line(int n, float[] x, float[] y) {
+            inner.line(n, x, y);
+        }
+
+        @Override
+        public void mark(int n, float[] x, float[] y, int type) {
+            inner.mark(n, x, y, type);
+        }
+
+        @Override
+        public void text(String text, float x, float y, String just, float upx, float upy) {
+            inner.text(text, x, y, just, upx, upy);
+        }
+
+        @Override
+        public double attr(int attr, double value, int prim) {
+            return inner.attr(attr, value, prim);
+        }
+
+        @Override
+        public float[] qch() {
+            if ("qchNull".equals(bad)) {
+                return null;
+            }
+            return "qchShort".equals(bad) ? new float[] {1.0f} : inner.qch();
+        }
+
+        @Override
+        public float[][] txExt(String text, float x, float y, String just, float upx, float upy) {
+            if ("txExtNull".equals(bad)) {
+                return null;
+            }
+            return "txExtShort".equals(bad)
+                    ? new float[][] {new float[4], new float[1]}
+                    : inner.txExt(text, x, y, just, upx, upy);
+        }
+
+        @Override
+        public float[] scales() {
+            return "scalesShort".equals(bad) ? new float[0] : inner.scales();
+        }
+
+        @Override
+        public int cap(int cap, int value) {
+            if ("capThrows".equals(bad)) {
+                throw new IllegalStateException("cap fails");
+            }
+            return inner.cap(cap, value);
+        }
+    }
+
+    /** A Grf call that throws, or returns arrays that are missing or too short, gives an AstException naming the call. */
+    @Test
+    void aMisbehavingGrfGivesAnAstException() {
+        String[][] cases = {
+            {"capThrows", "astGCap"},
+            {"qchNull", "astGQch"},
+            {"qchShort", "astGQch"},
+            {"txExtNull", "astGTxExt"},
+            {"txExtShort", "astGTxExt"},
+            {"scalesShort", "astGScales"},
+        };
+        for (String[] c : cases) {
+            Plot plot = styled();
+            plot.setGrf(new MisbehavingGrf(c[0]));
+            AstException e = assertThrows(AstException.class, plot::grid, c[0]);
+            assertEquals(AstException.AST__GRFER, e.getStatus(), c[0]);
+            assertTrue(e.getMessage().contains("Graphics error in " + c[1]), c[0] + ": " + e.getMessage());
+        }
+        Plot none = styled();
+        none.setGrf(null);
+        AstException e = assertThrows(AstException.class, none::grid);
+        assertEquals(AstException.AST__GRFER, e.getStatus());
+        assertTrue(e.getMessage().contains("Graphics error in astG"), e.getMessage());
+    }
+
     private static Plot styled() {
         Plot plot = plotOf(UNIT_BOX, SQUARE);
         plot.set("Colour(Border)=4,Colour(Strings)=3,Colour(Grid1)=2");
@@ -1001,6 +1102,16 @@ class PlotDrawTest {
     }
 
     @Test
+    void regionOutlineErrorReadsTheRawTitles() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        Frame frame = new Frame(3);
+        frame.setTitle("A%^5+B");
+        Region cube = new Box(frame, 1, new double[] {0.0, 0.0, 0.0}, new double[] {1.0, 1.0, 1.0}, null);
+        AstException e = assertThrows(AstException.class, () -> plot.regionOutline(cube));
+        assertTrue(e.getMessage().contains("Region coordinate system (A%^5+B)."), e.getMessage());
+    }
+
+    @Test
     void markChecksItsArguments() {
         Plot plot = plotOf(UNIT_BOX, SQUARE);
         plot.setGrf(new LogGrf(new StringWriter()));
@@ -1008,7 +1119,13 @@ class PlotDrawTest {
         assertThrows(NullPointerException.class, () -> plot.mark(2, 2, null, 1));
         assertThrows(IllegalArgumentException.class, () -> plot.mark(3, 2, new double[][] {axis, axis}, 1));
         assertThrows(IllegalArgumentException.class, () -> plot.mark(2, 3, new double[][] {axis, axis}, 1));
-        assertThrows(NegativeArraySizeException.class, () -> plot.mark(-1, 2, new double[][] {axis, axis}, 1));
+        AstException negative =
+                assertThrows(AstException.class, () -> plot.mark(-1, 2, new double[][] {axis, axis}, 1));
+        assertEquals(AstException.AST__NPTIN, negative.getStatus());
+        assertTrue(
+                negative.getMessage().startsWith("astInitPointSet(PointSet): Number of points (-1) is not valid."),
+                negative.getMessage());
+        assertThrows(AstException.class, () -> plot.polyCurve(-1, 2, new double[][] {axis, axis}));
         assertThrows(AstException.class, () -> plot.mark(2, 1, new double[][] {axis}, 1));
         Plot threeD = plotOf(UNIT_BOX, SQUARE);
         threeD.addFrame(
