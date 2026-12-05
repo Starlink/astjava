@@ -234,8 +234,7 @@ tests/traits_compile.rs::region_is_object_safe | Rust-only API (Region trait)
 tests/traits_compile.rs::dyn_types_are_send | Rust-only API (Send trait bound)
 tests/test_size_limits.rs::a_table_of_too_many_rows_is_refused | needs Table
 tests/test_cast.rs::casts | needs Plot3D (its Plot3D casts; the rest is CastCTest.casts)
-tests/test_attr_strings.rs::used_values_can_be_got_through_a_given_backend | needs Plot grid (phase 11 Task 6: an unset used value runs a grid)
-tests/test_attr_strings.rs::excluded_dumps_still_differ | needs Plot grid (phase 11 Task 6; its one case, plot_gap0)
+tests/test_attr_strings.rs::used_values_can_be_got_through_a_given_backend | Rust-only API (a backend given for one get; the Java Plot draws through its own Grf)
 tests/test_attr_strings.rs::cases_with_no_rust_value_still_differ | Rust-only API (the operations Rust cannot give; AttrStringsOracleTest compares them with C)
 tests/test_cmpframe_mapping.rs::excluded_split_dumps_still_differ | Rust-only API (Rust writes a picked Frame as a UnitMap; CmpFrameMappingOracleTest compares C's dumps)
 tests/test_corruptinput.rs::long_table_column_name | needs Table

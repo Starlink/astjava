@@ -805,10 +805,8 @@ class PlotTest {
     @Test
     void theDrawingMethodsNameTheTaskThatPortsThem() {
         Plot plot = new Plot(new Frame(2), new float[] {0f, 0f, 1f, 1f}, new double[] {0, 0, 1, 1});
-        AstException e = assertThrows(AstException.class, plot::grid);
+        AstException e = assertThrows(AstException.class, plot::boundingBox);
         assertEquals(AstException.AST__INTER, e.getStatus());
-        assertTrue(e.getMsgText().contains("Task 6"), e.getMsgText());
-        e = assertThrows(AstException.class, plot::boundingBox);
         assertTrue(e.getMsgText().contains("Task 8"), e.getMsgText());
     }
 

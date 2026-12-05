@@ -49,7 +49,7 @@ class PlotDrawTest {
     // ------------------------------------------------------------------
 
     /** A FrameSet read from a header of the C fixtures through a FitsChan with attributes {@code fattr}. */
-    private static AstObject readHead(String rel, String fattr) {
+    static AstObject readHead(String rel, String fattr) {
         FitsChan fc = new FitsChan();
         if (!fattr.isEmpty()) {
             fc.set(fattr);
@@ -61,7 +61,7 @@ class PlotDrawTest {
         return fc.read();
     }
 
-    private static float[] floats(JsonNode n) {
+    static float[] floats(JsonNode n) {
         float[] f = new float[n.size()];
         for (int i = 0; i < f.length; i++) {
             f[i] = (float) n.get(i).doubleValue();
@@ -69,7 +69,7 @@ class PlotDrawTest {
         return f;
     }
 
-    private static double[] doubles(JsonNode n) {
+    static double[] doubles(JsonNode n) {
         double[] d = new double[n.size()];
         for (int i = 0; i < d.length; i++) {
             d[i] = ProbeData.toDouble(n.get(i));
@@ -88,7 +88,7 @@ class PlotDrawTest {
     }
 
     /** The graphics box {@code testgrid.c} uses for a plot box, computed in single precision as C does. */
-    private static float[] testgridGbox(double[] pbox) {
+    static float[] testgridGbox(double[] pbox) {
         float[] gbox = {0.1f, 0.1f, 0.9f, 0.9f};
         float asp = (float) ((pbox[3] - pbox[1]) / (pbox[2] - pbox[0]));
         if (!(asp >= 0.05f && asp <= 20.0f)) {
@@ -107,7 +107,7 @@ class PlotDrawTest {
     }
 
     /** The plot box {@code testgrid.c} uses when a case gives none: the pixel grid of the header. */
-    private static double[] naxisBox(String header) {
+    static double[] naxisBox(String header) {
         int naxis1 = 100;
         int naxis2 = 100;
         for (String line : CValues.lines(header)) {
@@ -122,7 +122,7 @@ class PlotDrawTest {
     }
 
     /** The Plot of a row of {@code fixtures/plot/cases.txt}, as {@code testgrid.c} builds it, or null. */
-    private static Plot gridCasePlot(String name) {
+    static Plot gridCasePlot(String name) {
         String[] f = null;
         for (String line : CValues.lines(Fixtures.read("plot/cases.txt"))) {
             if (line.startsWith("#") || line.indexOf('|') < 0) {
@@ -158,7 +158,7 @@ class PlotDrawTest {
     }
 
     /** The car3 grid-test Plot with a 3-D current Frame: a CmpFrame of its sky Frame and a 1-D Frame. */
-    private static Plot car3ThreeD() {
+    static Plot car3ThreeD() {
         Plot plot = gridCasePlot("car3");
         Frame sky = plot.getFrame(FrameSet.AST__CURRENT);
         CmpFrame cube = new CmpFrame(sky, new Frame(1));
@@ -193,12 +193,12 @@ class PlotDrawTest {
     // Drawing and comparing
     // ------------------------------------------------------------------
 
-    private static Plot copyOf(Plot plot) {
+    static Plot copyOf(Plot plot) {
         return (Plot) plot.copy();
     }
 
     /** The call log and SVG of drawing with {@code draw}, each on its own copy of the Plot. */
-    private static String[] logAndSvg(Plot plot, Consumer<Plot> draw) {
+    static String[] logAndSvg(Plot plot, Consumer<Plot> draw) {
         StringWriter log = new StringWriter();
         try (LogGrf grf = new LogGrf(log)) {
             Plot p = copyOf(plot);
@@ -214,7 +214,7 @@ class PlotDrawTest {
         return new String[] {log.toString(), svg.toString()};
     }
 
-    private static String logOf(Plot plot, Consumer<Plot> draw) {
+    static String logOf(Plot plot, Consumer<Plot> draw) {
         StringWriter log = new StringWriter();
         try (LogGrf grf = new LogGrf(log)) {
             plot.setGrf(grf);
@@ -224,7 +224,7 @@ class PlotDrawTest {
     }
 
     /** The 64-bit FNV-1a hash of a text, as the probes record the SVG of a long drawing. */
-    private static BigInteger fnv1a(String text) {
+    static BigInteger fnv1a(String text) {
         long h = 0xcbf29ce484222325L;
         for (byte b : text.getBytes(StandardCharsets.UTF_8)) {
             h ^= b & 0xffL;
@@ -233,7 +233,7 @@ class PlotDrawTest {
         return new BigInteger(Long.toUnsignedString(h));
     }
 
-    private static String firstDifference(String got, String want) {
+    static String firstDifference(String got, String want) {
         String[] g = got.split("\n", -1);
         String[] w = want.split("\n", -1);
         for (int i = 0; i < Math.min(g.length, w.length); i++) {
