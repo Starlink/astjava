@@ -19,6 +19,13 @@ final class PlotAxes {
     /** C's {@code EDGETICKS_DIM}: the number of samples along an edge at which ticks are looked for. */
     private static final int EDGETICKS_DIM = 100;
 
+    /**
+     * The most tick marks a grid draws on an axis. C has no such limit (a huge MinTick draws as many
+     * tick marks as it asks for, in memory the size of the drawing); here the grid is refused
+     * instead, so that a mistaken attribute cannot exhaust memory.
+     */
+    static final long MAX_TICKS = 100_000;
+
     private static final double BAD = AstObject.AST__BAD;
 
     private PlotAxes() {}
@@ -357,6 +364,17 @@ final class PlotAxes {
      * either axis is labelled there, else along the curves at {@code labelat}.
      */
     static void drawTicks(Plot p, TickInfo[] grid, boolean drawgrid, double[] labelat, double[] gap) {
+        for (int axis = 0; axis < 2; axis++) {
+            TickInfo info = grid[axis];
+            long nmajor = info.nmajor();
+            long ntick = info.minticks.length > 0 ? nmajor + info.minticks.length : nmajor + nmajor * info.nminor;
+            if (ntick > MAX_TICKS) {
+                throw Ast.err(
+                        AstException.AST__ATTIN,
+                        "astGrid(" + p.astClass() + "): " + ntick + " tick marks would be drawn on axis " + (axis + 1)
+                                + ", more than the " + MAX_TICKS + " a grid draws (see the MinTick attribute).");
+            }
+        }
         double mindim = (p.xhi - p.xlo) < (p.yhi - p.ylo) ? p.xhi - p.xlo : p.yhi - p.ylo;
         if (labelat[0] == BAD || labelat[1] == BAD) {
             drawEdgeTicks(p, grid, drawgrid, gap, mindim);
