@@ -242,7 +242,7 @@ final class AxisFormat {
                 buf.setLength(0);
                 buf.append('-');
             }
-            buf.append(LOG_TXT);
+            buf.append(Escapes.getEscapes() ? Escapes.EXDEL : LOG_TXT);
             if (Math.abs(x) < 1.0E-10) {
                 x = 0.0;
             }

@@ -849,7 +849,13 @@ public class Plot extends FrameSet {
      * @throws AstException if the grid cannot be drawn
      */
     public void grid() {
-        throw notYet("astGrid", "Task 6 (grids)");
+        String saved = draw.method;
+        draw.begin("astGrid");
+        try {
+            PlotGrid.grid(this, !invisible());
+        } finally {
+            draw.method = saved;
+        }
     }
 
     /**
@@ -961,13 +967,21 @@ public class Plot extends FrameSet {
     }
 
     /**
-     * The values a grid records for the attributes left unset (C's {@code GetUsed*} functions run
-     * {@code astGrid} with Ink off when an attribute that is not set is asked for).
+     * The values a grid records for the attributes left unset: C's {@code GetUsed*} functions run
+     * {@code astGrid} with Ink off when an attribute that is not set is asked for, and read the
+     * values it records.
      *
-     * @throws AstException always: the grid is not ported yet (phase 11, Task 6)
+     * @throws AstException if the grid cannot be worked out
      */
     PlotUsed usedValues() {
-        throw notYet("astGetUsed", "Task 6 (grids), which works out an unset value by drawing a grid with Ink off");
+        String saved = draw.method;
+        draw.begin("astGrid");
+        try {
+            PlotGrid.grid(this, false);
+        } finally {
+            draw.method = saved;
+        }
+        return used;
     }
 
     // ------------------------------------------------------------------

@@ -817,7 +817,7 @@ public class SkyAxis extends Axis {
         } else if (p < len && str.charAt(p) == '+') {
             p++;
         }
-        boolean letters = f.sep == 'l';
+        boolean letters = f.sep == 'l' || f.sep == 'g';
         String sepTerm = letters ? "" : String.valueOf(f.sep);
         int[] starts = new int[3];
         int[] lengths = new int[3];
@@ -826,7 +826,7 @@ public class SkyAxis extends Axis {
         // A blank field leaves the value read from it unchanged, so it starts at zero.
         double dval = 0.0;
         if (f.dh) {
-            String term = letters ? (f.asTime ? "h" : "d") : f.min || f.sec ? sepTerm : null;
+            String term = letters ? term(f.sep, f.asTime ? 'h' : 'd', f.asTime) : f.min || f.sec ? sepTerm : null;
             int nc;
             if (term != null) {
                 int t = str.indexOf(term, p);
@@ -856,7 +856,7 @@ public class SkyAxis extends Axis {
                 continue;
             }
             boolean sepEnds = k == 0 && f.sec;
-            String term = letters ? (k == 0 ? "m" : "s") : sepEnds ? sepTerm : null;
+            String term = letters ? term(f.sep, k == 0 ? 'm' : 's', f.asTime) : sepEnds ? sepTerm : null;
             int fstart = p;
             int nc;
             if (term != null) {
@@ -984,7 +984,7 @@ public class SkyAxis extends Axis {
     /** A SkyAxis Format, parsed: the outputs of C's {@code ParseDHmsFormat}. */
     // MODERN-JAVA(16): record
     static final class DHmsFields {
-        /** The field separator: {@code ':'}, {@code ' '}, or {@code 'l'} for letters. */
+        /** The field separator: {@code ':'}, {@code ' '}, {@code 'l'} for letters, or {@code 'g'} for letters as escape sequences. */
         char sep = ':';
 
         /** Whether a positive value has a {@code +} in front. */
@@ -1010,10 +1010,31 @@ public class SkyAxis extends Axis {
     }
 
     /**
+     * The text ending a field: {@code letter}, one of {@code h}, {@code m} and {@code s} for a time
+     * and {@code d}, {@code m} and {@code s} for an angle, or for graphical separators the
+     * delimiter that stands for it.
+     */
+    private static String term(char sep, char letter, boolean asTime) {
+        if (sep != 'g') {
+            return String.valueOf(letter);
+        }
+        switch (letter) {
+            case 'h':
+                return Escapes.HRDEL;
+            case 'd':
+                return Escapes.DGDEL;
+            case 'm':
+                return asTime ? Escapes.MNDEL : Escapes.AMDEL;
+            default:
+                return asTime ? Escapes.SCDEL : Escapes.ASDEL;
+        }
+    }
+
+    /**
      * Parses a SkyAxis Format (C's {@code ParseDHmsFormat}). Each character of the Format counts
      * for itself: {@code +} a plus sign, {@code z} leading zeros, {@code i}, {@code b}, {@code l}
-     * or {@code g} the separator (colons, blanks, letters, and letters again since graphical
-     * escape sequences are not used), {@code t} a time unless a {@code d} says otherwise, {@code
+     * or {@code g} the separator (colons, blanks, letters, and letters again as graphical
+     * escape sequences while escape sequences are kept, else as plain letters), {@code t} a time unless a {@code d} says otherwise, {@code
      * h} or {@code d} a field of hours or degrees, {@code m} and {@code s} minutes and seconds, in
      * either case. The integer after the last {@code .} is the number of decimal places; {@code
      * .*} gives as many as leave {@code digs} digits of precision.
@@ -1042,9 +1063,12 @@ public class SkyAxis extends Axis {
                     break;
                 case 'L':
                 case 'l':
+                    f.sep = 'l';
+                    break;
                 case 'G':
                 case 'g':
-                    f.sep = 'l';
+                    // Graphical separators are used only while escape sequences are kept.
+                    f.sep = Escapes.getEscapes() ? 'g' : 'l';
                     break;
                 case 'T':
                 case 't':
@@ -1262,7 +1286,7 @@ public class SkyAxis extends Axis {
             positive = true;
         }
 
-        boolean letters = f.sep == 'l';
+        boolean letters = f.sep == 'l' || f.sep == 'g';
         StringBuilder out = new StringBuilder();
         if (!positive) {
             out.append('-');
@@ -1272,7 +1296,7 @@ public class SkyAxis extends Axis {
         if (f.dh) {
             out.append(zeroPadded(f.leadZero ? (f.asTime ? 2 : 3) : 1, idh));
             if ((f.min || f.sec) && letters) {
-                out.append(f.asTime ? 'h' : 'd');
+                out.append(term(f.sep, f.asTime ? 'h' : 'd', f.asTime));
             }
         }
         if (f.min) {
@@ -1281,7 +1305,7 @@ public class SkyAxis extends Axis {
             }
             out.append(zeroPadded(f.dh || f.leadZero ? 2 : 1, imin));
             if (f.sec && letters) {
-                out.append('m');
+                out.append(term(f.sep, 'm', f.asTime));
             }
         }
         if (f.sec) {
@@ -1294,7 +1318,7 @@ public class SkyAxis extends Axis {
             out.append('.').append(zeroPadded(ndp, ifract));
         }
         if (letters) {
-            out.append(f.sec ? 's' : (f.min ? 'm' : (f.asTime ? 'h' : 'd')));
+            out.append(term(f.sep, f.sec ? 's' : (f.min ? 'm' : (f.asTime ? 'h' : 'd')), f.asTime));
         }
         // C builds the text in a buffer of 70 characters, and gives a value that does not fit,
         // whose leading digits have no meaning, as a bad value.
@@ -1316,7 +1340,7 @@ public class SkyAxis extends Axis {
             descr[0] = false;
         }
         DHmsFields f = parseDHmsFormat(fmt, digs);
-        if (f.sep == 'l') {
+        if (f.sep == 'l' || f.sep == 'g') {
             return "";
         } else if (f.dh && !f.min && !f.sec) {
             return f.asTime ? "hours" : "degrees";

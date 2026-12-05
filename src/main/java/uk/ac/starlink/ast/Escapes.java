@@ -49,6 +49,20 @@ public final class Escapes {
     /** The size of C's buffer for text without its escape sequences ({@code AST__PLOT_STRIPESCAPES_BUFF_LEN}). */
     private static final int STRIP_BUFF_LEN = 50;
 
+    /**
+     * The delimiter before the exponent of a log Format and the delimiters ending a SkyAxis field
+     * when escape sequences are kept (C's {@code exdel}, {@code hrdel}, {@code mndel}, {@code
+     * scdel}, {@code dgdel}, {@code amdel} and {@code asdel}, whose defaults these are).
+     */
+    static final String EXDEL = "10%-%^50+%s70+";
+
+    static final String HRDEL = "%-%^50+%s70+h%+";
+    static final String MNDEL = "%-%^50+%s70+m%+";
+    static final String SCDEL = "%-%^50+%s70+s%+";
+    static final String DGDEL = "%-%^53+%s60+o%+";
+    static final String AMDEL = "%-%^20+%s85+'%+";
+    static final String ASDEL = "%-%^20+%s85+\"%+";
+
     private Escapes() {}
 
     /** C's {@code isspace}. */

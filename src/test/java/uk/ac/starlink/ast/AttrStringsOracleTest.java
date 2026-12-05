@@ -2,13 +2,13 @@ package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,42 +31,29 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * <p>Divergences from the Rust:
  *
  * <ul>
- *   <li>Of the 14 Plot cases ({@code plot_}), {@code plot_used} and {@code plot_gap0} are not
- *       replayed yet: they get attributes that are not set, whose value a grid works out, and the
- *       grid is not ported yet (phase 11, Task 6). Rust's {@code
- *       used_values_can_be_got_through_a_given_backend} and {@code excluded_dumps_still_differ}
- *       wait for the same reason.
+ *   <li>{@code plot_gap0} gets a used value whose grid fails. C's grid returns before clearing the
+ *       LogTicks and LogLabel it set while it worked, so C's Plot keeps them; the grid here, as
+ *       Rust's, puts them back, so the dump at the end of that case differs ({@code
+ *       DUMP_EXCLUDED}).
  *   <li>Rust's {@code NO_RUST_VALUE_EXCLUDED} operations (Nobject, RefCount, and the Mapping flags
  *       of a Frame) are compared here, as this library has them as C does.
  * </ul>
  */
 class AttrStringsOracleTest {
 
-    /** The Plot cases that get a used value, whose grid is not ported yet. */
-    private static final List<String> NEEDS_GRID = Arrays.asList("plot_used", "plot_gap0");
-
     /**
-     * The operations of the other Plot cases that get an attribute that is not set and whose value
-     * a grid works out (Grid, Border, Labelling, Edge, Gap, LogGap, Centre and MinTick), by case,
-     * not replayed until the grid is ported (phase 11, Task 6).
+     * Cases whose dump at the end is not compared with C's, each with its reason; their operations
+     * are still compared. {@code excludedDumpsStillDiffer} fails when one starts to match.
      */
-    private static final Map<String, List<Integer>> GRID_OPS = gridOps();
-
-    private static Map<String, List<Integer>> gridOps() {
-        Map<String, List<Integer>> m = new LinkedHashMap<>();
-        m.put("plot_own", Arrays.asList(12, 18, 47, 53));
-        m.put("plot_axis", Arrays.asList(49));
-        m.put("plot_used_frame", Arrays.asList(0, 1, 2, 3, 4, 5, 6, 7, 10));
-        return m;
-    }
+    private static final Map<String, String> DUMP_EXCLUDED = Collections.singletonMap(
+            "plot_gap0",
+            "a get of a used value whose grid fails: C's grid returns before clearing the LogTicks and LogLabel it"
+                    + " set while it worked, so C's Plot keeps them; the grid here puts them back");
 
     private static List<JsonNode> cases(String... prefixes) {
         List<JsonNode> out = new ArrayList<>();
         for (JsonNode c : ProbeData.load("attr_strings").get("CASES")) {
             String name = c.get("name").asText();
-            if (NEEDS_GRID.contains(name)) {
-                continue;
-            }
             for (String p : prefixes) {
                 if (name.startsWith(p)) {
                     out.add(c);
@@ -219,11 +206,6 @@ class AttrStringsOracleTest {
             AstObject obj = object(c);
             int i = 0;
             for (JsonNode pair : c.get("ops")) {
-                if (GRID_OPS.getOrDefault(name, Collections.<Integer>emptyList())
-                        .contains(i)) {
-                    i++;
-                    continue;
-                }
                 String want = outcome(pair.get(1));
                 String got = apply(obj, pair.get(0));
                 if (!want.equals(got)) {
@@ -231,7 +213,7 @@ class AttrStringsOracleTest {
                 }
                 i++;
             }
-            if (!c.get("fitschan").asBoolean()) {
+            if (!c.get("fitschan").asBoolean() && !DUMP_EXCLUDED.containsKey(name)) {
                 String dump = ChannelText.dump(obj);
                 if (!sameDump(name, c.get("dump").asText(), dump)) {
                     failures.add(
@@ -405,29 +387,20 @@ class AttrStringsOracleTest {
         }
     }
 
-    /**
-     * The operations not replayed above get a value only a grid gives, and this library has no grid
-     * yet (phase 11, Task 6); each still fails, with the status for an internal error. This test
-     * fails when one starts to work, so that the list above is cleared as the grid arrives.
-     */
+    /** The excluded dumps still differ from C's. */
     @Test
-    void gridDependentGetsStillWaitForTheGrid() {
+    void excludedDumpsStillDiffer() {
         for (JsonNode c : ProbeData.load("attr_strings").get("CASES")) {
             String name = c.get("name").asText();
-            List<Integer> deferred = GRID_OPS.get(name);
-            if (deferred == null) {
-                continue;
-            }
-            AstObject obj = object(c);
-            int i = 0;
-            for (JsonNode pair : c.get("ops")) {
-                if (deferred.contains(i)) {
-                    String got = apply(obj, pair.get(0));
-                    assertTrue(got.startsWith("Err(AST__INTER"), name + " op " + i + " gave " + got);
-                } else {
+            if (DUMP_EXCLUDED.containsKey(name)) {
+                AstObject obj = object(c);
+                for (JsonNode pair : c.get("ops")) {
                     apply(obj, pair.get(0));
                 }
-                i++;
+                assertNotEquals(
+                        c.get("dump").asText(),
+                        ChannelText.dump(obj),
+                        name + " now matches C; remove it from DUMP_EXCLUDED (" + DUMP_EXCLUDED.get(name) + ")");
             }
         }
     }
