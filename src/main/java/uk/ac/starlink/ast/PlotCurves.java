@@ -326,17 +326,51 @@ final class PlotCurves {
         }
     }
 
-    private static float[] firstOf(float[][] poly) {
-        return new float[] {poly[0][0], poly[1][0]};
+    /** The x of the start or the end of a polyline, without allocating. */
+    private static float xOf(float[][] poly, boolean first) {
+        return first ? poly[0][0] : poly[0][poly[0].length - 1];
     }
 
-    private static float[] lastOf(float[][] poly) {
-        int n = poly[0].length - 1;
-        return new float[] {poly[0][n], poly[1][n]};
+    /** The y of the start or the end of a polyline, without allocating. */
+    private static float yOf(float[][] poly, boolean first) {
+        return first ? poly[1][0] : poly[1][poly[1].length - 1];
     }
 
-    private static float[] endOf(float[][] poly, boolean first) {
-        return first ? firstOf(poly) : lastOf(poly);
+    /**
+     * The indices of the polylines in increasing order of the x of their starts or ends, equal
+     * values in the order of the polylines (a stable merge sort, as Rust's stable sort is).
+     */
+    private static int[] sortedByX(float[][][] polys, boolean first) {
+        int n = polys.length;
+        int[] key = new int[n];
+        int[] tmp = new int[n];
+        for (int i = 0; i < n; i++) {
+            key[i] = i;
+        }
+        mergeSortByX(polys, first, key, tmp, 0, n);
+        return key;
+    }
+
+    private static void mergeSortByX(float[][][] polys, boolean first, int[] key, int[] tmp, int lo, int hi) {
+        if (hi - lo < 2) {
+            return;
+        }
+        int mid = (lo + hi) >>> 1;
+        mergeSortByX(polys, first, key, tmp, lo, mid);
+        mergeSortByX(polys, first, key, tmp, mid, hi);
+        int i = lo;
+        int j = mid;
+        int k = lo;
+        while (i < mid && j < hi) {
+            if (fcmp(xOf(polys[key[j]], first), xOf(polys[key[i]], first)) < 0) {
+                tmp[k++] = key[j++];
+            } else {
+                tmp[k++] = key[i++];
+            }
+        }
+        System.arraycopy(key, i, tmp, k, mid - i);
+        System.arraycopy(key, j, tmp, k + mid - i, hi - j);
+        System.arraycopy(tmp, lo, key, lo, hi - lo);
     }
 
     /**
@@ -360,42 +394,39 @@ final class PlotCurves {
         if (npoly == 0) {
             return;
         }
-        Integer[] skey = new Integer[npoly];
-        Integer[] ekey = new Integer[npoly];
-        for (int i = 0; i < npoly; i++) {
-            skey[i] = i;
-            ekey[i] = i;
-        }
-        // Arrays.sort on objects is stable.
-        Arrays.sort(skey, (a, b) -> fcmp(firstOf(polys[a])[0], firstOf(polys[b])[0]));
-        Arrays.sort(ekey, (a, b) -> fcmp(lastOf(polys[a])[0], lastOf(polys[b])[0]));
+        // Stable sorts of the polyline indices by the x of their starts and of their ends, as Rust's.
+        int[] skey = sortedByX(polys, true);
+        int[] ekey = sortedByX(polys, false);
         boolean[] drawn = new boolean[npoly];
+        // Polylines are marked drawn and never unmarked, so the search for the next undrawn one
+        // carries on from where the last stopped.
+        int nextUndrawn = 0;
+        // Entries are polyline indices, negated for a polyline joined reversed; polyline 0
+        // reversed is 0, as in C.
+        int[] polylist = new int[npoly + 1];
         while (true) {
             int ipoly = -1;
-            for (int i = 0; i < npoly; i++) {
-                if (!drawn[i]) {
-                    ipoly = i;
+            while (nextUndrawn < npoly) {
+                if (!drawn[nextUndrawn]) {
+                    ipoly = nextUndrawn;
                     break;
                 }
+                nextUndrawn++;
             }
             if (ipoly < 0) {
                 break;
             }
-            // Entries are polyline indices, negated for a polyline joined reversed; polyline 0
-            // reversed is 0, as in C.
-            int[] polylist = new int[npoly + 1];
             int nlist = 0;
             polylist[nlist++] = ipoly;
             drawn[0] = true;
-            float[] t = lastOf(polys[ipoly]);
-            float xt = t[0];
-            float yt = t[1];
+            float xt = xOf(polys[ipoly], false);
+            float yt = yOf(polys[ipoly], false);
             int polylen = polys[ipoly][0].length;
             while (true) {
                 int foundPass = -1;
                 int foundPoly = -1;
                 for (int ipass = 0; ipass < 2 && foundPass < 0; ipass++) {
-                    Integer[] key = ipass == 0 ? skey : ekey;
+                    int[] key = ipass == 0 ? skey : ekey;
                     boolean first = ipass == 0;
                     int ilo = 0;
                     int ihi = npoly - 1;
@@ -404,13 +435,13 @@ final class PlotCurves {
                     while (true) {
                         imid = (ilo + ihi) / 2;
                         jpoly = key[imid];
-                        float xmid = endOf(polys[key[imid]], first)[0];
+                        float xmid = xOf(polys[key[imid]], first);
                         if (feq(xmid, xt)) {
                             break;
                         } else if (xmid > xt) {
                             if (ihi == imid) {
                                 jpoly = key[ilo];
-                                if (!feq(endOf(polys[key[ilo]], first)[0], xt)) {
+                                if (!feq(xOf(polys[key[ilo]], first), xt)) {
                                     jpoly = -1;
                                 }
                                 break;
@@ -419,7 +450,7 @@ final class PlotCurves {
                         } else {
                             if (ilo == imid) {
                                 jpoly = key[ihi];
-                                if (!feq(endOf(polys[key[ihi]], first)[0], xt)) {
+                                if (!feq(xOf(polys[key[ihi]], first), xt)) {
                                     jpoly = -1;
                                 }
                                 break;
@@ -430,29 +461,27 @@ final class PlotCurves {
                     if (jpoly < 0) {
                         continue;
                     }
-                    if (feq(endOf(polys[jpoly], first)[1], yt) && !drawn[jpoly]) {
+                    if (feq(yOf(polys[jpoly], first), yt) && !drawn[jpoly]) {
                         foundPass = ipass;
                         foundPoly = jpoly;
                         continue;
                     }
                     int hit = -1;
                     for (int k = imid - 1; k >= 0; k--) {
-                        float[] e = endOf(polys[key[k]], first);
-                        if (!feq(e[0], xt)) {
+                        if (!feq(xOf(polys[key[k]], first), xt)) {
                             break;
                         }
-                        if (feq(e[1], yt) && !drawn[key[k]]) {
+                        if (feq(yOf(polys[key[k]], first), yt) && !drawn[key[k]]) {
                             hit = key[k];
                             break;
                         }
                     }
                     if (hit < 0) {
                         for (int k = imid + 1; k < npoly; k++) {
-                            float[] e = endOf(polys[key[k]], first);
-                            if (!feq(e[0], xt)) {
+                            if (!feq(xOf(polys[key[k]], first), xt)) {
                                 break;
                             }
-                            if (feq(e[1], yt) && !drawn[key[k]]) {
+                            if (feq(yOf(polys[key[k]], first), yt) && !drawn[key[k]]) {
                                 hit = key[k];
                                 break;
                             }
@@ -469,14 +498,12 @@ final class PlotCurves {
                 int ipoint = polys[foundPoly][0].length - 1;
                 if (foundPass == 0) {
                     polylist[nlist++] = foundPoly;
-                    float[] e = lastOf(polys[foundPoly]);
-                    xt = e[0];
-                    yt = e[1];
+                    xt = xOf(polys[foundPoly], false);
+                    yt = yOf(polys[foundPoly], false);
                 } else {
                     polylist[nlist++] = -foundPoly;
-                    float[] e = firstOf(polys[foundPoly]);
-                    xt = e[0];
-                    yt = e[1];
+                    xt = xOf(polys[foundPoly], true);
+                    yt = yOf(polys[foundPoly], true);
                 }
                 polylen += ipoint;
                 drawn[foundPoly] = true;

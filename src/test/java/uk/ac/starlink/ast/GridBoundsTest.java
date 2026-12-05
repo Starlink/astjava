@@ -81,7 +81,8 @@ class GridBoundsTest {
     /**
      * Extreme attributes are refused or drawn with bounded time and memory: a tolerance far below
      * the least the Plot allows, a gap too small or too large for any grid line, a tick count that
-     * would draw millions of marks (a known open finding, {@link #KNOWN_OPEN}), and sizes and lengths of the order of the largest numbers.
+     * would draw millions of marks (a known open finding, {@link #KNOWN_OPEN}), and sizes and
+     * lengths of the order of the largest numbers.
      */
     @Test
     void extremeAttributesStayBounded() {

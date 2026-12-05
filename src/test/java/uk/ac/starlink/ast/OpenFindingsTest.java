@@ -1,6 +1,7 @@
 package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -14,6 +15,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -145,6 +148,8 @@ class OpenFindingsTest {
      * carries on until the JVM exits, and must still be going at {@link FuzzEntry#LIMIT_MILLIS}: if
      * it is not, the entry is to be removed.
      */
+    // The thread records whatever kills it, an OutOfMemoryError included.
+    @SuppressWarnings("PMD.AvoidCatchingGenericException")
     @Test
     void aHugeMinTickGridIsStillSlow() throws IOException, InterruptedException {
         assertTrue(
@@ -156,10 +161,26 @@ class OpenFindingsTest {
         Plot plot = PlotDrawTest.gridCasePlot("car3");
         plot.set("MinTick=1000000");
         plot.setGrf(new LogGrf(new StringWriter()));
-        Thread t = new Thread(plot::grid, "huge-mintick-grid");
+        // Only a normal return, within the limit, means the finding is fixed: a thread that dies of
+        // an error (running out of memory, say) is no longer going but has not finished the grid.
+        AtomicBoolean returned = new AtomicBoolean();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread t = new Thread(
+                () -> {
+                    try {
+                        plot.grid();
+                        returned.set(true);
+                    } catch (Throwable e) {
+                        failure.set(e);
+                    }
+                },
+                "huge-mintick-grid");
         t.setDaemon(true);
         t.start();
         t.join(FuzzEntry.LIMIT_MILLIS);
-        assertTrue(t.isAlive(), "the grid at MinTick=1000000 finished within the limit: the finding is fixed");
+        assertFalse(returned.get(), "the grid at MinTick=1000000 finished within the limit: the finding is fixed");
+        assertTrue(failure.get() == null || failure.get() instanceof OutOfMemoryError, "failed with " + failure.get());
+        assertNull(
+                failure.get() instanceof AstException ? failure.get() : null, "the grid failed with an AstException");
     }
 }
