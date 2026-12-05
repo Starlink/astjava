@@ -2587,16 +2587,10 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### Grid lines along the edge between two faces of a projection
 
-- C: a grid line along the edge between two faces of a cube or HEALPix projection (`cobe`, `tsc`, `hpxsky-gal`) is drawn on one face or the other according to the last bit of the sines, cosines and arc tangents of the projection, which are the platform libm's.
+- C: a grid line along the edge between two faces of a cube or HEALPix projection (`cobe`, `tsc`, `hpxsky-gal`) is drawn on one face or the other according to a last bit of the projection's trigonometry, which are the platform libm's; no test or probe has pinned which function and argument differ, so the cause is an unidentified last-bit difference.
 - Rust: uses the platform libm, so draws what C draws on that platform; its grid test leaves out the two label ties off Linux.
 - Java: uses `Math`, whose last bits differ from the libm's at some arguments, so the call logs of those three grids differ from C's (`GridCTest.LOG_TIES`, with `theExcludedLogsStillDiffer`); the sorted `<text>` lines of `cobe` match C's references, and those of `hpxsky-gal` match the references drawn on Linux, which is where its capture on macOS differs.
   The geometry of every grid line still passes `GridGeomCTest`, which checks each segment against the Mapping.
-
-### Tick marks beyond a limit are refused
-
-- C: a huge MinTick draws as many tick marks as it asks for (`MinTick=1000000` draws millions of polylines), in memory the size of the drawing.
-- Rust: as C.
-- Java: refuses a grid that would draw more than 100000 tick marks on an axis, with status `AST__ATTIN` and a message naming MinTick (`PlotAxes.MAX_TICKS`, `GridBoundsTest`), so that a mistaken attribute cannot exhaust memory.
 
 ### What a grid does not do
 

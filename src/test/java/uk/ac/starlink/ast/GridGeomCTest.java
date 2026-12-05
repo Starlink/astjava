@@ -1206,6 +1206,8 @@ class GridGeomCTest {
     @Test
     void everyGridLineLiesOnItsCurveAndIsDrawnWhereVisible() {
         List<Row> rows = geometryRows();
+        // The fixture at the pin has 146 data rows; a short read must not pass.
+        assertEquals(146, rows.size());
         List<String> failures = IntStream.range(0, rows.size())
                 .parallel()
                 .mapToObj(i -> {
