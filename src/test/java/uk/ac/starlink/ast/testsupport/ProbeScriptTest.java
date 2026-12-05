@@ -29,7 +29,8 @@ import org.junit.jupiter.api.Test;
 class ProbeScriptTest {
 
     /** The recipe items {@code tools/probes.sh} reads, as its {@code KEYS} line lists them. */
-    private static final List<String> KEYS = Arrays.asList("cflags", "source", "args", "env", "stderr", "output");
+    private static final List<String> KEYS =
+            Arrays.asList("cflags", "source", "args", "env", "grf", "include", "compile", "stderr", "output");
 
     /** The builds an output may come from. */
     private static final Set<String> BUILDS =
@@ -134,6 +135,21 @@ class ProbeScriptTest {
                     problems.add(name + ": source " + s + " is neither name nor path");
                 }
             }
+            for (String key : Arrays.asList("grf", "include")) {
+                List<String> values = items.getOrDefault(key, new ArrayList<>());
+                if (values.size() > 1) {
+                    problems.add(name + ": more than one " + key + " line");
+                }
+                for (String v : values) {
+                    if (!("grf".equals(key) ? "log" : "src").equals(v)) {
+                        problems.add(name + ": " + key + " " + v + " is not " + ("grf".equals(key) ? "log" : "src"));
+                    }
+                }
+            }
+            problems.addAll(compileProblems(
+                    name,
+                    items.getOrDefault("compile", new ArrayList<>()),
+                    items.getOrDefault("output", new ArrayList<>())));
             for (String s : items.getOrDefault("stderr", new ArrayList<>())) {
                 if (!"merged".equals(s) && !"dropped".equals(s)) {
                     problems.add(name + ": stderr " + s + " is neither merged nor dropped");
@@ -175,6 +191,38 @@ class ProbeScriptTest {
             problems.add(f + " is committed, but no recipe makes it");
         }
         assertTrue(problems.isEmpty(), String.join("\n", problems));
+    }
+
+    /**
+     * Checks the compile lines of a recipe: {@code [<output file>] <file>.c [<patch>]}, the patch an
+     * existing file named from the repository root, and at most one line for each output.
+     */
+    private static List<String> compileProblems(String name, List<String> compiles, List<String> outputs) {
+        List<String> problems = new ArrayList<>();
+        Set<String> outputFiles = new TreeSet<>();
+        for (String o : outputs) {
+            outputFiles.add(o.split("\\s+", 2)[0]);
+        }
+        Set<String> targets = new TreeSet<>();
+        for (String line : compiles) {
+            List<String> words = new ArrayList<>(Arrays.asList(line.split("\\s+")));
+            String target = "";
+            if (words.get(0).matches(".*\\.(out|json)")) {
+                target = words.remove(0);
+                if (!outputFiles.contains(target)) {
+                    problems.add(name + ": compile names " + target + ", which is not an output");
+                }
+            }
+            if (!targets.add(target)) {
+                problems.add(name + ": more than one compile line for " + (target.isEmpty() ? "all outputs" : target));
+            }
+            if (words.isEmpty() || words.size() > 2 || !words.get(0).matches("src/[A-Za-z0-9_]+\\.c")) {
+                problems.add(name + ": compile \"" + line + "\" is not [<output>] src/<file>.c [<patch>]");
+            } else if (words.size() == 2 && !Files.isRegularFile(root().resolve(words.get(1)))) {
+                problems.add(name + ": compile patch " + words.get(1) + " does not exist");
+            }
+        }
+        return problems;
     }
 
     private static List<String> flagProblems(String name, String flags) {
