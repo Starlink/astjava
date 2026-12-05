@@ -9,6 +9,7 @@ import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.font.FontRenderContext;
 import java.awt.image.BufferedImage;
+import javax.swing.JPanel;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.AstObject;
@@ -141,5 +142,65 @@ class DefaultGrfTest {
         assertEquals(1, grf.cap(Grf.GRF__SCALES, 0));
         assertEquals(0, grf.cap(Grf.GRF__ESC, 1));
         assertEquals(0, grf.cap(Grf.GRF__MJUST, 0));
+    }
+
+    private static BufferedImage paintOn(DefaultGrf grf, Color background) {
+        BufferedImage image = new BufferedImage(W, H, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = image.createGraphics();
+        try {
+            g.setBackground(background);
+            g.clearRect(0, 0, W, H);
+            grf.paint(g);
+        } finally {
+            g.dispose();
+        }
+        return image;
+    }
+
+    /**
+     * Text blanks the box txExt reports for it with the background of the Graphics2D painted onto, so
+     * a line drawn earlier stops short of it, while a line elsewhere is still drawn. The text is
+     * blank, so every pixel of the box is the blanking.
+     */
+    @Test
+    void textBlanksItsBoxWithTheBackground() throws Exception {
+        for (float[] up : new float[][] {{0f, 1f}, {1f, 1f}, {-1f, 0f}}) {
+            DefaultGrf grf = grf();
+            grf.attr(Grf.GRF__WIDTH, 3, Grf.GRF__LINE);
+            grf.attr(Grf.GRF__COLOUR, 1, Grf.GRF__LINE);
+            grf.line(2, new float[] {10f, 90f}, new float[] {20f, 20f});
+            grf.line(2, new float[] {10f, 90f}, new float[] {5f, 5f});
+            grf.text("    ", 50f, 20f, "CC", up[0], up[1]);
+            float[][] box = grf.txExt("    ", 50f, 20f, "CC", up[0], up[1]);
+            Color background = new Color(0x2040a0);
+            BufferedImage image = paintOn(grf, background);
+            // The middle of the box and the middle of each half-way point of its diagonals.
+            float cx = (box[0][0] + box[0][2]) / 2f;
+            float cy = (box[1][0] + box[1][2]) / 2f;
+            assertEquals(background.getRGB(), image.getRGB(Math.round(cx), Math.round(cy)), "centre, up " + up[0]);
+            float qx = (cx + box[0][1]) / 2f;
+            float qy = (cy + box[1][1]) / 2f;
+            assertEquals(background.getRGB(), image.getRGB(Math.round(qx), Math.round(qy)), "quarter, up " + up[0]);
+            // The line below the text is still drawn, and so is the part of the first beyond the box.
+            assertEquals(0xffffffff, image.getRGB(50, 5));
+            assertEquals(0xffffffff, image.getRGB(12, 20));
+        }
+    }
+
+    /** A component supplies the background text is blanked with. */
+    @Test
+    void aComponentSuppliesTheBackground() throws Exception {
+        JPanel panel = new JPanel();
+        panel.setBackground(new Color(0x804000));
+        DefaultGrf grf = new DefaultGrf(panel) {
+            @Override
+            public FontRenderContext getFontRenderContext() {
+                return new FontRenderContext(null, true, true);
+            }
+        };
+        grf.attr(Grf.GRF__COLOUR, 1, Grf.GRF__LINE);
+        grf.line(2, new float[] {10f, 90f}, new float[] {20f, 20f});
+        grf.text("    ", 50f, 20f, "CC", 0f, 1f);
+        assertEquals(0xff804000, paintOn(grf, Color.BLUE).getRGB(50, 20));
     }
 }

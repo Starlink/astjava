@@ -28,6 +28,7 @@ import java.awt.Shape;
 import java.awt.Stroke;
 import java.awt.font.FontRenderContext;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -79,9 +80,10 @@ public class DefaultGrf implements Grf {
     /**
      * Default constructor
      */
-    private DefaultGrf(FontRenderContextHolder frcHolder) {
+    private DefaultGrf(FontRenderContextHolder frcHolder, JComponent component) {
         addContext(DEFAULT);
         this.frcHolder = frcHolder;
+        this.component = component;
     }
 
     /**
@@ -90,12 +92,14 @@ public class DefaultGrf implements Grf {
      * @param frc  font render context
      */
     public DefaultGrf(final FontRenderContext frc) {
-        this(new FontRenderContextHolder() {
-            @Override
-            public FontRenderContext getFontRenderContext() {
-                return frc;
-            }
-        });
+        this(
+                new FontRenderContextHolder() {
+                    @Override
+                    public FontRenderContext getFontRenderContext() {
+                        return frc;
+                    }
+                },
+                null);
     }
 
     /**
@@ -105,13 +109,21 @@ public class DefaultGrf implements Grf {
      * @param component  component supplying font render context
      */
     public DefaultGrf(final JComponent component) {
-        this(new FontRenderContextHolder() {
-            @Override
-            public FontRenderContext getFontRenderContext() {
-                return ((Graphics2D) component.getGraphics()).getFontRenderContext();
-            }
-        });
+        this(
+                new FontRenderContextHolder() {
+                    @Override
+                    public FontRenderContext getFontRenderContext() {
+                        return ((Graphics2D) component.getGraphics()).getFontRenderContext();
+                    }
+                },
+                component);
     }
+
+    /**
+     * The component this was constructed from, whose background is what text is blanked with, or
+     * null when there is none.
+     */
+    private final JComponent component;
 
     //  ================
     //  Public constants
@@ -985,6 +997,27 @@ public class DefaultGrf implements Grf {
         String text = cont.getText();
         double angle = cont.getAngle();
         double size = gstate.getSize();
+
+        //  Blank the box of the text, the box txExt reports for it, with the colour behind the
+        //  drawing, so lines drawn earlier stop short of the text as PGPLOT's text does and as
+        //  C's logging module draws it. The colour is the background of the component this was
+        //  constructed from, or else the background of the Graphics2D painted onto, either being
+        //  what shows behind the drawing when it is painted.
+        Color background = component != null ? component.getBackground() : null;
+        if (background == null) {
+            background = g2.getBackground();
+        }
+        if (background != null) {
+            double[] box = cont.getBBox();
+            Path2D.Double blank = new Path2D.Double();
+            blank.moveTo(box[0], box[1]);
+            for (int i = 2; i < 8; i += 2) {
+                blank.lineTo(box[i], box[i + 1]);
+            }
+            blank.closePath();
+            g2.setColor(background);
+            g2.fill(blank);
+        }
 
         //  Set the text colour.
         g2.setColor(new Color((int) gstate.getColour()));
