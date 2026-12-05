@@ -15,6 +15,7 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
@@ -817,6 +818,27 @@ class PlotDrawTest {
         return plot;
     }
 
+    /** The one {@code plot_methods} case that ends with the outline of a Moc, which is not ported. */
+    private static final String MOC_CASE = "aitoff_outline";
+
+    /** The same case with its outlines before the Moc's. */
+    private static final String MOC_CASE_WITHOUT_MOC = "aitoff_outline_no_moc";
+
+    private static JsonNode caseNamed(String name) {
+        for (JsonNode k : METHODS.get("CASES")) {
+            if (k.get("name").textValue().equals(name)) {
+                return k;
+            }
+        }
+        throw new IllegalArgumentException("no case " + name);
+    }
+
+    /** The exclusion of {@link #MOC_CASE} stays honest: there is still no Moc class to outline. */
+    @Test
+    void mocOutlineIsStillNotPorted() {
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("uk.ac.starlink.ast.Moc"));
+    }
+
     private static boolean hasMocOutline(JsonNode c) {
         for (JsonNode op : c.get("ops")) {
             if (isMocOutline(op)) {
@@ -829,8 +851,7 @@ class PlotDrawTest {
     /**
      * Curves, polycurves, curves given by a Mapping, markers, Region outlines and clip regions, on
      * a plain Plot and a sky Plot, with the call log, SVG and bounding box C gives. The one case
-     * that ends with the outline of a Moc (not ported) is compared up to that outline: what is
-     * drawn before it must be the start of C's log.
+     * that ends with the outline of a Moc (not ported) is replaced by the same case without it.
      */
     @Test
     void methodsMatchTheCLibrary() {
@@ -841,10 +862,13 @@ class PlotDrawTest {
             Plot plot = methodPlot(c);
             String[] drawn = logAndSvg(plot, p -> runOps(p, c.get("ops")));
             if (hasMocOutline(c)) {
-                if (drawn[0].isEmpty() || !c.get("log").textValue().startsWith(drawn[0])) {
-                    failures.add(name + ": log "
-                            + firstDifference(drawn[0], c.get("log").textValue()));
-                }
+                // Only aitoff_outline may end with a Moc outline; the outlines before it are
+                // compared in full as aitoff_outline_no_moc, and C's log for the whole case must
+                // be that log followed by the Moc's calls.
+                assertEquals(MOC_CASE, name);
+                String before = caseNamed(MOC_CASE_WITHOUT_MOC).get("log").textValue();
+                String all = c.get("log").textValue();
+                assertTrue(all.startsWith(before) && all.length() > before.length(), name);
                 continue;
             }
             checked++;
@@ -859,7 +883,7 @@ class PlotDrawTest {
                     || (float) got.getY() != want[1]
                     || (float) got.getWidth() != want[2] - want[0]
                     || (float) got.getHeight() != want[3] - want[1]) {
-                failures.add(name + ": bounding box " + got + ", C gives " + java.util.Arrays.toString(want));
+                failures.add(name + ": bounding box " + got + ", C gives " + Arrays.toString(want));
             }
         }
         assertEquals(METHODS.get("CASES").size() - 1, checked);
@@ -974,5 +998,56 @@ class PlotDrawTest {
                                 + "coordinate system (2-d coordinate system) to the 3-dimensional Region coordinate "
                                 + "system (3-d coordinate system)."),
                 e.getMessage());
+    }
+
+    @Test
+    void markChecksItsArguments() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        plot.setGrf(new LogGrf(new StringWriter()));
+        double[] axis = {1.0, 2.0};
+        assertThrows(NullPointerException.class, () -> plot.mark(2, 2, null, 1));
+        assertThrows(IllegalArgumentException.class, () -> plot.mark(3, 2, new double[][] {axis, axis}, 1));
+        assertThrows(IllegalArgumentException.class, () -> plot.mark(2, 3, new double[][] {axis, axis}, 1));
+        assertThrows(NegativeArraySizeException.class, () -> plot.mark(-1, 2, new double[][] {axis, axis}, 1));
+        assertThrows(AstException.class, () -> plot.mark(2, 1, new double[][] {axis}, 1));
+        Plot threeD = plotOf(UNIT_BOX, SQUARE);
+        threeD.addFrame(
+                FrameSet.AST__CURRENT,
+                new PermMap(2, new int[] {1, 2}, 3, new int[] {1, 2, -1}, new double[] {0.0}),
+                new Frame(3));
+        threeD.setBase(3);
+        threeD.setGrf(new LogGrf(new StringWriter()));
+        double[] c = {1.0, 1.0, 1.0};
+        double[] poly = {1, 1, 0, 1, 2, 0, 1, 3, 0};
+        String[] methods = {"astMark", "astCurve", "astGenCurve", "astBoundingBox"};
+        Runnable[] draws = {
+            () -> threeD.mark(2, 3, new double[][] {axis, axis, axis}, 1),
+            () -> threeD.curve(c, c),
+            () -> threeD.genCurve(new PolyMap(1, 3, 3, poly, 0, null)),
+            threeD::boundingBox
+        };
+        for (int i = 0; i < draws.length; i++) {
+            AstException n = assertThrows(AstException.class, draws[i]::run);
+            assertEquals(AstException.AST__NAXIN, n.getStatus());
+            assertTrue(
+                    n.getMessage()
+                            .contains(methods[i] + "(Plot): Number of axes (3) in the base Frame of the supplied "
+                                    + "Plot is invalid - this number should be 2."),
+                    n.getMessage());
+        }
+    }
+
+    @Test
+    void curveAndGenCurveGiveCsMessages() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        plot.setGrf(new LogGrf(new StringWriter()));
+        AstException e = assertThrows(
+                AstException.class, () -> PlotCurves.curve(plot, new double[] {1.0}, new double[] {2.0, 3.0}));
+        assertTrue(
+                e.getMessage()
+                        .contains("astCurve(Plot): 1 values given for the start of the curve, but the current Frame "
+                                + "has 2 axes."),
+                e.getMessage());
+        assertThrows(AstException.class, () -> plot.genCurve(new UnitMap(2)));
     }
 }

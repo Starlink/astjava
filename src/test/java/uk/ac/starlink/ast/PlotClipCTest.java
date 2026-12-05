@@ -3,7 +3,6 @@ package uk.ac.starlink.ast;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.StringWriter;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -75,13 +74,15 @@ class PlotClipCTest {
         assertArrayEquals(new double[] {0.5, BAD}, out[1], when);
     }
 
-    private static void checkFailed(String what, Runnable operation) {
+    private static void checkFailed(String what, CopyOrFail transform, Runnable operation) {
         AstException err = assertThrows(AstException.class, operation::run, what);
         assertEquals(AstException.AST__ITFER, err.getStatus(), what);
-        assertTrue(
-                err.getMessage().startsWith("astTransform(IntraMap): Error signalled by \"")
-                        && err.getMessage().contains("\" transformation function."),
-                what + ": " + err.getMessage());
+        // The function is registered under its class and identity, which the message names.
+        String name = transform.getClass().getName() + "#" + Integer.toHexString(System.identityHashCode(transform));
+        assertEquals(
+                "astTransform(IntraMap): Error signalled by \"" + name + "\" transformation function.",
+                err.getMsgText(),
+                what);
     }
 
     @Test
@@ -92,9 +93,9 @@ class PlotClipCTest {
 
         // While the transformation fails, each operation that clips reports it.
         transform.fail.set(true);
-        checkFailed("tran2", () -> plot.tran2(1, new double[] {0.5}, new double[] {0.5}, true));
-        checkFailed("border", () -> drawWith(plot, Plot::border));
-        checkFailed("grid", () -> drawWith(plot, Plot::grid));
+        checkFailed("tran2", transform, () -> plot.tran2(1, new double[] {0.5}, new double[] {0.5}, true));
+        checkFailed("border", transform, () -> drawWith(plot, Plot::border));
+        checkFailed("grid", transform, () -> drawWith(plot, Plot::grid));
         transform.fail.set(false);
 
         // The Plot is unharmed.

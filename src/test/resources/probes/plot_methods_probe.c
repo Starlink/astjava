@@ -151,6 +151,10 @@ static const struct method_case cases[] = {
    { "aitoff_outline", "aitoff.head", AITOFF_BOX, "", 0, 4,
      { OUTLINE( "sky_circle" ), OUTLINE( "sky_polygon" ), OUTLINE( "icrs_circle" ),
        OUTLINE( "moc" ) } },
+   /* Added to the Rust probe: the outlines of aitoff_outline before its Moc,
+      so that a port without Moc can be compared in full. */
+   { "aitoff_outline_no_moc", "aitoff.head", AITOFF_BOX, "", 0, 3,
+     { OUTLINE( "sky_circle" ), OUTLINE( "sky_polygon" ), OUTLINE( "icrs_circle" ) } },
    { "aitoff_clip", "aitoff.head", AITOFF_BOX, "", 1, 3,
      { CLIP( 3, 2.0, -0.2, 2.8, 0.4 ), CURVE( 1.8, 0.0, 3.0, 0.3 ),
        { OP_MARK, 4, { 1.9, 2.2, 2.6, 2.9 }, { 0.0, 0.1, 0.2, 0.3 }, 1, 0, NULL } } },
