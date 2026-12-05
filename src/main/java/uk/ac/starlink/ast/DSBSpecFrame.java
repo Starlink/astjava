@@ -737,13 +737,13 @@ public class DSBSpecFrame extends SpecFrame {
             dval = plain;
             ok = true;
         } else if (numberThenWord != null) {
-            Mapping umap = Units.unitMapper(value.substring((int) numberThenWord[1]), getUnit(1));
+            Mapping umap = Units.unitMapper(value.substring((int) numberThenWord[1]), rawUnit(1));
             if (umap == null) {
                 throw Ast.err(
                         AstException.AST__ATTIN,
                         "astSetAttrib(" + astClass() + "): Value supplied for attribute \"DSBCentre\" (" + value
                                 + ") uses units which are inappropriate for the current spectral system ("
-                                + getTitle() + ").");
+                                + rawTitle() + ").");
             }
             dval = transformValue(umap, numberThenWord[0]);
             ok = dval != AST__BAD;

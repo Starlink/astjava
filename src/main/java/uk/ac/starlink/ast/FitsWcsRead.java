@@ -999,7 +999,7 @@ final class FitsWcsRead {
             for (int iax = 0; iax < naxes; iax++) {
                 Frame pfrm = frm.primaryFrame(iax + 1, pax);
                 if (pfrm instanceof SkyFrame) {
-                    String dom = pfrm.getDomain();
+                    String dom = pfrm.rawDomain();
                     if ("SKY_OFFSETS".equals(dom)) {
                         hasoff = true;
                         if (ifrm == icurr) {
@@ -1034,7 +1034,7 @@ final class FitsWcsRead {
                 for (int iax = 0; iax < naxes; iax++) {
                     Frame pfrm = frm.primaryFrame(iax + 1, pax);
                     if (pfrm instanceof SkyFrame) {
-                        String dom = pfrm.getDomain();
+                        String dom = pfrm.rawDomain();
                         if ("SKY_OFFSETS".equals(dom)) {
                             remove = true;
                             break;

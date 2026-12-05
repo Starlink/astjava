@@ -406,7 +406,7 @@ public class Box extends Region {
             Frame pfrm1 = frm.primaryFrame(2, pax);
             boolean flat = ("Frame".equals(pfrm0.astClass()) || pfrm0.getNaxes() == 1)
                     && ("Frame".equals(pfrm1.astClass()) || pfrm1.getNaxes() == 1);
-            boolean metric = frm.getUnit(1).equals(frm.getUnit(2)) || isSame(pfrm0, pfrm1);
+            boolean metric = frm.rawUnit(1).equals(frm.rawUnit(2)) || isSame(pfrm0, pfrm1);
             int[] npEdges = new int[4];
             if (metric) {
                 double totalLen = 0.0;

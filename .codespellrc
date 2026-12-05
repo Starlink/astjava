@@ -3,5 +3,5 @@ builtin = clear,rare
 skip = ./reference,./target,./.git,*.json
 # AST abbreviations (nin = number of inputs), the FITS-WCS projection code COO
 # (conical orthomorphic), and tool and annotation names (Error Prone, JUnit
-# @AfterAll).
-ignore-words-list = nin,coo,errorprone,afterall
+# @AfterAll), and jniast's DefaultGrf.reAdd method.
+ignore-words-list = nin,coo,errorprone,afterall,readd

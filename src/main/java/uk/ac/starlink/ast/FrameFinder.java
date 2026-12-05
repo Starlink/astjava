@@ -69,7 +69,7 @@ final class FrameFinder {
             Frame superThis = template.cast(target);
             if (superThis != null) {
                 if (target.testDomain()) {
-                    String dom = template.getDomain();
+                    String dom = template.rawDomain();
                     if (chrLen(dom) > 0) {
                         superThis.setDomain(dom);
                     }
@@ -141,7 +141,7 @@ final class FrameFinder {
         if (m == null) {
             return null;
         }
-        String domain = "," + m.result.getDomain() + ",";
+        String domain = "," + m.result.rawDomain() + ",";
         if (!list.contains(domain) && !list.contains(",,")) {
             return null;
         }

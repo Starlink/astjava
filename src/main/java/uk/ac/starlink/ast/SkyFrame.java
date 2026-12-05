@@ -264,7 +264,7 @@ public class SkyFrame extends Frame {
                     testSkyRef(axis),
                     false,
                     dval,
-                    "Ref. pos. " + getSymbol(axis) + " " + format(axis, dval));
+                    "Ref. pos. " + rawSymbol(axis) + " " + format(axis, dval));
         }
         for (int axisP = 0; axisP < 2; axisP++) {
             int axis = invperm[axisP] + 1;
@@ -274,7 +274,7 @@ public class SkyFrame extends Frame {
                     testSkyRefP(axis),
                     false,
                     dval,
-                    "Ref. north " + getSymbol(axis) + " " + format(axis, dval));
+                    "Ref. north " + rawSymbol(axis) + " " + format(axis, dval));
         }
         flag = getAlignOffset();
         node.writeInt(
@@ -1225,7 +1225,7 @@ public class SkyFrame extends Frame {
         validateAxis(axis, true, "astGetUnit");
         boolean formatSet = super.testFormat(axis);
         if (!formatSet) {
-            super.setFormat(axis, getFormat(axis));
+            super.setFormat(axis, rawFormat(axis));
         }
         try {
             return super.getUnit(axis);
@@ -1242,7 +1242,7 @@ public class SkyFrame extends Frame {
         validateAxis(axis, true, "astGetNormUnit");
         boolean formatSet = super.testFormat(axis);
         if (!formatSet) {
-            super.setFormat(axis, getFormat(axis));
+            super.setFormat(axis, rawFormat(axis));
         }
         try {
             Axis ax = getAxis(axis);
@@ -1273,7 +1273,7 @@ public class SkyFrame extends Frame {
         validateAxis(axis, true, "astGap");
         boolean formatSet = super.testFormat(axis);
         if (!formatSet) {
-            super.setFormat(axis, getFormat(axis));
+            super.setFormat(axis, rawFormat(axis));
         }
         try {
             return super.gap(axis, gap, ntick);
@@ -1556,7 +1556,7 @@ public class SkyFrame extends Frame {
         validateAxis(axis, true, "astFormat");
         boolean formatSet = super.testFormat(axis);
         if (!formatSet) {
-            super.setFormat(axis, getFormat(axis));
+            super.setFormat(axis, rawFormat(axis));
         }
         try {
             return super.format(axis, value);
@@ -1577,7 +1577,7 @@ public class SkyFrame extends Frame {
         validateAxis(axis, true, "astUnformat");
         boolean formatSet = super.testFormat(axis);
         if (!formatSet) {
-            super.setFormat(axis, getFormat(axis));
+            super.setFormat(axis, rawFormat(axis));
         }
         double[] coord = new double[1];
         int nc;
@@ -2603,26 +2603,26 @@ public class SkyFrame extends Frame {
         } else {
             SkyFrame temp = (SkyFrame) copy();
             if (!temp.testDomain()) {
-                temp.setDomain(temp.getDomain());
+                temp.setDomain(temp.rawDomain());
             }
             if (!temp.testTitle()) {
-                temp.setTitle(temp.getTitle());
+                temp.setTitle(temp.rawTitle());
             }
             for (int targetAxis = 1; targetAxis <= 2; targetAxis++) {
                 if (!temp.testAsTime(targetAxis)) {
                     temp.setAsTime(targetAxis, temp.getAsTime(targetAxis));
                 }
                 if (!temp.testFormat(targetAxis)) {
-                    temp.setFormat(targetAxis, temp.getFormat(targetAxis));
+                    temp.setFormat(targetAxis, temp.rawFormat(targetAxis));
                 }
                 if (!temp.testLabel(targetAxis)) {
-                    temp.setLabel(targetAxis, temp.getLabel(targetAxis));
+                    temp.setLabel(targetAxis, temp.rawLabel(targetAxis));
                 }
                 if (!temp.testSymbol(targetAxis)) {
-                    temp.setSymbol(targetAxis, temp.getSymbol(targetAxis));
+                    temp.setSymbol(targetAxis, temp.rawSymbol(targetAxis));
                 }
                 if (!temp.testUnit(targetAxis)) {
-                    temp.setUnit(targetAxis, temp.getUnit(targetAxis));
+                    temp.setUnit(targetAxis, temp.rawUnit(targetAxis));
                 }
                 Axis ax = temp.getAxis(targetAxis);
                 if (!(ax instanceof SkyAxis)) {

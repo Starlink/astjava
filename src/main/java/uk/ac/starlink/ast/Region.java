@@ -671,9 +671,9 @@ public abstract class Region extends Frame {
             case "class":
                 return astClass();
             case "id":
-                return getID();
+                return rawID();
             case "ident":
-                return getIdent();
+                return rawIdent();
             case "invert":
                 return getInvert() ? "1" : "0";
             case "nin":
@@ -1027,7 +1027,7 @@ public abstract class Region extends Frame {
 
     /** Whether the FrameSet is the stand-in a description without a Frame gives (C's {@code astRegDummyFS}). */
     final boolean regDummyFS() {
-        return DUMMY_FS.equals(frameset.getIdent());
+        return DUMMY_FS.equals(frameset.rawIdent());
     }
 
     /**
@@ -1179,7 +1179,7 @@ public abstract class Region extends Frame {
                             AstException.AST__NCPIN,
                             "astSetUnc(" + astClass() + "): Bad " + given.getNaxes()
                                     + " dimensional uncertainty Frame ("
-                                    + given.getDomain() + " " + given.getTitle() + ") supplied.\n"
+                                    + given.rawDomain() + " " + given.rawTitle() + ") supplied.\n"
                                     + "Cannot convert it to the Frame of the new " + astClass() + ".");
                 }
             } else if (given != null) {
@@ -1203,7 +1203,7 @@ public abstract class Region extends Frame {
     private static FrameSet conv(FrameSet from, FrameSet to) {
         int toBase = to.getBase();
         int fromBase = from.getBase();
-        String dom = to.getDomain();
+        String dom = to.rawDomain();
         FrameSet result = from.convert(to, dom);
         to.setBase(toBase);
         from.setBase(fromBase);

@@ -266,7 +266,13 @@ final class NativeNode {
     /** The description of {@code obj}, as C's {@code astDump} writes it. */
     static NativeNode of(AstObject obj) {
         NativeNode node = new NativeNode(obj.astClass(), obj.dumpComment());
-        obj.dump(node);
+        // The dump describes the Object, so it keeps any escape sequences in its text.
+        Escapes.beginRaw();
+        try {
+            obj.dump(node);
+        } finally {
+            Escapes.endRaw();
+        }
         return node;
     }
 

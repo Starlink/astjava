@@ -47,10 +47,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### Escape sequences in a value read as a string
 
-- C: `astGetC` passes every value through `astStripEscapes` (plot.c) unless escapes are turned on with `astEscapes`, which this library never does: a value with a graphical escape sequence (`%^50+`, `%+`, `%%` and the others) loses them, and is copied into a buffer of 50 characters, so is cut to its first 50. **C quirk.**
+- C: `astGetC` passes every value through `astStripEscapes` (plot.c) unless escapes are turned on with `astEscapes`, which this library never does by default: a value with a graphical escape sequence (`%^50+`, `%+`, `%%` and the others) loses them, and is copied into a buffer of 50 characters, so is cut to its first 50. **C quirk.**
   `astFindEscape` reads the digits of a sequence with `sscanf( "%d%n+" )` and takes any result but zero as a match, so where only white space follows the escape character, and `sscanf` returns `EOF`, the escape character and the next character are taken as a sequence: the Title `ab%^ ` reads as `ab`, and `ab%^ \t` as `ab\t`. **C quirk.**
 - Rust: as C (`attributes::strip_escapes`), except that `find_escape` takes no match where `sscanf` returns `EOF`, so `ab%^ ` reads as it is; text that is not ASCII is cut before a character that would not fit whole in the 50 bytes.
-- Java: as C, the `EOF` case included, and as Rust for text that is not ASCII (`Escapes.strip`, from `AstObject.getC`; `EscapesTest`, `AttrStringsOracleTest`).
+- Java: as C, the `EOF` case included, and as Rust for text that is not ASCII (`Escapes.strip`, from `AstObject.getC`; `EscapesTest`, `AttrStringsOracleTest`); `GrfEscape.setEscapes` turns the stripping off for the whole program (see "The switch for escape sequences in text is one for the whole program").
 
 ### A setting with no value that names a read-only attribute
 
@@ -2496,6 +2496,43 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: as C.
 - Java: the kernels call `java.lang.Math`, which can differ from C's library in the last bit; seven `double` cases of the rebin oracle miss their hash on AArch64 macOS.
   `RebinOracleTest` compares every case whose kernel calls these functions value by value with probe `src/test/resources/probes/rebin_kernel_probe.c`, within a bound worked out for each output pixel from the contributions it receives (about 1e-14 to 1e-12 for `double`; for `int`, one for each contribution lying within its bound of a half-integer), and checks that each sum of weights lies clear of the weight limit.
+
+## Graphics
+
+### The value of the `Colour` attribute
+
+- C: `grf_pgplot.c` takes the value as an index into PGPLOT's table; `grf_plplot.c` and `grf_log.c` pass it to PLplot's own colour map 0, where 1 is red (**C bug**, recorded in `c-library-bugs.md`).
+- Rust: `SvgGrf` copies PLplot's map 0, as `grf_log.c` does, and the Rust demo uses PGPLOT's table.
+- Java: 1 to 15 are PGPLOT's table in `DefaultGrf` and `SvgGrf` (1 white, 2 red, 3 green, 4 blue, 5 cyan, 6 magenta, 7 yellow, 8 orange, 9 yellow-green, 10 green-cyan, 11 blue-cyan, 12 blue-magenta, 13 red-magenta, 14 dark grey, 15 light grey).
+  `DefaultGrf` also reads 0 as opaque white, as jniast does, and any other value as a 32-bit `0xAARRGGBB`, a zero top byte meaning an opaque `0xRRGGBB`; jniast drew 1 to 15 and every value with a zero top byte fully transparent.
+  `SvgGrf` reads the value the same way, rounded half away from zero as C rounds an index: 0 is the black of its background, and any other value is `0xAARRGGBB` with a zero top byte meaning an opaque `0xRRGGBB`; an alpha byte below 255 is written as `stroke-opacity` or `fill-opacity`.
+  The patched `grf_log.c` draws a value outside 0 to 15 as colour 1, so the one line of the probe that draws after setting colour 16 differs (C `#ffffff`, Java `#000010`); `GrfTest` leaves it out of the comparison and checks that it still differs.
+  `LogGrf` logs the value it is given, as `grf_log.c` does.
+  `GrfTest` and `DefaultGrfTest` check the table.
+
+### The switch for escape sequences in text is one for the whole program
+
+- C: `astEscapes` turns escape sequences in values read as strings on or off for the current thread.
+- Rust: the switch is per thread.
+- Java: `GrfEscape.setEscapes` is one switch for the whole program, held in an `AtomicBoolean` (`Escapes.setEscapes`), as jniast's public static method is: an application may set it on one thread and draw on Swing's event thread.
+  It acts on `getC` and on the typed getters of the free-text attributes (`getID`, `getIdent`, `getTitle`, `getDomain`, and `getLabel`, `getSymbol`, `getUnit`, `getNormUnit` and `getFormat` of a Frame), which jniast routes through `astGetC`: they remove the escape sequences unless it is on.
+  Everything inside the library reads the value as set, as C's internal readers (`astGetLabel`, `astGetDomain` and the like) do: the text dump, copies, the FITS writers, Domain and Unit comparisons, parsing and error text go through the `raw*` readers of `Frame` and `AstObject`, and `get` returns the stored value, so `getC` strips once, as `astGetC` does after its `GetAttrib`.
+  The getters of attributes that cannot hold an escape sequence (`getSystem`, `getProjection` and the like) are not wrapped, since removing escape sequences would change nothing.
+  `GrfEscape.findEscapes` gives the escape type and value of `astFindEscape`, which reads `%-` as `GRF__ESPSH` and `%+` as `GRF__ESPOP`, the other way round from `GrfEscape.getText` (jniast's text for the two codes).
+  `EscapeTest` checks the switch from two threads.
+
+### `SvgGrf` writes the characters XML cannot hold as U+FFFD
+
+- C: `SvgEscaped` escapes `&`, `<`, `>` and `"` and writes every other byte of the text as given, so a control character other than tab, newline and carriage return makes the SVG not well formed.
+- Rust: replaces the control characters other than tab, newline and carriage return, U+FFFE and U+FFFF with U+FFFD.
+- Java: as Rust, and an unpaired surrogate too (`GrfTest.charactersXmlForbidsAreReplaced`, `GrfBackendsTest.awkwardTextThroughEveryBackend`).
+
+### `LogGrf` and `SvgGrf` measure text in characters
+
+- C: `TextBox` takes the width of the text as `strlen( text ) * chr_ht * 0.6`, so each byte of a UTF-8 character counts, and the box of `"°"` is two characters wide.
+- Rust: counts characters.
+- Java: counts characters (code points), so an accented letter, and a character outside the Basic Multilingual Plane, is as wide as any other.
+  The three calls of the probe whose text is not ASCII are left out of the comparison with C and checked to still differ (`GrfTest.textWidthExclusionsStillDiffer`).
 
 ## Test harness
 

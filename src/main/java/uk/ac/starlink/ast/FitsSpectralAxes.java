@@ -152,7 +152,7 @@ final class FitsSpectralAxes {
             }
 
             // The linear spectral Unit now in use.
-            String linUnit = specfrm.getUnit(1);
+            String linUnit = specfrm.rawUnit(1);
 
             // The default reference value: the middle of the spectral range if the size of the
             // spectral pixel axis is known, otherwise its value at pixel 1; at a whole pixel.
@@ -290,7 +290,7 @@ final class FitsSpectralAxes {
 
                 // A set Label is the CTYPE comment and the CNAME.
                 if (specfrm.testLabel(1)) {
-                    String cname = specfrm.getLabel(1);
+                    String cname = specfrm.rawLabel(1);
                     store.ctypeCom[fitsI] = cname;
                     store.cname[fitsI] = cname;
                 }
