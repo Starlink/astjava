@@ -17,10 +17,13 @@ class GridBoundsTest {
     /**
      * Attributes that C handles as badly as this library does, so that they are left out of {@link
      * #extremeAttributesStayBounded}: an open finding in {@code docs/c-library-bugs.md}, checked to
-     * be still as bad by {@code OpenFindingsTest.aHugeMinTickGridIsStillSlow}.
+     * be still as bad by {@code OpenFindingsTest.aHugeMinTickGridIsStillSlow} and {@code
+     * OpenFindingsTest.aNonFiniteTickLengthGridIsStillEndless}.
      */
     static final String KNOWN_OPEN =
-            "MinTick=1000000, 2000000000 and 100000 (\"A grid with a huge MinTick draws millions of tick marks\")";
+            "MinTick=1000000, 2000000000 and 100000 (\"A grid with a huge MinTick draws millions of tick marks\"),"
+                    + " and MajTickLen and MinTickLen of NaN and infinity (\"A grid whose MajTickLen or MinTickLen is"
+                    + " not a finite number never ends\")";
 
     private static final Duration LIMIT = Duration.ofSeconds(60);
 
