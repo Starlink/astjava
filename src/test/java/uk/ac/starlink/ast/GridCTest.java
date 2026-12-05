@@ -5,12 +5,19 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.font.FontRenderContext;
+import java.awt.image.BufferedImage;
 import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
+import uk.ac.starlink.ast.grf.DefaultGrf;
+import uk.ac.starlink.ast.grf.DefaultGrfContainer;
+import uk.ac.starlink.ast.grf.LogGrf;
 import uk.ac.starlink.ast.grf.SvgGrf;
 import uk.ac.starlink.ast.testsupport.CValues;
 import uk.ac.starlink.ast.testsupport.Fixtures;
@@ -220,6 +227,131 @@ class GridCTest {
                 assertNotEquals(
                         c.get(1).textValue(), logOfGrid(name, ""), name + " now matches C's log; remove its exclusion");
             }
+        }
+    }
+
+    /**
+     * A Grf that answers the Plot's queries as a {@link LogGrf} does and passes every drawing call
+     * to both a LogGrf and a {@link DefaultGrf}, keeping the calls it was given.
+     */
+    private static final class TeeGrf implements Grf {
+        final LogGrf log = new LogGrf(new StringWriter());
+        final DefaultGrf def = new DefaultGrf(new FontRenderContext(null, true, true));
+        /** Each drawing call: the container type and the points or the text it was given. */
+        final List<Object[]> calls = new ArrayList<>();
+
+        @Override
+        public void paint(Graphics g2) {
+            log.paint(g2);
+        }
+
+        @Override
+        public void clear() {
+            log.clear();
+        }
+
+        @Override
+        public void flush() {
+            log.flush();
+        }
+
+        @Override
+        public void line(int n, float[] x, float[] y) throws Exception {
+            calls.add(new Object[] {DefaultGrfContainer.LINE, x.clone(), y.clone(), n, 0});
+            log.line(n, x, y);
+            def.line(n, x, y);
+        }
+
+        @Override
+        public void mark(int n, float[] x, float[] y, int type) throws Exception {
+            calls.add(new Object[] {DefaultGrfContainer.MARK, x.clone(), y.clone(), n, type});
+            log.mark(n, x, y, type);
+            def.mark(n, x, y, type);
+        }
+
+        @Override
+        public void text(String text, float x, float y, String just, float upx, float upy) throws Exception {
+            calls.add(new Object[] {DefaultGrfContainer.TEXT, text, null, 0, 0});
+            log.text(text, x, y, just, upx, upy);
+            def.text(text, x, y, just, upx, upy);
+        }
+
+        @Override
+        public double attr(int attr, double value, int prim) throws Exception {
+            def.attr(attr, value, prim);
+            return log.attr(attr, value, prim);
+        }
+
+        @Override
+        public float[] qch() throws Exception {
+            return log.qch();
+        }
+
+        @Override
+        public float[][] txExt(String text, float x, float y, String just, float upx, float upy) throws Exception {
+            return log.txExt(text, x, y, just, upx, upy);
+        }
+
+        @Override
+        public float[] scales() throws Exception {
+            return log.scales();
+        }
+
+        @Override
+        public int cap(int cap, int value) {
+            return log.cap(cap, value);
+        }
+    }
+
+    /**
+     * A Plot lays out its labels from the text sizes and scales its Grf reports, so the same Plot
+     * sends different calls to {@code DefaultGrf} and to {@code LogGrf}; the two are not compared
+     * with each other. Instead, for every grid case, a Grf answers the Plot's queries as {@code
+     * LogGrf} does and passes every drawing call to both; what {@code DefaultGrf} records must be
+     * exactly the calls it was given (every point of every line and marker, which {@code LogGrf}'s
+     * log abbreviates), and painting it onto an off-screen image in headless mode must succeed.
+     */
+    @Test
+    void defaultGrfRecordsWhatItIsGiven() {
+        System.setProperty("java.awt.headless", "true");
+        for (JsonNode c : CASES) {
+            String name = c.get(0).textValue();
+            Plot plot = PlotDrawTest.gridCasePlot(name);
+            TeeGrf grf = new TeeGrf();
+            plot.setGrf(grf);
+            grf.def.establishContext("grid");
+            plot.grid();
+            BufferedImage image = new BufferedImage(200, 150, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = image.createGraphics();
+            try {
+                grf.def.paint(g);
+            } finally {
+                g.dispose();
+            }
+            @SuppressWarnings("unchecked")
+            List<DefaultGrfContainer> recorded = (List<DefaultGrfContainer>) grf.def.remove("grid");
+            assertEquals(grf.calls.size(), recorded.size(), name);
+            for (int i = 0; i < recorded.size(); i++) {
+                Object[] call = grf.calls.get(i);
+                DefaultGrfContainer cont = recorded.get(i);
+                assertEquals(call[0], cont.getType(), name + " call " + i);
+                if (cont.getType() == DefaultGrfContainer.TEXT) {
+                    assertEquals(call[1], cont.getText(), name + " call " + i);
+                } else {
+                    float[] x = (float[]) call[1];
+                    float[] y = (float[]) call[2];
+                    int n = (Integer) call[3];
+                    assertEquals(n, cont.getXPositions().length, name + " call " + i);
+                    for (int k = 0; k < n; k++) {
+                        assertEquals((double) x[k], cont.getXPositions()[k], name + " call " + i + " x" + k);
+                        assertEquals((double) y[k], cont.getYPositions()[k], name + " call " + i + " y" + k);
+                    }
+                    if (cont.getType() == DefaultGrfContainer.MARK) {
+                        assertEquals(call[4], cont.getInt(), name + " call " + i);
+                    }
+                }
+            }
+            assertTrue(recorded.size() > 10, name + " drew almost nothing");
         }
     }
 }
