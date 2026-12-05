@@ -20,11 +20,113 @@ import uk.ac.starlink.ast.Grf;
  */
 final class GrfPage {
 
-    /** The side of the page, in mm. */
-    private static final double PAGE_MM = 200.0;
+    /** The side of the page, in mm, that C's logging module models. */
+    static final double DEFAULT_PAGE_MM = 200.0;
 
     /** The character height, in mm, at a text size of 1. */
-    private static final double DEFAULT_CHR_HT = 4.0;
+    static final double DEFAULT_CHR_HT = 4.0;
+
+    /**
+     * Helvetica's advance widths for printable ASCII, in thousandths of the font size, from Adobe's
+     * Helvetica font metrics, space first.
+     */
+    private static final int[] HELVETICA_ASCII = {
+        278,
+        278,
+        355,
+        556,
+        556,
+        889,
+        667,
+        191,
+        333,
+        333,
+        389,
+        584,
+        278,
+        333,
+        278,
+        278, // space to /
+        556,
+        556,
+        556,
+        556,
+        556,
+        556,
+        556,
+        556,
+        556,
+        556, // 0 to 9
+        278,
+        278,
+        584,
+        584,
+        584,
+        556,
+        1015, // : to @
+        667,
+        667,
+        722,
+        722,
+        667,
+        611,
+        778,
+        722,
+        278,
+        500,
+        667,
+        556,
+        833, // A to M
+        722,
+        778,
+        667,
+        778,
+        722,
+        667,
+        611,
+        722,
+        667,
+        944,
+        667,
+        667,
+        611, // N to Z
+        278,
+        278,
+        278,
+        469,
+        556,
+        333, // [ to `
+        556,
+        556,
+        500,
+        556,
+        556,
+        278,
+        556,
+        556,
+        222,
+        222,
+        500,
+        222,
+        833, // a to m
+        556,
+        556,
+        556,
+        556,
+        333,
+        500,
+        278,
+        556,
+        500,
+        722,
+        500,
+        500,
+        500, // n to z
+        334,
+        260,
+        334,
+        584 // { to ~
+    };
 
     /** The number of primitives (text, line and mark). */
     private static final int NPRIM = 3;
@@ -32,7 +134,26 @@ final class GrfPage {
     /** The attributes by attribute type then primitive, each starting at 1. */
     private final double[][] values = new double[Grf.GRF__COLOUR + 1][NPRIM];
 
+    /** The side of the square page in mm. */
+    private final double pageMm;
+
+    /** Whether text is measured with Helvetica's widths rather than 0.6 of the height per character. */
+    private final boolean helvetica;
+
+    /** A page of C's size measuring each character as 0.6 of its height wide, as C does. */
     GrfPage() {
+        this(DEFAULT_PAGE_MM, false);
+    }
+
+    /**
+     * A page {@code pageMm} mm square.
+     *
+     * @param pageMm the side of the page in mm
+     * @param helvetica whether to measure text with Helvetica's widths
+     */
+    GrfPage(double pageMm, boolean helvetica) {
+        this.pageMm = pageMm;
+        this.helvetica = helvetica;
         for (double[] row : values) {
             Arrays.fill(row, 1.0);
         }
@@ -70,7 +191,7 @@ final class GrfPage {
 
     /** The scales from graphics coordinates to mm on the page (C's {@code PageScales}). */
     float[] scales() {
-        return new float[] {(float) (PAGE_MM / (1.0 - 0.0)), (float) (PAGE_MM / (1.0 - 0.0))};
+        return new float[] {(float) (pageMm / (1.0 - 0.0)), (float) (pageMm / (1.0 - 0.0))};
     }
 
     /** The character height in mm: the default height times the text size, a size at or below zero counting as 1. */
@@ -91,9 +212,72 @@ final class GrfPage {
         return new float[] {chv, chh};
     }
 
-    /** The width of {@code text} in mm, each character 0.6 times {@code chrHt} wide, an accented one as wide as any other. */
-    static float textWidthMm(String text, double chrHt) {
-        return (float) (text.codePointCount(0, text.length()) * chrHt * 0.6);
+    /**
+     * The width of {@code text} in mm for characters {@code chrHt} mm high. Without Helvetica metrics
+     * each character is 0.6 times {@code chrHt} wide, an accented one as wide as any other (C counts
+     * bytes, the same for ASCII text); with them each is as wide as Helvetica draws it, a font size
+     * being the character height. Arial and Liberation Sans have the same widths.
+     */
+    float textWidthMm(String text, double chrHt) {
+        if (!helvetica) {
+            return (float) (text.codePointCount(0, text.length()) * chrHt * 0.6);
+        }
+        int em = 0;
+        int i = 0;
+        while (i < text.length()) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            em += helveticaWidth(cp);
+        }
+        return (float) (em / 1000.0 * chrHt);
+    }
+
+    /**
+     * The advance width of a character in Helvetica, in thousandths of the font size. Printable ASCII,
+     * Latin-1 and the few symbols axis labels use take Helvetica's widths; any other character is
+     * taken as 556, the width of a digit and of most lower-case letters.
+     */
+    private static int helveticaWidth(int c) {
+        if (c >= 0x20 && c < 0x7f) {
+            return HELVETICA_ASCII[c - 0x20];
+        }
+        int w;
+        if (c == 0xa0 || c == 0xb7) {
+            w = 278;
+        } else if (c == 0xb0) {
+            w = 400;
+        } else if (c == 0xb1 || c == 0xd7 || c == 0xf7 || c == 0xac || c == 0x2212) {
+            w = 584;
+        } else if (c == 0xb2 || c == 0xb3 || c == 0xb9 || c == 0xb4 || c == 0xa8 || c == 0xaf || c == 0xb8) {
+            w = 333;
+        } else if (c == 0xa9 || c == 0xae) {
+            w = 737;
+        } else if (c == 0xbc || c == 0xbd || c == 0xbe) {
+            w = 834;
+        } else if ((c >= 0xc0 && c <= 0xc5) || (c >= 0xc8 && c <= 0xcb) || c == 0xdd || c == 0xde || c == 0x212b) {
+            w = 667;
+        } else if (c == 0xc6) {
+            w = 1000;
+        } else if (c == 0xc7 || c == 0xd0 || c == 0xd1 || (c >= 0xd9 && c <= 0xdc)) {
+            w = 722;
+        } else if ((c >= 0xd2 && c <= 0xd6) || c == 0xd8) {
+            w = 778;
+        } else if ((c >= 0xcc && c <= 0xcf) || (c >= 0xec && c <= 0xef)) {
+            w = 278;
+        } else if (c == 0xdf || c == 0xf8) {
+            w = 611;
+        } else if (c == 0xe6) {
+            w = 889;
+        } else if (c == 0xe7 || c == 0xfd || c == 0xff) {
+            w = 500;
+        } else if (c == 0x2032) {
+            w = 191;
+        } else if (c == 0x2033) {
+            w = 355;
+        } else {
+            w = 556;
+        }
+        return w;
     }
 
     /**

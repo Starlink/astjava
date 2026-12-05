@@ -75,7 +75,7 @@ class GridCTest {
 
     private static String svgOf(Plot plot) {
         StringWriter svg = new StringWriter();
-        try (SvgGrf grf = new SvgGrf(svg)) {
+        try (SvgGrf grf = new SvgGrf(svg, 720, 540, true, false)) {
             Plot p = PlotDrawTest.copyOf(plot);
             p.setGrf(grf);
             p.grid();

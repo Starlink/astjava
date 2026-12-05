@@ -254,7 +254,7 @@ class GridTest {
         Plot plot = PlotDrawTest.gridCasePlot("aitoff");
         plot.set("Title=Déclinaison du ciel (°),Label(1)=Ångström α,Label(2)=Ω-axe," + "DrawTitle=1,TextLab=1");
         StringWriter svg = new StringWriter();
-        try (SvgGrf grf = new SvgGrf(svg)) {
+        try (SvgGrf grf = new SvgGrf(svg, 720, 540, true, false)) {
             Plot p = PlotDrawTest.copyOf(plot);
             p.setGrf(grf);
             p.grid();

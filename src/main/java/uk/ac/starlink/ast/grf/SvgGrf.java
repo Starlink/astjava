@@ -10,7 +10,21 @@ import uk.ac.starlink.ast.Grf;
 /**
  * A {@link Grf} that draws to SVG, on a black background.
  *
- * <p>Graphics coordinates 0 to 1 span the image on each axis, with y upwards. Lines and markers are
+ * <p>With equal aspect, the default, graphics coordinates 0 to 1 span the largest square centred in
+ * the image inside a margin of four character heights, as PGPLOT lays out its default viewport
+ * after {@code PGWNAD(0, 1, 0, 1)}, so a circle is drawn as a circle. Without it they span the image
+ * on each axis separately, y upwards, which draws a circle as an ellipse unless the image is square,
+ * as C's logging module does.
+ *
+ * <p>With equal aspect characters are 1/40 of the image's shorter side high at a text size of 1,
+ * markers scale with them, text turns the way its up vector points to a tenth of a degree, and it
+ * is drawn in Helvetica (or Arial or Liberation Sans) and measured with their widths, so the pieces
+ * of a label a {@code Plot} lays out side by side sit as close as their letters. Without it text is
+ * 14 pixels high at a text size of 1, in a sans-serif font, turned to the nearest whole degree as C
+ * turns it, and measured as 0.6 of its height per character.
+ *
+ * <p>Graphics coordinates 0 to 1 span the image on each axis, with y upwards, unless equal aspect
+ * says otherwise. Lines and markers are
  * drawn in the colour their colour attribute gives, rounded half away from zero: 1 to 15 index
  * PGPLOT's default table (1 white, 2 red, 3 green, 4 blue, 5 cyan, 6 magenta, 7 yellow, 8 orange, 9
  * yellow-green, 10 green-cyan, 11 blue-cyan, 12 blue-magenta, 13 red-magenta, 14 dark grey and 15
@@ -18,8 +32,7 @@ import uk.ac.starlink.ast.Grf;
  * top byte meaning the opaque {@code 0xRRGGBB}; an alpha byte below 255 is written as SVG's {@code
  * stroke-opacity} or {@code fill-opacity}. The patched C module of the tests draws any other value
  * as colour 1. Markers are small filled circles of every type, and text is in a sans-serif
- * font 14 pixels high at a text size of 1. Text is turned the way its up vector points, to the
- * nearest whole degree, as the C library's logging module turns it. By default the box of each text
+ * font. Text is turned the way its up vector points. By default the box of each text
  * is first filled with the background, so lines drawn earlier stop short of labels, as the C
  * library's PGPLOT and PLplot modules draw them; while it is, text with a zero-length up vector is
  * an error, since its box cannot be found. Line styles and fonts are not drawn.
@@ -49,16 +62,44 @@ public final class SvgGrf implements Grf, Closeable {
     private final int width;
     private final int height;
     private final boolean eraseUnderText;
-    private final GrfPage page = new GrfPage();
+    private final GrfPage page;
+    private final Square square;
+
+    /**
+     * The square graphics coordinates 0 to 1 span with equal aspect, as PGPLOT lays it out: {@code
+     * pgopen.f} sets the character height to 1 and calls {@code PGVSTD}, whose viewport is the view
+     * surface less 4 character heights all round, and {@code PGWNAD} then shrinks that viewport to the
+     * largest centred square. At height 1 a character is 1/40 of the view surface's shorter side
+     * ({@code pgsch.f}).
+     */
+    private static final class Square {
+        /** The square's side in pixels. */
+        final float side;
+        /** The pixel column of its left edge. */
+        final float x0;
+        /** The pixel row of its top edge. */
+        final float y0;
+        /** The pixels of a character's height at text size 1. */
+        final float charHeight;
+
+        Square(float width, float height) {
+            charHeight = Math.min(width, height) / 40.0f;
+            float margin = 4.0f * charHeight;
+            side = Math.min(width - 2.0f * margin, height - 2.0f * margin);
+            x0 = (width - side) / 2.0f;
+            y0 = (height - side) / 2.0f;
+        }
+    }
 
     /**
      * Constructs a backend that writes an SVG image 720 pixels wide and 540 high to {@code out},
-     * blanking the box under each text.
+     * blanking the box under each text
+     * and drawing with equal aspect.
      *
      * @param out where the SVG goes
      */
     public SvgGrf(Writer out) {
-        this(out, 720, 540, true);
+        this(out, 720, 540, true, true);
     }
 
     /**
@@ -66,13 +107,23 @@ public final class SvgGrf implements Grf, Closeable {
      * background, with every attribute of every primitive 1.
      *
      * @param out where the SVG goes
-     * @param width the width of the image in pixels, which graphics x coordinates 0 to 1 span
-     * @param height the height of the image in pixels, which graphics y coordinates 0 to 1 span, upwards
+     * @param width the width of the image in pixels, which graphics x coordinates 0 to 1 span without
+     *     equal aspect
+     * @param height the height of the image in pixels, which graphics y coordinates 0 to 1 span,
+     *     upwards, without equal aspect
      * @param eraseUnderText whether to fill each text's box with the background before drawing the
      *     text
+     * @param equalAspect whether to draw on the centred square PGPLOT lays out, as described in the
+     *     class comment, rather than stretching graphics coordinates 0 to 1 over the width and
+     *     height separately as C's logging module does
      */
-    public SvgGrf(Writer out, int width, int height, boolean eraseUnderText) {
+    public SvgGrf(Writer out, int width, int height, boolean eraseUnderText, boolean equalAspect) {
         this.out = out;
+        this.square = equalAspect ? new Square(width, height) : null;
+        // The page's side in mm is what makes a character as high on it as the square draws one.
+        this.page = square == null
+                ? new GrfPage()
+                : new GrfPage(GrfPage.DEFAULT_CHR_HT * (square.side / square.charHeight), true);
         this.width = width;
         this.height = height;
         this.eraseUnderText = eraseUnderText;
@@ -98,11 +149,22 @@ public final class SvgGrf implements Grf, Closeable {
     }
 
     private int svgX(float wx) {
+        if (square != null) {
+            return (int) GrfPage.roundHalfAway((double) (square.x0 + wx * square.side));
+        }
         return (int) GrfPage.roundHalfAway((double) (wx * width));
     }
 
     private int svgY(float wy) {
+        if (square != null) {
+            return (int) GrfPage.roundHalfAway((double) (square.y0 + square.side - wy * square.side));
+        }
         return (int) GrfPage.roundHalfAway((double) (height - wy * height));
+    }
+
+    /** The pixels per text-size unit: 14, as C draws, or PGPLOT's character height with equal aspect. */
+    private double textScale() {
+        return square == null ? 14.0 : square.charHeight;
     }
 
     /**
@@ -135,7 +197,7 @@ public final class SvgGrf implements Grf, Closeable {
         if (scale <= 0.0) {
             scale = 1.0;
         }
-        return (int) GrfPage.roundHalfAway(14.0 * scale);
+        return (int) GrfPage.roundHalfAway(textScale() * scale);
     }
 
     /** The text with the characters XML gives a meaning escaped and those it cannot hold replaced. */
@@ -218,13 +280,17 @@ public final class SvgGrf implements Grf, Closeable {
     @Override
     public void mark(int n, float[] x, float[] y, int type) {
         GrfPage.checkPoints("astGMark", n, x, y);
+        // 2 pixels, as C draws, scaled with text under equal aspect.
+        int radius = (int) GrfPage.roundHalfAway(2.0 * textScale() / 14.0);
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < n; i++) {
             sb.append("<circle cx=\"")
                     .append(svgX(x[i]))
                     .append("\" cy=\"")
                     .append(svgY(y[i]))
-                    .append("\" r=\"2\" ")
+                    .append("\" r=\"")
+                    .append(radius)
+                    .append("\" ")
                     .append(paint(GRF__MARK, "fill"))
                     .append("/>\n");
         }
@@ -244,7 +310,15 @@ public final class SvgGrf implements Grf, Closeable {
         }
         int sx = svgX(x);
         int sy = svgY(y);
-        int iangle = (int) GrfPage.roundHalfAway(Math.atan2((double) upx, (double) upy) * R2D);
+        double angle = Math.atan2((double) upx, (double) upy) * R2D;
+        String rotate;
+        if (square != null) {
+            // The text turns at the angle its extent was laid out at, to a tenth of a degree.
+            rotate = Math.abs(angle) > 0.01 ? degrees(GrfPage.roundHalfAway(angle * 10.0) / 10.0) : null;
+        } else {
+            int iangle = (int) GrfPage.roundHalfAway(angle);
+            rotate = iangle != 0 ? Integer.toString(iangle) : null;
+        }
         char horizontal = just != null && just.length() > 1 ? just.charAt(1) : 'x';
         char vertical = just != null && !just.isEmpty() ? just.charAt(0) : 'x';
         String anchor = horizontal == 'L' ? "start" : horizontal == 'R' ? "end" : "middle";
@@ -262,7 +336,9 @@ public final class SvgGrf implements Grf, Closeable {
                 .append(sx)
                 .append("\" y=\"")
                 .append(sy)
-                .append("\" font-family=\"sans-serif\" font-size=\"")
+                .append("\" font-family=\"")
+                .append(square == null ? "sans-serif" : "Helvetica, Arial, 'Liberation Sans', sans-serif")
+                .append("\" font-size=\"")
                 .append(fontSize())
                 .append("\" ")
                 .append(paint(GRF__TEXT, "fill"))
@@ -271,9 +347,9 @@ public final class SvgGrf implements Grf, Closeable {
                 .append("\" dominant-baseline=\"")
                 .append(baseline)
                 .append('"');
-        if (iangle != 0) {
+        if (rotate != null) {
             sb.append(" transform=\"rotate(")
-                    .append(iangle)
+                    .append(rotate)
                     .append(',')
                     .append(sx)
                     .append(',')
@@ -282,6 +358,11 @@ public final class SvgGrf implements Grf, Closeable {
         }
         sb.append('>').append(escaped(text)).append("</text>\n");
         write(sb.toString());
+    }
+
+    /** An angle in degrees as the shortest decimal that reads back as it, without a trailing {@code .0}. */
+    private static String degrees(double v) {
+        return v == Math.rint(v) ? Long.toString((long) v) : Double.toString(v);
     }
 
     @Override

@@ -33,6 +33,6 @@ grf.LogGrf|constructor|public||<init>(Writer)
 grf.LogGrf|method|public|void|close()
 grf.LogGrf|type|public|class|grf.LogGrf
 grf.SvgGrf|constructor|public||<init>(Writer)
-grf.SvgGrf|constructor|public||<init>(Writer,int,int,boolean)
+grf.SvgGrf|constructor|public||<init>(Writer,int,int,boolean,boolean)
 grf.SvgGrf|method|public|void|close()
 grf.SvgGrf|type|public|class|grf.SvgGrf

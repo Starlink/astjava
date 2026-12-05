@@ -254,7 +254,7 @@ class GrfTest {
     @Test
     void svgGrfMatchesTheCLibrary() throws Exception {
         StringWriter out = new StringWriter();
-        try (SvgGrf grf = new SvgGrf(out)) {
+        try (SvgGrf grf = new SvgGrf(out, 720, 540, true, false)) {
             replay(grf);
         }
         assertLinesEqual(
@@ -278,7 +278,7 @@ class GrfTest {
                 }
             } else {
                 StringWriter out = new StringWriter();
-                try (SvgGrf grf = new SvgGrf(out)) {
+                try (SvgGrf grf = new SvgGrf(out, 720, 540, true, false)) {
                     grf.text(
                             (String) a.get(0), f(a.get(1)), f(a.get(2)), (String) a.get(3), f(up.get(0)), f(up.get(1)));
                 }
@@ -327,7 +327,7 @@ class GrfTest {
     @Test
     void theSvgConstructorsSetThePageAndCloseWritesTheTail() throws Exception {
         StringWriter out = new StringWriter();
-        new SvgGrf(out).close();
+        new SvgGrf(out, 720, 540, true, false).close();
         assertEquals(
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                         + "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"720\" height=\"540\" viewBox=\"0 0 720 540\">\n"
@@ -335,7 +335,7 @@ class GrfTest {
                         + "</svg>\n",
                 out.toString());
         out = new StringWriter();
-        new SvgGrf(out, 800, 600, true).close();
+        new SvgGrf(out, 800, 600, true, false).close();
         assertTrue(out.toString().contains("width=\"800\" height=\"600\" viewBox=\"0 0 800 600\""), out.toString());
         assertTrue(out.toString().endsWith("</svg>\n"), out.toString());
     }
@@ -343,7 +343,7 @@ class GrfTest {
     @Test
     void flushOnlyFlushesTheWriterAndClearAndPaintDoNothing() throws Exception {
         try (CountingWriter w = new CountingWriter();
-                SvgGrf svg = new SvgGrf(w)) {
+                SvgGrf svg = new SvgGrf(w, 720, 540, true, false)) {
             String before = w.toString();
             svg.flush();
             svg.clear();
@@ -365,7 +365,7 @@ class GrfTest {
     @Test
     void mismatchedPointsAreAnError() throws Exception {
         try (LogGrf log = new LogGrf(new StringWriter());
-                SvgGrf svg = new SvgGrf(new StringWriter())) {
+                SvgGrf svg = new SvgGrf(new StringWriter(), 720, 540, true, false)) {
             for (Grf grf : new Grf[] {log, svg}) {
                 AstException e = assertThrows(
                         AstException.class, () -> grf.line(2, new float[] {0.1f, 0.2f}, new float[] {0.1f}));
@@ -380,7 +380,7 @@ class GrfTest {
     void aBadValueIsAQueryAsInC() throws Exception {
         StringWriter out = new StringWriter();
         try (LogGrf log = new LogGrf(out);
-                SvgGrf svg = new SvgGrf(new StringWriter())) {
+                SvgGrf svg = new SvgGrf(new StringWriter(), 720, 540, true, false)) {
             for (Grf grf : new Grf[] {log, svg}) {
                 grf.attr(Grf.GRF__COLOUR, 3.0, Grf.GRF__LINE);
                 assertEquals(3.0, grf.attr(Grf.GRF__COLOUR, AstObject.AST__BAD, Grf.GRF__LINE));
@@ -410,7 +410,7 @@ class GrfTest {
     static List<String> drawText(boolean erase, String text, float x, float y, String just, float upx, float upy)
             throws Exception {
         StringWriter out = new StringWriter();
-        SvgGrf grf = new SvgGrf(out, 720, 540, erase);
+        SvgGrf grf = new SvgGrf(out, 720, 540, erase, false);
         grf.text(text, x, y, just, upx, upy);
         grf.close();
         return drawn(out);
@@ -424,7 +424,7 @@ class GrfTest {
 
     /** The polygon blanking a box, its corners in the order txExt gives them, as pixels of the default page. */
     static String blankingPolygon(String text, float x, float y, String just, float upx, float upy) throws Exception {
-        SvgGrf grf = new SvgGrf(new StringWriter());
+        SvgGrf grf = new SvgGrf(new StringWriter(), 720, 540, true, false);
         float[][] box = grf.txExt(text, x, y, just, upx, upy);
         StringBuilder sb = new StringBuilder("<polygon fill=\"black\" points=\"");
         for (int i = 0; i < 4; i++) {
@@ -450,7 +450,7 @@ class GrfTest {
 
     @Test
     void aZeroUpVectorIsAnErrorWhileBlanking() throws Exception {
-        SvgGrf grf = new SvgGrf(new StringWriter());
+        SvgGrf grf = new SvgGrf(new StringWriter(), 720, 540, true, false);
         AstException e = assertThrows(AstException.class, () -> grf.text("ab", 0.5f, 0.5f, "CC", 0f, 0f));
         assertEquals(AstException.AST__GRFER, e.getStatus());
         assertTrue(e.getMessage().contains("astGText: " + BAD_MSG), e.getMessage());
@@ -496,7 +496,7 @@ class GrfTest {
     @Test
     void theColourSixteenLineStillDiffersFromC() throws Exception {
         StringWriter out = new StringWriter();
-        try (SvgGrf grf = new SvgGrf(out)) {
+        try (SvgGrf grf = new SvgGrf(out, 720, 540, true, false)) {
             replay(grf);
         }
         String mine = null;
@@ -539,7 +539,7 @@ class GrfTest {
     @Test
     void fillColoursAndOpacityApplyToTextAndMarks() throws Exception {
         StringWriter out = new StringWriter();
-        try (SvgGrf grf = new SvgGrf(out, 720, 540, false)) {
+        try (SvgGrf grf = new SvgGrf(out, 720, 540, false, false)) {
             grf.attr(Grf.GRF__COLOUR, 0x80ff0000, Grf.GRF__MARK);
             grf.mark(1, new float[] {0.5f}, new float[] {0.5f}, 1);
             grf.attr(Grf.GRF__COLOUR, 0x80ff0000, Grf.GRF__TEXT);
@@ -552,7 +552,7 @@ class GrfTest {
 
     private static String strokeColour(double colour) throws Exception {
         StringWriter out = new StringWriter();
-        try (SvgGrf grf = new SvgGrf(out)) {
+        try (SvgGrf grf = new SvgGrf(out, 720, 540, true, false)) {
             grf.attr(Grf.GRF__COLOUR, colour, Grf.GRF__LINE);
             grf.line(2, new float[] {0f, 1f}, new float[] {0f, 1f});
         }

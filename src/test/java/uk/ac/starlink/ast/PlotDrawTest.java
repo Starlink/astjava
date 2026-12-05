@@ -281,7 +281,7 @@ class PlotDrawTest {
             draw.accept(p);
         }
         StringWriter svg = new StringWriter();
-        try (SvgGrf grf = new SvgGrf(svg)) {
+        try (SvgGrf grf = new SvgGrf(svg, 720, 540, true, false)) {
             Plot p = copyOf(plot);
             p.setGrf(grf);
             draw.accept(p);

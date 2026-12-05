@@ -64,7 +64,7 @@ class GrfBackendsTest {
                 assertTrue(logOut.toString().contains("GText \"" + text + "\""), "log of " + text);
 
                 StringWriter svgOut = new StringWriter();
-                try (SvgGrf svg = new SvgGrf(svgOut)) {
+                try (SvgGrf svg = new SvgGrf(svgOut, 720, 540, true, false)) {
                     svg.txExt(text, 0.5f, 0.5f, just, 0f, 1f);
                     svg.text(text, 0.5f, 0.5f, just, 0.3f, 0.9f);
                 }
@@ -110,7 +110,7 @@ class GrfBackendsTest {
 
     private static String svg(int font) throws Exception {
         StringWriter out = new StringWriter();
-        try (SvgGrf grf = new SvgGrf(out)) {
+        try (SvgGrf grf = new SvgGrf(out, 720, 540, true, false)) {
             draw(grf, font, 1f);
         }
         return out.toString();
