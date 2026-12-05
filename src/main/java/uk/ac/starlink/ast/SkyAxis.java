@@ -1,5 +1,6 @@
 package uk.ac.starlink.ast;
 
+import java.util.Arrays;
 import uk.ac.starlink.ast.internal.erfa.Erfa;
 import uk.ac.starlink.ast.internal.pal.Pal;
 
@@ -17,8 +18,7 @@ import uk.ac.starlink.ast.internal.pal.Pal;
  * of the sexagesimal form, while a Format starting with {@code %} formats values as plain numbers
  * of radians, with the Axis class's own Format.
  *
- * <p>Ported from C {@code skyaxis.c}, with Rust {@code frames/skyaxis.rs}. The Plot-only methods
- * of C's SkyAxis ({@code AxisAbbrev}, {@code AxisFields}, {@code AxisGap}) are not ported.
+ * <p>Ported from C {@code skyaxis.c}, with Rust {@code frames/skyaxis.rs}.
  */
 public class SkyAxis extends Axis {
 
@@ -585,6 +585,308 @@ public class SkyAxis extends Axis {
             v += 2 * PI;
         }
         return v < hi;
+    }
+
+    // ------------------------------------------------------------------
+    // Placing labels
+    // ------------------------------------------------------------------
+
+    private static final double[] DEC_TABLE = {1.0, 2.0, 5.0, 5.0, 10.0, -1.0};
+    private static final int[] DEC_NTICKS = {5, 4, 5, 5, 5};
+    private static final double[] DEG_TABLE = {1.0, 2.0, 5.0, 10.0, 30.0, 45.0, 60.0, 90.0, 180.0, 360.0, -1.0};
+    private static final int[] DEG_NTICKS = {4, 4, 5, 5, 6, 3, 6, 3, 3, 4};
+    private static final double[] HR_TABLE = {1.0, 2.0, 3.0, 6.0, 12.0, 24.0, -1.0};
+    private static final int[] HR_NTICKS = {4, 4, 6, 6, 4, 4};
+    private static final double[] MINSEC_TABLE = {1.0, 2.0, 5.0, 10.0, 30.0, 60.0, -1.0};
+    private static final int[] MINSEC_NTICKS = {4, 4, 5, 5, 6, 4};
+
+    /**
+     * Finds a "nice" gap for tabulating values (C's {@code AxisGap}): for a Format starting with
+     * {@code %}, as the Axis class does; otherwise a round number of the most significant field the
+     * gap would change when formatted with the SkyAxis Format ({@link #dhmsGap}). C also finds the
+     * sexagesimal gap for a {@code %} Format and discards it; it has no effect, because the Axis
+     * class then sets the number of divisions whenever the sexagesimal one would have.
+     */
+    @Override
+    double axisGap(double gap, int[] ntick) {
+        String fmt = skyAxisFormat();
+        if (fmt.startsWith("%")) {
+            return super.axisGap(gap, ntick);
+        }
+        return dhmsGap(fmt, getAxisDigits(), gap, ntick);
+    }
+
+    /**
+     * C's {@code DHmsGap}: a gap that is a round number of the most significant field it would
+     * change when formatted with {@code fmt}. The gap is found in two passes, because a decimal gap
+     * chosen on the first may round the gap down far enough that a gap specific to a field suits it
+     * better.
+     *
+     * @param fmt the SkyAxis Format
+     * @param digs the Digits
+     * @param gap the target gap, in radians
+     * @param ntick receives the number of divisions of the gap, in its first element, or null
+     * @return the gap, with the sign of {@code gap}, or zero if {@code gap} is zero
+     */
+    static double dhmsGap(String fmt, int digs, double gap, int[] ntick) {
+        if (gap == 0.0) {
+            return 0.0;
+        }
+        DHmsFields f = parseDHmsFormat(fmt, digs);
+        double unit = f.asTime ? HR2RAD : DEG2RAD;
+        double[] fieldValue = {unit, unit / 60.0, unit / 3600.0};
+        boolean positive = gap >= 0.0;
+        double g = positive ? gap : -gap;
+        for (int iter = 0; iter < 2; iter++) {
+            // The most significant field the gap occupies, and whether a decimal gap suits it
+            // rather than one specific to the field. The tests are on the gap in radians, to avoid
+            // rounding from converting it to degrees, minutes or seconds.
+            int field;
+            boolean decimal;
+            if (g > fieldValue[0]) {
+                if (f.dh) {
+                    field = 1;
+                    decimal = g > fieldValue[0] * (f.asTime ? 24.0 : 360.0);
+                } else if (f.min) {
+                    field = 2;
+                    decimal = true;
+                } else {
+                    field = 3;
+                    decimal = true;
+                }
+            } else if (g > fieldValue[1]) {
+                if (f.min) {
+                    field = 2;
+                    decimal = false;
+                } else if (f.sec) {
+                    field = 3;
+                    decimal = true;
+                } else {
+                    field = 1;
+                    decimal = true;
+                }
+            } else if (g > fieldValue[2]) {
+                if (f.sec) {
+                    field = 3;
+                    decimal = false;
+                } else if (f.min) {
+                    field = 2;
+                    decimal = true;
+                } else {
+                    field = 1;
+                    decimal = true;
+                }
+            } else {
+                field = f.sec ? 3 : f.min ? 2 : 1;
+                decimal = true;
+            }
+            double fv = fieldValue[field - 1];
+            if (decimal) {
+                // A power of ten that scales the gap, formatted, into the range 1 to 10.
+                double scale = CMath.powTen(Math.floor(Math.log10(g / fv)));
+                int i = 0;
+                while (DEC_TABLE[i + 1] > 0.0) {
+                    // C compares with the table value as it reads back from its "%g" form, which is
+                    // what a formatted gap shows, not the product of the scale and the table value.
+                    String text = CFormat.format("%g", scale * 0.5 * (DEC_TABLE[i] + DEC_TABLE[i + 1]));
+                    CScan.Num num = CScan.strtod(text, 0);
+                    double scaledTableValue = num == null ? 0.0 : num.value;
+                    if (g < fv * scaledTableValue) {
+                        break;
+                    }
+                    i++;
+                }
+                g = scale * fv * DEC_TABLE[i];
+                if (ntick != null) {
+                    ntick[0] = DEC_NTICKS[i];
+                }
+            } else {
+                double[] table;
+                int[] nticks;
+                if (field == 1) {
+                    table = f.asTime ? HR_TABLE : DEG_TABLE;
+                    nticks = f.asTime ? HR_NTICKS : DEG_NTICKS;
+                } else {
+                    table = MINSEC_TABLE;
+                    nticks = MINSEC_NTICKS;
+                }
+                int i = 0;
+                while (table[i + 1] > 0.0) {
+                    if (g < fv * 0.5 * (table[i] + table[i + 1])) {
+                        break;
+                    }
+                    i++;
+                }
+                g = fv * table[i];
+                if (ntick != null) {
+                    ntick[0] = nticks[i];
+                }
+            }
+        }
+        return positive ? g : -g;
+    }
+
+    /** What C's {@code astSscanf( s, "%lg", &v )} makes of a field of text. */
+    // MODERN-JAVA(16): record
+    private static final class Scan {
+        /** Whether the text is empty or white space, when {@code sscanf} returns EOF, which C treats as a match. */
+        final boolean blank;
+
+        /** The value read, if the text is not blank. */
+        final double value;
+
+        Scan(boolean blank, double value) {
+            this.blank = blank;
+            this.value = value;
+        }
+    }
+
+    /** C's {@code astSscanf( s + from, "%lg", &v )}: null if the text is not blank and does not start with a number. */
+    private static Scan scanLgField(String s, int from) {
+        int i = from;
+        while (i < s.length() && CScan.isCSpace(s.charAt(i))) {
+            i++;
+        }
+        if (i == s.length()) {
+            return new Scan(true, 0.0);
+        }
+        CScan.Num num = CScan.strtod(s, i);
+        return num == null ? null : new Scan(false, num.value);
+    }
+
+    /** C's {@code astChrLen} of {@code s} from {@code from}: its length without trailing white space. */
+    private static int chrLen(String s, int from) {
+        int end = s.length();
+        while (end > from && CScan.isCSpace(s.charAt(end - 1))) {
+            end--;
+        }
+        return end - from;
+    }
+
+    /**
+     * Abbreviates a formatted value by skipping the leading fields it shares with another (C's
+     * {@code AxisAbbrev}), each value being split into at most three fields by {@link #axisFields}.
+     * If {@code str2} has no fields, because it does not match the Format, the whole of it is kept.
+     */
+    @Override
+    int axisAbbrev(String fmt, String str1, String str2) {
+        FieldSplit f2 = axisFields(fmt, str2, 3);
+        if (str1 == null) {
+            return f2.count() > 0 ? f2.start(f2.count() - 1) : 0;
+        }
+        FieldSplit f1 = axisFields(fmt, str1, 3);
+        int result = 0;
+        for (int i = 0; i < f1.count() && i < f2.count(); i++) {
+            if (f1.length(i) != f2.length(i) || !str1.regionMatches(f1.start(i), str2, f2.start(i), f1.length(i))) {
+                break;
+            }
+            result = i + 1 < f2.count() ? f2.start(i + 1) : str2.length();
+        }
+        return result;
+    }
+
+    /**
+     * Splits a value formatted with {@code fmt} into its degrees or hours, minutes and seconds
+     * fields (C's {@code AxisFields}), each ending at the separator the Format calls for. A Format
+     * starting with {@code %} splits as the Axis class does. Every field the Format names is
+     * returned whenever {@code maxfld} is not zero, even if there are more of them than {@code
+     * maxfld}, as C writes them all. A blank field leaves the value read from it unchanged, so a
+     * blank value is one field of zero, and {@code "12:"} read with {@code dm} is 12 degrees and 12
+     * minutes. A text with a separator missing, or anything after the last field, has no fields and
+     * the bad value.
+     */
+    @Override
+    FieldSplit axisFields(String fmt, String str, int maxfld) {
+        if (fmt.startsWith("%")) {
+            return super.axisFields(fmt, str, maxfld);
+        }
+        DHmsFields f = parseDHmsFormat(fmt, getAxisDigits());
+        if (maxfld == 0) {
+            return FieldSplit.none();
+        }
+        int len = str.length();
+        int start = 0;
+        while (start < len && str.charAt(start) == ' ') {
+            start++;
+        }
+        int p = start;
+        double sign = 1.0;
+        if (p < len && str.charAt(p) == '-') {
+            sign = -1.0;
+            p++;
+        } else if (p < len && str.charAt(p) == '+') {
+            p++;
+        }
+        boolean letters = f.sep == 'l';
+        String sepTerm = letters ? "" : String.valueOf(f.sep);
+        int[] starts = new int[3];
+        int[] lengths = new int[3];
+        int nfld = 0;
+        double value = 0.0;
+        // A blank field leaves the value read from it unchanged, so it starts at zero.
+        double dval = 0.0;
+        if (f.dh) {
+            String term = letters ? (f.asTime ? "h" : "d") : f.min || f.sec ? sepTerm : null;
+            int nc;
+            if (term != null) {
+                int t = str.indexOf(term, p);
+                if (t < 0) {
+                    return FieldSplit.none();
+                }
+                nc = t - start;
+                p = t + term.length();
+            } else {
+                // The first field is the only one, and runs from its sign to its last non-blank.
+                nc = chrLen(str, start);
+                p = start + nc;
+            }
+            Scan scan = scanLgField(str, start);
+            if (scan == null) {
+                return FieldSplit.none();
+            }
+            dval = scan.blank ? dval : scan.value;
+            value = Math.abs(dval);
+            starts[nfld] = start;
+            lengths[nfld] = nc;
+            nfld++;
+        }
+        for (int k = 0; k < 2; k++) {
+            boolean present = k == 0 ? f.min : f.sec;
+            if (!present) {
+                continue;
+            }
+            boolean sepEnds = k == 0 && f.sec;
+            String term = letters ? (k == 0 ? "m" : "s") : sepEnds ? sepTerm : null;
+            int fstart = p;
+            int nc;
+            if (term != null) {
+                int t = str.indexOf(term, p);
+                if (t < 0) {
+                    return FieldSplit.none();
+                }
+                nc = t - fstart;
+                p = t + term.length();
+            } else {
+                nc = chrLen(str, fstart);
+                p = fstart + nc;
+            }
+            Scan scan = scanLgField(str, fstart);
+            if (scan == null) {
+                return FieldSplit.none();
+            }
+            dval = scan.blank ? dval : scan.value;
+            value += dval / (k == 0 ? 60.0 : 3600.0);
+            starts[nfld] = fstart;
+            lengths[nfld] = nc;
+            nfld++;
+        }
+        if (chrLen(str, p) > 0) {
+            return FieldSplit.none();
+        }
+        return new FieldSplit(
+                Arrays.copyOf(starts, nfld),
+                Arrays.copyOf(lengths, nfld),
+                sign * value * (f.asTime ? HR2RAD : DEG2RAD));
     }
 
     /**
