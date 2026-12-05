@@ -1068,7 +1068,7 @@ public class SkyAxis extends Axis {
                 case 'G':
                 case 'g':
                     // Graphical separators are used only while escape sequences are kept.
-                    f.sep = Escapes.getEscapes() ? 'g' : 'l';
+                    f.sep = Escapes.keeping() ? 'g' : 'l';
                     break;
                 case 'T':
                 case 't':
