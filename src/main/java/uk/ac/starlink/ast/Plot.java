@@ -922,6 +922,11 @@ public class Plot extends FrameSet {
      */
     private static double[][] checkPositions(int n, int ncoord, double[][] in) {
         Objects.requireNonNull(in, "in");
+        if (n < 0) {
+            // C's astPointSet refuses the count when the positions are put in a PointSet.
+            throw Ast.err(
+                    AstException.AST__NPTIN, "astInitPointSet(PointSet): Number of points (" + n + ") is not valid.");
+        }
         if (in.length < ncoord) {
             throw new IllegalArgumentException("in must have at least " + ncoord + " elements");
         }
@@ -996,8 +1001,8 @@ public class Plot extends FrameSet {
             throw Ast.err(
                     AstException.AST__NOCNV,
                     "astRegionOutline(" + astClass() + "): Cannot find a mapping from the " + getNout()
-                            + "-dimensional Plot coordinate system (" + getTitle() + ") to the "
-                            + region.getNout() + "-dimensional Region coordinate system (" + region.getTitle()
+                            + "-dimensional Plot coordinate system (" + rawTitle() + ") to the "
+                            + region.getNout() + "-dimensional Region coordinate system (" + region.rawTitle()
                             + ").");
         }
         int icurr = getCurrent();

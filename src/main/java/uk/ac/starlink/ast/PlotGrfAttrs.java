@@ -87,9 +87,21 @@ final class PlotGrfAttrs {
         extendBoxp(p, x, y);
     }
 
+    /** Refuses an array a Grf returned when it is missing or shorter than the C call fills. */
+    static void checkLength(String call, float[] array, int length) {
+        if (array == null || array.length < length) {
+            throw new IllegalStateException(call + " returned "
+                    + (array == null ? "null" : "an array of " + array.length) + " instead of " + length + " values");
+        }
+    }
+
     /** C's {@code GCap}. */
     static boolean gCap(Plot p, int cap, int value) {
-        return p.grf().cap(cap, value) != 0;
+        try {
+            return p.grf().cap(cap, value) != 0;
+        } catch (Exception e) {
+            throw p.grfError("astGCap", p.draw.method, e);
+        }
     }
 
     /**
@@ -114,6 +126,7 @@ final class PlotGrfAttrs {
             float[] ab;
             try {
                 ab = p.grf().scales();
+                checkLength("scales", ab, 2);
             } catch (Exception e) {
                 d.alpha = 1.0f;
                 d.beta = 1.0f;
