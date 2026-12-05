@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -29,19 +31,42 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * <p>Divergences from the Rust:
  *
  * <ul>
- *   <li>The 14 Plot cases ({@code plot_}) and Rust's {@code plot_names_match_the_c_library} and
- *       {@code used_values_can_be_got_through_a_given_backend} are not translated: this library
- *       has no Plot.
+ *   <li>Of the 14 Plot cases ({@code plot_}), {@code plot_used} and {@code plot_gap0} are not
+ *       replayed yet: they get attributes that are not set, whose value a grid works out, and the
+ *       grid is not ported yet (phase 11, Task 6). Rust's {@code
+ *       used_values_can_be_got_through_a_given_backend} and {@code excluded_dumps_still_differ}
+ *       wait for the same reason.
  *   <li>Rust's {@code NO_RUST_VALUE_EXCLUDED} operations (Nobject, RefCount, and the Mapping flags
  *       of a Frame) are compared here, as this library has them as C does.
  * </ul>
  */
 class AttrStringsOracleTest {
 
+    /** The Plot cases that get a used value, whose grid is not ported yet. */
+    private static final List<String> NEEDS_GRID = Arrays.asList("plot_used", "plot_gap0");
+
+    /**
+     * The operations of the other Plot cases that get an attribute that is not set and whose value
+     * a grid works out (Grid, Border, Labelling, Edge, Gap, LogGap, Centre and MinTick), by case,
+     * not replayed until the grid is ported (phase 11, Task 6).
+     */
+    private static final Map<String, List<Integer>> GRID_OPS = gridOps();
+
+    private static Map<String, List<Integer>> gridOps() {
+        Map<String, List<Integer>> m = new LinkedHashMap<>();
+        m.put("plot_own", Arrays.asList(12, 18, 47, 53));
+        m.put("plot_axis", Arrays.asList(49));
+        m.put("plot_used_frame", Arrays.asList(0, 1, 2, 3, 4, 5, 6, 7, 10));
+        return m;
+    }
+
     private static List<JsonNode> cases(String... prefixes) {
         List<JsonNode> out = new ArrayList<>();
         for (JsonNode c : ProbeData.load("attr_strings").get("CASES")) {
             String name = c.get("name").asText();
+            if (NEEDS_GRID.contains(name)) {
+                continue;
+            }
             for (String p : prefixes) {
                 if (name.startsWith(p)) {
                     out.add(c);
@@ -124,6 +149,8 @@ class AttrStringsOracleTest {
     private static Map<String, String> dumpDrift() {
         Map<String, String> m = new LinkedHashMap<>();
         m.put("fs_aitoff", "the SkyRef re-expressed in ICRS and back to GALACTIC");
+        m.put("plot_frameset", "the SkyRef re-expressed in ICRS and back to GALACTIC");
+        m.put("plot_cgi_aitoff", "the SkyRef re-expressed in ICRS and back to GALACTIC");
         return m;
     }
 
@@ -192,6 +219,11 @@ class AttrStringsOracleTest {
             AstObject obj = object(c);
             int i = 0;
             for (JsonNode pair : c.get("ops")) {
+                if (GRID_OPS.getOrDefault(name, Collections.<Integer>emptyList())
+                        .contains(i)) {
+                    i++;
+                    continue;
+                }
                 String want = outcome(pair.get(1));
                 String got = apply(obj, pair.get(0));
                 if (!want.equals(got)) {
@@ -238,6 +270,11 @@ class AttrStringsOracleTest {
     @Test
     void frameSetNamesMatchTheCLibrary() {
         assertCasesMatchC("fs_");
+    }
+
+    @Test
+    void plotNamesMatchTheCLibrary() {
+        assertCasesMatchC("plot_");
     }
 
     @Test
@@ -365,6 +402,33 @@ class AttrStringsOracleTest {
             assertNotNull(fs, angstrom);
             double out = fs.tran1(1, new double[] {1.5}, true)[0];
             assertEquals(15000.0, out, 1.0e-8, angstrom);
+        }
+    }
+
+    /**
+     * The operations not replayed above get a value only a grid gives, and this library has no grid
+     * yet (phase 11, Task 6); each still fails, with the status for an internal error. This test
+     * fails when one starts to work, so that the list above is cleared as the grid arrives.
+     */
+    @Test
+    void gridDependentGetsStillWaitForTheGrid() {
+        for (JsonNode c : ProbeData.load("attr_strings").get("CASES")) {
+            String name = c.get("name").asText();
+            List<Integer> deferred = GRID_OPS.get(name);
+            if (deferred == null) {
+                continue;
+            }
+            AstObject obj = object(c);
+            int i = 0;
+            for (JsonNode pair : c.get("ops")) {
+                if (deferred.contains(i)) {
+                    String got = apply(obj, pair.get(0));
+                    assertTrue(got.startsWith("Err(AST__INTER"), name + " op " + i + " gave " + got);
+                } else {
+                    apply(obj, pair.get(0));
+                }
+                i++;
+            }
         }
     }
 

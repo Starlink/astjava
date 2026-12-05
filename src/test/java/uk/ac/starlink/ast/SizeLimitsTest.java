@@ -19,9 +19,8 @@ import org.junit.jupiter.api.Test;
  * limit the C library sets on the counts of its own hardened loaders, and the items of a large
  * Object are found without searching all of them for each one.
  *
- * <p>Rust's {@code a_table_of_too_many_rows_is_refused} and {@code
- * a_plot_of_too_many_tick_marks_is_refused} are not translated, as this library has no Table or
- * Plot; they are listed in {@code deferred/rust-tests.txt}. Each limit also has a test that a count
+ * <p>Rust's {@code a_table_of_too_many_rows_is_refused} is not translated, as this library has no
+ * Table; it is listed in {@code deferred/rust-tests.txt}. Each limit also has a test that a count
  * at the limit is read; C's own limits on a PointSet's values and a PermMap's constants are tested
  * here at the limit, and beyond it by {@link HardeningOracleTest} too.
  */
@@ -299,6 +298,19 @@ class SizeLimitsTest {
 
     private static String circleDump() {
         return ChannelText.toCString(new Circle(new Frame(2), new double[] {0.0, 0.0}, 1.0, null));
+    }
+
+    @Test
+    void aPlotOfTooManyTickMarksIsRefused() {
+        String dump =
+                ChannelText.toCString(new Plot(new Frame(2), new float[] {0f, 0f, 1f, 1f}, new double[] {0, 0, 1, 1}));
+        for (String[] item : new String[][] {{"nmjtk1", "major"}, {"nmntk1", "minor"}}) {
+            assertTooMany(
+                    withItem(dump, " End Plot", item[0] + " = " + TOO_MANY),
+                    "astLoadPlot",
+                    "Plot",
+                    "The Plot read has " + TOO_MANY + " " + item[1] + " tick mark values for axis 1");
+        }
     }
 
     @Test
