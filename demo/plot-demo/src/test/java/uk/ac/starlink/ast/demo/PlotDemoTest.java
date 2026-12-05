@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Color;
 import java.awt.font.FontRenderContext;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
@@ -93,7 +94,7 @@ class PlotDemoTest {
     @Test
     void everyCaseDrawsThroughEachBackend() throws DrawException {
         for (GridCase c : cases) {
-            DefaultGrf live = Plots.drawLive(c, c.attr(), 800, 600, FRC);
+            DefaultGrf live = Plots.drawLive(c, c.attr(), 800, 600, FRC, Color.BLACK);
             BufferedImage image = new BufferedImage(800, 600, BufferedImage.TYPE_INT_ARGB);
             live.paint(image.createGraphics());
 
@@ -127,7 +128,7 @@ class PlotDemoTest {
         AstException expected = assertThrows(AstException.class, () -> plot.set("Labelling=sideways"));
         DrawException got = assertThrows(DrawException.class, () -> Plots.applySettings(plot, "Labelling=sideways"));
         assertEquals(expected.getMessage(), got.getMessage());
-        assertThrows(DrawException.class, () -> Plots.drawLive(c, "nosuch=1", 800, 600, FRC));
+        assertThrows(DrawException.class, () -> Plots.drawLive(c, "nosuch=1", 800, 600, FRC, Color.BLACK));
         Plots.applySettings(plot, "Labelling=int,Colour(axes)=3");
     }
 
@@ -135,7 +136,7 @@ class PlotDemoTest {
     void aTinyPanelIsRefusedWithAMessage() {
         GridCase c = cases.get(0);
         for (int[] size : new int[][] {{0, 0}, {99, 500}, {500, 99}}) {
-            DrawException e = assertThrows(DrawException.class, () -> Plots.drawLive(c, "", size[0], size[1], FRC));
+            DrawException e = assertThrows(DrawException.class, () -> Plots.drawLive(c, "", size[0], size[1], FRC, Color.BLACK));
             assertEquals(Plots.TOO_SMALL, e.getMessage());
         }
     }

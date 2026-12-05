@@ -67,7 +67,7 @@ public final class LivePanel extends JPanel {
                 drawnWidth = getWidth();
                 drawnHeight = getHeight();
                 try {
-                    grf = Plots.drawLive(gridCase, attr, getWidth(), getHeight(), g2.getFontRenderContext());
+                    grf = Plots.drawLive(gridCase, attr, getWidth(), getHeight(), g2.getFontRenderContext(), getBackground());
                     error = "";
                 } catch (DrawException e) {
                     grf = null;
@@ -75,8 +75,6 @@ public final class LivePanel extends JPanel {
                 }
             }
             if (grf != null) {
-                // DefaultGrf blanks the box under each text with the background it paints onto.
-                g2.setBackground(getBackground());
                 grf.paint(g2);
             } else {
                 g2.setColor(Color.LIGHT_GRAY);

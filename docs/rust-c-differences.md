@@ -2537,10 +2537,15 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 - C: `grf_log.c` writes a polygon of the text's box in the background colour before each SVG text (`svg_erase`, "as PGPLOT does", `grf_log.c:92`), so lines drawn earlier stop short of labels.
 - Rust: `SvgGrf` does the same by default (`erase_under_text`).
-- Java: `DefaultGrf` fills the quadrilateral that `txExt` reports for each text, rotation included, with the background before it draws the text, so grid lines stop short of labels in a live panel as they do in the SVG.
-  The colour is the background of the component given to the `DefaultGrf(JComponent)` constructor, or else the background of the `Graphics2D` painted onto, since either is what shows behind the drawing when it is painted; a caller painting onto a `Graphics2D` should set its background to the surface's.
+- Java: `DefaultGrf` fills the box the glyphs of each text cover (their visual bounds, placed and turned as the text is), with a margin of a tenth of the font's height, with the background before it draws the text, so grid lines stop short of labels in a live panel as they do in the SVG.
+  The box is not the logical box `txExt` reports, which reaches the font's full descent below the baseline (3 pixels for the 14-point default font): `Plot` leaves a numerical label 1% of the plotting area's smaller side from the curve it labels, less than that descent on a panel a few hundred pixels across, so filling the logical box erased the curve beside the labels `-30` and `-60` of the `hpx` case.
+  The margin, the side padding of C's box, keeps a line that ends at a text, such as the meridian at the `hpx` case's label `180`, from touching it; with the line's own half width it stays clear of the curve beside a label when the plotting area's smaller side is more than about 200 pixels at the 14-point default font.
+  C's own box shaves the curve beside such labels too (`docs/c-library-bugs.md`, "The logging module's SVG blanks the curve beside a numerical label").
+  The colour is the background of the component given to the `DefaultGrf(JComponent)` constructor, else the colour a caller gives `setBackground(Color)` (with `getBackground()`, both additions to jniast), else nothing is blanked, which is how jniast draws; the fill is opaque whatever the alpha of the colour.
+  `Graphics2D.getBackground()` is never read, since a fresh `Graphics2D` is black whatever it paints onto and a set one cannot be told from that: an application painting a `Plot` on a light panel without calling `setBackground` would otherwise get black boxes behind every label.
+  A caller wanting PGPLOT's blanking gives the colour of the surface (the `Plot`'s own `DefaultGrf` is reached through `getGrf`).
   jniast drew text over whatever was there, so this departs from jniast and matches PGPLOT and C's logging module.
-  `DefaultGrfTest.textBlanksItsBoxWithTheBackground` and `aComponentSuppliesTheBackground` check it.
+  `DefaultGrfTest` checks the box against `txExt` pixel by pixel, a component's background, the opaque fill, and that with neither a component nor a colour nothing is blanked.
 
 ### The switch for escape sequences in text is one for the whole program
 

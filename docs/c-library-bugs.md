@@ -473,7 +473,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
   The Rust port's `SvgOptions.equal_aspect` does this, and so does the Java `SvgGrf` by default.
 - Java: `SvgGrf` draws with equal aspect by default and as C does when constructed with `equalAspect` false, which every test that compares with C's SVG uses (`docs/rust-c-differences.md`, "`SvgGrf` draws on a centred square by default").
 - Rust: `SvgOptions.equal_aspect`, off by default.
-- Reproducer: `grf_svg_aspect` (a circle of radius 0.4 drawn as a polyline through `grf_log` on a 720 by 540 page): it prints `circle drawn 576 pixels wide and 432 high`, where a circle has them equal.
+- Reproducer: `grf_svg_aspect` (a circle of radius 0.4 drawn as a polyline through `grf_log` on a 720 by 540 page): it prints `circle drawn 576 pixels wide and 432 high`, where a circle has them equal (the output of both the sanitiser and the `-O3` builds of `51123135`).
 
 ### The logging module's SVG blanks the curve beside a numerical label
 

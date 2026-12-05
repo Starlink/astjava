@@ -116,8 +116,9 @@ History: Task 2 patched a copy of `grf_log.c` (and `grf_plplot.c`) to PGPLOT's t
 
 Two decisions of the user, made on seeing the live and SVG panels:
 
-- `DefaultGrf` blanks the box under each text (the box `txExt` reports, rotation included) with the background before drawing the text, as PGPLOT does and as C's logging module and `SvgGrf` do, so grid lines no longer run through labels.
-  The background is the component's if the `DefaultGrf` was built from one, else the `Graphics2D`'s.
+- `DefaultGrf` blanks the box each text's glyphs cover (their visual bounds, rotation included, with a margin of a tenth of the font's height) with the background before drawing the text, as PGPLOT does and as C's logging module and `SvgGrf` do, so grid lines no longer run through labels.
+  The background is the component's if the `DefaultGrf` was built from one, else the colour given to the new `setBackground(Color)`; with neither nothing is blanked, as jniast draws, because a `Graphics2D`'s own background is black by default and cannot be told from a set one, so reading it would give black boxes on any light panel.
+  The box is the glyphs' rather than the logical box `txExt` reports, whose full descent below the baseline is more than the gap `Plot` leaves between a numerical label and its curve on a small panel, and so erased the curve beside the `hpx` case's `-30` and `-60`.
   It departs from jniast, which drew text over whatever was there (`docs/rust-c-differences.md`, "`DefaultGrf` blanks the box under each text").
 - `SvgGrf` draws with the Rust port's equal-aspect mode by default: graphics coordinates 0 to 1 span the largest centred square inside a margin of four character heights, text is Helvetica-measured, turned to a tenth of a degree and 1/40 of the shorter side high.
   The constructor `SvgGrf(Writer, int, int, boolean, boolean)` takes an `equalAspect` flag and replaces the 4-argument one; every test that compares with C's SVG passes false, so those stay byte-identical.

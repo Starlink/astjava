@@ -1,5 +1,6 @@
 package uk.ac.starlink.ast.demo;
 
+import java.awt.Color;
 import java.awt.font.FontRenderContext;
 import java.awt.geom.Rectangle2D;
 import java.io.StringWriter;
@@ -156,13 +157,15 @@ public final class Plots {
      * @param width the area's width in pixels
      * @param height the area's height in pixels
      * @param frc the font render context of the component that will paint it
+     * @param background the colour behind the drawing, which the box under each text is blanked with
      * @return the backend, holding the drawing, which {@link DefaultGrf#paint} draws
      * @throws DrawException if the area is too small or the case cannot be built or drawn
      */
-    public static DefaultGrf drawLive(GridCase c, String attr, int width, int height, FontRenderContext frc)
+    public static DefaultGrf drawLive(GridCase c, String attr, int width, int height, FontRenderContext frc, Color background)
             throws DrawException {
         Plot plot = livePlot(c, attr, width, height);
         DefaultGrf grf = new DefaultGrf(frc);
+        grf.setBackground(background);
         drawGrid(plot, grf);
         return grf;
     }

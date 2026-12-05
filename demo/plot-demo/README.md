@@ -4,7 +4,7 @@ A Swing application for checking by eye that the Java library's `Plot` draws as 
 Choose a grid test case from the list of `ast_tester/fixtures/plot/cases.txt`; three panels show it side by side:
 
 - Java's live drawing through `DefaultGrf`, built with jniast's pixel constructor for the panel's size and rebuilt when the window is resized;
-  `DefaultGrf` blanks the box under each text with the panel's background, as PGPLOT does, so grid lines stop short of labels;
+  `DefaultGrf` blanks the box each text's glyphs cover with the colour the panel gives it through `setBackground` (the panel's own), as PGPLOT does, so grid lines stop short of labels; `DefaultGrf` blanks nothing unless it is given a colour or a component, as jniast draws;
 - the SVG that `SvgGrf` writes for the same case in `testgrid.c`'s layout (graphics box 0.1 to 0.9), drawn by JSVG; `SvgGrf` draws with equal aspect by default, on the largest centred square of the 720 by 540 page inside a margin of four character heights as PGPLOT does, so circles stay round;
 - C's reference SVG for the case, drawn by the same library; C's `grf_log.c` maps the page's width and height separately, so it draws circles as ellipses and its labels at a different size.
 

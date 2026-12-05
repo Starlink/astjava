@@ -23,19 +23,19 @@ import uk.ac.starlink.ast.Grf;
  * 14 pixels high at a text size of 1, in a sans-serif font, turned to the nearest whole degree as C
  * turns it, and measured as 0.6 of its height per character.
  *
- * <p>Graphics coordinates 0 to 1 span the image on each axis, with y upwards, unless equal aspect
- * says otherwise. Lines and markers are
- * drawn in the colour their colour attribute gives, rounded half away from zero: 1 to 15 index
- * PGPLOT's default table (1 white, 2 red, 3 green, 4 blue, 5 cyan, 6 magenta, 7 yellow, 8 orange, 9
- * yellow-green, 10 green-cyan, 11 blue-cyan, 12 blue-magenta, 13 red-magenta, 14 dark grey and 15
- * light grey), 0 is the black of the background, and any other value is {@code 0xAARRGGBB}, a zero
- * top byte meaning the opaque {@code 0xRRGGBB}; an alpha byte below 255 is written as SVG's {@code
- * stroke-opacity} or {@code fill-opacity}. The patched C module of the tests draws any other value
- * as colour 1. Markers are small filled circles of every type, and text is in a sans-serif
- * font. Text is turned the way its up vector points. By default the box of each text
- * is first filled with the background, so lines drawn earlier stop short of labels, as the C
- * library's PGPLOT and PLplot modules draw them; while it is, text with a zero-length up vector is
- * an error, since its box cannot be found. Line styles and fonts are not drawn.
+ * <p>Lines and markers are drawn in the colour their colour attribute gives, rounded half away from
+ * zero: 1 to 15 index PGPLOT's default table (1 white, 2 red, 3 green, 4 blue, 5 cyan, 6 magenta, 7
+ * yellow, 8 orange, 9 yellow-green, 10 green-cyan, 11 blue-cyan, 12 blue-magenta, 13 red-magenta, 14
+ * dark grey and 15 light grey), 0 is the black of the background, and any other value is {@code
+ * 0xAARRGGBB}, a zero top byte meaning the opaque {@code 0xRRGGBB}; an alpha byte below 255 is
+ * written as SVG's {@code stroke-opacity} or {@code fill-opacity}. The patched C module of the tests
+ * draws any other value as colour 1. Markers are small filled circles of every type. Text is turned
+ * the way its up vector points.
+ *
+ * <p>By default the box of each text is first filled with the background, so lines drawn earlier
+ * stop short of labels, as the C library's PGPLOT and PLplot modules draw them; while it is, text
+ * with a zero-length up vector is an error, since its box cannot be found. Line styles and fonts are
+ * not drawn.
  *
  * <p>Queries are answered from a page 200 mm square, so a {@code Plot} lays out its drawing as for
  * that page whatever the image size. Text is measured in characters, an accented letter as wide as
@@ -93,8 +93,7 @@ public final class SvgGrf implements Grf, Closeable {
 
     /**
      * Constructs a backend that writes an SVG image 720 pixels wide and 540 high to {@code out},
-     * blanking the box under each text
-     * and drawing with equal aspect.
+     * blanking the box under each text and drawing with equal aspect.
      *
      * @param out where the SVG goes
      */

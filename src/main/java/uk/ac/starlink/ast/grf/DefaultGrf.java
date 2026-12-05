@@ -28,7 +28,6 @@ import java.awt.Shape;
 import java.awt.Stroke;
 import java.awt.font.FontRenderContext;
 import java.awt.geom.AffineTransform;
-import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -124,6 +123,9 @@ public class DefaultGrf implements Grf {
      * null when there is none.
      */
     private final JComponent component;
+
+    /** The colour set by {@link #setBackground}, or null for none. */
+    private Color background;
 
     //  ================
     //  Public constants
@@ -257,6 +259,28 @@ public class DefaultGrf implements Grf {
 
         masterMap.put(key, currentContext);
         masterContext.add(currentContext);
+    }
+
+    /**
+     * Sets the colour that the box each text's glyphs cover is blanked with when the text is painted, so that
+     * lines drawn earlier stop short of it, as PGPLOT draws text. It is the colour behind the
+     * drawing, used opaque. It has no effect on a DefaultGrf built from a component, which blanks
+     * with the component's background.
+     *
+     * @param background the colour, or null to draw text over whatever is there, as jniast does and
+     *     as is the case until this is called
+     */
+    public void setBackground(Color background) {
+        this.background = background;
+    }
+
+    /**
+     * Returns the colour set by {@link #setBackground}.
+     *
+     * @return the colour, or null if none is set
+     */
+    public Color getBackground() {
+        return background;
     }
 
     /**
@@ -998,32 +1022,9 @@ public class DefaultGrf implements Grf {
         double angle = cont.getAngle();
         double size = gstate.getSize();
 
-        //  Blank the box of the text, the box txExt reports for it, with the colour behind the
-        //  drawing, so lines drawn earlier stop short of the text as PGPLOT's text does and as
-        //  C's logging module draws it. The colour is the background of the component this was
-        //  constructed from, or else the background of the Graphics2D painted onto, either being
-        //  what shows behind the drawing when it is painted.
-        Color background = component != null ? component.getBackground() : null;
-        if (background == null) {
-            background = g2.getBackground();
-        }
-        if (background != null) {
-            double[] box = cont.getBBox();
-            Path2D.Double blank = new Path2D.Double();
-            blank.moveTo(box[0], box[1]);
-            for (int i = 2; i < 8; i += 2) {
-                blank.lineTo(box[i], box[i + 1]);
-            }
-            blank.closePath();
-            g2.setColor(background);
-            g2.fill(blank);
-        }
-
-        //  Set the text colour.
-        g2.setColor(new Color((int) gstate.getColour()));
-
         //  Establish text font
-        g2.setFont(grfFontManager.getFont((int) gstate.getFont()));
+        Font font = grfFontManager.getFont((int) gstate.getFont());
+        g2.setFont(font);
 
         //  Record current transformation.
         AffineTransform oldtrans = g2.getTransform();
@@ -1040,6 +1041,35 @@ public class DefaultGrf implements Grf {
         if (angle != 0.0) {
             g2.transform(AffineTransform.getRotateInstance(angle));
         }
+
+        //  Blank the box the glyphs cover, with a margin of a tenth of the font's height, with the
+        //  background, so lines drawn earlier stop short of the text as PGPLOT's text does and as
+        //  C's logging module draws it. The margin is the side padding of C's logging-module box,
+        //  and keeps a line that ends at the text from touching it. The box is the glyphs' visual
+        //  bounds rather than the font's logical box that txExt reports: the logical box reaches
+        //  the full descent below the baseline, further than the gap Plot leaves between a
+        //  numerical label and the curve it labels on a small plot, so it would erase that curve.
+        //  The colour is the background of the component this was constructed from,
+        //  else the one given to setBackground, else there is no blanking, as jniast draws. The
+        //  Graphics2D's own background is never read: a fresh one is black whatever it is painted
+        //  onto, and a set one cannot be told from that. The fill is opaque.
+        Color blank = component != null ? component.getBackground() : background;
+        if (blank != null) {
+            Rectangle2D ink =
+                    font.createGlyphVector(g2.getFontRenderContext(), text).getVisualBounds();
+            if (!ink.isEmpty()) {
+                double margin = 0.1 * font.getSize2D();
+                g2.setColor(new Color(blank.getRGB() | 0xff000000, true));
+                g2.fill(new Rectangle2D.Double(
+                        ink.getX() - margin,
+                        ink.getY() - margin,
+                        ink.getWidth() + 2.0 * margin,
+                        ink.getHeight() + 2.0 * margin));
+            }
+        }
+
+        //  Set the text colour.
+        g2.setColor(new Color((int) gstate.getColour()));
 
         //  Draw the text.
         g2.drawString(text, 0.0f, 0.0f);
