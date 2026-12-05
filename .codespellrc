@@ -1,8 +1,8 @@
 [codespell]
 builtin = clear,rare
 skip = ./reference,./target,./.git,*.json
-# AST abbreviations (nin = number of inputs), the FITS-WCS projection code COO
+# AST abbreviations (nin = number of inputs, nax = number of axes), the FITS-WCS projection code COO
 # (conical orthomorphic), and tool and annotation names (Error Prone, JUnit
 # @AfterAll), jniast's DefaultGrf.reAdd method, and Currnt, the name of FrameSet's
 # Current item in a Native dump (probe outputs hold dumps).
-ignore-words-list = nin,coo,errorprone,afterall,readd,currnt
+ignore-words-list = nin,nax,coo,errorprone,afterall,readd,currnt
