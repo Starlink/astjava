@@ -48,6 +48,9 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A Region with a coordinate at infinity reaches `AST__INTER`](#a-region-with-a-coordinate-at-infinity-reaches-ast__inter)
 - [CmpFrame `Centre` lends the Format of the wrong axis](#cmpframe-centre-lends-the-format-of-the-wrong-axis)
 - [The PLplot and logging graphics modules draw a Colour index in colours other than PGPLOT's](#the-plplot-and-logging-graphics-modules-draw-a-colour-index-in-colours-other-than-pgplots)
+- [CmpRegion `RegTrace` tests its first component twice](#cmpregion-regtrace-tests-its-first-component-twice)
+- [CmpRegion `RegSplit` maps an unsplit CmpRegion into its own Frame again](#cmpregion-regsplit-maps-an-unsplit-cmpregion-into-its-own-frame-again)
+- [CmpRegion `RegSplit` ignores the CmpRegion's own Negated](#cmpregion-regsplit-ignores-the-cmpregions-own-negated)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -474,6 +477,37 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as C with no bound of its own, and the same quadratic work (the search of `Fpoly` through the many tick polylines that start at the same x): 0.7 s at `MinTick=1000` and 66 s at `MinTick=10000`, about three times C's time, with a 61 MB heap (248 MB resident, which is mostly the JVM) against C's 15 MB; `MinTick=1000000` is out of reach in time and memory (`PlotCurves.fpoly`; `OpenFindingsTest.aHugeMinTickGridIsStillSlow`, run with `-Dast.fuzz.open=true`).
 - Rust: the same, no limit (`attrs.rs` clamps MinTick to at least 1; `axes.rs` `draw_ticks` has none); not in its quirks file.
 - Reproducer: `grid_huge_mintick` (`grid_huge_mintick HEADER [MINTICK]` with `reference/starlink-ast/ast_tester/fixtures/wcsconv/inputs/car3.head`), against the build with the default flags and the reproducer built without the sanitisers: `astGrid with MinTick=1000 took 0.226 s, peak memory 8 MB, status 0`, `MinTick=10000` 20.872 s, 15 MB.
+
+### CmpRegion `RegTrace` tests its first component twice
+
+- C location: `cmpregion.c` `RegTrace` (2815 at `51123135`, the newest upstream commit checked) decides whether the CmpRegion can be traced with `!astRegTrace( this->region1, 0, NULL, NULL ) || !astRegTrace( this->region1, 0, NULL, NULL )`, testing the first component twice where it means both.
+- What happens: a CmpRegion whose second component cannot be traced (a PointList, a Prism, an Stc) claims it can; `SetBreakInfo` leaves that component's length at `AST__BAD`, so every distance falls on the second component, and the positions are read from arrays its `RegTrace` never fills.
+- Consequence: a Plot whose current Frame is such a CmpRegion draws its border from undefined values instead of taking the generic path for a Region it cannot trace.
+  The fix is to test `this->region2` in the second call.
+- Java: as C in the claim, and bad positions where C reads the unfilled arrays (`CmpRegion.regTrace`, `RegionTraceTest.anUntraceableSecondComponentGivesBadPositions`); `docs/rust-c-differences.md`, "CmpRegion `RegTrace` and `RegSplit`".
+- Rust: the same (its quirks file, "CmpRegion `RegTrace` tests its first component twice").
+- Reproducer: `cmpregion_regtrace`, first line: `second: RegTrace of a CmpRegion with a PointList component says 1 (0 is right)` on the default and sanitiser builds.
+
+### CmpRegion `RegSplit` maps an unsplit CmpRegion into its own Frame again
+
+- C location: `cmpregion.c` `RegSplit` (2683) maps every Region it returns through the CmpRegion's base to current Mapping into its current Frame.
+- What happens: that is right for the parts it splits off, which are the components, defined in the base Frame, but a CmpRegion it cannot split (an AND, or an OR with a negated or unbounded component) is returned as a clone of itself, already in the current Frame, and is mapped again.
+  While the base to current Mapping is a UnitMap this changes nothing; once a Frame attribute has been changed through the CmpRegion, such as its System, the returned Region covers a different area.
+- Consequence: a Plot whose current Frame is the CmpRegion draws its border in the wrong place.
+  The fix is to map only the parts, or to map the clone through the base Frame.
+- Java: as C (`CmpRegion.regSplit`, the `and_sky_gal` case of `RegionTraceTest.regSplitMatchesTheCLibrary`).
+- Rust: the same (its quirks file, "CmpRegion `RegSplit` maps an unsplit CmpRegion into its own Frame again").
+- Reproducer: `cmpregion_regtrace`, second line: an ICRS AND of a Circle and a Box with System set to Galactic has bounds `2.855657 -0.352367 2.959490 -0.250634`, and the one part `RegSplit` returns `4.645345 0.642392 4.782808 0.714557`.
+
+### CmpRegion `RegSplit` ignores the CmpRegion's own Negated
+
+- C location: `cmpregion.c` `RegSplit` (2571) says it splits only CmpRegions that are not negated, but tests the Negated attribute of the two components and not that of the CmpRegion itself.
+- What happens: a negated OR of two disjoint Circles, the area outside both, comes back as the two Circles, which cover the area inside them.
+- Consequence: none for a Plot, which traces only the boundaries of the parts, and a Region and its negation share their boundary; the split itself never reaches a negated CmpRegion through its own recursion, since a negated component stops the split.
+  The fix is to test the CmpRegion's Negated too, or to negate each part.
+- Java: as C (`CmpRegion.regSplit`, the `or_disjoint_neg` case of `RegionTraceTest.regSplitMatchesTheCLibrary`).
+- Rust: the same (its quirks file, "CmpRegion `RegSplit` ignores the CmpRegion's own Negated").
+- Reproducer: `cmpregion_regtrace`, last lines: the point (50, 50) is inside the negated CmpRegion and inside neither of the two Regions `RegSplit` returns.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

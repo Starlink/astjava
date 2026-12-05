@@ -14,6 +14,7 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
@@ -168,6 +169,68 @@ class PlotDrawTest {
         PermMap pm = new PermMap(2, new int[] {1, 2}, 3, new int[] {1, 2, -1}, new double[] {0.0});
         plot.addFrame(FrameSet.AST__CURRENT, pm, cube);
         return plot;
+    }
+
+    /** The names of the Plots whose current Frame is a Moc, which is not ported. */
+    private static final List<String> MOC_PLOTS = Collections.singletonList("region_moc");
+
+    /** The Plot of a {@code region_*} case, built as {@code plot_border_probe} builds it. */
+    static Plot regionPlot(String name) {
+        double[] pbox = {0.0, 0.0, 10.0, 10.0};
+        Region reg;
+        switch (name) {
+            case "region_circle":
+                reg = new Circle(new Frame(2), 1, new double[] {5.0, 5.0}, new double[] {3.0}, null);
+                break;
+            case "region_sky_circle":
+                reg = new Circle(icrs(), 1, new double[] {1.0, 0.5}, new double[] {0.05}, null);
+                pbox = new double[] {0.9, 0.4, 1.1, 0.6};
+                break;
+            case "region_box":
+                reg = new Box(new Frame(2), 1, new double[] {2.0, 3.0}, new double[] {7.0, 6.0}, null);
+                break;
+            case "region_or_disjoint":
+                reg = new CmpRegion(
+                        new Circle(new Frame(2), 1, new double[] {3.0, 3.0}, new double[] {1.5}, null),
+                        new Circle(new Frame(2), 1, new double[] {7.0, 7.0}, new double[] {1.5}, null),
+                        CmpRegion.AST__OR);
+                break;
+            case "region_neg_circle":
+                reg = new Circle(new Frame(2), 1, new double[] {5.0, 5.0}, new double[] {3.0}, null);
+                reg.negate();
+                break;
+            case "region_prism":
+                reg = new Prism(
+                        new Interval(new Frame(1), new double[] {2.0}, new double[] {8.0}, null),
+                        new Interval(new Frame(1), new double[] {3.0}, new double[] {7.0}, null));
+                break;
+            case "region_ellipse":
+                reg = new Ellipse(
+                        new Frame(2), 1, new double[] {5.0, 5.0}, new double[] {3.0, 1.5}, new double[] {0.5}, null);
+                break;
+            case "region_polygon":
+                reg = new Polygon(
+                        new Frame(2),
+                        7,
+                        new double[] {2.0, 5.0, 8.0, 9.5, 8.0, 5.0, 2.6},
+                        new double[] {2.0, 0.5, 2.0, 5.0, 8.0, 7.4, 5.0},
+                        null);
+                break;
+            case "region_gal_circle":
+                reg = new Circle(icrs(), 1, new double[] {1.0, 0.5}, new double[] {0.05}, null);
+                reg.set("System=Galactic");
+                pbox = new double[] {2.78, -0.42, 2.94, -0.27};
+                break;
+            default:
+                throw new IllegalArgumentException("no region Plot " + name);
+        }
+        return new Plot(reg, UNIT_BOX, pbox);
+    }
+
+    private static SkyFrame icrs() {
+        SkyFrame sky = new SkyFrame();
+        sky.setSystem("ICRS");
+        return sky;
     }
 
     /** The Plot of a border case. */
@@ -364,10 +427,10 @@ class PlotDrawTest {
         int checked = 0;
         for (JsonNode c : BORDER.get("CASES")) {
             String name = c.get("name").textValue();
-            if (name.startsWith("region_")) {
+            if (MOC_PLOTS.contains(name)) {
                 continue;
             }
-            Plot plot = borderPlot(name);
+            Plot plot = name.startsWith("region_") ? regionPlot(name) : borderPlot(name);
             boolean[] inval = new boolean[1];
             String[] drawn = logAndSvg(plot, p -> inval[0] = p.drawBorder());
             if (inval[0] != c.get("inval").booleanValue()) {
@@ -376,23 +439,8 @@ class PlotDrawTest {
             compare(name, drawn, c.get("log").textValue(), c.get("svg"), failures);
             checked++;
         }
-        assertEquals(28, checked);
+        assertEquals(37, checked);
         assertNoFailures(failures);
-    }
-
-    /**
-     * A Plot whose current Frame is a Region draws its border along the Region's own boundary,
-     * which is ported with the Region classes' boundary tracing (phase 11 Task 7); until then the
-     * attempt is refused with a message naming that task.
-     */
-    @Test
-    void aRegionBorderWaitsForRegionTracing() {
-        Circle circle = new Circle(new Frame(2), 1, new double[] {5.0, 5.0}, new double[] {3.0}, null);
-        Plot plot = new Plot(circle, UNIT_BOX, SQUARE);
-        plot.setGrf(new LogGrf(new StringWriter()));
-        AstException e = assertThrows(AstException.class, plot::border);
-        assertEquals(AstException.AST__INTER, e.getStatus());
-        assertTrue(e.getMessage().contains("Task 7"), e.getMessage());
     }
 
     /** A current Frame of three axes is drawn through its first two, as a border and as a grid. */
@@ -438,20 +486,23 @@ class PlotDrawTest {
     }
 
     /**
-     * The grid of a Plot whose current Frame is a Region draws its border along the Region's own
-     * boundary, which is ported with the Region classes' boundary tracing (phase 11 Task 7); until
-     * then a grid that draws a border is refused with a message naming that task, and the C
-     * library's {@code REGION_GRIDS} are not compared.
+     * The grid of a Plot whose current Frame is a Region, whose border C traces with the Region's
+     * own boundary tracing where the class has it. The Moc Plot is left out (Moc is not ported).
      */
     @Test
-    void aRegionGridWaitsForRegionTracing() {
-        Circle circle = new Circle(new Frame(2), 1, new double[] {5.0, 5.0}, new double[] {3.0}, null);
-        Plot plot = new Plot(circle, UNIT_BOX, SQUARE);
-        plot.setGrf(new LogGrf(new StringWriter()));
-        plot.setBorder(true);
-        AstException e = assertThrows(AstException.class, plot::grid);
-        assertEquals(AstException.AST__INTER, e.getStatus());
-        assertTrue(e.getMessage().contains("Task 7"), e.getMessage());
+    void regionGridsMatchTheCLibrary() {
+        List<String> failures = new ArrayList<>();
+        int checked = 0;
+        for (JsonNode c : BORDER.get("REGION_GRIDS")) {
+            String name = c.get(0).textValue();
+            if (MOC_PLOTS.contains(name)) {
+                continue;
+            }
+            compare(name, logAndSvg(regionPlot(name), Plot::grid), c.get(1).textValue(), c.get(2), failures);
+            checked++;
+        }
+        assertEquals(9, checked);
+        assertNoFailures(failures);
     }
 
     /** The border of a Plot whose current Frame has one axis gives C's message. */
