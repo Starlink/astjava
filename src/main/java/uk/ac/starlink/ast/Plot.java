@@ -86,6 +86,9 @@ public class Plot extends FrameSet {
     /** The values the last grid recorded for the attributes left unset. */
     PlotUsed used = new PlotUsed();
 
+    /** What the Plot remembers while it draws. */
+    PlotDrawState draw = new PlotDrawState();
+
     /**
      * A clipping region: points whose position in a chosen Frame of the Plot falls outside bounds
      * on each of its axes are bad.
@@ -220,7 +223,7 @@ public class Plot extends FrameSet {
      * axes, joined to it by a PermMap that gives the other axes the value 0, as the new base (or
      * current) Frame.
      */
-    private static FrameSet fset2D(FrameSet fs, boolean base) {
+    static FrameSet fset2D(FrameSet fs, boolean base) {
         Frame frm = fs.getFrame(base ? AST__BASE : AST__CURRENT);
         int nax = frm.getNaxes();
         if (nax <= 2) {
@@ -454,6 +457,7 @@ public class Plot extends FrameSet {
         minorTicks = copyRows(minorTicks);
         attrs = attrs.copy();
         used = used.copy();
+        draw = draw.copy();
     }
 
     private static double[][] copyRows(double[][] rows) {
@@ -718,13 +722,94 @@ public class Plot extends FrameSet {
                         + " of phase 11.");
     }
 
+    /** The Grf the Plot draws through. */
+    final Grf grf() {
+        return grfobj;
+    }
+
+    /** Whether the Plot draws in invisible ink. */
+    final boolean invisible() {
+        return scalar(Scalar.INVISIBLE) != 0;
+    }
+
+    /** Whether escape sequences in text are interpreted. */
+    final boolean escape() {
+        return scalar(Scalar.ESCAPE) != 0;
+    }
+
+    /** The Clip attribute: bit 0 clips curves and bit 1 clips markers. */
+    final int clip() {
+        return (int) scalar(Scalar.CLIP);
+    }
+
+    /** Whether an axis of the graphics Frame is mapped logarithmically; the axis is numbered from 1. */
+    final boolean logPlot(int axis) {
+        return axisValue(AxisAttr.LOGPLOT, axis) != 0;
+    }
+
+    /** Whether the ticks of an axis are spaced logarithmically; the axis is numbered from 1. */
+    final boolean logTicks(int axis) {
+        return axisValue(AxisAttr.LOGTICKS, axis) != 0;
+    }
+
+    /**
+     * C's {@code Fset2D( this, AST__CURRENT )}: a copy of the Plot whose current Frame has two
+     * axes, made from the first two of the current Frame's axes if it has more; null if it has two
+     * or fewer, when C uses the Plot itself.
+     */
+    final Plot fset2DCurrent() {
+        if (getFrame(AST__CURRENT).getNaxes() <= 2) {
+            return null;
+        }
+        Plot copy = (Plot) copy();
+        fset2D(copy, false);
+        return copy;
+    }
+
+    /**
+     * Gives the drawing state to a reduced copy of this Plot made by {@link #fset2DCurrent}, so
+     * that what it draws is recorded as if this Plot drew it. The pushed text attributes, the
+     * position of the last {@code %h} escape and the tick marks stay with this Plot.
+     */
+    final void lendDrawState(Plot copy) {
+        PlotDrawState d = draw;
+        draw = new PlotDrawState();
+        draw.gat = d.gat;
+        draw.hmarkX = d.hmarkX;
+        draw.hmarkY = d.hmarkY;
+        d.gat = new java.util.ArrayList<>();
+        copy.draw = d;
+    }
+
+    /** Takes back the drawing state lent to {@code copy}. */
+    final void returnDrawState(Plot copy) {
+        PlotDrawState d = copy.draw;
+        d.gat = draw.gat;
+        d.hmarkX = draw.hmarkX;
+        d.hmarkY = draw.hmarkY;
+        draw = d;
+    }
+
     /**
      * Draws a border round the regions of the plotting area that hold valid physical coordinates.
      *
      * @throws AstException if the border cannot be drawn
      */
     public void border() {
-        throw notYet("astBorder", "Task 5 (curves, borders and text)");
+        drawBorder();
+    }
+
+    /**
+     * C's {@code astBorder}: draws the border and says whether any invalid coordinates were found.
+     */
+    boolean drawBorder() {
+        String saved = draw.method;
+        draw.begin("astBorder");
+        try {
+            return PlotBorder.border(this);
+        } finally {
+            draw.method = saved;
+        }
     }
 
     /**
@@ -734,7 +819,7 @@ public class Plot extends FrameSet {
      * @throws AstException if the box cannot be found
      */
     public Rectangle2D boundingBox() {
-        throw notYet("astBoundingBox", "Task 5 (curves, borders and text)");
+        throw notYet("astBoundingBox", "Task 8 (the other drawing methods)");
     }
 
     /**
@@ -745,7 +830,7 @@ public class Plot extends FrameSet {
      * @throws AstException if the curve cannot be drawn
      */
     public void curve(double[] start, double[] finish) {
-        throw notYet("astCurve", "Task 5 (curves, borders and text)");
+        throw notYet("astCurve", "Task 8 (the other drawing methods)");
     }
 
     /**
@@ -755,7 +840,7 @@ public class Plot extends FrameSet {
      * @throws AstException if the curve cannot be drawn
      */
     public void genCurve(Mapping map) {
-        throw notYet("astGenCurve", "Task 5 (curves, borders and text)");
+        throw notYet("astGenCurve", "Task 8 (the other drawing methods)");
     }
 
     /**
@@ -776,7 +861,13 @@ public class Plot extends FrameSet {
      * @throws AstException if the line cannot be drawn
      */
     public void gridLine(int axis, double[] start, double length) {
-        throw notYet("astGridLine", "Task 5 (curves, borders and text)");
+        String saved = draw.method;
+        draw.begin("astGridLine");
+        try {
+            PlotCurves.gridLine(this, axis, start, length);
+        } finally {
+            draw.method = saved;
+        }
     }
 
     /**
@@ -789,7 +880,7 @@ public class Plot extends FrameSet {
      * @throws AstException if the markers cannot be drawn
      */
     public void mark(int nmark, int ncoord, double[][] in, int type) {
-        throw notYet("astMark", "Task 5 (curves, borders and text)");
+        throw notYet("astMark", "Task 8 (the other drawing methods)");
     }
 
     /**
@@ -801,7 +892,7 @@ public class Plot extends FrameSet {
      * @throws AstException if the curves cannot be drawn
      */
     public void polyCurve(int npoint, int ncoord, double[][] in) {
-        throw notYet("astPolyCurve", "Task 5 (curves, borders and text)");
+        throw notYet("astPolyCurve", "Task 8 (the other drawing methods)");
     }
 
     /**
@@ -815,7 +906,18 @@ public class Plot extends FrameSet {
      * @throws AstException if the text cannot be drawn
      */
     public void text(String text, double[] pos, float[] up, String just) {
-        throw notYet("astText", "Task 5 (curves, borders and text)");
+        Objects.requireNonNull(text, "text");
+        Objects.requireNonNull(just, "just");
+        if (up.length < 2) {
+            throw new IllegalArgumentException("up must have 2 elements");
+        }
+        String saved = draw.method;
+        draw.begin("astText");
+        try {
+            PlotText.text(this, text, pos, up, just);
+        } finally {
+            draw.method = saved;
+        }
     }
 
     /**

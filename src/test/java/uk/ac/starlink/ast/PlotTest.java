@@ -808,8 +808,8 @@ class PlotTest {
         AstException e = assertThrows(AstException.class, plot::grid);
         assertEquals(AstException.AST__INTER, e.getStatus());
         assertTrue(e.getMsgText().contains("Task 6"), e.getMsgText());
-        e = assertThrows(AstException.class, plot::border);
-        assertTrue(e.getMsgText().contains("Task 5"), e.getMsgText());
+        e = assertThrows(AstException.class, plot::boundingBox);
+        assertTrue(e.getMsgText().contains("Task 8"), e.getMsgText());
     }
 
     /** The C-style and jniast constructors make the same Plot from the same boxes. */

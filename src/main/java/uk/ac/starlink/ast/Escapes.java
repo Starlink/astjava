@@ -21,21 +21,21 @@ public final class Escapes {
      * The escape types of C's {@code grf.h}, as {@link #findEscape(String, int, int[])} returns
      * them.
      */
-    private static final int ESPER = 1;
+    static final int ESPER = 1;
 
-    private static final int ESSUP = 2;
-    private static final int ESSUB = 3;
-    private static final int ESGAP = 4;
-    private static final int ESBAC = 5;
-    private static final int ESSIZ = 6;
-    private static final int ESWID = 7;
-    private static final int ESFON = 8;
-    private static final int ESCOL = 9;
-    private static final int ESSTY = 10;
-    private static final int ESPOP = 11;
-    private static final int ESPSH = 12;
-    private static final int ESH = 13;
-    private static final int ESG = 14;
+    static final int ESSUP = 2;
+    static final int ESSUB = 3;
+    static final int ESGAP = 4;
+    static final int ESBAC = 5;
+    static final int ESSIZ = 6;
+    static final int ESWID = 7;
+    static final int ESFON = 8;
+    static final int ESCOL = 9;
+    static final int ESSTY = 10;
+    static final int ESPOP = 11;
+    static final int ESPSH = 12;
+    static final int ESH = 13;
+    static final int ESG = 14;
 
     /**
      * Whether escape sequences are kept in values read as strings. C holds this per thread; the
