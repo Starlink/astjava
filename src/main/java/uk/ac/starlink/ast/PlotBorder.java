@@ -79,7 +79,28 @@ final class PlotBorder {
         double dx = Math.abs(p.xhi - p.xlo);
         double dy = Math.abs(p.xhi - p.xlo);
         tol *= dx > dy ? dx : dy;
-        return traceBorder(p, p.xlo, p.xhi, p.ylo, p.yhi, dim, tol, new boolean[4]);
+        double xlo = p.xlo;
+        double xhi = p.xhi;
+        double ylo = p.ylo;
+        double yhi = p.yhi;
+        Frame cfrm = p.getFrame(FrameSet.AST__CURRENT);
+        if (cfrm instanceof Region) {
+            // For a Region that does not trace its own boundary, a grid as fine over the graphics
+            // bounds of the Region as the usual grid is over the plotting area.
+            Mapping map = p.getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT);
+            map.invert();
+            Region breg = ((Region) cfrm).mapRegionInto(map.removeRegions(), p.getFrame(FrameSet.AST__BASE));
+            double[][] bounds = breg.getRegionBounds();
+            double rat = ((bounds[1][0] - bounds[0][0]) * (bounds[1][1] - bounds[0][1]))
+                    / ((p.xhi - p.xlo) * (p.yhi - p.ylo));
+            rat = Math.sqrt(rat);
+            dim = Math.max(3, Math.min(2000, (int) (rat * dim)));
+            xlo = bounds[0][0];
+            ylo = bounds[0][1];
+            xhi = bounds[1][0];
+            yhi = bounds[1][1];
+        }
+        return traceBorder(p, xlo, xhi, ylo, yhi, dim, tol, new boolean[4]);
     }
 
     /** C's {@code GraphGrid}: a regular grid of {@code dim} by {@code dim} graphics positions, {@code {xs, ys}}. */

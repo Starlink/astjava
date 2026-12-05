@@ -278,7 +278,7 @@ class RegionTraceTest {
     }
 
     @Test
-    void cmpRegionRegTraceMatchesTheCLibrary() {
+    void cmpregionRegTraceMatchesTheCLibrary() {
         assertEquals(11, checkTraceCases(DATA.get("CMP_TRACE_CASES")));
     }
 

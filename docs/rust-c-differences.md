@@ -1771,6 +1771,19 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: keeps a FrameSet component, with its own Regions removed.
 - Java: as C (`Mapping.frameToUnitMap`); `RemoveRegionsTest.aTranMapTurnsAFrameSetIntoAUnitMap`, `aSwitchMapTurnsAChangedFrameSetRouteIntoAUnitMap` and `aRateMapTurnsAChangedFrameSetIntoAUnitMap` pin it.
 
+### CmpRegion `RegTrace` and `RegSplit`
+
+- C: `RegTrace` tests the first component twice where it means both, so a CmpRegion whose second component cannot be traced claims that it can and reads positions from arrays nothing filled; `RegSplit` maps an unsplit CmpRegion through its own base to current Mapping again, and tests the Negated attribute of its components, not its own. **C bug.**
+- Rust: keeps the claim and gives bad positions where C reads unfilled arrays; mirrors both `RegSplit` behaviours.
+- Java: as Rust (`CmpRegion.regTrace`, `CmpRegion.regSplit`; `RegionTraceTest`); the open C bugs are in `docs/c-library-bugs.md`.
+
+### The position at a NaN distance in `RegTrace`
+
+- C: `RegTrace` of a Polygon, whose search along its edges a NaN distance reaches the last edge of, puts a NaN position in the Plot's array, and a Region whose base to current Mapping is a UnitMap passes a NaN through; a Mapping that is not a UnitMap turns it into whatever the Mapping makes of a NaN.
+- Rust: a NaN position is bad (`traced_positions`).
+- Java: as Rust (`Region.tracedPositions`; `RegionTraceTest.aNanDistanceLeavesTheListInOrder`).
+  A Plot never passes a NaN distance.
+
 ## FitsChan
 
 ### An equals sign in a keyword name is reported as an `astPutFits` error from every method

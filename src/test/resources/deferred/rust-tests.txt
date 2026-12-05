@@ -163,13 +163,7 @@ tests/test_region_convex_oracle.rs::convex_rejects_an_array_smaller_than_its_bou
 tests/test_region_outline_oracle.rs::downsize_matches_the_c_library | astDownsize (not in jniast)
 tests/test_region_outline_oracle.rs::outline_matches_the_c_library | astOutline (not in jniast)
 tests/test_region_outline_oracle.rs::outline_reports_no_selected_pixel_as_c_does | astOutline (not in jniast)
-tests/test_region_trace.rs::reg_trace_matches_the_c_library | needs Plot (RegTrace)
-tests/test_region_trace.rs::a_nan_distance_leaves_the_list_in_order | needs Plot (RegTrace)
-tests/test_region_trace.rs::an_empty_dist_only_answers_support | needs Plot (RegTrace)
-tests/test_region_trace.rs::cmpregion_reg_trace_matches_the_c_library | needs Plot (RegTrace)
-tests/test_region_trace.rs::an_untraceable_second_component_gives_bad_positions | needs Plot (RegTrace)
-tests/test_region_trace.rs::reg_split_matches_the_c_library | needs Plot (RegSplit)
-tests/test_region_trace.rs::a_huge_distance_on_a_moc_does_not_overflow | needs Plot (RegTrace) and Moc
+tests/test_region_trace.rs::a_huge_distance_on_a_moc_does_not_overflow | needs Moc (not ported; RegionTraceTest leaves out its Moc cases)
 tests/test_regions_c.rs::region_gaps_still_differ | Rust-only API (checks that Rust's gap from C in checkEllipse Errors 15 to 17 remains; RegionsCTest.checkEllipse gives C's result)
 tests/test_regionhardening.rs::excluded_cases_still_differ | Rust-only API (checks that the attribute-strings layer of Rust still refuses the settings of a Region; RegionHardeningCTest.attributes sets them by string as C does)
 tests/test_regions.rs::sky_circle_disc | astGetRegionDisc (not in jniast)
@@ -240,6 +234,5 @@ tests/test_cmpframe_mapping.rs::excluded_split_dumps_still_differ | Rust-only AP
 tests/test_corruptinput.rs::long_table_column_name | needs Table
 tests/test_corruptinput.rs::attributes | needs Plot3D (its Plot3D names; the rest is FrameCorruptInputTest.longAttributeNamesAndValues)
 tests/test_plot.rs::plot_forwards_the_frameset_methods_c_inherits | Rust-only API (checks the generated forwarding of Frame and Mapping methods that a Java subclass inherits)
-tests/test_plot_draw.rs::region_grids_match_the_c_library | needs Region boundary tracing (phase 11 Task 7; PlotDrawTest.aRegionGridWaitsForRegionTracing pins the refusal)
-tests/test_plot_draw.rs::dumps_after_drawing_match_the_c_library | needs Plot curve, genCurve, polyCurve, mark and regionOutline (phase 11 Tasks 7 and 8; tickValuesMatchTheCLibrary compares the dump after a grid)
+tests/test_plot_draw.rs::dumps_after_drawing_match_the_c_library | needs Plot curve, genCurve, polyCurve, mark and regionOutline (phase 11 Task 8; tickValuesMatchTheCLibrary compares the dump after a grid)
 tests/test_gridgeom.rs::the_seam_abort_reproduces_with_the_macos_rotation_matrix | Rust-only API (a defect of Rust's libm-dependent seam abort; GridGeomCTest draws every row)

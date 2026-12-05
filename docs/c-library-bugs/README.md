@@ -11,6 +11,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `pointlist_mapped_grid` | none | The grid of a Region with more base Frame axes than current Frame axes fails |
 | `pointlist_subset_overlap` | none | The overlap of a PointList and a PointList holding some of its points fails |
 | `polygon_far_vertices` | none | A Polygon with vertices near 1e308 contains positions outside it |
+| `cmpregion_regtrace` | none | CmpRegion `RegTrace` tests its first component twice; CmpRegion `RegSplit` maps an unsplit CmpRegion into its own Frame again; CmpRegion `RegSplit` ignores the CmpRegion's own Negated |
 | `ellipse_nan_axis` | none | An Ellipse whose primary axis has a length that is not a number reads uninitialised values |
 | `infinite_region_inter` | none, `cannot` or `neither` | A Region with a coordinate at infinity reaches `AST__INTER` |
 | `polygon_infinite_vertex` | none | The boundary mesh of a Polygon with a vertex at infinity converts NaN to `int` |
