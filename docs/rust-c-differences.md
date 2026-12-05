@@ -2578,6 +2578,31 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: `get_axis` answers "plain" for a missing axis, so `astGridLine` draws.
 - Java: as C (`Frame.getAxis` throws).
 
+### A failed grid puts back the attributes it set
+
+- C: `astGrid` sets LogTicks, LogLabel, Edge, Clip and other attributes of the Plot as it works out the grid and clears them at the end; when it reports an error part way it returns without clearing them, so the Plot keeps them (a get of a used value whose grid fails leaves LogTicks and LogLabel set). **C quirk.**
+- Rust: a failed grid puts the Plot's attributes back, and forgets the polylines it had not drawn.
+- Java: as Rust (`PlotGrid.grid`; `GridTest.aFailingBackendLeavesThePlotUnchanged`, and `AttrStringsOracleTest.DUMP_EXCLUDED` for the dump that differs from C's).
+  The Format and Digits that tick finding sets on the current Frame are put back whether or not it fails.
+
+### Grid lines along the edge between two faces of a projection
+
+- C: a grid line along the edge between two faces of a cube or HEALPix projection (`cobe`, `tsc`, `hpxsky-gal`) is drawn on one face or the other according to the last bit of the sines, cosines and arc tangents of the projection, which are the platform libm's.
+- Rust: uses the platform libm, so draws what C draws on that platform; its grid test leaves out the two label ties off Linux.
+- Java: uses `Math`, whose last bits differ from the libm's at some arguments, so the call logs of those three grids differ from C's (`GridCTest.LOG_TIES`, with `theExcludedLogsStillDiffer`); the sorted `<text>` lines of `cobe` match C's references, and those of `hpxsky-gal` match the references drawn on Linux, which is where its capture on macOS differs.
+  The geometry of every grid line still passes `GridGeomCTest`, which checks each segment against the Mapping.
+
+### Tick marks beyond a limit are refused
+
+- C: a huge MinTick draws as many tick marks as it asks for (`MinTick=1000000` draws millions of polylines), in memory the size of the drawing.
+- Rust: as C.
+- Java: refuses a grid that would draw more than 100000 tick marks on an axis, with status `AST__ATTIN` and a message naming MinTick (`PlotAxes.MAX_TICKS`, `GridBoundsTest`), so that a mistaken attribute cannot exhaust memory.
+
+### What a grid does not do
+
+- Java does not record the positions of the tick marks a grid draws (C's `SaveTick`, which only a 3-D Plot reads), and does not write the minus signs of numerical labels as U+2212 where a Grf can draw any Unicode character, which Rust does and C cannot (the Java `Grf` has no such capability).
+- Numerical labels of equal index are sorted stably, as Rust sorts them; C's `qsort` breaks the ties as the platform does.
+
 ## Test harness
 
 ### Round trips where C's own recorded inverse fails
