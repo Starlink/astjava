@@ -148,7 +148,7 @@ final class FitsPlaneStores {
             sid[ifrm] = 0;
             if (ifrm != icurr && ifrm != ibase) {
                 Frame frame = fset.getFrame(ifrm);
-                if (AstObject.chrMatchN(frame.getDomain(), "IWC", 3)) {
+                if (AstObject.chrMatchN(frame.rawDomain(), "IWC", 3)) {
                     sid[ifrm] = 1;
                 } else {
                     String id = frame.rawIdent();

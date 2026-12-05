@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -206,5 +208,30 @@ class EscapeTest {
         assertEquals(H2SO4, title[0]);
         assertFalse(GrfEscape.getEscapes());
         assertNotEquals(H2SO4, frm.getTitle());
+    }
+
+    /** C's internal readers (astGetLabel, astGetDomain) see the text as stored; only astGetC strips. */
+    @Test
+    void internalReadersSeeTheStoredText() {
+        Frame pixel = new Frame(2);
+        Frame world = new Frame(2);
+        world.setLabel(1, "AB%^5+C");
+        world.setLabel(2, "DE%^5+F");
+        FrameSet fs = new FrameSet(pixel);
+        fs.addFrame(1, new UnitMap(2), world);
+        FitsChan out = new FitsChan();
+        out.setEncoding("FITS-WCS");
+        out.write(fs);
+        String header = String.join("\n", FitsHeaders.headerLines(out));
+        assertTrue(header.contains("%^5+"), header);
+
+        Frame a = new Frame(1);
+        a.setDomain("A%^5+B");
+        Frame same = new Frame(1);
+        same.setDomain("A%^5+B");
+        Frame stripped = new Frame(1);
+        stripped.setDomain("AB");
+        assertNotNull(a.convert(same, ""));
+        assertNull(a.convert(stripped, ""));
     }
 }

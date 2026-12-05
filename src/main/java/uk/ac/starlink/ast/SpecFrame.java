@@ -1090,7 +1090,7 @@ public class SpecFrame extends Frame {
         double result = specOriginValue();
         if (result != 0.0 && result != AST__BAD) {
             String def = defUnit(systemValue(), "astGetSpecOrigin", "SpecFrame");
-            String cur = getUnit(1);
+            String cur = rawUnit(1);
             if (!cur.equals(def)) {
                 Mapping map = Units.unitMapper(def, cur);
                 if (map == null) {
@@ -1340,7 +1340,7 @@ public class SpecFrame extends Frame {
         }
         if (testUnit(axis)) {
             Units.LabelledMapping lm =
-                    Units.unitMapperLabel(defUnit(system, "astGetLabel", astClass()), getUnit(axis), result);
+                    Units.unitMapperLabel(defUnit(system, "astGetLabel", astClass()), rawUnit(axis), result);
             if (lm != null && lm.label != null) {
                 result = lm.label;
             }
@@ -1369,7 +1369,7 @@ public class SpecFrame extends Frame {
         }
         if (testUnit(axis)) {
             Units.LabelledMapping lm =
-                    Units.unitMapperLabel(defUnit(system, "astGetSymbol", astClass()), getUnit(axis), result);
+                    Units.unitMapperLabel(defUnit(system, "astGetSymbol", astClass()), rawUnit(axis), result);
             if (lm != null && lm.label != null) {
                 result = lm.label;
             }
@@ -1455,7 +1455,7 @@ public class SpecFrame extends Frame {
                     AstException.AST__ATSER,
                     method + "(" + astClass() + "): Cannot convert the SpecOrigin value to a different rest frame.");
         }
-        setSpecOriginValue(toUnits(getUnit(1), neworigin, method));
+        setSpecOriginValue(toUnits(rawUnit(1), neworigin, method));
     }
 
     /**
@@ -1896,9 +1896,9 @@ public class SpecFrame extends Frame {
             result.addFromFrequency(specmap, resultSystem, resultRf, vmess);
         }
 
-        String utarg = target.getUnit(1);
+        String utarg = target.rawUnit(1);
         Mapping umap1 = Units.unitMapper(utarg, specMapUnit(targetSystem, "MakeSpecMap", "SpecFrame"));
-        String ures = result.getUnit(1);
+        String ures = result.rawUnit(1);
         Mapping umap2 = Units.unitMapper(specMapUnit(resultSystem, "MakeSpecMap", "SpecFrame"), ures);
         Mapping map2;
         if (umap1 != null && umap2 != null) {
@@ -2031,19 +2031,19 @@ public class SpecFrame extends Frame {
         } else {
             SpecFrame temp = (SpecFrame) copy();
             if (!temp.testDomain()) {
-                temp.setDomain(temp.getDomain());
+                temp.setDomain(temp.rawDomain());
             }
             if (!temp.testTitle()) {
-                temp.setTitle(temp.getTitle());
+                temp.setTitle(temp.rawTitle());
             }
             if (!temp.testLabel(1)) {
-                temp.setLabel(1, temp.getLabel(1));
+                temp.setLabel(1, temp.rawLabel(1));
             }
             if (!temp.testSymbol(1)) {
-                temp.setSymbol(1, temp.getSymbol(1));
+                temp.setSymbol(1, temp.rawSymbol(1));
             }
             if (!temp.testUnit(1)) {
-                temp.setUnit(1, temp.getUnit(1));
+                temp.setUnit(1, temp.rawUnit(1));
             }
             temp.clearSystem();
             temp.clearAlignSystem();
@@ -2288,7 +2288,7 @@ public class SpecFrame extends Frame {
             }
             setStdOfRestValue(sor);
         } else if ("specorigin".equals(attrib) && dval != null) {
-            setSpecOriginValue(toUnits(getUnit(1), dval, "astSetSpecOrigin"));
+            setSpecOriginValue(toUnits(rawUnit(1), dval, "astSetSpecOrigin"));
         } else if ("specorigin".equals(attrib) && CScan.numberThenWord(value) != null) {
             double[] nw = CScan.numberThenWord(value);
             setSpecOriginValue(toUnits(value.substring((int) nw[1]), nw[0], "astSetSpecOrigin"));

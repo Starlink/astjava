@@ -606,7 +606,7 @@ public class TimeFrame extends Frame {
      *     System's default units
      */
     public void setTimeOrigin(double timeOrigin) {
-        setTimeOriginValue(toUnits(getUnit(1), timeOrigin, "astSetTimeOrigin"));
+        setTimeOriginValue(toUnits(rawUnit(1), timeOrigin, "astSetTimeOrigin"));
     }
 
     /**
@@ -651,7 +651,7 @@ public class TimeFrame extends Frame {
         double result = getTimeOriginValue();
         if (result != 0.0 && result != AST__BAD) {
             String def = defUnit(systemValue(), "astGetTimeOrigin", "TimeFrame");
-            String cur = getUnit(1);
+            String cur = rawUnit(1);
             if (!cur.equals(def)) {
                 Mapping map = Units.unitMapper(def, cur);
                 if (map == null) {
@@ -840,7 +840,7 @@ public class TimeFrame extends Frame {
      * iso.0} set for the purpose, as C's {@code GetLabel} and {@code GetTitle} do.
      */
     private String formatOrigin() {
-        String fmt = getFormat(1);
+        String fmt = rawFormat(1);
         boolean fmtSet = testFormat(1);
         setFormat(1, "iso.0");
         try {
@@ -876,7 +876,7 @@ public class TimeFrame extends Frame {
             return super.getLabel(axis);
         }
         String result;
-        DateFmt df = dateFormat(getFormat(1));
+        DateFmt df = dateFormat(rawFormat(1));
         if (df.isDate) {
             result = df.ndp >= 0 ? "Date/Time" : "Date";
         } else {
@@ -889,7 +889,7 @@ public class TimeFrame extends Frame {
             }
             if (testUnit(axis)) {
                 Units.LabelledMapping lm =
-                        Units.unitMapperLabel(defUnit(system, "astGetLabel", astClass()), getUnit(axis), result);
+                        Units.unitMapperLabel(defUnit(system, "astGetLabel", astClass()), rawUnit(axis), result);
                 if (lm != null && lm.label != null) {
                     result = lm.label;
                 }
@@ -931,7 +931,7 @@ public class TimeFrame extends Frame {
         }
         if (testUnit(axis)) {
             Units.LabelledMapping lm =
-                    Units.unitMapperLabel(defUnit(system, "astGetSymbol", astClass()), getUnit(axis), result);
+                    Units.unitMapperLabel(defUnit(system, "astGetSymbol", astClass()), rawUnit(axis), result);
             if (lm != null && lm.label != null) {
                 result = lm.label;
             }
@@ -963,7 +963,7 @@ public class TimeFrame extends Frame {
             }
             sb.append(']');
         }
-        if (orig != 0.0 && !dateFormat(getFormat(1)).isDate) {
+        if (orig != 0.0 && !dateFormat(rawFormat(1)).isDate) {
             sb.append(" offset from ").append(formatOrigin());
         }
         return sb.toString();
@@ -1058,14 +1058,14 @@ public class TimeFrame extends Frame {
         if (isBad(value)) {
             return "<bad>";
         }
-        DateFmt df = dateFormat(getFormat(1));
+        DateFmt df = dateFormat(rawFormat(1));
         if (!df.isDate) {
             return super.format(axis, value);
         }
         int ts = timeScaleValue();
         int sys = systemValue();
         double off = getTimeOriginValue();
-        String u = getUnit(1);
+        String u = rawUnit(1);
         Mapping map = makeMap(sys, AST__MJD, ts, ts, off, 0.0, u, "d", "astFormat");
         if (map == null) {
             return null;
@@ -1124,7 +1124,7 @@ public class TimeFrame extends Frame {
     @Override
     int unformat(int axis, String string, double[] value) {
         validateAxis(axis, true, "astUnformat");
-        String txt = getFormat(axis);
+        String txt = rawFormat(axis);
         boolean dateFmt = dateFormat(txt).isDate;
         if (dateFmt) {
             clearFormat(axis);
@@ -1168,7 +1168,7 @@ public class TimeFrame extends Frame {
         boolean bes = c < string.length() && (string.charAt(c) == 'B' || string.charAt(c) == 'b');
         int ts1 = bes ? AST__TT : ts2;
         Mapping map =
-                makeMap(AST__MJD, systemValue(), ts1, ts2, 0.0, getTimeOriginValue(), "d", getUnit(1), "astFormat");
+                makeMap(AST__MJD, systemValue(), ts1, ts2, 0.0, getTimeOriginValue(), "d", rawUnit(1), "astFormat");
         if (map == null) {
             throw Ast.err(
                     AstException.AST__INCTS,
@@ -1199,12 +1199,12 @@ public class TimeFrame extends Frame {
     double gap(int axis, double gap, int[] ntick0) {
         validateAxis(axis, true, "astGap");
         int[] ntick = ntick0 != null ? ntick0 : new int[1];
-        DateFmt df = dateFormat(getFormat(1));
+        DateFmt df = dateFormat(rawFormat(1));
         if (!df.isDate) {
             return super.gap(axis, gap, ntick);
         }
         int ts = timeScaleValue();
-        Mapping map = makeMap(systemValue(), AST__MJD, ts, ts, getTimeOriginValue(), 0.0, getUnit(1), "d", "astGap");
+        Mapping map = makeMap(systemValue(), AST__MJD, ts, ts, getTimeOriginValue(), 0.0, rawUnit(1), "d", "astGap");
         if (map == null) {
             return super.gap(axis, gap, ntick);
         }
@@ -1359,7 +1359,7 @@ public class TimeFrame extends Frame {
     @Override
     double centre(int axis, double value, double gap) {
         validateAxis(axis, true, "astCentre");
-        if (!dateFormat(getFormat(1)).isDate) {
+        if (!dateFormat(rawFormat(1)).isDate) {
             return super.centre(axis, value, gap);
         }
         String early = format(1, value - Math.abs(gap));
@@ -1367,7 +1367,7 @@ public class TimeFrame extends Frame {
         if (early == null || late == null) {
             throw Ast.err(
                     AstException.AST__BADUN,
-                    "astCentre(" + astClass() + "): Cannot format a date because the Unit " + getUnit(1)
+                    "astCentre(" + astClass() + "): Cannot format a date because the Unit " + rawUnit(1)
                             + " cannot be converted to days.");
         }
         List<int[]> runs1 = digitRuns(early);
@@ -1588,7 +1588,7 @@ public class TimeFrame extends Frame {
                 UNIX_EPOCH,
                 getTimeOriginValue(),
                 "s",
-                getUnit(1),
+                rawUnit(1),
                 "astCurrentTime");
         if (map == null) {
             throw Ast.err(
@@ -1936,12 +1936,12 @@ public class TimeFrame extends Frame {
         int sys1 = target.systemValue();
         int ts1 = target.timeScaleValue();
         double off1 = target.getTimeOriginValue();
-        String u1 = target.getUnit(1);
+        String u1 = target.rawUnit(1);
         double ltoff1 = target.getLtOffset();
         int sys2 = result.systemValue();
         int ts2 = result.timeScaleValue();
         double off2 = result.getTimeOriginValue();
-        String u2 = result.getUnit(1);
+        String u2 = result.rawUnit(1);
         double ltoff2 = result.getLtOffset();
         int alignTs = alignFrm.alignTimeScaleValue();
 
@@ -2116,19 +2116,19 @@ public class TimeFrame extends Frame {
         } else {
             TimeFrame temp = (TimeFrame) copy();
             if (!temp.testDomain()) {
-                temp.setDomain(temp.getDomain());
+                temp.setDomain(temp.rawDomain());
             }
             if (!temp.testTitle()) {
-                temp.setTitle(temp.getTitle());
+                temp.setTitle(temp.rawTitle());
             }
             if (!temp.testLabel(1)) {
-                temp.setLabel(1, temp.getLabel(1));
+                temp.setLabel(1, temp.rawLabel(1));
             }
             if (!temp.testSymbol(1)) {
-                temp.setSymbol(1, temp.getSymbol(1));
+                temp.setSymbol(1, temp.rawSymbol(1));
             }
             if (!temp.testUnit(1)) {
-                temp.setUnit(1, temp.getUnit(1));
+                temp.setUnit(1, temp.rawUnit(1));
             }
             temp.clearSystem();
             temp.clearAlignSystem();
@@ -2313,7 +2313,7 @@ public class TimeFrame extends Frame {
         } else if ("ltoffset".equals(attrib) && dval != null) {
             setLtOffset(dval);
         } else if ("timeorigin".equals(attrib) && dval != null) {
-            setTimeOriginValue(toUnits(getUnit(1), dval, "astSetTimeOrigin"));
+            setTimeOriginValue(toUnits(rawUnit(1), dval, "astSetTimeOrigin"));
         } else if ("timeorigin".equals(attrib) && CScan.numberThenWord(value) != null) {
             double[] nw = CScan.numberThenWord(value);
             double origin;

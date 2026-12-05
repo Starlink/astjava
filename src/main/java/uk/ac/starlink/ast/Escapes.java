@@ -1,6 +1,7 @@
 package uk.ac.starlink.ast;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 
 /**
  * The graphical escape sequences of AST text ({@code %^50+}, {@code %+}, {@code %%} and the rest),
@@ -241,6 +242,16 @@ public final class Escapes {
      */
     static void beginRaw() {
         RAW_DEPTH.get()[0]++;
+    }
+
+    /** The result of {@code getter} with {@link #visible} giving values as stored. */
+    static String raw(Supplier<String> getter) {
+        beginRaw();
+        try {
+            return getter.get();
+        } finally {
+            endRaw();
+        }
     }
 
     /** Ends one {@link #beginRaw}. */

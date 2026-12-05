@@ -326,7 +326,7 @@ public class FluxFrame extends Frame {
         if (testSystem()) {
             return super.systemValue();
         } else if (unitSet) {
-            String units = getUnit(1);
+            String units = rawUnit(1);
             for (int i = FIRST_SYSTEM; i <= LAST_SYSTEM; i++) {
                 if (unitsConvert(units, defUnit(i, "astGetSystem", astClass()))) {
                     return i;
@@ -334,7 +334,7 @@ public class FluxFrame extends Frame {
             }
             throw Ast.err(
                     AstException.AST__BADUN,
-                    "astGetSystem(" + astClass() + "): The current units (" + getUnit(1)
+                    "astGetSystem(" + astClass() + "): The current units (" + rawUnit(1)
                             + ") cannot be used with any of the supported flux systems.");
         }
         return AST__FLUXDEN;
@@ -535,7 +535,7 @@ public class FluxFrame extends Frame {
         String result = capitalised(system);
         if (testUnit(axis)) {
             Units.LabelledMapping lm =
-                    Units.unitMapperLabel(defUnit(system, "astGetLabel", astClass()), getUnit(axis), result);
+                    Units.unitMapperLabel(defUnit(system, "astGetLabel", astClass()), rawUnit(axis), result);
             if (lm != null && lm.label != null) {
                 result = lm.label;
             }
@@ -576,7 +576,7 @@ public class FluxFrame extends Frame {
         }
         if (testUnit(axis)) {
             Units.LabelledMapping lm =
-                    Units.unitMapperLabel(defUnit(system, "astGetSymbol", astClass()), getUnit(axis), result);
+                    Units.unitMapperLabel(defUnit(system, "astGetSymbol", astClass()), rawUnit(axis), result);
             if (lm != null && lm.label != null) {
                 result = lm.label;
             }
@@ -600,7 +600,7 @@ public class FluxFrame extends Frame {
         double specval = specValValue();
         SpecFrame sf = getSpecFrame();
         if (specval != AST__BAD) {
-            sb.append(" at = ").append(sf.format(1, specval)).append(' ').append(sf.getUnit(1));
+            sb.append(" at = ").append(sf.format(1, specval)).append(' ').append(sf.rawUnit(1));
         }
         return sb.toString();
     }
@@ -625,7 +625,7 @@ public class FluxFrame extends Frame {
     Mapping makeFluxMapping(FluxFrame result) {
         int rsysIn = systemValue();
         int rsysOut = result.systemValue();
-        Mapping map1 = Units.unitMapper(getUnit(1), defUnit(rsysIn, "MakeFluxMapping", "FluxFrame"));
+        Mapping map1 = Units.unitMapper(rawUnit(1), defUnit(rsysIn, "MakeFluxMapping", "FluxFrame"));
         int sysIn;
         boolean sbIn;
         if (rsysIn == AST__SBRIGHT) {
@@ -659,7 +659,7 @@ public class FluxFrame extends Frame {
             zoom = densityZoom(result, sysIn, sysOut);
         }
         Mapping map2 = zoom != AST__BAD ? new ZoomMap(1, Math.abs(zoom)) : null;
-        Mapping map3 = Units.unitMapper(defUnit(rsysOut, "MakeFluxMapping", "FluxFrame"), result.getUnit(1));
+        Mapping map3 = Units.unitMapper(defUnit(rsysOut, "MakeFluxMapping", "FluxFrame"), result.rawUnit(1));
         if (map1 == null || map2 == null || map3 == null) {
             return null;
         }
@@ -781,19 +781,19 @@ public class FluxFrame extends Frame {
         } else {
             FluxFrame temp = (FluxFrame) copy();
             if (!temp.testDomain()) {
-                temp.setDomain(temp.getDomain());
+                temp.setDomain(temp.rawDomain());
             }
             if (!temp.testTitle()) {
-                temp.setTitle(temp.getTitle());
+                temp.setTitle(temp.rawTitle());
             }
             if (!temp.testLabel(1)) {
-                temp.setLabel(1, temp.getLabel(1));
+                temp.setLabel(1, temp.rawLabel(1));
             }
             if (!temp.testSymbol(1)) {
-                temp.setSymbol(1, temp.getSymbol(1));
+                temp.setSymbol(1, temp.rawSymbol(1));
             }
             if (!temp.testUnit(1)) {
-                temp.setUnit(1, temp.getUnit(1));
+                temp.setUnit(1, temp.rawUnit(1));
             }
             temp.clearSystem();
             temp.clearAlignSystem();

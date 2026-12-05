@@ -440,7 +440,7 @@ public class CmpFrame extends Frame {
                 return false;
             }
         }
-        return getDomain().equals(other.getDomain());
+        return rawDomain().equals(other.rawDomain());
     }
 
     // ------------------------------------------------------------------
@@ -1157,7 +1157,7 @@ public class CmpFrame extends Frame {
             match = false;
         }
         if (match && testDomain()) {
-            match = getDomain().equals(target.getDomain());
+            match = rawDomain().equals(target.rawDomain());
         }
         int naxesMin = 0;
         int naxesMax = 0;
@@ -1859,8 +1859,8 @@ public class CmpFrame extends Frame {
         if (testDomain()) {
             return super.getDomain();
         }
-        String dom1 = frame1.getDomain();
-        String dom2 = frame2.getDomain();
+        String dom1 = frame1.rawDomain();
+        String dom2 = frame2.rawDomain();
         if (!dom1.isEmpty() || !dom2.isEmpty()) {
             return dom1 + "-" + dom2;
         }
@@ -2377,7 +2377,7 @@ public class CmpFrame extends Frame {
         boolean formatSet = frame.testFormat(local);
         try {
             if (!formatSet) {
-                frame.setFormat(local, getFormat(axis));
+                frame.setFormat(local, rawFormat(axis));
             }
             return frame.centre(local, value, gap);
         } finally {

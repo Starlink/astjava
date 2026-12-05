@@ -1191,7 +1191,7 @@ public class FrameSet extends Frame {
         }
         Frame cur = currentFrame();
         if (cur.testDomain()) {
-            recorded.setDomain(cur.getDomain());
+            recorded.setDomain(cur.rawDomain());
         } else {
             recorded.clearDomain();
         }
@@ -1405,7 +1405,7 @@ public class FrameSet extends Frame {
      */
     private int domainIndex(String word, String which) {
         for (int ifr = 1; ifr <= nframe; ifr++) {
-            if (chrMatch(frames[ifr - 1].getDomain(), word)) {
+            if (chrMatch(frames[ifr - 1].rawDomain(), word)) {
                 return ifr;
             }
         }
@@ -1526,7 +1526,7 @@ public class FrameSet extends Frame {
      */
     String getVariant() {
         FrameSet vfs = frames[getVarFrm(getCurrent()) - 1].getFrameVariants();
-        return vfs == null ? getDomain() : vfs.getDomain();
+        return vfs == null ? rawDomain() : vfs.rawDomain();
     }
 
     /** Whether the current Frame, or the Frame it mirrors, has variant Mappings (C's {@code TestVariant}). */
@@ -1551,11 +1551,11 @@ public class FrameSet extends Frame {
     String getAllVariants() {
         FrameSet vfs = frames[getVarFrm(getCurrent()) - 1].getFrameVariants();
         if (vfs == null) {
-            return getDomain();
+            return rawDomain();
         }
         StringBuilder sb = new StringBuilder();
         for (int ifrm = 1; ifrm <= vfs.nframe; ifrm++) {
-            String dom = vfs.frames[ifrm - 1].getDomain();
+            String dom = vfs.frames[ifrm - 1].rawDomain();
             sb.append(dom).append(' ');
         }
         sb.setLength(sb.length() - 1);
@@ -1616,8 +1616,8 @@ public class FrameSet extends Frame {
      */
     private static Mapping convertMatchingDomain(Frame from, Frame to, String method, String cls) {
         boolean domSet = to.testDomain();
-        String dom = to.getDomain();
-        to.setDomain(from.getDomain());
+        String dom = to.rawDomain();
+        to.setDomain(from.rawDomain());
         FrameSet tfs;
         try {
             tfs = from.convertFrames(to, "");
@@ -1632,7 +1632,7 @@ public class FrameSet extends Frame {
             throw Ast.err(
                     AstException.AST__INTER,
                     method + "(" + cls + "): Cannot convert from a " + from.astClass() + " with Domain '"
-                            + from.getDomain() + "' to a " + to.astClass() + " with Domain '" + to.getDomain()
+                            + from.rawDomain() + "' to a " + to.astClass() + " with Domain '" + to.rawDomain()
                             + "' (internal programming error).");
         }
         return tfs.getMapping(AST__BASE, AST__CURRENT);
@@ -1656,7 +1656,7 @@ public class FrameSet extends Frame {
         Frame frm = frames[icur - 1];
         FrameSet vfs = frm.getFrameVariants();
         if (vfs == null) {
-            if (!myvar.equals(getDomain())) {
+            if (!myvar.equals(rawDomain())) {
                 throw Ast.err(
                         AstException.AST__ATTIN,
                         "astSetVariant(" + astClass() + "): Unknown Frame variant '" + myvar + "' requested.");
@@ -1665,7 +1665,7 @@ public class FrameSet extends Frame {
         }
         int nfrm = vfs.nframe;
         int ifrm = 0;
-        while (ifrm < nfrm && !myvar.equals(vfs.frames[ifrm].getDomain())) {
+        while (ifrm < nfrm && !myvar.equals(vfs.frames[ifrm].rawDomain())) {
             ifrm++;
         }
         if (ifrm == nfrm) {
@@ -1724,10 +1724,10 @@ public class FrameSet extends Frame {
             vfs = new FrameSet((Frame) frm.copy());
         }
         for (int ifrm = 0; ifrm < vfs.nframe; ifrm++) {
-            if (vfs.frames[ifrm].getDomain().equals(myname)) {
+            if (vfs.frames[ifrm].rawDomain().equals(myname)) {
                 throw Ast.err(
                         AstException.AST__BDVNM,
-                        "astAddVariant(" + astClass() + "): Cannot add a variant " + frm.getDomain()
+                        "astAddVariant(" + astClass() + "): Cannot add a variant " + frm.rawDomain()
                                 + " Frame with name '" + myname + "' because one already exists in the " + astClass()
                                 + " (programming error).");
             }
