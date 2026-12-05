@@ -2566,6 +2566,18 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: reports 0 for a negative index.
 - Java: as C.
 
+### Drawing polylines and text
+
+- C: `Fpoly` and `Text`'s layers sort polylines with `qsort`, whose order of equal keys depends on the platform; `astFindEscape` takes an escape character followed by only white space as an escape sequence.
+- Rust: sorts stably; its `find_escape` does not take the white-space case as an escape sequence.
+- Java: sorts stably (`PlotCurves.fpoly`) and follows C for the white space (`Escapes.findEscape`), which `PlotDrawTest.textMatchesTheCLibrary` checks against C.
+
+### A sky-axis check on a one-axis current Frame
+
+- C: `AxPlot` asks whether axes 1 and 2 of the current Frame are sky axes, and `astGetAxis` reports `AST__AXIIN` for the axis a one-axis Frame lacks.
+- Rust: `get_axis` answers "plain" for a missing axis, so `astGridLine` draws.
+- Java: as C (`Frame.getAxis` throws).
+
 ## Test harness
 
 ### Round trips where C's own recorded inverse fails

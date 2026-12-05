@@ -1,0 +1,581 @@
+package uk.ac.starlink.ast;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import java.awt.Graphics;
+import java.io.StringWriter;
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.Test;
+import uk.ac.starlink.ast.grf.LogGrf;
+import uk.ac.starlink.ast.grf.SvgGrf;
+import uk.ac.starlink.ast.testsupport.CValues;
+import uk.ac.starlink.ast.testsupport.Fixtures;
+import uk.ac.starlink.ast.testsupport.ProbeData;
+
+/**
+ * The curves, borders and text a Plot draws, checked call for call against the C library: a
+ * translation of the parts of Rust {@code tests/test_plot_draw.rs} for {@code astGridLine}, {@code
+ * astBorder} and {@code astText}. The expected call logs and SVG are {@code oracle/plot_curve.json},
+ * {@code plot_border.json} and {@code plot_text.json}, converted from the output of the probes of
+ * the same names run against the C library at {@code 51123135}, the SVG from a build whose {@code
+ * grf_log.c} uses PGPLOT's colours. Each case is drawn twice, from copies of the Plot, through a
+ * {@link LogGrf} and an {@link SvgGrf}.
+ */
+class PlotDrawTest {
+
+    private static final JsonNode CURVE = ProbeData.load("plot_curve").get("CASES");
+
+    private static final JsonNode BORDER = ProbeData.load("plot_border");
+
+    private static final JsonNode TEXT = ProbeData.load("plot_text").get("CASES");
+
+    private static final double[] SQUARE = {0.0, 0.0, 10.0, 10.0};
+
+    private static final float[] UNIT_BOX = {0.1f, 0.1f, 0.9f, 0.9f};
+
+    // ------------------------------------------------------------------
+    // Building the Plots
+    // ------------------------------------------------------------------
+
+    /** A FrameSet read from a header of the C fixtures through a FitsChan with attributes {@code fattr}. */
+    private static AstObject readHead(String rel, String fattr) {
+        FitsChan fc = new FitsChan();
+        if (!fattr.isEmpty()) {
+            fc.set(fattr);
+        }
+        for (String line : CValues.lines(Fixtures.read(rel))) {
+            fc.putFits(line, false);
+        }
+        fc.clear("Card");
+        return fc.read();
+    }
+
+    private static float[] floats(JsonNode n) {
+        float[] f = new float[n.size()];
+        for (int i = 0; i < f.length; i++) {
+            f[i] = (float) n.get(i).doubleValue();
+        }
+        return f;
+    }
+
+    private static double[] doubles(JsonNode n) {
+        double[] d = new double[n.size()];
+        for (int i = 0; i < d.length; i++) {
+            d[i] = ProbeData.toDouble(n.get(i));
+        }
+        return d;
+    }
+
+    /** A Plot of a header under {@code wcsconv/inputs}, or of a 2-D Frame. */
+    private static Plot plotOf(JsonNode head, float[] gbox, double[] pbox) {
+        Frame frame = head.isNull() ? new Frame(2) : (Frame) readHead("wcsconv/inputs/" + head.textValue(), "");
+        return new Plot(frame, gbox, pbox);
+    }
+
+    private static Plot plotOf(float[] gbox, double[] pbox) {
+        return new Plot(new Frame(2), gbox, pbox);
+    }
+
+    /** The graphics box {@code testgrid.c} uses for a plot box, computed in single precision as C does. */
+    private static float[] testgridGbox(double[] pbox) {
+        float[] gbox = {0.1f, 0.1f, 0.9f, 0.9f};
+        float asp = (float) ((pbox[3] - pbox[1]) / (pbox[2] - pbox[0]));
+        if (!(asp >= 0.05f && asp <= 20.0f)) {
+            asp = 1.0f;
+        }
+        if (asp > 1.0f) {
+            float delta = 0.5f * ((gbox[2] - gbox[0]) - (gbox[3] - gbox[1]) / asp);
+            gbox[2] -= delta;
+            gbox[0] += delta;
+        } else {
+            float delta = 0.5f * ((gbox[3] - gbox[1]) - asp * (gbox[2] - gbox[0]));
+            gbox[3] -= delta;
+            gbox[1] += delta;
+        }
+        return gbox;
+    }
+
+    /** The plot box {@code testgrid.c} uses when a case gives none: the pixel grid of the header. */
+    private static double[] naxisBox(String header) {
+        int naxis1 = 100;
+        int naxis2 = 100;
+        for (String line : CValues.lines(header)) {
+            if (line.startsWith("NAXIS1  =")) {
+                naxis1 = Integer.parseInt(CValues.splitWhitespace(line.substring(10))[0]);
+            }
+            if (line.startsWith("NAXIS2  =")) {
+                naxis2 = Integer.parseInt(CValues.splitWhitespace(line.substring(10))[0]);
+            }
+        }
+        return new double[] {0.5, 0.5, naxis1 + 0.5, naxis2 + 0.5};
+    }
+
+    /** The Plot of a row of {@code fixtures/plot/cases.txt}, as {@code testgrid.c} builds it, or null. */
+    private static Plot gridCasePlot(String name) {
+        String[] f = null;
+        for (String line : CValues.lines(Fixtures.read("plot/cases.txt"))) {
+            if (line.startsWith("#") || line.indexOf('|') < 0) {
+                continue;
+            }
+            String[] fields = line.split("\\|", -1);
+            for (int i = 0; i < fields.length; i++) {
+                fields[i] = fields[i].trim();
+            }
+            if (fields[0].equals(name)) {
+                f = fields;
+                break;
+            }
+        }
+        if (f != null) {
+            String head = f[1].substring(f[1].lastIndexOf('/') + 1);
+            String rel = "wcsconv/inputs/" + head;
+            double[] pbox = naxisBox(Fixtures.read(rel));
+            if (!f[4].isEmpty()) {
+                String[] v = CValues.splitWhitespace(f[4]);
+                for (int i = 0; i < 4; i++) {
+                    pbox[i] = Double.parseDouble(v[i]);
+                }
+            }
+            Plot plot = new Plot((Frame) readHead(rel, f[3]), testgridGbox(pbox), pbox);
+            plot.setTitle("A FITS test");
+            if (!f[2].isEmpty()) {
+                plot.set(f[2]);
+            }
+            return plot;
+        }
+        return null;
+    }
+
+    /** The car3 grid-test Plot with a 3-D current Frame: a CmpFrame of its sky Frame and a 1-D Frame. */
+    private static Plot car3ThreeD() {
+        Plot plot = gridCasePlot("car3");
+        Frame sky = plot.getFrame(FrameSet.AST__CURRENT);
+        CmpFrame cube = new CmpFrame(sky, new Frame(1));
+        PermMap pm = new PermMap(2, new int[] {1, 2}, 3, new int[] {1, 2, -1}, new double[] {0.0});
+        plot.addFrame(FrameSet.AST__CURRENT, pm, cube);
+        return plot;
+    }
+
+    /** The Plot of a border case. */
+    private static Plot borderPlot(String name) {
+        switch (name) {
+            case "frame":
+                return plotOf(UNIT_BOX, SQUARE);
+            case "frame_log":
+                Plot log = plotOf(UNIT_BOX, new double[] {1.0, 0.0, 1000.0, 10.0});
+                log.set("LogPlot(1)=1");
+                return log;
+            case "frame_styles":
+                Plot styled = plotOf(UNIT_BOX, SQUARE);
+                styled.set("Width(border)=2,Colour(border)=4,Style(border)=3");
+                return styled;
+            case "car3_3d":
+                return car3ThreeD();
+            default:
+                Plot plot = gridCasePlot(name);
+                assertNotNull(plot, "no Plot " + name);
+                return plot;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Drawing and comparing
+    // ------------------------------------------------------------------
+
+    private static Plot copyOf(Plot plot) {
+        return (Plot) plot.copy();
+    }
+
+    /** The call log and SVG of drawing with {@code draw}, each on its own copy of the Plot. */
+    private static String[] logAndSvg(Plot plot, Consumer<Plot> draw) {
+        StringWriter log = new StringWriter();
+        try (LogGrf grf = new LogGrf(log)) {
+            Plot p = copyOf(plot);
+            p.setGrf(grf);
+            draw.accept(p);
+        }
+        StringWriter svg = new StringWriter();
+        try (SvgGrf grf = new SvgGrf(svg)) {
+            Plot p = copyOf(plot);
+            p.setGrf(grf);
+            draw.accept(p);
+        }
+        return new String[] {log.toString(), svg.toString()};
+    }
+
+    private static String logOf(Plot plot, Consumer<Plot> draw) {
+        StringWriter log = new StringWriter();
+        try (LogGrf grf = new LogGrf(log)) {
+            plot.setGrf(grf);
+            draw.accept(plot);
+        }
+        return log.toString();
+    }
+
+    /** The 64-bit FNV-1a hash of a text, as the probes record the SVG of a long drawing. */
+    private static BigInteger fnv1a(String text) {
+        long h = 0xcbf29ce484222325L;
+        for (byte b : text.getBytes(StandardCharsets.UTF_8)) {
+            h ^= b & 0xffL;
+            h *= 0x100000001b3L;
+        }
+        return new BigInteger(Long.toUnsignedString(h));
+    }
+
+    private static String firstDifference(String got, String want) {
+        String[] g = got.split("\n", -1);
+        String[] w = want.split("\n", -1);
+        for (int i = 0; i < Math.min(g.length, w.length); i++) {
+            if (!g[i].equals(w[i])) {
+                return "line " + (i + 1) + ": got " + shorten(g[i]) + ", C gives " + shorten(w[i]);
+            }
+        }
+        return g.length + " lines, C gives " + w.length;
+    }
+
+    private static String shorten(String s) {
+        return '"' + (s.length() > 160 ? s.substring(0, 160) : s) + '"';
+    }
+
+    /** Adds any difference between a drawing and C's to {@code failures}. */
+    private static void compare(String name, String[] drawn, String wantLog, JsonNode wantSvg, List<String> failures) {
+        if (!drawn[0].equals(wantLog)) {
+            failures.add(name + ": log " + firstDifference(drawn[0], wantLog));
+        }
+        if ("Text".equals(wantSvg.get("variant").textValue())) {
+            String want = wantSvg.get("value").textValue();
+            if (!drawn[1].equals(want)) {
+                failures.add(name + ": SVG " + firstDifference(drawn[1], want));
+            }
+        } else if (!fnv1a(drawn[1]).equals(wantSvg.get("value").bigIntegerValue())) {
+            failures.add(name + ": SVG differs from C's, whose hash is recorded");
+        }
+    }
+
+    private static void assertNoFailures(List<String> failures) {
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
+    // ------------------------------------------------------------------
+    // astGridLine
+    // ------------------------------------------------------------------
+
+    @Test
+    void gridLinesMatchTheCLibrary() {
+        List<String> failures = new ArrayList<>();
+        for (JsonNode c : CURVE) {
+            Plot plot = plotOf(c.get("head"), floats(c.get("gbox")), doubles(c.get("pbox")));
+            if (!c.get("attr").textValue().isEmpty()) {
+                plot.set(c.get("attr").textValue());
+            }
+            String[] drawn = logAndSvg(plot, p -> {
+                for (JsonNode line : c.get("lines")) {
+                    p.gridLine(
+                            line.get(0).intValue(),
+                            doubles(line.get(1)),
+                            line.get(2).doubleValue());
+                }
+            });
+            compare(c.get("name").textValue(), drawn, c.get("log").textValue(), c.get("svg"), failures);
+        }
+        assertNoFailures(failures);
+    }
+
+    @Test
+    void drawGridLineRejectsAnInvalidAxis() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        plot.setGrf(new LogGrf(new StringWriter()));
+        AstException e = assertThrows(AstException.class, () -> plot.gridLine(3, new double[] {1.0, 1.0}, 2.0));
+        assertEquals(AstException.AST__AXIIN, e.getStatus());
+    }
+
+    @Test
+    void aGridLineWithABadStartDrawsNothing() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        String log = logOf(plot, p -> p.gridLine(1, new double[] {AstObject.AST__BAD, 1.0}, 2.0));
+        assertEquals("", log);
+    }
+
+    @Test
+    void aGridLineWithTooFewValuesIsRefused() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        plot.setGrf(new LogGrf(new StringWriter()));
+        AstException e = assertThrows(AstException.class, () -> plot.gridLine(1, new double[] {1.0}, 2.0));
+        assertEquals(AstException.AST__NCPIN, e.getStatus());
+    }
+
+    /**
+     * A Tol far below the least the Plot allows is raised to it (1e-7), and grid lines, whose
+     * subdivision and breaks the tracer bounds whatever the tolerance, finish at once on Plots
+     * with and without invalid coordinates; so does the border of a Plot with none.
+     */
+    @Test
+    void aTinyTolDrawsGridLinesAndABorderWithNoInvalidCoordinates() {
+        for (String name : new String[] {"car1", "aitoff", "zpn"}) {
+            Plot plot = gridCasePlot(name);
+            plot.set("Tol=1e-30");
+            assertEquals(1.0e-7, plot.getTol());
+            plot.setGrf(new LogGrf(new StringWriter()));
+            assertTimeoutPreemptively(Duration.ofMinutes(1), () -> {
+                plot.gridLine(1, new double[] {0.0, 0.0}, 1.0);
+                plot.gridLine(2, new double[] {0.0, 0.0}, 1.0);
+            });
+        }
+        Plot plain = gridCasePlot("car1");
+        plain.set("Tol=1e-30");
+        plain.setGrf(new LogGrf(new StringWriter()));
+        assertTimeoutPreemptively(Duration.ofMinutes(1), plain::border);
+    }
+
+    /**
+     * The border of a Plot with an invalid-coordinate boundary costs in proportion to 1/Tol, as in
+     * C (docs/c-library-bugs.md); at 1e-5 it finishes in seconds. The tolerance of 1e-7 is
+     * {@code OpenFindingsTest.aTinyTolBorderIsStillSlow}.
+     */
+    @Test
+    void aBorderWithAnInvalidBoundaryFinishesAtASmallTol() {
+        Plot holed = gridCasePlot("aitoff");
+        holed.set("Tol=1e-5");
+        holed.setGrf(new LogGrf(new StringWriter()));
+        assertTimeoutPreemptively(Duration.ofMinutes(1), holed::border);
+    }
+
+    // ------------------------------------------------------------------
+    // astBorder
+    // ------------------------------------------------------------------
+
+    @Test
+    void bordersMatchTheCLibrary() {
+        List<String> failures = new ArrayList<>();
+        int checked = 0;
+        for (JsonNode c : BORDER.get("CASES")) {
+            String name = c.get("name").textValue();
+            if (name.startsWith("region_")) {
+                continue;
+            }
+            Plot plot = borderPlot(name);
+            boolean[] inval = new boolean[1];
+            String[] drawn = logAndSvg(plot, p -> inval[0] = p.drawBorder());
+            if (inval[0] != c.get("inval").booleanValue()) {
+                failures.add(name + ": border gives " + inval[0] + ", C gives " + c.get("inval"));
+            }
+            compare(name, drawn, c.get("log").textValue(), c.get("svg"), failures);
+            checked++;
+        }
+        assertEquals(28, checked);
+        assertNoFailures(failures);
+    }
+
+    /**
+     * A Plot whose current Frame is a Region draws its border along the Region's own boundary,
+     * which is ported with the Region classes' boundary tracing (phase 11 Task 7); until then the
+     * attempt is refused with a message naming that task.
+     */
+    @Test
+    void aRegionBorderWaitsForRegionTracing() {
+        Circle circle = new Circle(new Frame(2), 1, new double[] {5.0, 5.0}, new double[] {3.0}, null);
+        Plot plot = new Plot(circle, UNIT_BOX, SQUARE);
+        plot.setGrf(new LogGrf(new StringWriter()));
+        AstException e = assertThrows(AstException.class, plot::border);
+        assertEquals(AstException.AST__INTER, e.getStatus());
+        assertTrue(e.getMessage().contains("Task 7"), e.getMessage());
+    }
+
+    /**
+     * A current Frame of three axes is drawn through its first two. The grid half of the Rust
+     * test, {@code GRID_3D}, waits for the grid (phase 11 Task 6).
+     */
+    @Test
+    void aThreeDimensionalCurrentFrameIsDrawnThroughTwoAxes() {
+        JsonNode want = null;
+        for (JsonNode c : BORDER.get("CASES")) {
+            if ("car3_3d".equals(c.get("name").textValue())) {
+                want = c;
+            }
+        }
+        List<String> failures = new ArrayList<>();
+        String[] drawn = logAndSvg(car3ThreeD(), Plot::border);
+        compare("car3_3d border", drawn, want.get("log").textValue(), want.get("svg"), failures);
+        assertNoFailures(failures);
+        assertTrue(drawn[0].startsWith("GScales"));
+    }
+
+    /** The border of a Plot whose current Frame has one axis gives C's message. */
+    @Test
+    void aBorderNeedsATwoDimensionalCurrentFrame() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        PermMap pm = new PermMap(2, new int[] {1, -1}, 1, new int[] {1}, new double[] {0.0});
+        plot.addFrame(FrameSet.AST__CURRENT, pm, new Frame(1));
+        plot.setGrf(new LogGrf(new StringWriter()));
+        AstException e = assertThrows(AstException.class, plot::border);
+        assertEquals(AstException.AST__NAXIN, e.getStatus());
+        assertTrue(
+                e.getMessage()
+                        .contains("astBorder(Plot): Number of axes (1) in the current Frame of the supplied Plot is "
+                                + "invalid - this number should be 2."),
+                e.getMessage());
+    }
+
+    // ------------------------------------------------------------------
+    // astText
+    // ------------------------------------------------------------------
+
+    @Test
+    void textMatchesTheCLibrary() {
+        List<String> failures = new ArrayList<>();
+        for (JsonNode c : TEXT) {
+            Plot plot = plotOf(c.get("head"), floats(c.get("gbox")), doubles(c.get("pbox")));
+            if (!c.get("attr").textValue().isEmpty()) {
+                plot.set(c.get("attr").textValue());
+            }
+            String[] drawn = logAndSvg(plot, p -> {
+                for (JsonNode t : c.get("texts")) {
+                    p.text(
+                            t.get(0).textValue(),
+                            doubles(t.get(1)),
+                            floats(t.get(2)),
+                            t.get(3).textValue());
+                }
+            });
+            compare(c.get("name").textValue(), drawn, c.get("log").textValue(), c.get("svg"), failures);
+        }
+        assertNoFailures(failures);
+    }
+
+    /** A Grf that fails every call of {@code line} and otherwise does what a LogGrf does. */
+    // The methods of Grf are declared to throw Exception, so a Grf that fails throws one.
+    @SuppressWarnings("PMD.AvoidThrowingRawExceptionTypes")
+    private static final class FailingGrf implements Grf {
+        private final LogGrf inner = new LogGrf(new StringWriter());
+
+        @Override
+        public void paint(Graphics g2) {
+            inner.paint(g2);
+        }
+
+        @Override
+        public void clear() {
+            inner.clear();
+        }
+
+        @Override
+        public void flush() {
+            inner.flush();
+        }
+
+        @Override
+        public void line(int n, float[] x, float[] y) throws Exception {
+            throw new Exception("line fails");
+        }
+
+        @Override
+        public void mark(int n, float[] x, float[] y, int type) {
+            inner.mark(n, x, y, type);
+        }
+
+        @Override
+        public void text(String text, float x, float y, String just, float upx, float upy) {
+            inner.text(text, x, y, just, upx, upy);
+        }
+
+        @Override
+        public double attr(int attr, double value, int prim) {
+            return inner.attr(attr, value, prim);
+        }
+
+        @Override
+        public float[] qch() {
+            return inner.qch();
+        }
+
+        @Override
+        public float[][] txExt(String text, float x, float y, String just, float upx, float upy) {
+            return inner.txExt(text, x, y, just, upx, upy);
+        }
+
+        @Override
+        public float[] scales() {
+            return inner.scales();
+        }
+
+        @Override
+        public int cap(int cap, int value) {
+            return inner.cap(cap, value);
+        }
+    }
+
+    private static Plot styled() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        plot.set("Colour(Border)=4,Colour(Strings)=3,Colour(Grid1)=2");
+        return plot;
+    }
+
+    /** A drawing that fails part way leaves no trace on the next. */
+    @Test
+    void aFailedDrawingDoesNotChangeTheNext() {
+        String wantBorder = logOf(styled(), Plot::border);
+        Plot plot = styled();
+        plot.setGrf(new FailingGrf());
+        AstException e = assertThrows(AstException.class, plot::border);
+        assertEquals(AstException.AST__GRFER, e.getStatus());
+        assertTrue(e.getMessage().contains("Graphics error in astGLine"), e.getMessage());
+        assertNotNull(e.getCause());
+        assertEquals(wantBorder, logOf(plot, Plot::border));
+
+        Consumer<Plot> line = p -> p.gridLine(2, new double[] {1.0, 2.0}, 6.0);
+        String wantLine = logOf(styled(), line);
+        plot = styled();
+        plot.setGrf(new FailingGrf());
+        Plot failing = plot;
+        assertThrows(AstException.class, () -> line.accept(failing));
+        assertEquals(wantLine, logOf(plot, line));
+
+        Consumer<Plot> text = p -> p.text("Label", new double[] {5.0, 5.0}, new float[] {0.0f, 1.0f}, "CC");
+        String wantText = logOf(styled(), text);
+        plot = styled();
+        Plot shortPos = plot;
+        shortPos.setGrf(new LogGrf(new StringWriter()));
+        AstException ncpin = assertThrows(
+                AstException.class, () -> shortPos.text("Label", new double[] {5.0}, new float[] {0.0f, 1.0f}, "CC"));
+        assertEquals(AstException.AST__NCPIN, ncpin.getStatus());
+        assertEquals(wantText, logOf(plot, text));
+    }
+
+    /**
+     * Text attributes pushed by an unbalanced {@code %-} stay with the Plot, but a copy starts with
+     * none, as C's copy of a Plot does: a {@code %+} on the copy restores the normal colour, not
+     * the pushed one.
+     */
+    @Test
+    void aCopiedPlotStartsWithNoPushedTextAttributes() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        plot.setGrf(new LogGrf(new StringWriter()));
+        plot.text("a%c3+%-b", new double[] {2.0, 2.0}, new float[] {0.0f, 1.0f}, "BL");
+        Consumer<Plot> pop = p -> p.text("%+c", new double[] {2.0, 5.0}, new float[] {0.0f, 1.0f}, "BL");
+        Plot copy = copyOf(plot);
+        assertTrue(logOf(plot, pop).contains("GAttr COLOUR=3.0000"));
+        assertFalse(logOf(copy, pop).contains("GAttr COLOUR=3.0000"));
+    }
+
+    @Test
+    void textWithABadPositionOrNoTextDrawsNothing() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        assertEquals(
+                "",
+                logOf(
+                        plot,
+                        p -> p.text("Label", new double[] {AstObject.AST__BAD, 5.0}, new float[] {0.0f, 1.0f}, "CC")));
+        assertEquals("", logOf(plot, p -> p.text("   ", new double[] {5.0, 5.0}, new float[] {0.0f, 1.0f}, "CC")));
+    }
+}
