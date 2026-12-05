@@ -30,9 +30,11 @@ public final class ReferenceSvg {
     }
 
     /**
-     * The reference as C draws it with the PGPLOT colour rule. Every committed reference uses
-     * colour 1 alone, and C's capture with the colour fix applied differs from it only in that
-     * colour, so the capture is the reference with that colour replaced.
+     * The reference as C draws it with the PGPLOT colour rule. All 24 committed references use
+     * only {@code #ff0000} (colour 1) and black, so C with the colour fix differs from them only
+     * in that colour. The Java tests of C's call logs (GridCTest) cover the polylines, whose
+     * colour is not in the logs, and its comparison of the capture's {@code <text>} lines with the
+     * references covers the text, so the recoloured reference is the patched drawing.
      *
      * @param committed the committed reference's text
      * @return the SVG's text with colour 1 as PGPLOT draws it

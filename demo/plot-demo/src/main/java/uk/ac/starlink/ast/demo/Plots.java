@@ -56,7 +56,7 @@ public final class Plots {
                 }
                 // Only the one FitsChan attribute the cases use is accepted.
                 if (!"carlin=1".equalsIgnoreCase(s)) {
-                    throw new DrawException("Unknown FitsChan setting \"" + s + "\"", null);
+                    throw new DrawException("Unknown FitsChan setting \"" + s + "\"", null, AstException.AST__BADAT);
                 }
                 fc.setCarLin(true);
             }
@@ -66,7 +66,7 @@ public final class Plots {
             fc.clear("Card");
             AstObject object = fc.read();
             if (!(object instanceof Frame)) {
-                throw new DrawException(c.head() + " holds no coordinate system", null);
+                throw new DrawException(c.head() + " holds no coordinate system", null, AstException.AST__BADIN);
             }
             return (Frame) object;
         } catch (AstException e) {

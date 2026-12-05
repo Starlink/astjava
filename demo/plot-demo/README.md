@@ -14,7 +14,11 @@ Reset restores the case's attributes.
 
 Colours follow PGPLOT's table in every panel.
 The C panel by default shows the committed reference with colour 1 as PGPLOT draws it (white), which is what C's `grf_log.c` writes once its colour mapping is fixed.
+The C panel's title says which view it shows; the recoloured view equals C's drawing with the colour fix because every committed reference uses only colour 1 and black.
 The check box switches to C's committed reference as it stands, which draws colour 1 as red.
+
+The live panel draws every primitive in `Colour=1` (PGPLOT's white) by setting it before the case's attributes, since `DefaultGrf`'s own default ink is black, invisible on the black page.
+`cases.txt` sets no `Colour`, so no case's drawing is changed by this.
 
 ## Build and run
 

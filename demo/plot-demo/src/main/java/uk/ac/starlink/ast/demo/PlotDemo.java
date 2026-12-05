@@ -1,6 +1,7 @@
 package uk.ac.starlink.ast.demo;
 
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.GridLayout;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -25,7 +26,6 @@ import javax.swing.SwingUtilities;
 public final class PlotDemo {
 
     private final Path fixtures;
-    private final List<GridCase> cases;
     private final JList<GridCase> list;
     private final JTextField attrField = new JTextField();
     private final JLabel status = new JLabel(" ");
@@ -38,7 +38,6 @@ public final class PlotDemo {
 
     private PlotDemo(Path fixtures, List<GridCase> cases) {
         this.fixtures = fixtures;
-        this.cases = cases;
         list = new JList<>(cases.toArray(new GridCase[0]));
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
     }
@@ -77,9 +76,9 @@ public final class PlotDemo {
         north.add(status, BorderLayout.SOUTH);
 
         JPanel panels = new JPanel(new GridLayout(1, 3, 4, 0));
-        panels.add(titled("Java: DefaultGrf, live", new JLabel(), live));
+        panels.add(titled("Java: DefaultGrf, live (every primitive in Colour=1, white; DefaultGrf alone draws black)", new JLabel(), live));
         panels.add(titled("Java: SvgGrf", new JLabel(), javaSvg));
-        panels.add(titled("C", committedBox, cSvg, cTitle));
+        panels.add(titled("C reference", committedBox, cSvg, cTitle));
 
         frame.add(north, BorderLayout.NORTH);
         frame.add(new JScrollPane(list), BorderLayout.WEST);
@@ -101,11 +100,11 @@ public final class PlotDemo {
         frame.setVisible(true);
     }
 
-    private static JPanel titled(String title, java.awt.Component control, java.awt.Component panel) {
+    private static JPanel titled(String title, Component control, Component panel) {
         return titled(title, control, panel, null);
     }
 
-    private static JPanel titled(String title, java.awt.Component control, java.awt.Component panel, JLabel note) {
+    private static JPanel titled(String title, Component control, Component panel, JLabel note) {
         JPanel head = new JPanel(new BorderLayout());
         head.add(new JLabel(title), BorderLayout.NORTH);
         head.add(control, BorderLayout.CENTER);
@@ -153,17 +152,17 @@ public final class PlotDemo {
         if (c == null) {
             return;
         }
-        cTitle.setText(applied.equals(c.attr()) ? " " : "C shows the case's own attributes, not the edited ones");
+        String which = committedBox.isSelected()
+                ? "as committed (colour 1 red)"
+                : "recoloured to PGPLOT colour 1 (white)";
+        cTitle.setText(applied.equals(c.attr())
+                ? which
+                : which + "; the case's own attributes, not the edited ones");
         try {
             String committed = ReferenceSvg.committed(fixtures, c);
             cSvg.setSvg(committedBox.isSelected() ? committed : ReferenceSvg.patched(committed));
         } catch (IOException e) {
             cSvg.setMessage(e.getMessage());
         }
-    }
-
-    /** Returns the cases the tool lists. */
-    List<GridCase> cases() {
-        return cases;
     }
 }

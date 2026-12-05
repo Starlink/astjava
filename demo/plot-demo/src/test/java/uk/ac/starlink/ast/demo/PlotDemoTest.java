@@ -139,6 +139,7 @@ class PlotDemoTest {
         GridCase c = new GridCase("x", "x.head", cases.get(0).header(), "", "carlin=0", null, "");
         DrawException e = assertThrows(DrawException.class, () -> Plots.livePlot(c, "", 800, 600));
         assertTrue(e.getMessage().contains("carlin=0"), e.getMessage());
+        assertEquals(AstException.AST__BADAT, e.status());
     }
 
     private static boolean hasLitPixel(java.awt.Component panel) {
