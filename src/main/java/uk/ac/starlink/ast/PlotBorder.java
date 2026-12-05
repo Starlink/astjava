@@ -61,8 +61,8 @@ final class PlotBorder {
 
     /**
      * C's {@code Boundary}: draws the boundary inside the plotting area between valid and invalid
-     * coordinates, or the outline of a Region that traces its own. (C disables {@code astRate} while tracing, for speed; Mappings here have no such
-     * switch.)
+     * coordinates, or the outline of a Region that traces its own. (C disables {@code astRate} while
+     * tracing, for speed; Mappings here have no such switch.)
      *
      * @return whether any invalid coordinates were found
      */
