@@ -40,6 +40,9 @@ class PlotDrawTest {
 
     private static final JsonNode TEXT = ProbeData.load("plot_text").get("CASES");
 
+    private static final JsonNode TICK_VALUES =
+            ProbeData.load("plot_tick_values").get("CASES");
+
     private static final double[] SQUARE = {0.0, 0.0, 10.0, 10.0};
 
     private static final float[] UNIT_BOX = {0.1f, 0.1f, 0.9f, 0.9f};
@@ -392,10 +395,7 @@ class PlotDrawTest {
         assertTrue(e.getMessage().contains("Task 7"), e.getMessage());
     }
 
-    /**
-     * A current Frame of three axes is drawn through its first two. The grid half of the Rust
-     * test, {@code GRID_3D}, waits for the grid (phase 11 Task 6).
-     */
+    /** A current Frame of three axes is drawn through its first two, as a border and as a grid. */
     @Test
     void aThreeDimensionalCurrentFrameIsDrawnThroughTwoAxes() {
         JsonNode want = null;
@@ -407,8 +407,51 @@ class PlotDrawTest {
         List<String> failures = new ArrayList<>();
         String[] drawn = logAndSvg(car3ThreeD(), Plot::border);
         compare("car3_3d border", drawn, want.get("log").textValue(), want.get("svg"), failures);
+        JsonNode grid = BORDER.get("GRID_3D");
+        compare("car3_3d grid", logAndSvg(car3ThreeD(), Plot::grid), grid.get(0).textValue(), grid.get(1), failures);
         assertNoFailures(failures);
         assertTrue(drawn[0].startsWith("GScales"));
+    }
+
+    /**
+     * A grid of a Plot read from a dump carrying supplied tick values, as the C library draws it
+     * since b6d01575 and e640543a: MinTick does not change the count of supplied minor ticks, and
+     * interior labelling reads exactly the supplied values. The dump read back is written again
+     * byte for byte, and drawing leaves it as it was.
+     */
+    @Test
+    void tickValuesMatchTheCLibrary() {
+        List<String> failures = new ArrayList<>();
+        for (JsonNode c : TICK_VALUES) {
+            String name = c.get("name").textValue();
+            String dump = c.get("dump").textValue();
+            Plot plot = (Plot) ChannelText.read(dump);
+            assertEquals(dump, ChannelText.toCString(plot), name);
+            String[] drawn = logAndSvg(plot, Plot::grid);
+            compare(name, drawn, c.get("log").textValue(), c.get("svg"), failures);
+            Plot again = (Plot) ChannelText.read(dump);
+            again.setGrf(new LogGrf(new StringWriter()));
+            again.grid();
+            assertEquals(dump, ChannelText.toCString(again), name + ": a grid changed what the Plot dumps");
+        }
+        assertNoFailures(failures);
+    }
+
+    /**
+     * The grid of a Plot whose current Frame is a Region draws its border along the Region's own
+     * boundary, which is ported with the Region classes' boundary tracing (phase 11 Task 7); until
+     * then a grid that draws a border is refused with a message naming that task, and the C
+     * library's {@code REGION_GRIDS} are not compared.
+     */
+    @Test
+    void aRegionGridWaitsForRegionTracing() {
+        Circle circle = new Circle(new Frame(2), 1, new double[] {5.0, 5.0}, new double[] {3.0}, null);
+        Plot plot = new Plot(circle, UNIT_BOX, SQUARE);
+        plot.setGrf(new LogGrf(new StringWriter()));
+        plot.setBorder(true);
+        AstException e = assertThrows(AstException.class, plot::grid);
+        assertEquals(AstException.AST__INTER, e.getStatus());
+        assertTrue(e.getMessage().contains("Task 7"), e.getMessage());
     }
 
     /** The border of a Plot whose current Frame has one axis gives C's message. */
