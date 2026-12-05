@@ -489,7 +489,7 @@ public class AstObject implements Cloneable {
      */
     public String getC(String attrib) {
         String value = get(attrib);
-        return value == null ? "" : Escapes.strip(value);
+        return value == null ? "" : Escapes.getEscapes() ? value : Escapes.strip(value);
     }
 
     private AstException atger(String code, String attrib, String value) {

@@ -1,0 +1,293 @@
+package uk.ac.starlink.ast.grf;
+
+import java.awt.Graphics;
+import java.io.Closeable;
+import java.io.IOException;
+import java.io.Writer;
+import uk.ac.starlink.ast.AstException;
+import uk.ac.starlink.ast.Grf;
+
+/**
+ * A {@link Grf} that draws to SVG, on a black background.
+ *
+ * <p>Graphics coordinates 0 to 1 span the image on each axis, with y upwards. Lines and markers are
+ * drawn in the colour their colour attribute indexes in PGPLOT's default table: 1 white, 2 red, 3
+ * green, 4 blue, 5 cyan, 6 magenta, 7 yellow, 8 orange, 9 yellow-green, 10 green-cyan, 11
+ * blue-cyan, 12 blue-magenta, 13 red-magenta, 14 dark grey and 15 light grey, with 0 the black of the
+ * background; a fractional index is rounded half away from zero, and an index outside the table
+ * draws as colour 1. Markers are small filled circles of every type, and text is in a sans-serif
+ * font 14 pixels high at a text size of 1. Text is turned the way its up vector points, to the
+ * nearest whole degree, as the C library's logging module turns it. By default the box of each text
+ * is first filled with the background, so lines drawn earlier stop short of labels, as the C
+ * library's PGPLOT and PLplot modules draw them; while it is, text with a zero-length up vector is
+ * an error, since its box cannot be found. Line styles and fonts are not drawn.
+ *
+ * <p>Queries are answered from a page 200 mm square, so a {@code Plot} lays out its drawing as for
+ * that page whatever the image size. Text is measured in characters, an accented letter as wide as
+ * any other.
+ *
+ * <p>Text is written with {@code &}, {@code <}, {@code >} and {@code "} escaped, and a character an
+ * XML document cannot hold (a control character other than tab, newline and carriage return,
+ * U+FFFE, U+FFFF or an unpaired surrogate) is written as U+FFFD, so the SVG is well formed; C writes
+ * such characters as given. The SVG is complete only once {@link #close} has written its closing
+ * tag.
+ *
+ * <p>{@link #flush} flushes the writer only, and {@link #paint} and {@link #clear} do nothing. A
+ * failure to write is an {@link AstException} with status {@code AST__GRFER}.
+ *
+ * <p>Ported from the SVG output of C {@code grf_log.c} ({@code astGrfLogSetSvg} and the {@code
+ * astG*} functions), with Rust {@code grf/svg.rs}, drawn with PGPLOT's colours.
+ */
+public final class SvgGrf implements Grf, Closeable {
+
+    /** Radians to degrees, as C writes the constant. */
+    private static final double R2D = 57.29577951308232;
+
+    private final Writer out;
+    private final int width;
+    private final int height;
+    private final boolean eraseUnderText;
+    private final GrfPage page = new GrfPage();
+
+    /**
+     * Constructs a backend that writes an SVG image 720 pixels wide and 540 high to {@code out},
+     * blanking the box under each text.
+     *
+     * @param out where the SVG goes
+     */
+    public SvgGrf(Writer out) {
+        this(out, 720, 540, true);
+    }
+
+    /**
+     * Constructs a backend that writes SVG to {@code out}, starting with the SVG header and the black
+     * background, with every attribute of every primitive 1.
+     *
+     * @param out where the SVG goes
+     * @param width the width of the image in pixels, which graphics x coordinates 0 to 1 span
+     * @param height the height of the image in pixels, which graphics y coordinates 0 to 1 span, upwards
+     * @param eraseUnderText whether to fill each text's box with the background before drawing the
+     *     text
+     */
+    public SvgGrf(Writer out, int width, int height, boolean eraseUnderText) {
+        this.out = out;
+        this.width = width;
+        this.height = height;
+        this.eraseUnderText = eraseUnderText;
+        write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + width + "\" height=\"" + height
+                + "\" viewBox=\"0 0 " + width + " " + height + "\">\n"
+                + "<rect width=\"100%\" height=\"100%\" fill=\"black\"/>\n");
+    }
+
+    private void write(String text) {
+        try {
+            out.write(text);
+        } catch (IOException e) {
+            throw LogGrf.writeFailed(e);
+        }
+    }
+
+    /** Writes the closing tag of the SVG and flushes the writer, which is left open. */
+    @Override
+    public void close() {
+        write("</svg>\n");
+        flush();
+    }
+
+    private int svgX(float wx) {
+        return (int) GrfPage.roundHalfAway((double) (wx * width));
+    }
+
+    private int svgY(float wy) {
+        return (int) GrfPage.roundHalfAway((double) (height - wy * height));
+    }
+
+    private String colour(int prim) {
+        int idx = (int) GrfPage.roundHalfAway(page.get(GRF__COLOUR, prim));
+        if (idx < 0 || idx >= PgplotColours.COUNT) {
+            idx = 1;
+        }
+        return PgplotColours.hex(idx);
+    }
+
+    private int fontSize() {
+        double scale = page.get(GRF__SIZE, GRF__TEXT);
+        if (scale <= 0.0) {
+            scale = 1.0;
+        }
+        return (int) GrfPage.roundHalfAway(14.0 * scale);
+    }
+
+    /** The text with the characters XML gives a meaning escaped and those it cannot hold replaced. */
+    private static String escaped(String text) {
+        StringBuilder sb = new StringBuilder(text.length());
+        int i = 0;
+        while (i < text.length()) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            switch (cp) {
+                case '&':
+                    sb.append("&amp;");
+                    break;
+                case '<':
+                    sb.append("&lt;");
+                    break;
+                case '>':
+                    sb.append("&gt;");
+                    break;
+                case '"':
+                    sb.append("&quot;");
+                    break;
+                default:
+                    boolean allowed = cp == '\t'
+                            || cp == '\n'
+                            || cp == '\r'
+                            || (cp >= ' ' && cp != 0xFFFE && cp != 0xFFFF && !Character.isSurrogate((char) cp))
+                            || cp >= Character.MIN_SUPPLEMENTARY_CODE_POINT;
+                    if (allowed) {
+                        sb.appendCodePoint(cp);
+                    } else {
+                        sb.append('�');
+                    }
+                    break;
+            }
+        }
+        return sb.toString();
+    }
+
+    @Override
+    public void paint(Graphics g2) {
+        // Nothing is drawn onto a screen.
+    }
+
+    @Override
+    public void clear() {
+        // C's logging module has no clear.
+    }
+
+    @Override
+    public void flush() {
+        try {
+            out.flush();
+        } catch (IOException e) {
+            throw LogGrf.writeFailed(e);
+        }
+    }
+
+    @Override
+    public void line(int n, float[] x, float[] y) {
+        GrfPage.checkPoints("astGLine", n, x, y);
+        if (n > 1) {
+            double w = page.get(GRF__WIDTH, GRF__LINE);
+            if (w < 1.0) {
+                w = 1.0;
+            }
+            StringBuilder sb = new StringBuilder("<polyline fill=\"none\" stroke=\"");
+            sb.append(colour(GRF__LINE))
+                    .append("\" stroke-width=\"")
+                    .append((int) GrfPage.roundHalfAway(w))
+                    .append("\" points=\"");
+            for (int i = 0; i < n; i++) {
+                sb.append(svgX(x[i])).append(',').append(svgY(y[i])).append(' ');
+            }
+            write(sb.append("\"/>\n").toString());
+        }
+    }
+
+    /** Every type of marker is a circle. */
+    @Override
+    public void mark(int n, float[] x, float[] y, int type) {
+        GrfPage.checkPoints("astGMark", n, x, y);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < n; i++) {
+            sb.append("<circle cx=\"")
+                    .append(svgX(x[i]))
+                    .append("\" cy=\"")
+                    .append(svgY(y[i]))
+                    .append("\" r=\"2\" fill=\"")
+                    .append(colour(GRF__MARK))
+                    .append("\"/>\n");
+        }
+        write(sb.toString());
+    }
+
+    /**
+     * Writes the text turned by the angle of its up vector, clockwise as SVG turns on a page whose y
+     * axis points down, rounded half away from zero to whole degrees; text turned by 0 degrees has no
+     * transform. With the box blanked first, the box is that {@link #txExt} gives, so a zero-length up
+     * vector is an error.
+     */
+    @Override
+    public void text(String text, float x, float y, String just, float upx, float upy) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        int sx = svgX(x);
+        int sy = svgY(y);
+        int iangle = (int) GrfPage.roundHalfAway(Math.atan2((double) upx, (double) upy) * R2D);
+        char horizontal = just != null && just.length() > 1 ? just.charAt(1) : 'x';
+        char vertical = just != null && !just.isEmpty() ? just.charAt(0) : 'x';
+        String anchor = horizontal == 'L' ? "start" : horizontal == 'R' ? "end" : "middle";
+        String baseline = vertical == 'T' ? "hanging" : vertical == 'B' ? "alphabetic" : "central";
+        StringBuilder sb = new StringBuilder();
+        if (eraseUnderText) {
+            float[][] box = page.textBox("astGText", text, x, y, just, upx, upy);
+            sb.append("<polygon fill=\"black\" points=\"");
+            for (int i = 0; i < 4; i++) {
+                sb.append(svgX(box[0][i])).append(',').append(svgY(box[1][i])).append(' ');
+            }
+            sb.append("\"/>\n");
+        }
+        sb.append("<text x=\"")
+                .append(sx)
+                .append("\" y=\"")
+                .append(sy)
+                .append("\" font-family=\"sans-serif\" font-size=\"")
+                .append(fontSize())
+                .append("\" fill=\"")
+                .append(colour(GRF__TEXT))
+                .append("\" text-anchor=\"")
+                .append(anchor)
+                .append("\" dominant-baseline=\"")
+                .append(baseline)
+                .append('"');
+        if (iangle != 0) {
+            sb.append(" transform=\"rotate(")
+                    .append(iangle)
+                    .append(',')
+                    .append(sx)
+                    .append(',')
+                    .append(sy)
+                    .append(")\"");
+        }
+        sb.append('>').append(escaped(text)).append("</text>\n");
+        write(sb.toString());
+    }
+
+    @Override
+    public float[][] txExt(String text, float x, float y, String just, float upx, float upy) {
+        return page.textExtent(text == null ? "" : text, x, y, just, upx, upy);
+    }
+
+    @Override
+    public float[] qch() {
+        return page.charHeight();
+    }
+
+    @Override
+    public float[] scales() {
+        return page.scales();
+    }
+
+    @Override
+    public double attr(int attr, double value, int prim) {
+        return page.attr(attr, value, prim);
+    }
+
+    /** Only {@code GRF__SCALES} is supported, as in C. */
+    @Override
+    public int cap(int cap, int value) {
+        return cap == GRF__SCALES ? 1 : 0;
+    }
+}
