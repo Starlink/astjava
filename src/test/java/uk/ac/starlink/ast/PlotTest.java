@@ -801,15 +801,6 @@ class PlotTest {
         assertSame(cause, e.getCause());
     }
 
-    /** The drawing methods that are not ported yet say so, with the status for an internal error. */
-    @Test
-    void theDrawingMethodsNameTheTaskThatPortsThem() {
-        Plot plot = new Plot(new Frame(2), new float[] {0f, 0f, 1f, 1f}, new double[] {0, 0, 1, 1});
-        AstException e = assertThrows(AstException.class, plot::boundingBox);
-        assertEquals(AstException.AST__INTER, e.getStatus());
-        assertTrue(e.getMsgText().contains("Task 8"), e.getMsgText());
-    }
-
     /** The C-style and jniast constructors make the same Plot from the same boxes. */
     @Test
     void theConstructorsAgree() {

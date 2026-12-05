@@ -715,13 +715,6 @@ public class Plot extends FrameSet {
     // Drawing
     // ------------------------------------------------------------------
 
-    private AstException notYet(String method, String task) {
-        return Ast.err(
-                AstException.AST__INTER,
-                method + "(" + astClass() + "): drawing is not available yet; it is ported in " + task
-                        + " of phase 11.");
-    }
-
     /** The Grf the Plot draws through. */
     final Grf grf() {
         return grfobj;
@@ -819,7 +812,10 @@ public class Plot extends FrameSet {
      * @throws AstException if the box cannot be found
      */
     public Rectangle2D boundingBox() {
-        throw notYet("astBoundingBox", "Task 8 (the other drawing methods)");
+        PlotCurves.checkBase2D(this, "astBoundingBox");
+        float[] lbnd = draw.boxpLbnd;
+        float[] ubnd = draw.boxpUbnd;
+        return new Rectangle2D.Float(lbnd[0], lbnd[1], ubnd[0] - lbnd[0], ubnd[1] - lbnd[1]);
     }
 
     /**
@@ -830,7 +826,24 @@ public class Plot extends FrameSet {
      * @throws AstException if the curve cannot be drawn
      */
     public void curve(double[] start, double[] finish) {
-        throw notYet("astCurve", "Task 8 (the other drawing methods)");
+        int naxes = getNaxes();
+        checkArrayLength(start, naxes, "start");
+        checkArrayLength(finish, naxes, "finish");
+        String saved = draw.method;
+        draw.begin("astCurve");
+        try {
+            PlotCurves.curve(this, start, finish);
+        } finally {
+            draw.method = saved;
+        }
+    }
+
+    /** Checks an array argument as jniast does: a null array or one with too few elements is refused. */
+    private static void checkArrayLength(double[] array, int min, String name) {
+        Objects.requireNonNull(array, name);
+        if (array.length < min) {
+            throw new IllegalArgumentException(name + " must have at least " + min + " elements");
+        }
     }
 
     /**
@@ -840,7 +853,14 @@ public class Plot extends FrameSet {
      * @throws AstException if the curve cannot be drawn
      */
     public void genCurve(Mapping map) {
-        throw notYet("astGenCurve", "Task 8 (the other drawing methods)");
+        Objects.requireNonNull(map, "map");
+        String saved = draw.method;
+        draw.begin("astGenCurve");
+        try {
+            PlotCurves.genCurve(this, map);
+        } finally {
+            draw.method = saved;
+        }
     }
 
     /**
@@ -886,7 +906,31 @@ public class Plot extends FrameSet {
      * @throws AstException if the markers cannot be drawn
      */
     public void mark(int nmark, int ncoord, double[][] in, int type) {
-        throw notYet("astMark", "Task 8 (the other drawing methods)");
+        double[][] columns = checkPositions(nmark, ncoord, in);
+        String saved = draw.method;
+        draw.begin("astMark");
+        try {
+            PlotCurves.mark(this, nmark, columns, type);
+        } finally {
+            draw.method = saved;
+        }
+    }
+
+    /**
+     * Checks a {@code [ncoord][n]} array of positions as jniast does, and copies the first {@code n}
+     * values of the first {@code ncoord} axes.
+     */
+    private static double[][] checkPositions(int n, int ncoord, double[][] in) {
+        Objects.requireNonNull(in, "in");
+        if (in.length < ncoord) {
+            throw new IllegalArgumentException("in must have at least " + ncoord + " elements");
+        }
+        double[][] columns = new double[ncoord][];
+        for (int i = 0; i < ncoord; i++) {
+            checkArrayLength(in[i], n, "in[" + i + "]");
+            columns[i] = Arrays.copyOf(in[i], n);
+        }
+        return columns;
     }
 
     /**
@@ -898,7 +942,14 @@ public class Plot extends FrameSet {
      * @throws AstException if the curves cannot be drawn
      */
     public void polyCurve(int npoint, int ncoord, double[][] in) {
-        throw notYet("astPolyCurve", "Task 8 (the other drawing methods)");
+        double[][] columns = checkPositions(npoint, ncoord, in);
+        String saved = draw.method;
+        draw.begin("astPolyCurve");
+        try {
+            PlotCurves.polyCurve(this, npoint, ncoord, columns);
+        } finally {
+            draw.method = saved;
+        }
     }
 
     /**
@@ -933,7 +984,31 @@ public class Plot extends FrameSet {
      * @throws AstException if the outline cannot be drawn
      */
     public void regionOutline(Region region) {
-        throw notYet("astRegionOutline", "Task 8");
+        Objects.requireNonNull(region, "region");
+        int ibase = getBase();
+        FrameSet fs;
+        try {
+            fs = convert(region, " ");
+        } finally {
+            setBase(ibase);
+        }
+        if (fs == null) {
+            throw Ast.err(
+                    AstException.AST__NOCNV,
+                    "astRegionOutline(" + astClass() + "): Cannot find a mapping from the " + getNout()
+                            + "-dimensional Plot coordinate system (" + getTitle() + ") to the "
+                            + region.getNout() + "-dimensional Region coordinate system (" + region.getTitle()
+                            + ").");
+        }
+        int icurr = getCurrent();
+        Mapping map = fs.getMapping(AST__BASE, AST__CURRENT);
+        addFrame(icurr, map, region);
+        try {
+            drawBorder();
+        } finally {
+            removeFrame(AST__CURRENT);
+            setCurrent(icurr);
+        }
     }
 
     // ------------------------------------------------------------------

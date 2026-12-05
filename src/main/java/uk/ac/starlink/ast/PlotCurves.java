@@ -230,6 +230,63 @@ final class PlotCurves {
     }
 
     /**
+     * C's {@code Map3}: the geodesic from one position of the current Frame to another, mapped into
+     * graphics coordinates by the Plot's base to current Mapping.
+     */
+    private static final class GeodesicMap implements CurveMap {
+        private final double[] origin;
+        private final double[] end;
+        private final double scale;
+        private final Mapping toGraphics;
+
+        GeodesicMap(double[] origin, double[] end, double scale, Mapping toGraphics) {
+            this.origin = origin;
+            this.end = end;
+            this.scale = scale;
+            this.toGraphics = toGraphics;
+        }
+
+        @Override
+        public void map(Plot p, double[] d, double[] x, double[] y) {
+            int n = d.length;
+            Frame frame = p.getFrame(FrameSet.AST__CURRENT);
+            double[][] phys = new double[origin.length][n];
+            for (int i = 0; i < n; i++) {
+                double[] pos = frame.offset(origin, end, scale * d[i]);
+                for (int j = 0; j < phys.length; j++) {
+                    phys[j][i] = pos[j];
+                }
+            }
+            double[][] graph = p.trans(null, toGraphics, phys, n, false, true);
+            System.arraycopy(graph[0], 0, x, 0, n);
+            System.arraycopy(graph[1], 0, y, 0, n);
+        }
+    }
+
+    /**
+     * C's {@code Map4}: a curve given by a Mapping from the distance along it to a position in the
+     * current Frame.
+     */
+    private static final class UserMap implements CurveMap {
+        private final Mapping umap;
+        private final Mapping toGraphics;
+
+        UserMap(Mapping umap, Mapping toGraphics) {
+            this.umap = umap;
+            this.toGraphics = toGraphics;
+        }
+
+        @Override
+        public void map(Plot p, double[] d, double[] x, double[] y) {
+            int n = d.length;
+            double[][] phys = umap.transform(new double[][] {d.clone()}, n, true);
+            double[][] graph = p.trans(null, toGraphics, phys, n, false, true);
+            System.arraycopy(graph[0], 0, x, 0, n);
+            System.arraycopy(graph[1], 0, y, 0, n);
+        }
+    }
+
+    /**
      * C's {@code CrvChordCheck}: whether the point {@code (px, py)}, which the curve passes through
      * between the ends of the chord {@code (xa, ya)} to {@code (xb, yb)}, is near the chord's
      * middle and within {@code sqrt(limit2)} of it.
@@ -295,6 +352,13 @@ final class PlotCurves {
             this.yhi = p.yhi;
             this.clip = (p.clip() & 1) != 0;
             this.method = method;
+        }
+
+        /** Gets ready to trace another segment of the same polyline. */
+        void startSegment() {
+            ux0 = BAD;
+            out = true;
+            brk = new CurveData();
         }
     }
 
@@ -1118,5 +1182,154 @@ final class PlotCurves {
         PlotGrfAttrs.resetGrf(p);
         p.draw.curveData = axPlot(p, axis - 1, start, length, true, "astGridLine");
         fpoly(p);
+    }
+
+    /** The tracer state for a curve drawn by {@code Curve}, {@code GenCurve} or {@code PolyCurve}. */
+    private static Crv curveCrv(Plot p, boolean ink, String method) {
+        double tol = absoluteTol(p);
+        return new Crv(p, tol, tol, ink, method);
+    }
+
+    /**
+     * C's {@code CurvePlot}: traces, and draws if {@code ink}, the geodesic from {@code start} to
+     * {@code finish} in the current Frame.
+     *
+     * @return where the curve breaks, or null if either position has a bad value and nothing was
+     *     done
+     */
+    private static CurveData curvePlot(Plot p, double[] start, double[] finish, boolean ink, String method) {
+        int naxes = p.getNout();
+        for (int i = 0; i < naxes; i++) {
+            if (start[i] == BAD || finish[i] == BAD) {
+                return null;
+            }
+        }
+        PlotGrfAttrs.grfAttrs(p, PlotElement.CURVES, true, Grf.GRF__LINE);
+        PlotGrfAttrs.gScales(p);
+        double[] origin = Arrays.copyOf(start, naxes);
+        double[] end = Arrays.copyOf(finish, naxes);
+        double scale = p.getFrame(FrameSet.AST__CURRENT).distance(origin, end);
+        CurveMap map = new GeodesicMap(origin, end, scale, p.getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT));
+        Crv crv = curveCrv(p, ink, method);
+        CurveData cdata = trace(p, map, crv);
+        PlotGrfAttrs.grfAttrs(p, PlotElement.CURVES, false, Grf.GRF__LINE);
+        return cdata;
+    }
+
+    /** C's {@code Curve}: draws the geodesic from {@code start} to {@code finish}. */
+    static void curve(Plot p, double[] start, double[] finish) {
+        String method = "astCurve";
+        checkBase2D(p, method);
+        PlotGrfAttrs.resetBoxp(p);
+        PlotGrfAttrs.resetGrf(p);
+        int nout = p.getNout();
+        checkLength(p, method, start, "start", nout);
+        checkLength(p, method, finish, "finish", nout);
+        CurveData cdata = curvePlot(p, start, finish, true, method);
+        if (cdata != null) {
+            p.draw.curveData = cdata;
+        }
+        fpoly(p);
+    }
+
+    private static void checkLength(Plot p, String method, double[] pos, String name, int nout) {
+        if (pos.length < nout) {
+            throw Ast.err(
+                    AstException.AST__NCPIN,
+                    method + "(" + p.astClass() + "): " + pos.length + " values given for the " + name
+                            + " of the curve, but the current Frame has " + nout + " axes.");
+        }
+    }
+
+    /**
+     * C's {@code PolyCurve}: draws the geodesic between each of {@code npoint} positions and the
+     * next, joined into one line.
+     *
+     * @param in the positions, {@code in[ncoord][npoint]}
+     */
+    static void polyCurve(Plot p, int npoint, int ncoord, double[][] in) {
+        String method = "astPolyCurve";
+        checkBase2D(p, method);
+        PlotGrfAttrs.resetBoxp(p);
+        int naxes = p.getNout();
+        if (naxes != ncoord) {
+            throw Ast.err(
+                    AstException.AST__NAXIN,
+                    method + "(" + p.astClass() + "): Number of axes (" + naxes
+                            + ") in the current Frame of the supplied " + p.astClass()
+                            + " is invalid - this number should be " + ncoord + " (possible programming error).");
+        }
+        PlotGrfAttrs.resetGrf(p);
+        Mapping toGraphics = p.getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT);
+        PlotGrfAttrs.gScales(p);
+        Crv crv = curveCrv(p, true, method);
+        PlotGrfAttrs.grfAttrs(p, PlotElement.CURVES, true, Grf.GRF__LINE);
+        Frame frame = p.getFrame(FrameSet.AST__CURRENT);
+        for (int i = 1; i < npoint; i++) {
+            double[] start = new double[ncoord];
+            double[] finish = new double[ncoord];
+            boolean bad = false;
+            for (int j = 0; j < ncoord; j++) {
+                start[j] = in[j][i - 1];
+                finish[j] = in[j][i];
+                bad |= start[j] == BAD || finish[j] == BAD;
+            }
+            if (bad) {
+                continue;
+            }
+            CurveMap map = new GeodesicMap(start, finish, frame.distance(start, finish), toGraphics);
+            crv.startSegment();
+            crvPass(p, map, crv);
+            p.draw.curveData = endCurve(p, crv);
+        }
+        opoly(p);
+        fpoly(p);
+        PlotGrfAttrs.grfAttrs(p, PlotElement.CURVES, false, Grf.GRF__LINE);
+    }
+
+    /** C's {@code GenCurve}: draws the curve a Mapping from distance to position describes. */
+    static void genCurve(Plot p, Mapping umap) {
+        String method = "astGenCurve";
+        checkBase2D(p, method);
+        PlotGrfAttrs.resetBoxp(p);
+        PlotGrfAttrs.resetGrf(p);
+        PlotGrfAttrs.grfAttrs(p, PlotElement.CURVES, true, Grf.GRF__LINE);
+        PlotGrfAttrs.gScales(p);
+        CurveMap map = new UserMap(umap, p.getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT));
+        Crv crv = curveCrv(p, true, method);
+        p.draw.curveData = trace(p, map, crv);
+        fpoly(p);
+        PlotGrfAttrs.grfAttrs(p, PlotElement.CURVES, false, Grf.GRF__LINE);
+    }
+
+    /**
+     * C's {@code Mark}: draws a marker at each of {@code nmark} positions that has a graphics
+     * position, and is inside the plotting area if the Plot clips markers.
+     *
+     * @param in the positions, {@code in[ncoord][nmark]}
+     */
+    static void mark(Plot p, int nmark, double[][] in, int type) {
+        String method = "astMark";
+        checkBase2D(p, method);
+        PlotGrfAttrs.resetBoxp(p);
+        PlotGrfAttrs.resetGrf(p);
+        PlotGrfAttrs.grfAttrs(p, PlotElement.MARKERS, true, Grf.GRF__MARK);
+        Mapping toGraphics = p.getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT);
+        double[][] graph = p.trans(null, toGraphics, in, nmark, false, false);
+        boolean clip = (p.clip() & 2) != 0;
+        float[] x = new float[nmark];
+        float[] y = new float[nmark];
+        int nn = 0;
+        for (int i = 0; i < nmark; i++) {
+            double xx = graph[0][i];
+            double yy = graph[1][i];
+            if (xx != BAD && yy != BAD && (!clip || (xx >= p.xlo && xx <= p.xhi && yy >= p.ylo && yy <= p.yhi))) {
+                x[nn] = (float) xx;
+                y[nn] = (float) yy;
+                nn++;
+            }
+        }
+        PlotGrfAttrs.gMark(p, Arrays.copyOf(x, nn), Arrays.copyOf(y, nn), type);
+        PlotGrfAttrs.grfAttrs(p, PlotElement.MARKERS, false, Grf.GRF__MARK);
     }
 }
