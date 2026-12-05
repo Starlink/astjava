@@ -43,6 +43,9 @@ public final class Escapes {
      */
     private static final AtomicBoolean KEEP = new AtomicBoolean();
 
+    /** On each thread, how many {@link #beginKeep} calls are open. */
+    private static final ThreadLocal<int[]> KEEP_DEPTH = ThreadLocal.withInitial(() -> new int[1]);
+
     /** On each thread, how many {@link #beginRaw} calls are open. */
     private static final ThreadLocal<int[]> RAW_DEPTH = ThreadLocal.withInitial(() -> new int[1]);
 
@@ -266,6 +269,27 @@ public final class Escapes {
         } finally {
             endRaw();
         }
+    }
+
+    /**
+     * Turns escape sequences on for the current thread until the matching {@link #endKeep}, as C's
+     * {@code astEscapes( 1 )} does while a grid draws: values read as strings keep their escape
+     * sequences, and formats that produce escape sequences do so.
+     */
+    static void beginKeep() {
+        KEEP_DEPTH.get()[0]++;
+        beginRaw();
+    }
+
+    /** Ends one {@link #beginKeep}. */
+    static void endKeep() {
+        endRaw();
+        KEEP_DEPTH.get()[0]--;
+    }
+
+    /** C's {@code astEscapes( -1 )}: whether escape sequences are on, for the program or for this thread. */
+    static boolean keeping() {
+        return KEEP.get() || KEEP_DEPTH.get()[0] > 0;
     }
 
     /** Ends one {@link #beginRaw}. */

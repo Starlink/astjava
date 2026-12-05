@@ -342,7 +342,7 @@ final class PlotGrid {
                     "astGrid(" + p.astClass() + "): Number of axes (" + naxes + ") in the base Frame of the supplied "
                             + p.astClass() + " is invalid - this number should be 2.");
         }
-        boolean escapesWere = Escapes.setEscapes(true);
+        Escapes.beginKeep();
         try {
             boolean[] logticksset = {p.testAxisValue(AxisAttr.LOGTICKS, 1), p.testAxisValue(AxisAttr.LOGTICKS, 2)};
             boolean[] loglabelset = {p.testAxisValue(AxisAttr.LOGLABEL, 1), p.testAxisValue(AxisAttr.LOGLABEL, 2)};
@@ -376,7 +376,7 @@ final class PlotGrid {
                 }
             }
         } finally {
-            Escapes.setEscapes(escapesWere);
+            Escapes.endKeep();
         }
     }
 

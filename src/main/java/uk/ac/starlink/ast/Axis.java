@@ -338,7 +338,7 @@ public class Axis extends AstObject {
             if (neg || (p < len && str.charAt(p) == '+')) {
                 p++;
             }
-            String del = Escapes.getEscapes() ? Escapes.EXDEL : AxisFormat.LOG_TXT;
+            String del = Escapes.keeping() ? Escapes.EXDEL : AxisFormat.LOG_TXT;
             if (str.startsWith(del, p)) {
                 // C counts two characters from the sign, the "10", whatever the delimiter's length.
                 int nc0 = p + 2 - start;
