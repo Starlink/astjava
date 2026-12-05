@@ -2,7 +2,7 @@
 
 Bugs in the C AST library (`reference/starlink-ast`) found while porting it to Java, each a candidate for an upstream fix.
 Line numbers are those of `3d3f255f`, the previous pin, and of `1d0714fb`, the tip of the upstream pull request that hardens the library (Starlink/ast PR #104).
-Every reproducer here was rerun against the sanitiser build of the pin, `51123135`: each bug is still present there, except where an entry says the pin fixes it.
+Every reproducer here was rerun against the sanitiser build of the pin, `51123135`, except the timing entries, whose times are measured on the build with the default flags: each bug is still present there, except where an entry says the pin fixes it.
 Bugs that PR #104 fixes are not listed.
 
 Each entry gives the C location, what happens, the consequence for a caller, what Java does, and a reproducer in [`c-library-bugs/`](c-library-bugs/), whose [`README.md`](c-library-bugs/README.md) says how to build and run them.
@@ -447,7 +447,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### The PLplot and logging graphics modules draw a Colour index in colours other than PGPLOT's
 
-- C location: `grf_plplot.c` `astGAttr` (459-465 at `51123135`, the newest upstream commit checked), which passes the rounded index to `c_plcol0` unchanged, and `grf_log.c` `cmap0` (77-84) and `SvgColour` (155-158), which copy PLplot's colour map 0 and look the index up in it.
+- C location: `grf_plplot.c` `astGAttr` (459-465 at `51123135`, the newest upstream commit checked), which passes the rounded index to `c_plcol0` unchanged, and `grf_log.c` `cmap0` (77-84) and `SvgColour` (154), which copy PLplot's colour map 0 and look the index up in it.
   The same file, `grf_plplot.c` `astGAttr` (428-475), also never sets `old_value` (`(void)old_value`, 473), so a caller cannot read back the value it replaced.
 - What happens: AST's `Colour` attribute is an index into PGPLOT's default table (`grf_pgplot.c` passes it to `cpgsci`): 1 white, 2 red, 3 green, 4 blue, 5 cyan, 6 magenta, 7 yellow, 8 orange and so on to 15 light grey, with 0 the background.
   PLplot's map 0 is different (1 red, 2 yellow, 3 green, 4 aquamarine, 5 pink, ...), so the same attribute value is a different colour.
@@ -471,7 +471,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A grid with a huge MinTick draws millions of tick marks and its time grows as the square of MinTick
 
-- C location: `plot.c` `astMAKE_SET( Plot, MinTick, ... )` (4023) clamps MinTick to at least 1 and nothing else bounds it; `DrawTicks` (10148) calls `Ticker` once for each of the MinTick divisions of each major tick of each axis, and each call draws a polyline that `Fpoly` (13273) later joins to the others, so the work for one grid is quadratic in the number of polylines.
+- C location: `plot.c` `astMAKE_SET( Plot, MinTick, ... )` (4023) clamps MinTick to at least 1 and nothing else bounds it; `DrawTicks` (10312) calls `Ticker` once for each of the MinTick divisions of each major tick of each axis, and each call draws a polyline that `Fpoly` (13437) later joins to the others, so the work for one grid is quadratic in the number of polylines.
 - What happens: a Plot of the `car3.head` header drawn through the logging graphics module takes 0.23 s at `MinTick=1000` and 20.9 s at `MinTick=10000`, a hundred times longer for ten times as many tick marks, so `MinTick=1000000` takes about 21 s times ten thousand, some 58 hours (extrapolated); the memory stays small (15 MB at `MinTick=10000`).
 - Consequence: a program that lets a user set MinTick can be made to run for days by one attribute setting; no limit on the work or the time exists.
 - Java: as C with no bound of its own, and the same quadratic work (the search of `Fpoly` through the many tick polylines that start at the same x): 0.7 s at `MinTick=1000` and 66 s at `MinTick=10000`, about three times C's time, with a 61 MB heap (248 MB resident, which is mostly the JVM) against C's 15 MB; `MinTick=1000000` is out of reach in time and memory (`PlotCurves.fpoly`; `OpenFindingsTest.aHugeMinTickGridIsStillSlow`, run with `-Dast.fuzz.open=true`).
@@ -490,7 +490,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### CmpRegion `RegSplit` maps an unsplit CmpRegion into its own Frame again
 
-- C location: `cmpregion.c` `RegSplit` (2683) maps every Region it returns through the CmpRegion's base to current Mapping into its current Frame.
+- C location: `cmpregion.c` `RegSplit` (2491) maps every Region it returns through the CmpRegion's base to current Mapping into its current Frame.
 - What happens: that is right for the parts it splits off, which are the components, defined in the base Frame, but a CmpRegion it cannot split (an AND, or an OR with a negated or unbounded component) is returned as a clone of itself, already in the current Frame, and is mapped again.
   While the base to current Mapping is a UnitMap this changes nothing; once a Frame attribute has been changed through the CmpRegion, such as its System, the returned Region covers a different area.
 - Consequence: a Plot whose current Frame is the CmpRegion draws its border in the wrong place.

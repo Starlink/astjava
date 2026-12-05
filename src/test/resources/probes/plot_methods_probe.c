@@ -9,7 +9,8 @@
  * colours (docs/c-library-bugs/grf_colours.patch), which changes the colours
  * of the SVG it prints and nothing in the call log, and prints the Rust
  * source that src/test/resources/oracle/plot_methods.json is converted from
- * (CasesToJson).
+ * (CasesToJson). It also has a case the Rust probe lacks,
+ * aitoff_outline_no_moc: the outlines of aitoff_outline without its Moc.
  */
 
 /* plot_methods_probe -- drive the Plot drawing methods that C's own tests do
