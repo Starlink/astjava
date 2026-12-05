@@ -39,6 +39,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `frameset_chain` | none, `40000`, or `cmpmap 50000` | A FrameSet whose nodes form a long chain overflows the stack |
 | `lutmap_tree` | none, or a depth such as `2` | A dump of a few kilobytes of large LutMaps needs gigabytes of memory |
 | `cmpframe_centre_format` | none | CmpFrame `Centre` lends the Format of the wrong axis |
+| `grf_colours` | none | The PLplot and logging graphics modules draw a Colour index in colours other than PGPLOT's |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 `fuzz_entry` does with an input what the fuzz targets of the Java tests (`FuzzEntry`) do, and prints the time of each step; it is the way to see what C does with an input the fuzz driver finds.
@@ -59,7 +60,7 @@ Then compile every reproducer with ASan and UBSan against that build, into a dir
 docs/c-library-bugs/build.sh /path/to/build-ast-san /path/to/out
 ```
 
-`build.sh` links the shared `libast` and the whole of the static error and graphics archives (`-force_load` on macOS, `--whole-archive` elsewhere); `CC` chooses the compiler, clang by default.
+`build.sh` links the shared `libast` and the whole of the static error and graphics archives (`-force_load` on macOS, `--whole-archive` elsewhere), the logging module's in place of the other graphics archives for a reproducer that says so (`grf_colours`); `CC` chooses the compiler, clang by default.
 It also builds against a library built without the sanitisers, but the sanitisers then see only the reproducer's own code.
 
 ## Running

@@ -47,6 +47,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [An Ellipse whose primary axis has a length that is not a number reads uninitialised values](#an-ellipse-whose-primary-axis-has-a-length-that-is-not-a-number-reads-uninitialised-values)
 - [A Region with a coordinate at infinity reaches `AST__INTER`](#a-region-with-a-coordinate-at-infinity-reaches-ast__inter)
 - [CmpFrame `Centre` lends the Format of the wrong axis](#cmpframe-centre-lends-the-format-of-the-wrong-axis)
+- [The PLplot and logging graphics modules draw a Colour index in colours other than PGPLOT's](#the-plplot-and-logging-graphics-modules-draw-a-colour-index-in-colours-other-than-pgplots)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -440,6 +441,21 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
   Only Plot calls `astCentre`.
 - Java: lends the Format of the axis itself, `CmpFrame.centre` (`PlotFrameMethodsTest.cmpFrameCentreLendsTheFormatOfTheAxisItself`); the Rust port does the same, without recording it.
 - Reproducer: `cmpframe_centre_format` (a CmpFrame of a TimeFrame with the Format `iso.0` and a TimeFrame with its default): both axes print 55986.
+
+### The PLplot and logging graphics modules draw a Colour index in colours other than PGPLOT's
+
+- C location: `grf_plplot.c` `astGAttr` (459-465 at `51123135`, the newest upstream commit checked), which passes the rounded index to `c_plcol0` unchanged, and `grf_log.c` `cmap0` (77-84) and `SvgColour` (155-158), which copy PLplot's colour map 0 and look the index up in it.
+  The same file, `grf_plplot.c` `astGAttr` (428-475), also never sets `old_value` (`(void)old_value`, 473), so a caller cannot read back the value it replaced.
+- What happens: AST's `Colour` attribute is an index into PGPLOT's default table (`grf_pgplot.c` passes it to `cpgsci`): 1 white, 2 red, 3 green, 4 blue, 5 cyan, 6 magenta, 7 yellow, 8 orange and so on to 15 light grey, with 0 the background.
+  PLplot's map 0 is different (1 red, 2 yellow, 3 green, 4 aquamarine, 5 pink, ...), so the same attribute value is a different colour.
+  `astGAttr` of `grf_plplot.c` returns without setting `old_value`, though the interface (`grf.h`, and `grf_pgplot.c`) returns the value replaced.
+- Consequence: a Plot drawn through PLplot or the logging module is not coloured as through PGPLOT: the default colour 1, white under PGPLOT, is red, and every graphical element's default (`Colour(Grid)`, `Colour(Border)` and so on is 1) with it; C's committed reference SVGs (`ast_tester/fixtures/plot/expected`) draw colour 1 as red for this reason.
+  `Plot` saves and restores an attribute through `old_value`, so under PLplot it restores nothing it changed with `astGAttr`.
+- Java: `DefaultGrf` and `SvgGrf` use PGPLOT's table, and the C captures of SVG that the tests compare against are made with `grf_log.c` patched to it (`c-library-bugs/grf_colours.patch`, applied to a copy by `tools/probes.sh`; the patch gives `grf_plplot.c` the same table with `c_plscol0`).
+  The call log is the same with and without the patch, since `grf_log.c` logs the value it is given.
+- Rust: not recorded; its egui demo uses PGPLOT's table (`crates/ast-plot-demo/src/grf.rs`).
+- Reproducer: `grf_colours` (a line in colour 1 through `grf_log`): it prints the stroke `#ff0000`, where PGPLOT draws `#ffffff`, which is what it prints with the patch.
+  The probe `src/test/resources/probes/grf_log_probe.c` makes both captures (`grf_log_probe.out` unpatched and `grf_log_probe_pgplot.out` patched); they differ only in the colours of the SVG.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 
