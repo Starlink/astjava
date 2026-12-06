@@ -31,3 +31,7 @@ AstException.AST__UASDF | a status code of the pinned C library (ast_err.msg) ne
 AstException.AST__YAML | a status code of the pinned C library (ast_err.msg) newer than jniast: "Error reading YAML text"
 WcsMap.AST__HPX | the projection code of the HEALPix projection (wcsmap.h), which the pinned C library has and jniast's predates
 WcsMap.AST__XPH | the projection code of the polar HEALPix projection (wcsmap.h), which the pinned C library has and jniast's predates
+Plot.<init>(Frame,float[],double[]) | C's astPlot, which takes the corners of the graphics box as floats in the graphics system's own coordinates (a y axis running down the screen reverses the box); jniast has only the Rectangle2D constructors, which make the same box
+Plot.regionOutline(Region) | C's astRegionOutline, which draws the outline of a Region; jniast lacks it
+grf.DefaultGrf.setBackground(Color) | sets the colour the box under each text is blanked with, as PGPLOT and C's logging module draw text; with none set, and no component, DefaultGrf blanks nothing, as jniast draws
+grf.DefaultGrf.getBackground() | the colour set by setBackground

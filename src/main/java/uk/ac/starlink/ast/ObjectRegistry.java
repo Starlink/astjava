@@ -76,6 +76,8 @@ final class ObjectRegistry {
                 return PcdMap::new;
             case "PermMap":
                 return PermMap::new;
+            case "Plot":
+                return Plot::new;
             case "PointList":
                 return PointList::new;
             case "PointSet":

@@ -70,7 +70,7 @@ final class FitsMapTab {
         icolmain[0] = -1;
         icolindex[0] = -1;
         interp[0] = 0;
-        String colunit = unit != null ? unit : wcsfrm.getUnit(iax + 1);
+        String colunit = unit != null ? unit : wcsfrm.rawUnit(iax + 1);
 
         // The grid inputs feeding the output and the Mapping from the output to them: split off
         // the output from the inverse Mapping, since astMapSplit splits off inputs.

@@ -11,6 +11,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `pointlist_mapped_grid` | none | The grid of a Region with more base Frame axes than current Frame axes fails |
 | `pointlist_subset_overlap` | none | The overlap of a PointList and a PointList holding some of its points fails |
 | `polygon_far_vertices` | none | A Polygon with vertices near 1e308 contains positions outside it |
+| `cmpregion_regtrace` | none | CmpRegion `RegTrace` tests its first component twice; CmpRegion `RegSplit` maps an unsplit CmpRegion into its own Frame again; CmpRegion `RegSplit` ignores the CmpRegion's own Negated |
 | `ellipse_nan_axis` | none | An Ellipse whose primary axis has a length that is not a number reads uninitialised values |
 | `infinite_region_inter` | none, `cannot` or `neither` | A Region with a coordinate at infinity reaches `AST__INTER` |
 | `polygon_infinite_vertex` | none | The boundary mesh of a Polygon with a vertex at infinity converts NaN to `int` |
@@ -38,6 +39,15 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `fuzz_entry` | `fits ../../src/test/resources/fuzz/regressions/fitschan_read_write/qv-card-with-a-string-value` | A QV card with a string value crashes `SpecTrans` |
 | `frameset_chain` | none, `40000`, or `cmpmap 50000` | A FrameSet whose nodes form a long chain overflows the stack |
 | `lutmap_tree` | none, or a depth such as `2` | A dump of a few kilobytes of large LutMaps needs gigabytes of memory |
+| `cmpframe_centre_format` | none | CmpFrame `Centre` lends the Format of the wrong axis |
+| `grf_colours` | none | The PLplot and logging graphics modules draw a Colour index in colours other than PGPLOT's |
+| `grf_svg_aspect` | none | The logging module's SVG draws every circle as an ellipse |
+| `grf_svg_label_gap` | none | The logging module's SVG blanks the curve beside a numerical label |
+| `border_tiny_tol` | `HEADER [TOL]`, with `aitoff.head` | The border of a Plot with an invalid-coordinate boundary takes a time that grows as 1/Tol |
+| `grid_huge_mintick` | `HEADER [MINTICK]`, with `car3.head` | A grid with a huge MinTick draws millions of tick marks and its time grows as the square of MinTick |
+| `grid_nonfinite_ticklen` | `HEADER [ATTRIBUTE [VALUE [SECONDS]]]`, with `car3.head` | A grid whose MajTickLen or MinTickLen is not a finite number never ends |
+| `axisgap_nan_gap` | none | `AxisGap` converts a NaN to an `int` and reads its table before the start |
+| `plot_empty_label` | none, or a FORMAT | `Overlap` reads the bounding box of an empty label that `DrawText` never set |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 `fuzz_entry` does with an input what the fuzz targets of the Java tests (`FuzzEntry`) do, and prints the time of each step; it is the way to see what C does with an input the fuzz driver finds.
@@ -58,7 +68,7 @@ Then compile every reproducer with ASan and UBSan against that build, into a dir
 docs/c-library-bugs/build.sh /path/to/build-ast-san /path/to/out
 ```
 
-`build.sh` links the shared `libast` and the whole of the static error and graphics archives (`-force_load` on macOS, `--whole-archive` elsewhere); `CC` chooses the compiler, clang by default.
+`build.sh` links the shared `libast` and the whole of the static error and graphics archives (`-force_load` on macOS, `--whole-archive` elsewhere), the logging module's in place of the other graphics archives for a reproducer that says so (`grf_colours`, `grf_svg_aspect`, `grf_svg_label_gap`, `border_tiny_tol`, `grid_huge_mintick`); `CC` chooses the compiler, clang by default.
 It also builds against a library built without the sanitisers, but the sanitisers then see only the reproducer's own code.
 
 ## Running

@@ -341,6 +341,33 @@ public class Circle extends Region {
     }
 
     /**
+     * Positions on the boundary of a two-dimensional Circle (C's {@code RegTrace}, circle.c). A
+     * distance is an angle round the centre, a full turn over the boundary, at which the base
+     * Frame's {@code offset2} moves one radius out.
+     */
+    @Override
+    double[][] regTrace(double[] dist) {
+        Frame frm = baseFrame();
+        if (frm.getNaxes() != 2) {
+            return null;
+        }
+        if (dist.length == 0) {
+            return noTracedPositions();
+        }
+        cache();
+        int n = dist.length;
+        double[][] base = new double[2][n];
+        double[] p = new double[2];
+        for (int i = 0; i < n; i++) {
+            double angle = dist[i] * 2 * Math.PI;
+            frm.offset2(centre, angle, radius, p);
+            base[0][i] = p[0];
+            base[1][i] = p[1];
+        }
+        return tracedPositions(base);
+    }
+
+    /**
      * A mesh over the boundary in the base Frame, and the bounds of that mesh (C's {@code
      * RegBaseMesh}, circle.c): the two ends of a one-dimensional Circle; MeshSize points at equal
      * angles round a two-dimensional Circle, each the radius from the centre along a geodesic

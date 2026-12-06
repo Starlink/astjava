@@ -112,7 +112,7 @@ public class SpecFluxFrame extends CmpFrame {
             return super.getTitle();
         }
         // C reads the Labels of the components as Frames, whatever their classes.
-        String title = secondFrame().getLabel(1) + " versus " + firstFrame().getLabel(1);
+        String title = secondFrame().rawLabel(1) + " versus " + firstFrame().rawLabel(1);
         return CScan.toUpper(title.charAt(0)) + title.substring(1);
     }
 

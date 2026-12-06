@@ -354,7 +354,7 @@ final class FitsMakeIntWorld {
      * C's {@code IsASkyFrame} macro in fitschan.c: a SkyFrame whose Domain is {@code SKY}.
      */
     static boolean isASkyFrame(Frame frame) {
-        return frame instanceof SkyFrame && "SKY".equals(frame.getDomain());
+        return frame instanceof SkyFrame && "SKY".equals(frame.rawDomain());
     }
 
     /** A store value as C's {@code GetItem} gives it: {@code AST__BAD} when it is not set. */

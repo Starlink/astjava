@@ -2,12 +2,14 @@ package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -29,14 +31,24 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * <p>Divergences from the Rust:
  *
  * <ul>
- *   <li>The 14 Plot cases ({@code plot_}) and Rust's {@code plot_names_match_the_c_library} and
- *       {@code used_values_can_be_got_through_a_given_backend} are not translated: this library
- *       has no Plot.
+ *   <li>{@code plot_gap0} gets a used value whose grid fails. C's grid returns before clearing the
+ *       LogTicks and LogLabel it set while it worked, so C's Plot keeps them; the grid here, as
+ *       Rust's, puts them back, so the dump at the end of that case differs ({@code
+ *       DUMP_EXCLUDED}).
  *   <li>Rust's {@code NO_RUST_VALUE_EXCLUDED} operations (Nobject, RefCount, and the Mapping flags
  *       of a Frame) are compared here, as this library has them as C does.
  * </ul>
  */
 class AttrStringsOracleTest {
+
+    /**
+     * Cases whose dump at the end is not compared with C's, each with its reason; their operations
+     * are still compared. {@code excludedDumpsStillDiffer} fails when one starts to match.
+     */
+    private static final Map<String, String> DUMP_EXCLUDED = Collections.singletonMap(
+            "plot_gap0",
+            "a get of a used value whose grid fails: C's grid returns before clearing the LogTicks and LogLabel it"
+                    + " set while it worked, so C's Plot keeps them; the grid here puts them back");
 
     private static List<JsonNode> cases(String... prefixes) {
         List<JsonNode> out = new ArrayList<>();
@@ -124,6 +136,8 @@ class AttrStringsOracleTest {
     private static Map<String, String> dumpDrift() {
         Map<String, String> m = new LinkedHashMap<>();
         m.put("fs_aitoff", "the SkyRef re-expressed in ICRS and back to GALACTIC");
+        m.put("plot_frameset", "the SkyRef re-expressed in ICRS and back to GALACTIC");
+        m.put("plot_cgi_aitoff", "the SkyRef re-expressed in ICRS and back to GALACTIC");
         return m;
     }
 
@@ -199,7 +213,7 @@ class AttrStringsOracleTest {
                 }
                 i++;
             }
-            if (!c.get("fitschan").asBoolean()) {
+            if (!c.get("fitschan").asBoolean() && !DUMP_EXCLUDED.containsKey(name)) {
                 String dump = ChannelText.dump(obj);
                 if (!sameDump(name, c.get("dump").asText(), dump)) {
                     failures.add(
@@ -238,6 +252,11 @@ class AttrStringsOracleTest {
     @Test
     void frameSetNamesMatchTheCLibrary() {
         assertCasesMatchC("fs_");
+    }
+
+    @Test
+    void plotNamesMatchTheCLibrary() {
+        assertCasesMatchC("plot_");
     }
 
     @Test
@@ -365,6 +384,24 @@ class AttrStringsOracleTest {
             assertNotNull(fs, angstrom);
             double out = fs.tran1(1, new double[] {1.5}, true)[0];
             assertEquals(15000.0, out, 1.0e-8, angstrom);
+        }
+    }
+
+    /** The excluded dumps still differ from C's. */
+    @Test
+    void excludedDumpsStillDiffer() {
+        for (JsonNode c : ProbeData.load("attr_strings").get("CASES")) {
+            String name = c.get("name").asText();
+            if (DUMP_EXCLUDED.containsKey(name)) {
+                AstObject obj = object(c);
+                for (JsonNode pair : c.get("ops")) {
+                    apply(obj, pair.get(0));
+                }
+                assertNotEquals(
+                        c.get("dump").asText(),
+                        ChannelText.dump(obj),
+                        name + " now matches C; remove it from DUMP_EXCLUDED (" + DUMP_EXCLUDED.get(name) + ")");
+            }
         }
     }
 

@@ -29,8 +29,7 @@ import java.util.Objects;
  * Symbol and Unit belong to the component holding the axis, which formats and reads the axis
  * values.
  *
- * <p>Ported from C {@code cmpframe.c}, with Rust {@code frames/cmpframe.rs}. The Plot methods of
- * C's CmpFrame ({@code Abbrev}, {@code Centre}, {@code Fields}, {@code Gap}) are not ported.
+ * <p>Ported from C {@code cmpframe.c}, with Rust {@code frames/cmpframe.rs}.
  */
 public class CmpFrame extends Frame {
 
@@ -441,7 +440,7 @@ public class CmpFrame extends Frame {
                 return false;
             }
         }
-        return getDomain().equals(other.getDomain());
+        return rawDomain().equals(other.rawDomain());
     }
 
     // ------------------------------------------------------------------
@@ -1158,7 +1157,7 @@ public class CmpFrame extends Frame {
             match = false;
         }
         if (match && testDomain()) {
-            match = getDomain().equals(target.getDomain());
+            match = rawDomain().equals(target.rawDomain());
         }
         int naxesMin = 0;
         int naxesMax = 0;
@@ -1595,10 +1594,10 @@ public class CmpFrame extends Frame {
             res.permAxes0(outpermSuff);
             if (rnax == naxes) {
                 if (testDomain()) {
-                    res.setDomain(getDomain());
+                    res.setDomain(rawDomain());
                 }
                 if (testTitle()) {
-                    res.setTitle(getTitle());
+                    res.setTitle(rawTitle());
                 }
             }
             result[0] = res;
@@ -1860,10 +1859,10 @@ public class CmpFrame extends Frame {
         if (testDomain()) {
             return super.getDomain();
         }
-        String dom1 = frame1.getDomain();
-        String dom2 = frame2.getDomain();
+        String dom1 = frame1.rawDomain();
+        String dom2 = frame2.rawDomain();
         if (!dom1.isEmpty() || !dom2.isEmpty()) {
-            return dom1 + "-" + dom2;
+            return Escapes.visible(dom1 + "-" + dom2);
         }
         return "CMP";
     }
@@ -2341,6 +2340,75 @@ public class CmpFrame extends Frame {
     void clearFormat(int axis) {
         int internal = validateAxis(axis, true, "astSetFormat");
         component(internal).clearFormat(componentAxis(internal));
+    }
+
+    /**
+     * Finds a "nice" gap on an axis (C's {@code Gap}) with the component Frame holding it, lending
+     * the CmpFrame's Digits to a component that has none set.
+     */
+    @Override
+    double gap(int axis, double gap, int[] ntick) {
+        int internal = validateAxis(axis, true, "astGap");
+        Frame frame = component(internal);
+        boolean lent = lendDigits(frame);
+        try {
+            return frame.gap(componentAxis(internal), gap, ntick);
+        } finally {
+            returnDigits(frame, lent);
+        }
+    }
+
+    /**
+     * Finds a "nice" tick value on an axis (C's {@code Centre}) with the component Frame holding
+     * it, lending the CmpFrame's Digits to a component that has none set, and the CmpFrame's Format
+     * for the axis to an axis of the component that has none.
+     *
+     * <p>C finds that Format with {@code astGetFormat( this, axis )} after {@code axis} has become
+     * the axis's number in its component, so for an axis of the second component it lends the Format
+     * of the axis of the CmpFrame with that number, which is in the first (a C bug, in {@code
+     * docs/c-library-bugs.md}). This uses the Format of the axis itself, as the Rust port does.
+     */
+    @Override
+    double centre(int axis, double value, double gap) {
+        int internal = validateAxis(axis, true, "astCentre");
+        Frame frame = component(internal);
+        int local = componentAxis(internal);
+        boolean lent = lendDigits(frame);
+        boolean formatSet = frame.testFormat(local);
+        try {
+            if (!formatSet) {
+                frame.setFormat(local, rawFormat(axis));
+            }
+            return frame.centre(local, value, gap);
+        } finally {
+            if (!formatSet) {
+                frame.clearFormat(local);
+            }
+            returnDigits(frame, lent);
+        }
+    }
+
+    /**
+     * Abbreviates a formatted value (C's {@code Abbrev}) with the component Frame holding the axis,
+     * lending the CmpFrame's Digits to a component that has none set.
+     */
+    @Override
+    int abbrev(int axis, String fmt, String str1, String str2) {
+        int internal = validateAxis(axis, true, "astAbbrev");
+        Frame frame = component(internal);
+        boolean lent = lendDigits(frame);
+        try {
+            return frame.abbrev(componentAxis(internal), fmt, str1, str2);
+        } finally {
+            returnDigits(frame, lent);
+        }
+    }
+
+    /** Splits a formatted value into fields (C's {@code Fields}) with the component Frame holding the axis. */
+    @Override
+    FieldSplit fields(int axis, String fmt, String str, int maxfld) {
+        int internal = validateAxis(axis, true, "astFields");
+        return component(internal).fields(componentAxis(internal), fmt, str, maxfld);
     }
 
     /**

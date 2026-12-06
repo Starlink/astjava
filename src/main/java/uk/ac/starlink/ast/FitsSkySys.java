@@ -201,8 +201,8 @@ final class FitsSkySys {
         } else if (isys == NOCEL) {
             // The axis symbols, when they have the form FITS-WCS requires ("xxLN/xxLT" or
             // "xLON/xLAT"), otherwise "UNLN/UNLT".
-            String latsym = skyfrm.getSymbol(latax + 1);
-            String lonsym = skyfrm.getSymbol(lonax + 1);
+            String latsym = skyfrm.rawSymbol(latax + 1);
+            String lonsym = skyfrm.rawSymbol(lonax + 1);
             boolean ok = false;
             if (latsym.length() == 4 && lonsym.length() == 4) {
                 if ("LT".equals(latsym.substring(2))
@@ -256,12 +256,12 @@ final class FitsSkySys {
 
         // A Label set for an axis is the CTYPE comment and CNAME.
         if (skyfrm.testLabel(latax + 1)) {
-            String label = skyfrm.getLabel(latax + 1);
+            String label = skyfrm.rawLabel(latax + 1);
             store.ctypeCom[axlat] = label;
             store.cname[axlat] = label;
         }
         if (skyfrm.testLabel(lonax + 1)) {
-            String label = skyfrm.getLabel(lonax + 1);
+            String label = skyfrm.rawLabel(lonax + 1);
             store.ctypeCom[axlon] = label;
             store.cname[axlon] = label;
         }
@@ -271,7 +271,7 @@ final class FitsSkySys {
         store.cunit[axlon] = null;
 
         if (skyfrm.testDomain()) {
-            store.wcsname = skyfrm.getDomain();
+            store.wcsname = skyfrm.rawDomain();
         }
 
         // The observer's position, which AzEl needs, for the primary description only.

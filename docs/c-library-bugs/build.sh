@@ -22,22 +22,32 @@ out=${2:-.}
 mkdir -p "$out"
 
 # libast leaves the error and graphics routines to the program, which the
-# linker must take whole from their archives.
-archives=""
-for lib in err grf_2.0 grf_3.2 grf_5.6 grf3d; do
-    archives="$archives $build/libast_$lib.a"
-done
-if [ "$(uname)" = Darwin ]; then
-    whole=""
-    for a in $archives; do
-        whole="$whole -Wl,-force_load,$a"
+# linker must take whole from their archives.  A reproducer whose last
+# comment line is "build.sh: grf_log" takes the logging graphics module in
+# place of the three graphics modules of AST's own interface (they define the
+# same functions).
+whole_of() {
+    archives=""
+    for lib in "$@"; do
+        archives="$archives $build/libast_$lib.a"
     done
-else
-    whole="-Wl,--whole-archive $archives -Wl,--no-whole-archive"
-fi
+    if [ "$(uname)" = Darwin ]; then
+        whole=""
+        for a in $archives; do
+            whole="$whole -Wl,-force_load,$a"
+        done
+    else
+        whole="-Wl,--whole-archive $archives -Wl,--no-whole-archive"
+    fi
+}
 
 for src in "$here"/*.c; do
     name=$(basename "$src" .c)
+    if grep -q 'build\.sh: grf_log \*/' "$src"; then
+        whole_of err grf_log grf3d
+    else
+        whole_of err grf_2.0 grf_3.2 grf_5.6 grf3d
+    fi
     # $whole is split into words on purpose.
     # shellcheck disable=SC2086
     "${CC:-clang}" -std=gnu11 -g -O0 -fno-omit-frame-pointer \

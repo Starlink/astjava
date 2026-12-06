@@ -2,7 +2,7 @@
 
 Bugs in the C AST library (`reference/starlink-ast`) found while porting it to Java, each a candidate for an upstream fix.
 Line numbers are those of `3d3f255f`, the previous pin, and of `1d0714fb`, the tip of the upstream pull request that hardens the library (Starlink/ast PR #104).
-Every reproducer here was rerun against the sanitiser build of the pin, `51123135`: each bug is still present there, except where an entry says the pin fixes it.
+Every reproducer here was rerun against the sanitiser build of the pin, `51123135`, except the timing entries, whose times are measured on the build with the default flags: each bug is still present there, except where an entry says the pin fixes it.
 Bugs that PR #104 fixes are not listed.
 
 Each entry gives the C location, what happens, the consequence for a caller, what Java does, and a reproducer in [`c-library-bugs/`](c-library-bugs/), whose [`README.md`](c-library-bugs/README.md) says how to build and run them.
@@ -46,6 +46,14 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A dump of a few kilobytes of large LutMaps needs gigabytes of memory](#a-dump-of-a-few-kilobytes-of-large-lutmaps-needs-gigabytes-of-memory)
 - [An Ellipse whose primary axis has a length that is not a number reads uninitialised values](#an-ellipse-whose-primary-axis-has-a-length-that-is-not-a-number-reads-uninitialised-values)
 - [A Region with a coordinate at infinity reaches `AST__INTER`](#a-region-with-a-coordinate-at-infinity-reaches-ast__inter)
+- [CmpFrame `Centre` lends the Format of the wrong axis](#cmpframe-centre-lends-the-format-of-the-wrong-axis)
+- [The PLplot and logging graphics modules draw a Colour index in colours other than PGPLOT's](#the-plplot-and-logging-graphics-modules-draw-a-colour-index-in-colours-other-than-pgplots)
+- [A grid whose MajTickLen or MinTickLen is not a finite number never ends](#a-grid-whose-majticklen-or-minticklen-is-not-a-finite-number-never-ends)
+- [`AxisGap` converts a NaN to an `int` and reads its table before the start](#axisgap-converts-a-nan-to-an-int-and-reads-its-table-before-the-start)
+- [`Overlap` reads the bounding box of an empty label that `DrawText` never set](#overlap-reads-the-bounding-box-of-an-empty-label-that-drawtext-never-set)
+- [CmpRegion `RegTrace` tests its first component twice](#cmpregion-regtrace-tests-its-first-component-twice)
+- [CmpRegion `RegSplit` maps an unsplit CmpRegion into its own Frame again](#cmpregion-regsplit-maps-an-unsplit-cmpregion-into-its-own-frame-again)
+- [CmpRegion `RegSplit` ignores the CmpRegion's own Negated](#cmpregion-regsplit-ignores-the-cmpregions-own-negated)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -430,6 +438,137 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as C for these 47, except 6 where its Mappings make the infinite values bad first and it gives `AST__NODEF`; it reaches `AST__INTER` in 52 more calls, overlaps of two such Regions where C answers 1 (`docs/rust-c-differences.md`, "Regions with a coordinate at infinity").
 - Rust: refuses most such Circles and every such Ellipse; for the Boxes it gives C's `AST__INTER`s, and also the mesh error for the Box from (-inf, -inf) to (inf, inf), where C makes a mesh.
 - Reproducer: `infinite_region_inter`: with no argument the mesh of the Box from (0, 0) to (inf, 1), `mesh 0 points status 233933410` after the "perimeter is zero" report; `cannot`, its overlap with the Circle of infinite radius about (0, 0), `overlap 0 status 233933410` after "cannot determine the overlap"; `neither`, its overlap with the Box centred on (0, 0) with a corner at (inf, 1), `overlap 0 status 233933410` after "Neither of the two supplied Regions ... has a finite boundary"; the same against the default and sanitiser builds.
+
+### CmpFrame `Centre` lends the Format of the wrong axis
+
+- C location: `cmpframe.c` `Centre` (1445 at `51123135`), which replaces `axis` by the axis's number in its component Frame and then calls `astGetFormat( this, axis )` on the CmpFrame to find the Format to lend to a component axis that has none.
+- What happens: the CmpFrame's `GetFormat` takes the number as an axis of the CmpFrame, so for an axis of the second component it returns the Format of the axis of the CmpFrame that has the same number as the axis has in its component, which is in the first component for an unpermuted CmpFrame.
+- Consequence: a TimeFrame that is the second component of a CmpFrame is centred as a date if the first component's axis has a date Format, as a plain axis if it has none, whatever its own Format is: `astCentre` of 56000.37 with a gap of 1 on a plain TimeFrame gives 55986 where 56000 is meant.
+  Only Plot calls `astCentre`.
+- Java: lends the Format of the axis itself, `CmpFrame.centre` (`PlotFrameMethodsTest.cmpFrameCentreLendsTheFormatOfTheAxisItself`); the Rust port does the same, without recording it.
+- Reproducer: `cmpframe_centre_format` (a CmpFrame of a TimeFrame with the Format `iso.0` and a TimeFrame with its default): both axes print 55986.
+
+### The PLplot and logging graphics modules draw a Colour index in colours other than PGPLOT's
+
+- C location: `grf_plplot.c` `astGAttr` (459-465 at `51123135`, the newest upstream commit checked), which passes the rounded index to `c_plcol0` unchanged, and `grf_log.c` `cmap0` (77-84) and `SvgColour` (154), which copy PLplot's colour map 0 and look the index up in it.
+  The same file, `grf_plplot.c` `astGAttr` (428-475), also never sets `old_value` (`(void)old_value`, 473), so a caller cannot read back the value it replaced.
+- What happens: AST's `Colour` attribute is an index into PGPLOT's default table (`grf_pgplot.c` passes it to `cpgsci`): 1 white, 2 red, 3 green, 4 blue, 5 cyan, 6 magenta, 7 yellow, 8 orange and so on to 15 light grey, with 0 the background.
+  PLplot's map 0 is different (1 red, 2 yellow, 3 green, 4 aquamarine, 5 pink, ...), so the same attribute value is a different colour.
+  `astGAttr` of `grf_plplot.c` returns without setting `old_value`, though the interface (`grf.h`, and `grf_pgplot.c`) returns the value replaced.
+- Consequence: a Plot drawn through PLplot or the logging module is not coloured as through PGPLOT: the default colour 1, white under PGPLOT, is red, and every graphical element's default (`Colour(Grid)`, `Colour(Border)` and so on is 1) with it; C's committed reference SVGs (`ast_tester/fixtures/plot/expected`) draw colour 1 as red for this reason.
+  `Plot` saves and restores an attribute through `old_value`, so under PLplot it restores nothing it changed with `astGAttr`.
+- Java: `DefaultGrf` and `SvgGrf` use PGPLOT's table, and the C captures of SVG that the tests compare against are made with `grf_log.c` patched to it (`c-library-bugs/grf_colours.patch`, applied to a copy by `tools/probes.sh`; the patch gives `grf_plplot.c` the same table with `c_plscol0`).
+  The call log is the same with and without the patch, since `grf_log.c` logs the value it is given.
+- Rust: not recorded; its egui demo uses PGPLOT's table (`crates/ast-plot-demo/src/grf.rs`).
+- Reproducer: `grf_colours` (a line in colour 1 through `grf_log`): it prints the stroke `#ff0000`, where PGPLOT draws `#ffffff`, which is what it prints with the patch.
+  The probe `src/test/resources/probes/grf_log_probe.c` makes both captures (`grf_log_probe.out` unpatched and `grf_log_probe_pgplot.out` patched); they differ only in the colours of the SVG.
+
+### The logging module's SVG draws every circle as an ellipse
+
+- C location: `grf_log.c` `SvgX` and `SvgY` (146-152 at `51123135`): `SvgX = round( wx * svg_w )` and `SvgY = round( svg_h - wy * svg_h )`.
+- What happens: the square graphics world 0 to 1 is mapped onto the page of `astGrfLogSetSvg` with a different scale on each axis, so on its usual 720 by 540 page a figure is stretched by 4/3 in x.
+  Characters keep a size fixed in pixels (`SvgFontSize`) while the geometry is stretched, so text and drawing do not keep their proportions either.
+- Consequence: every circle a Plot draws, and every grid of a projection with round latitude circles, is an ellipse in the committed reference SVGs (`ast_tester/fixtures/plot/expected`), and a picture drawn at one image size is a different shape at another.
+- Proposal: draw on the largest centred square inside a margin of four character heights, as PGPLOT lays out its default viewport after `PGWNAD(0, 1, 0, 1)`, with characters 1/40 of the image's shorter side high at a text size of 1.
+  The Rust port's `SvgOptions.equal_aspect` does this, and so does the Java `SvgGrf` by default.
+- Java: `SvgGrf` draws with equal aspect by default and as C does when constructed with `equalAspect` false, which every test that compares with C's SVG uses (`docs/rust-c-differences.md`, "`SvgGrf` draws on a centred square by default").
+- Rust: `SvgOptions.equal_aspect`, off by default.
+- Reproducer: `grf_svg_aspect` (a circle of radius 0.4 drawn as a polyline through `grf_log` on a 720 by 540 page): it prints `circle drawn 576 pixels wide and 432 high`, where a circle has them equal (the output of both the sanitiser and the `-O3` builds of `51123135`).
+
+### The logging module's SVG blanks the curve beside a numerical label
+
+- C location: `grf_log.c` `TextBox` (263-264 at `51123135`): the box `astGTxExt` returns, and the SVG blanks under each text (`svg_erase`), reaches `phys_hd`, a fifth of the character height of 4 mm, below the text's reference point; `plot.c` puts a numerical label justified at its bottom `NumLabGap` (0.01 by default) times the smaller side of the plotting area from the curve it labels.
+- What happens: on `grf_log`'s 200 mm page the box reaches 0.8 mm below the reference and the gap is 0.8 mm only for a plotting area 80 mm (0.4 of the page) high; any smaller and the box covers the curve, any near that and its edge runs along the curve's middle.
+  The `hpx` grid of `ast_tester/fixtures/plot/expected/hpx.svg` is near that: the box under its label `-60` ends within a quarter of a pixel of the labelled curve, so half the curve's width is blanked beside each of `-90`, `-60` and `-30`.
+- Consequence: a numerical label drawn inside the plotting area (`Labelling=interior`) on a small plot erases part or all of the curve it labels in the SVG; whether it does depends on the plot's size, not on anything the caller sets on purpose.
+- Proposal: blank a box that reaches less far below the reference than the default gap can be, for example a tenth of the character height around the text, and keep `astGTxExt`'s box as it is, since `Plot` lays labels out with it.
+  The Java `DefaultGrf` blanks the glyphs' own box with a margin of a tenth of the font's height for this reason (`docs/rust-c-differences.md`, "`DefaultGrf` blanks the box under each text").
+- Java: `SvgGrf` blanks the box of `astGTxExt` as C does, in both its modes; in its default equal-aspect mode, where characters are 1/40 of the shorter side high, the box reaches 1/200 of that side below the reference and the `hpx` grid's gap is about the same, so its curve is shaved beside the labels as in C.
+- Rust: the same: `SvgGrf` with `erase_under_text` blanks the box of `GrfPage::text_box` (`grf/page.rs`, `phys_hd` -0.2 times the character height).
+- Reproducer: `grf_svg_label_gap` (the axes of a Plot of a plain Frame on a plotting area 0.25 of the page high, labelled inside along the line where axis 2 is 0.5, written on a 7200 by 5400 page so that rounding does not hide the overlap): it prints `the line labelled is on row 2565` and, for each label, `the box blanked under "0.5" reaches row 2573`, 0.3 mm past the line (the output of both the sanitiser and the `-O3` builds of `51123135`).
+
+### The border of a Plot with an invalid-coordinate boundary takes a time that grows as 1/Tol
+
+- C location: `plot.c` `Boundary` (4909 at `51123135`, the newest upstream commit checked), which sets the cell size of its sampling grid from `Tol` and calls `TraceBorder` (27863), which refines every cell that holds the boundary between valid and invalid coordinates, recursively, until the cells are smaller than `Tol` times the larger extent of the plotting area; `astMAKE_SET( Plot, Tol, ... )` (2447) clamps `Tol` to 1e-7 to 1 and nothing else bounds the work.
+- What happens: the number of cells refined is the length of the boundary divided by `Tol`; a Plot of an all-sky (Aitoff) header drawn through the logging graphics module takes 0.09 s at `Tol=1e-3`, 5.9 s at `1e-5` and 92 s at `1e-6`, about sixteen times longer for each factor of ten, so `Tol=1e-7`, the least the attribute takes (and what `Tol=1e-30` is clamped to), takes tens of minutes (extrapolated, about sixteen times the 92 s at 1e-6).
+- Consequence: a program that lets a user set `Tol` can be made to run for hours by one attribute setting; no limit on the work or the time exists.
+- Java: as C, with no bound of its own: the same Plot takes 0.13 s, 3.0 s and 44 s at the three tolerances (`PlotBorder.traceBorder`; `OpenFindingsTest.aTinyTolBorderIsStillSlow`, run with `-Dast.fuzz.open=true`).
+- Rust: the same (`Plot::set_tol` clamps to 1e-7 to 1, `border.rs` `boundary` and `trace_border` have no bound); not in its quirks file.
+- Reproducer: `border_tiny_tol` (`border_tiny_tol HEADER [TOL]` with `reference/starlink-ast/ast_tester/fixtures/wcsconv/inputs/aitoff.head`), against the build with the default flags and the reproducer built without the sanitisers: `astBorder with Tol=1e-3 took 0.093 s, status 0`, `Tol=1e-5` 5.892 s, `Tol=1e-6` 91.655 s.
+
+### A grid with a huge MinTick draws millions of tick marks and its time grows as the square of MinTick
+
+- C location: `plot.c` `astMAKE_SET( Plot, MinTick, ... )` (4023) clamps MinTick to at least 1 and nothing else bounds it; `DrawTicks` (10312) calls `Ticker` once for each of the MinTick divisions of each major tick of each axis, and each call draws a polyline that `Fpoly` (13437) later joins to the others, so the work for one grid is quadratic in the number of polylines.
+- What happens: a Plot of the `car3.head` header drawn through the logging graphics module takes 0.23 s at `MinTick=1000` and 20.9 s at `MinTick=10000`, a hundred times longer for ten times as many tick marks, so `MinTick=1000000` takes about 21 s times ten thousand, some 58 hours (extrapolated); the memory stays small (15 MB at `MinTick=10000`).
+- Consequence: a program that lets a user set MinTick can be made to run for days by one attribute setting; no limit on the work or the time exists.
+- Java: as C with no bound of its own, and the same quadratic work (the search of `Fpoly` through the many tick polylines that start at the same x): 0.7 s at `MinTick=1000` and 66 s at `MinTick=10000`, about three times C's time, with a 61 MB heap (248 MB resident, which is mostly the JVM) against C's 15 MB; `MinTick=1000000` is out of reach in time and memory (`PlotCurves.fpoly`; `OpenFindingsTest.aHugeMinTickGridIsStillSlow`, run with `-Dast.fuzz.open=true`).
+- Rust: the same, no limit (`attrs.rs` clamps MinTick to at least 1; `axes.rs` `draw_ticks` has none); not in its quirks file.
+- Reproducer: `grid_huge_mintick` (`grid_huge_mintick HEADER [MINTICK]` with `reference/starlink-ast/ast_tester/fixtures/wcsconv/inputs/car3.head`), against the build with the default flags and the reproducer built without the sanitisers: `astGrid with MinTick=1000 took 0.226 s, peak memory 8 MB, status 0`, `MinTick=10000` 20.872 s, 15 MB.
+
+### A grid whose MajTickLen or MinTickLen is not a finite number never ends
+
+- C location: `plot.c` `Fpoly` (13437 at `51123135`), which sets `drawn[ 0 ] = 1` (13579) where it means the polyline it has just chosen, `drawn[ ipoly ]`, reached from `DrawTicks` (10312) through `Ticker`.
+- What happens: `Fpoly` starts each joined line from the first polyline not yet drawn and marks polyline 0 as drawn, not that one.
+  A polyline other than the first is marked only when the search for a polyline that continues the line finds it by the coordinates of its end, and an end that is NaN is equal to nothing, so the same polyline is chosen and drawn again for ever.
+  A MajTickLen or MinTickLen that is NaN or infinite gives tick marks with NaN ends.
+  Finite extremes such as 1e308 are drawn in a few milliseconds.
+- Consequence: a program that lets a user set either attribute can be made to run for ever, writing graphics output that grows without bound, by one attribute setting.
+  Marking `drawn[ ipoly ]` ends the loop, but it also changes every finite grid (a polyline that starts a joined line other than the first is drawn a second time in C, reversed on the end of itself), so it is a decision for upstream and not a fix to follow here.
+- Java: as C, never returns (`PlotCurves.fpoly`; `OpenFindingsTest.aNonFiniteTickLengthGridIsStillEndless`, run with `-Dast.fuzz.open=true`).
+  Marking `drawn[ ipoly ]` in Java was tried and changes the output of 11 comparisons with C (borders, grids, Region grids, tick values, methods and the dropped-longest-polyline case), so Java keeps `drawn[ 0 ]`.
+- Rust: the same `drawn[ 0 ]` (`curve.rs` 384); not in its quirks file.
+- Reproducer: `grid_nonfinite_ticklen` (`grid_nonfinite_ticklen HEADER [ATTRIBUTE [VALUE [SECONDS]]]` with `reference/starlink-ast/ast_tester/fixtures/wcsconv/inputs/car3.head`): for `MajTickLen` and `MinTickLen` set to `nan` and to `inf`, `astGrid still running when the time limit expired` after 10 s on the default and sanitiser builds, and `MajTickLen 1e308` finishes in 0.005 s with status 0.
+
+### `AxisGap` converts a NaN to an `int` and reads its table before the start
+
+- C location: `axis.c` `AxisGap` (1026 at `51123135`): `index = (int) round( absgap / b ) - 1;`, then `table1[ index ]` (1027) and `table2[ index ]` (1033).
+- What happens: for a gap that is NaN or infinite, or so small that its power of ten underflows to zero, `absgap / b` is NaN or infinite and the conversion is undefined; on AArch64 a NaN gives 0, so that the index is -1, and an infinity saturates, so that the index is far out of range, and the tables, of ten entries, are read out of bounds.
+  `astGrid` of a Plot whose base box is `{1e308, 0, -1e308, 1}` reaches this.
+- Consequence: a read outside a global table (a value that depends on the platform picks the gap), reachable from the public API with `astPlot` on a very wide base box and `astGrid`.
+- Java: reports `AST__BDPAR` for a gap that cannot be made nice (`Axis.axisGap`), and for the box above the drawing fails with `AST__VSMAL`; `docs/rust-c-differences.md`, "A gap that cannot be made nice".
+- Rust: reports `AST__BDPAR` for such a gap.
+- Reproducer: `axisgap_nan_gap`: against the sanitiser build `axis.c:1026:15: runtime error: nan is outside the range of representable values of type 'int'`, `axis.c:1027:20` and `axis.c:1033:29` `index -1 out of bounds`, then an AddressSanitizer `global-buffer-overflow` in `AxisGap`; the build with the default flags reports `astGrid(Plot): No grid curves can be drawn for axis 1.` with status 233933410.
+
+### `Overlap` reads the bounding box of an empty label that `DrawText` never set
+
+- C location: `plot.c` `Overlap` (23432 at `51123135`), which calls `DrawText( this, 0, esc, text, ..., xbn, ybn, NULL, ... )` (23583) and then compares `xbn` and `ybn` (23594-23622) with the boxes of the labels already placed; `DrawText` (9907) returns at once for empty text (10046), before it sets the box.
+- What happens: an axis whose formatted values are empty (a Plot of a plain Frame with `Format(1)=`) gives an empty numerical label for each tick, and `Overlap` reads two arrays of four uninitialised `float`s as that label's box.
+  Neither AddressSanitizer nor UndefinedBehaviorSanitizer reports a read of uninitialised memory; MemorySanitizer, not available on macOS, would.
+- Consequence: undefined behaviour in ordinary use; the pinned library draws the grid with status 0 and no text call for the empty labels, but the garbage box extends the grid's bounding box, from which the axis labels and the title are placed: the title's y is 0.95 on the sanitiser build and 4e26 and the like, different on each run, on the default builds (`plot_empty_label`).
+- Java: draws the grid as C does for the ticks and the other labels, leaving out the empty labels, and adds no box for them, so the axis labels and the title are placed from the boxes that exist (`PlotLabels.overlap`; `PlotDrawTest.anEmptyNumericalLabelIsLeftOut`); `docs/rust-c-differences.md`, "An empty numerical label".
+- Rust: reports `AST__INTER` (`text.rs` 632-638).
+- Reproducer: `plot_empty_label` (`plot_empty_label [FORMAT]`): `astGrid status 0` and a log with the labels of axis 2, the axis labels and the title and no text for axis 1.
+
+### CmpRegion `RegTrace` tests its first component twice
+
+- C location: `cmpregion.c` `RegTrace` (2815 at `51123135`, the newest upstream commit checked) decides whether the CmpRegion can be traced with `!astRegTrace( this->region1, 0, NULL, NULL ) || !astRegTrace( this->region1, 0, NULL, NULL )`, testing the first component twice where it means both.
+- What happens: a CmpRegion whose second component cannot be traced (a PointList, a Prism, an Stc) claims it can; `SetBreakInfo` leaves that component's length at `AST__BAD`, so every distance falls on the second component, and the positions are read from arrays its `RegTrace` never fills.
+- Consequence: a Plot whose current Frame is such a CmpRegion draws its border from undefined values instead of taking the generic path for a Region it cannot trace.
+  The fix is to test `this->region2` in the second call.
+- Java: as C in the claim, and bad positions where C reads the unfilled arrays (`CmpRegion.regTrace`, `RegionTraceTest.anUntraceableSecondComponentGivesBadPositions`); `docs/rust-c-differences.md`, "CmpRegion `RegTrace` and `RegSplit`".
+- Rust: the same (its quirks file, "CmpRegion `RegTrace` tests its first component twice").
+- Reproducer: `cmpregion_regtrace`, first line: `second: RegTrace of a CmpRegion with a PointList component says 1 (0 is right)` on the default and sanitiser builds.
+
+### CmpRegion `RegSplit` maps an unsplit CmpRegion into its own Frame again
+
+- C location: `cmpregion.c` `RegSplit` (2491) maps every Region it returns through the CmpRegion's base to current Mapping into its current Frame.
+- What happens: that is right for the parts it splits off, which are the components, defined in the base Frame, but a CmpRegion it cannot split (an AND, or an OR with a negated or unbounded component) is returned as a clone of itself, already in the current Frame, and is mapped again.
+  While the base to current Mapping is a UnitMap this changes nothing; once a Frame attribute has been changed through the CmpRegion, such as its System, the returned Region covers a different area.
+- Consequence: a Plot whose current Frame is the CmpRegion draws its border in the wrong place.
+  The fix is to map only the parts, or to map the clone through the base Frame.
+- Java: as C (`CmpRegion.regSplit`, the `and_sky_gal` case of `RegionTraceTest.regSplitMatchesTheCLibrary`).
+- Rust: the same (its quirks file, "CmpRegion `RegSplit` maps an unsplit CmpRegion into its own Frame again").
+- Reproducer: `cmpregion_regtrace`, second line: an ICRS AND of a Circle and a Box with System set to Galactic has bounds `2.855657 -0.352367 2.959490 -0.250634`, and the one part `RegSplit` returns `4.645345 0.642392 4.782808 0.714557`.
+
+### CmpRegion `RegSplit` ignores the CmpRegion's own Negated
+
+- C location: `cmpregion.c` `RegSplit` (2571) says it splits only CmpRegions that are not negated, but tests the Negated attribute of the two components and not that of the CmpRegion itself.
+- What happens: a negated OR of two disjoint Circles, the area outside both, comes back as the two Circles, which cover the area inside them.
+- Consequence: none for a Plot, which traces only the boundaries of the parts, and a Region and its negation share their boundary; the split itself never reaches a negated CmpRegion through its own recursion, since a negated component stops the split.
+  The fix is to test the CmpRegion's Negated too, or to negate each part.
+- Java: as C (`CmpRegion.regSplit`, the `or_disjoint_neg` case of `RegionTraceTest.regSplitMatchesTheCLibrary`).
+- Rust: the same (its quirks file, "CmpRegion `RegSplit` ignores the CmpRegion's own Negated").
+- Reproducer: `cmpregion_regtrace`, last lines: the point (50, 50) is inside the negated CmpRegion and inside neither of the two Regions `RegSplit` returns.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

@@ -15,4 +15,17 @@ final class CMath {
         double fl = Math.floor(a);
         return Math.copySign(a - fl >= 0.5 ? fl + 1.0 : fl, x);
     }
+
+    /**
+     * C's {@code pow( 10.0, x )}. For a whole number {@code x} the correctly rounded power of ten
+     * is the nearest double to the decimal {@code 1e<x>}, which the C library's {@code pow} gives
+     * for the powers of ten that matter here and {@link Math#pow} does not always (it is 1 ulp out
+     * for {@code 1e-5}).
+     */
+    static double powTen(double x) {
+        if (x == Math.rint(x) && Math.abs(x) <= 400.0) {
+            return Double.parseDouble("1e" + (int) x);
+        }
+        return Math.pow(10.0, x);
+    }
 }

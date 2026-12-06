@@ -328,6 +328,17 @@ public class Interval extends Region {
     }
 
     /**
+     * Positions on the boundary (C's {@code RegTrace}, interval.c): those of the equivalent Box,
+     * which covers the same area in the same Frame, and no support for an Interval that is not
+     * equivalent to a Box.
+     */
+    @Override
+    double[][] regTrace(double[] dist) {
+        Box b = cache();
+        return b == null ? null : b.regTrace(dist);
+    }
+
+    /**
      * The boundary mesh of the equivalent Box (C's {@code RegBaseMesh}, interval.c).
      *
      * @throws AstException with status {@code AST__INTER} if the Interval is not a Box

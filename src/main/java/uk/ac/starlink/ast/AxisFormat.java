@@ -18,7 +18,7 @@ final class AxisFormat {
      * The text written between the sign and the exponent of a log Format when graphical escapes
      * are not kept, which is the default (axis.c {@code log_txt}).
      */
-    private static final String LOG_TXT = "10^";
+    static final String LOG_TXT = "10^";
 
     /** The escape sequence written after a log Format, which resets the graphical attributes. */
     private static final String LOG_END = "%+";
@@ -242,7 +242,7 @@ final class AxisFormat {
                 buf.setLength(0);
                 buf.append('-');
             }
-            buf.append(LOG_TXT);
+            buf.append(Escapes.keeping() ? Escapes.EXDEL : LOG_TXT);
             if (Math.abs(x) < 1.0E-10) {
                 x = 0.0;
             }

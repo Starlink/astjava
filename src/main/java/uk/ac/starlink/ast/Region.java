@@ -1,6 +1,8 @@
 package uk.ac.starlink.ast;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -671,9 +673,9 @@ public abstract class Region extends Frame {
             case "class":
                 return astClass();
             case "id":
-                return getID();
+                return rawID();
             case "ident":
-                return getIdent();
+                return rawIdent();
             case "invert":
                 return getInvert() ? "1" : "0";
             case "nin":
@@ -1027,7 +1029,7 @@ public abstract class Region extends Frame {
 
     /** Whether the FrameSet is the stand-in a description without a Frame gives (C's {@code astRegDummyFS}). */
     final boolean regDummyFS() {
-        return DUMMY_FS.equals(frameset.getIdent());
+        return DUMMY_FS.equals(frameset.rawIdent());
     }
 
     /**
@@ -1179,7 +1181,7 @@ public abstract class Region extends Frame {
                             AstException.AST__NCPIN,
                             "astSetUnc(" + astClass() + "): Bad " + given.getNaxes()
                                     + " dimensional uncertainty Frame ("
-                                    + given.getDomain() + " " + given.getTitle() + ") supplied.\n"
+                                    + given.rawDomain() + " " + given.rawTitle() + ") supplied.\n"
                                     + "Cannot convert it to the Frame of the new " + astClass() + ".");
                 }
             } else if (given != null) {
@@ -1203,7 +1205,7 @@ public abstract class Region extends Frame {
     private static FrameSet conv(FrameSet from, FrameSet to) {
         int toBase = to.getBase();
         int fromBase = from.getBase();
-        String dom = to.getDomain();
+        String dom = to.rawDomain();
         FrameSet result = from.convert(to, dom);
         to.setBase(toBase);
         from.setBase(fromBase);
@@ -1384,6 +1386,64 @@ public abstract class Region extends Frame {
             }
         }
         return mask;
+    }
+
+    /**
+     * Positions on the boundary of the Region, in the current Frame (C's protected {@code
+     * astRegTrace}), for the outline a Plot draws. A distance is a fraction, 0 to 1, of the way
+     * round the boundary from a starting position the class chooses; what a distance measures
+     * differs by class. A position that falls in a break in the boundary is bad. With no
+     * distances, the result only says whether the Region can be traced.
+     *
+     * <p>This version, region.c's, is for a class that cannot trace its boundary.
+     *
+     * @param dist the distances
+     * @return one array of positions for each axis of the current Frame, or null if the Region
+     *     cannot be traced
+     */
+    double[][] regTrace(double[] dist) {
+        return null;
+    }
+
+    /** The result of {@link #regTrace} when there are no distances and the Region can be traced. */
+    final double[][] noTracedPositions() {
+        return new double[regFrame().getNaxes()][0];
+    }
+
+    /**
+     * What a class that traces its boundary returns from {@link #regTrace} once it has the
+     * positions in the base Frame: they are put in the current Frame, through the base to current
+     * Mapping of the FrameSet, which is not simplified, unless that is a UnitMap. A position that is
+     * NaN, as a NaN distance gives, is bad (C leaves it NaN, which a Mapping that is not a UnitMap
+     * may turn into anything).
+     *
+     * @param base the two-dimensional positions in the base Frame; this array is changed
+     */
+    final double[][] tracedPositions(double[][] base) {
+        for (double[] axis : base) {
+            for (int i = 0; i < axis.length; i++) {
+                if (Double.isNaN(axis[i])) {
+                    axis[i] = AST__BAD;
+                }
+            }
+        }
+        Mapping map = frameset.getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT);
+        if (isUnitMap(map)) {
+            return base;
+        }
+        return map.transform(base, base[0].length, true);
+    }
+
+    /**
+     * This Region as a list of Regions that do not overlap each other and together cover the same
+     * area, each in the Frame this Region represents, so that a Plot can trace the outline of each
+     * in turn (C's protected {@code astRegSplit}). This version, region.c's, cannot split the
+     * Region and returns it whole, the Region itself.
+     */
+    List<Region> regSplit() {
+        List<Region> list = new ArrayList<>();
+        list.add(this);
+        return list;
     }
 
     /**
@@ -2748,6 +2808,31 @@ public abstract class Region extends Frame {
     void setAxis(int axis, Axis ax) {
         validateAxis(axis, true, "astSetAxis");
         frameset.getFrame(FrameSet.AST__CURRENT).setAxis(axis, ax);
+    }
+
+    /**
+     * Finds a "nice" gap on an axis of the Region's current Frame (C's {@code Gap}, region.c).
+     * Unlike {@link #fields}, which a Region inherits and which reaches its Frame's Axis object,
+     * this uses the Frame's own method.
+     */
+    @Override
+    double gap(int axis, double gap, int[] ntick) {
+        validateAxis(axis, true, "astGap");
+        return frameset.getFrame(FrameSet.AST__CURRENT).gap(axis, gap, ntick);
+    }
+
+    /** Finds a "nice" tick value on an axis of the Region's current Frame (C's {@code Centre}, region.c). */
+    @Override
+    double centre(int axis, double value, double gap) {
+        validateAxis(axis, true, "astCentre");
+        return frameset.getFrame(FrameSet.AST__CURRENT).centre(axis, value, gap);
+    }
+
+    /** Abbreviates a value on an axis of the Region's current Frame (C's {@code Abbrev}, region.c). */
+    @Override
+    int abbrev(int axis, String fmt, String str1, String str2) {
+        validateAxis(axis, true, "astAbbrev");
+        return frameset.getFrame(FrameSet.AST__CURRENT).abbrev(axis, fmt, str1, str2);
     }
 
     @Override

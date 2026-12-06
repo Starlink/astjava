@@ -335,6 +335,51 @@ public class Box extends Region {
     }
 
     /**
+     * Positions on the edges of a two-dimensional Box (C's {@code RegTrace}, box.c). Each edge
+     * covers a quarter of the distance, whatever its length: the bottom edge right to left from 0,
+     * the left edge upwards from 0.25, the top edge left to right from 0.5 and the right edge
+     * downwards from 0.75.
+     */
+    @Override
+    double[][] regTrace(double[] dist) {
+        if (getRegFS().getNin() != 2) {
+            return null;
+        }
+        if (dist.length == 0) {
+            return noTracedPositions();
+        }
+        double[] lbnd = new double[2];
+        double[] ubnd = new double[2];
+        regBaseBox(lbnd, ubnd);
+        int n = dist.length;
+        double[][] base = new double[2][n];
+        for (int i = 0; i < n; i++) {
+            double d = 4 * dist[i] - 3;
+            if (d > 0) {
+                base[0][i] = ubnd[0];
+                base[1][i] = (1.0 - d) * ubnd[1] + d * lbnd[1];
+            } else {
+                d += 1.0;
+                if (d > 0) {
+                    base[0][i] = (1.0 - d) * lbnd[0] + d * ubnd[0];
+                    base[1][i] = ubnd[1];
+                } else {
+                    d += 1.0;
+                    if (d > 0) {
+                        base[0][i] = lbnd[0];
+                        base[1][i] = (1.0 - d) * lbnd[1] + d * ubnd[1];
+                    } else {
+                        d += 1.0;
+                        base[0][i] = (1.0 - d) * ubnd[0] + d * lbnd[0];
+                        base[1][i] = lbnd[1];
+                    }
+                }
+            }
+        }
+        return tracedPositions(base);
+    }
+
+    /**
      * A grid over the Box in the base Frame, the base Frame's own grid over the bounding box with
      * MeshSize points (C's {@code RegBaseGrid}, box.c), kept until the Box changes.
      *
@@ -406,7 +451,7 @@ public class Box extends Region {
             Frame pfrm1 = frm.primaryFrame(2, pax);
             boolean flat = ("Frame".equals(pfrm0.astClass()) || pfrm0.getNaxes() == 1)
                     && ("Frame".equals(pfrm1.astClass()) || pfrm1.getNaxes() == 1);
-            boolean metric = frm.getUnit(1).equals(frm.getUnit(2)) || isSame(pfrm0, pfrm1);
+            boolean metric = frm.rawUnit(1).equals(frm.rawUnit(2)) || isSame(pfrm0, pfrm1);
             int[] npEdges = new int[4];
             if (metric) {
                 double totalLen = 0.0;
