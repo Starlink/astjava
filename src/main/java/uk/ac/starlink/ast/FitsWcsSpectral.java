@@ -495,8 +495,16 @@ final class FitsWcsSpectral {
         // From S to wavelength to the grism parameter.
         gmap.invert();
         Mapping map1 = new CmpMap(smap, gmap, true);
-        double gcrv = gmap.tran1(1, new double[] {wcrv}, true)[0];
-        double dg = map1.rate(new double[] {crv}, 1, 1);
+
+        // C: gcrv = -tan( astGetGrismTheta( gmap ) ), FITS-WCS paper III eq. (76). Transforming
+        // the reference wavelength with the GrismMap gives the same value only to within
+        // rounding, because it subtracts two nearly equal angles, beta_r + theta and asin of the
+        // GrismMap's own differently rounded sin(beta_r).
+        double gcrv = -Math.tan(gmap.getGrismThetaValue());
+
+        // The rate of change of the grism parameter with S at the reference point, dg/dS; the
+        // GrismMap is inverted, so it goes from wavelength to the grism parameter.
+        double dg = grismRate(gmap, smap, crv);
         if (dg == AstObject.AST__BAD || dg == 0.0) {
             return null;
         }
@@ -504,6 +512,33 @@ final class FitsWcsSpectral {
         Mapping map2 = new CmpMap(new ZoomMap(1, dg), new ShiftMap(new double[] {gcrv}), true);
         map1.invert();
         return new CmpMap(map2, map1, true);
+    }
+
+    /**
+     * C's {@code GrismRate} (fitschan.c): the rate of change of the grism parameter with the
+     * spectral system S of the axis at the reference point of a grism, dg/dS, which fixes the
+     * scale of the axis (FITS-WCS paper III eq. (82)). It is the product of the rates of the
+     * GrismMap and of the Mapping from S to wavelength, found separately because the rate of a
+     * CmpMap is found numerically, for a GrismMap only to about 1e-9, whereas the GrismMap gives
+     * its own rate analytically (eq. (81) at the reference wavelength). The Mapping from S to
+     * wavelength may itself be differentiated numerically; it is linear when S is the wavelength
+     * system the grism uses.
+     *
+     * @param gmap the GrismMap, inverted so that it transforms wavelength into the grism
+     *     parameter; the reference point is at its GrismWaveR value
+     * @param smap the Mapping from S to the wavelength the GrismMap uses
+     * @param sref the value of S at the reference point
+     * @return dg/dS, or {@link AstObject#AST__BAD} if either rate is undefined
+     */
+    static double grismRate(GrismMap gmap, Mapping smap, double sref) {
+        double waver = gmap.getGrismWaveRValue();
+        double dgdwave = gmap.rate(new double[] {waver}, 1, 1);
+        double dwaveds = smap.rate(new double[] {sref}, 1, 1);
+        // C: dgdwave != AST__BAD && dwaveds != AST__BAD.
+        if (dgdwave != AstObject.AST__BAD && dwaveds != AstObject.AST__BAD) {
+            return dgdwave * dwaveds;
+        }
+        return AstObject.AST__BAD;
     }
 
     /** C's {@code GetItem( &(store->pv), i, m, ... )}: PVi_m of the zero-based axis {@code i}, or null. */

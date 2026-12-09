@@ -1,13 +1,10 @@
 # Rows of fixtures/simplify/cases.txt whose simplification does not match C:
 # <row name> | <reason>
 # Rewritten by SimplifyRegressionTest with -Dast.writeDeferred=true.
-grism_inverse_cancel | pin 8f08a9bd: Task 4 (rows 4.5 and 4.7, eb463414 and 616364e2: a GrismMap cancels only with the inverse of the same defined grism)
-neg_grism_different_order | pin 8f08a9bd: Task 4 (rows 4.5 and 4.7, eb463414 and 616364e2: a GrismMap cancels only with the inverse of the same defined grism)
 sla_run_partial | pin 8f08a9bd: Task 5 (row 5.1, 9000ab94: palPrec leaves out the frame bias)
 cap_slamap_05 | pin 8f08a9bd: Task 5 (row 5.1, 9000ab94: palPrec leaves out the frame bias)
 neg_chebymap_standalone | pin 8f08a9bd: Task 7 (row 7.3, dad380be: a forward-only square ChebyMap has an iterative inverse)
 neg_polymap_unused_input | pin 8f08a9bd: Task 6 (row 6.12, c0603536: a PolyMap Jacobian column with no terms has a zero derivative)
 slamap_invert_normalize | pin 8f08a9bd: Task 5 (row 5.1, 9000ab94: palPrec leaves out the frame bias)
-grism_inverse_cancel_tail | pin 8f08a9bd: Task 4 (rows 4.5 and 4.7, eb463414 and 616364e2: a GrismMap cancels only with the inverse of the same defined grism)
 neg_cheby_quadratic_no_reduce | pin 8f08a9bd: Task 7 (row 7.3, dad380be: a forward-only square ChebyMap has an iterative inverse)
 cap_cheby_consolidate | pin 8f08a9bd: Task 7 (rows 7.3 and 7.26, dad380be and f585f13e: the ChebyMap of cap_cheby_consolidate has an iterative inverse)

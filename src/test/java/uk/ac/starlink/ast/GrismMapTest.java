@@ -24,7 +24,8 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * #grism}, which set them through the jniast setters, as the probe sets them with {@code
  * astGrismMap}; Rust's {@code default_map} is the jniast constructor. The five Rust tests that call
  * {@code try_merge}, which this library does not have, simplify the series or parallel CmpMap they
- * describe instead.
+ * describe instead. The tests Rust translates from C's {@code testgrismmap.c} are translated in
+ * {@link GrismMapCTest}.
  */
 class GrismMapTest {
 
@@ -294,13 +295,10 @@ class GrismMapTest {
     // tests/test_grismmap.rs: simplification
     // ------------------------------------------------------------------
 
-    /**
-     * Rust's {@code inverse_cancellation}: a GrismMap followed by the inverse of one whose
-     * attributes equal its own but for GrismM, which must differ, simplifies to a UnitMap.
-     */
+    /** A GrismMap followed by the inverse of one that describes the same grism simplifies to a UnitMap. */
     @Test
-    void inverseCancellation() {
-        Mapping merged = series(typical(), inv(typicalM(-1))).simplify();
+    void sameGrismInOppositeDirectionsCancels() {
+        Mapping merged = series(typical(), inv(typical())).simplify();
         assertInstanceOf(UnitMap.class, merged);
         assertEquals(1, merged.getNin());
         assertEquals(1, merged.getNout());
@@ -313,11 +311,11 @@ class GrismMapTest {
         assertInstanceOf(CmpMap.class, s, "same direction should not cancel");
     }
 
-    /** C's {@code CanMerge} cancels GrismMaps only when their GrismM attributes differ. */
+    /** Opposite directions, every attribute equal but GrismM: not inverses of each other. */
     @Test
-    void noCancelSameMOppositeDirection() {
-        Mapping s = series(typical(), inv(typical())).simplify();
-        assertInstanceOf(CmpMap.class, s, "same M opposite direction should not cancel per C library");
+    void aDifferentOrderDoesNotCancel() {
+        Mapping s = series(typical(), inv(typicalM(-1))).simplify();
+        assertInstanceOf(CmpMap.class, s, "a different GrismM should not cancel");
     }
 
     @Test
@@ -586,7 +584,7 @@ class GrismMapTest {
         }
     }
 
-    /** C's GrismMap has no rate of its own: the base class's numerical estimate is used. */
+    /** The rate is C's analytic derivative of the dispersion equation, in each direction. */
     @Test
     void ratesMatchC() {
         GrismMap gm = typical();
@@ -596,8 +594,9 @@ class GrismMapTest {
     }
 
     /**
-     * C compares the attributes as stored, so a GrismMap with no attribute set differs from one
-     * with each set to its default; GrismMaps with different Invert attributes are never equal.
+     * C compares the attribute values, defaults for those not set, so a GrismMap with no attribute
+     * set equals one with each set to its default; GrismMaps with different Invert attributes are
+     * never equal.
      */
     @Test
     void equalityMatchesC() {
@@ -688,9 +687,9 @@ class GrismMapTest {
     }
 
     /**
-     * GrismMaps applied in opposite directions whose attributes are equal but for GrismM, which
-     * must differ, cancel to a UnitMap, as C's {@code CanMerge} decides, though they are not
-     * inverses of each other; others, and GrismMaps in parallel or alone, are left as they are.
+     * GrismMaps applied in opposite directions that describe the same grism cancel to a UnitMap,
+     * as C's {@code CanMerge} decides; others, those that differ only in GrismM among them, and
+     * GrismMaps in parallel or alone, are left as they are.
      */
     @Test
     void grismMapNeighboursSimplifyAsC() {

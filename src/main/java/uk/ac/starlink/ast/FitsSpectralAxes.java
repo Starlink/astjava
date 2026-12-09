@@ -237,28 +237,44 @@ final class FitsSpectralAxes {
                             Mapping tmap3 = tfs1.getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT);
                             crval = tmap3.tran1(1, new double[] {crval}, false)[0];
 
-                            // From S to wavelength to the grism parameter: its value and rate
-                            // of change with S at the reference point.
+                            // Inverted, the GrismMap goes from wavelength to the grism parameter:
+                            // the rate of change of the grism parameter with S at the reference
+                            // point.
                             gmap.invert();
-                            Mapping tmap4 = new CmpMap(tmap3, gmap, true);
-                            double gval = tmap4.tran1(1, new double[] {crval}, true)[0];
-                            double dgbyds = tmap4.rate(new double[] {crval}, 1, 1);
+                            double dgbyds = FitsWcsSpectral.grismRate(gmap, tmap3, crval);
 
-                            // FITS-WCS paper III makes dS/dw unity at the reference point, so
-                            // the grism parameter is dgbyds * w + gval.
-                            Mapping tmap6 = new CmpMap(new ZoomMap(1, dgbyds), new ShiftMap(new double[] {gval}), true);
-                            tmap6.invert();
-                            axmap = FitsOtherAxes.addUnitMaps(new CmpMap(tmap4, tmap6, true), iax, nwcs);
-                            ctype = withCode(origSystem, ix == 0 ? "-GRI" : "-GRA");
+                            // C: dgbyds == AST__BAD || dgbyds == 0.0 gives up the grism
+                            // algorithm. The rate is undefined if the reference ray is not
+                            // diffracted, and zero if the grism has no dispersion; in neither
+                            // case does the GrismMap give a wavelength for any pixel, so the
+                            // CTYPE is left blank and the -TAB algorithm is considered instead.
+                            if (dgbyds != AST__BAD && dgbyds != 0.0) {
+                                // From S to wavelength to the grism parameter.
+                                Mapping tmap4 = new CmpMap(tmap3, gmap, true);
 
-                            // The parameters that differ from FITS-WCS paper III's defaults.
-                            storeGrismPv(store, fitsI, 0, gmap.getGrismGValue(), 0.0, 1.0);
-                            storeGrismPv(store, fitsI, 1, gmap.getGrismMValue(), 0.0, 1.0);
-                            storeGrismPv(store, fitsI, 2, gmap.getGrismAlphaValue(), 0.0, AST__DR2D);
-                            storeGrismPv(store, fitsI, 3, gmap.getGrismNRValue(), 1.0, 1.0);
-                            storeGrismPv(store, fitsI, 4, gmap.getGrismNRPValue(), 0.0, 1.0);
-                            storeGrismPv(store, fitsI, 5, gmap.getGrismEpsValue(), 0.0, AST__DR2D);
-                            storeGrismPv(store, fitsI, 6, gmap.getGrismThetaValue(), 0.0, AST__DR2D);
+                                // C: gval = -tan( astGetGrismTheta( gmap ) ), FITS-WCS paper III
+                                // eq. (76). Transforming the reference value with tmap4 gives the
+                                // same value only to within rounding, because it subtracts two
+                                // nearly equal angles.
+                                double gval = -Math.tan(gmap.getGrismThetaValue());
+
+                                // FITS-WCS paper III makes dS/dw unity at the reference point, so
+                                // the grism parameter is dgbyds * w + gval.
+                                Mapping tmap6 =
+                                        new CmpMap(new ZoomMap(1, dgbyds), new ShiftMap(new double[] {gval}), true);
+                                tmap6.invert();
+                                axmap = FitsOtherAxes.addUnitMaps(new CmpMap(tmap4, tmap6, true), iax, nwcs);
+                                ctype = withCode(origSystem, ix == 0 ? "-GRI" : "-GRA");
+
+                                // The parameters that differ from FITS-WCS paper III's defaults.
+                                storeGrismPv(store, fitsI, 0, gmap.getGrismGValue(), 0.0, 1.0);
+                                storeGrismPv(store, fitsI, 1, gmap.getGrismMValue(), 0.0, 1.0);
+                                storeGrismPv(store, fitsI, 2, gmap.getGrismAlphaValue(), 0.0, AST__DR2D);
+                                storeGrismPv(store, fitsI, 3, gmap.getGrismNRValue(), 1.0, 1.0);
+                                storeGrismPv(store, fitsI, 4, gmap.getGrismNRPValue(), 0.0, 1.0);
+                                storeGrismPv(store, fitsI, 5, gmap.getGrismEpsValue(), 0.0, AST__DR2D);
+                                storeGrismPv(store, fitsI, 6, gmap.getGrismThetaValue(), 0.0, AST__DR2D);
+                            }
                         }
                     }
                     fs.setC(systemAttr, origSystem);

@@ -729,11 +729,13 @@ The entries are grouped by area, in the order the Java classes were ported.
   Its loader keeps the `IsSimp` card as C's does, though `docs/issues/c-library-quirks.md` ("The `IsSimp` card does not survive being read back") counts GrismMap among the classes whose loaders discard it.
 - Java: as C; jniast's constructor makes a GrismMap with no attribute set.
 
-### Comparing two GrismMaps
+### Comparing two GrismMaps, and when two cancel
 
-- **C quirk**: `Equal` (`grismmap.c`) compares the attributes as stored, `AST__BAD` (or `INT_MAX` for GrismM) when unset, so a GrismMap with no attribute set does not equal one with each attribute set to its default, though the two transform alike (probe `src/test/resources/probes/grismmap_probe.c`, case `equal`, `default_vs_set_to_defaults`).
-- Rust: compares the values in use.
-- Java: as C.
+- C: since `616364e2`, `Equal` and `CanMerge` (`grismmap.c`) both ask `SameGrism`, which compares the attribute values in use, defaults for those unset, and the constants derived from them, by `astEQUALREL` (GrismM exactly), so a GrismMap with no attribute set equals one with each attribute set to its default (probe `src/test/resources/probes/grismmap_probe.c`, case `equal`, `default_vs_set_to_defaults`).
+  `CanMerge` replaces a GrismMap and a GrismMap applied in the opposite direction by a UnitMap only when the two describe the same grism (`eb463414`) and the first gives values: its constants are defined and it has dispersion (`616364e2`).
+  Before, `Equal` compared the attributes as stored, `AST__BAD` (or `INT_MAX` for GrismM) when unset, and `CanMerge` compared the attributes by `astEQUAL`, whose absolute floor of 1e-12 finds two wavelengths in metres equal, and required GrismM to differ, so a GrismMap followed by its own inverse was not simplified, and one followed by the inverse of a GrismMap of another order was replaced by a UnitMap.
+- Rust: as C since `9bd6c5b7` (`GrismMap::same_grism`, `try_merge`).
+- Java: as C (`GrismMap.sameGrism`; `GrismMapCTest`, the checks of `testgrismmap.c`).
 
 ### Merging a GrismMap with a ZoomMap whose own Invert attribute is set
 
