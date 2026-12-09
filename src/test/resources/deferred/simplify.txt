@@ -1,9 +1,3 @@
 # Fixtures of fixtures/oracle/simplify_fixtures.oracle whose sections do not all match C:
 # <path relative to ast_tester/fixtures> | <reason>
 # Rewritten by TransformOracleTest with -Dast.writeDeferred=true.
-simplify/cap_cheby_consolidate.map | pin 8f08a9bd: Task 7 (rows 7.3 and 7.26, dad380be and f585f13e: the ChebyMap of cap_cheby_consolidate has an iterative inverse)
-simplify/cap_cheby_consolidate.simp | pin 8f08a9bd: Task 7 (rows 7.3 and 7.26, dad380be and f585f13e: the ChebyMap of cap_cheby_consolidate has an iterative inverse)
-simplify/cheby_large_offset.map | pin 8f08a9bd: Task 7 (row 7.3, dad380be: a forward-only square ChebyMap has an iterative inverse)
-simplify/cheby_linear_lone_reduce.map | pin 8f08a9bd: Task 7 (row 7.3, dad380be: a forward-only square ChebyMap has an iterative inverse)
-simplify/neg_cheby_quadratic_no_reduce.map | pin 8f08a9bd: Task 7 (row 7.3, dad380be: a forward-only square ChebyMap has an iterative inverse)
-simplify/neg_chebymap_standalone.map | pin 8f08a9bd: Task 7 (row 7.3, dad380be: a forward-only square ChebyMap has an iterative inverse)

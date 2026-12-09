@@ -3,6 +3,7 @@ package uk.ac.starlink.ast;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -21,7 +22,8 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * with no inverse coefficients (found by MapBox), of one with neither and of one whose box has no
  * width C can represent; its simplification next to a PolyMap, a WinMap and its own inverse, in
  * series and in parallel; its comparisons; the constructor's and loader's errors; {@code polyTran}
- * with the ChebyMap's own box; and testchebymap.c's checks, every value printed.
+ * with the ChebyMap's own box; the iterative inverse of a forward-only ChebyMap read from an old
+ * dump and of a refitted copy; and testchebymap.c's checks, every value printed.
  *
  * <p>Each case writes the lines the probe writes and compares them with C's exactly. C's output
  * comes from two builds of the library: {@code chebymap_probe.json} from one with the compiler's
@@ -582,11 +584,9 @@ class ChebyMapProbeTest {
 
     /**
      * The domains of ChebyMaps with different numbers of inputs and outputs, with and without
-     * inverse coefficients, are C's when not inverted. Inverted, C takes the number of axes from the
-     * inverted ChebyMap and reads beyond the box (docs/c-library-bugs.md, "astChebyDomain of an
-     * inverted ChebyMap with different numbers of inputs and outputs"), so there each direction is
-     * checked to give the other direction's domain of the ChebyMap not inverted, as C's
-     * {@code ChebyDomain} means.
+     * inverse coefficients, are C's. Inverted, each direction gives the other direction's domain of
+     * the ChebyMap not inverted, each box with its own number of axes, as C's {@code ChebyDomain}
+     * does, taking the numbers of axes from the ChebyMap as created.
      */
     @Test
     void givesTheDomainsWithUnequalAxes() {
@@ -611,6 +611,52 @@ class ChebyMapProbeTest {
             assertArrayEquals(fwd, m.chebyDomain(false));
             assertEquals(m.getNin(), inv[0].length);
         }
+    }
+
+    /**
+     * A forward-only ChebyMap read from a dump in the form written before C {@code 73965fec}, with
+     * no IterInv line, has the iterative inverse: u = 1 + T1(x') + 0.5 T2(x'), v = T1(y') over
+     * [0, 10] on each axis. A target whose inverse lies outside the box (u = 10, beyond the largest
+     * u of 2.5) is bad on every axis without an error; targets inside invert.
+     */
+    @Test
+    void anOldDumpOfAForwardOnlyChebyMapInvertsWithBadOutsideTheBox() {
+        ChebyMap cm = assertInstanceOf(
+                ChebyMap.class,
+                ChannelText.read(" Begin ChebyMap\n    Nin = 2\n    Nout = 2\n IsA Mapping\n"
+                        + "    MPF1 = 2\n    MPF2 = 1\n    NCF1 = 3\n    NCF2 = 1\n"
+                        + "    CF1 = 1\n    CF2 = 1\n    CF3 = 0.5\n    CF4 = 1\n"
+                        + "    PF3 = 1\n    PF5 = 2\n    PF8 = 1\n IsA PolyMap\n"
+                        + "    FSCL1 = 0.2\n    FOFF1 = -1\n    FSCL2 = 0.2\n"
+                        + "    FOFF2 = -1\n End ChebyMap\n"));
+        assertCase("old_dump_forward_only", iter(cm) + tran(cm, 3, d(10.0, 1.25, 0.5, 0.0, 0.5, 0.5), false));
+    }
+
+    /**
+     * A ChebyMap whose iterative inverse has been used is copied, carrying its initial guess, and
+     * the copy's forward transformation refitted with {@code polyTran}; with IterInverse set again
+     * (the refit clears it), the refitted ChebyMap's inverse follows its new forward coefficients,
+     * and the original's inverse is unchanged. The original is 0.7x + 0.4x^3 = T1(x) + 0.1 T3(x)
+     * over [-1, 1], with the inverse coefficients x = T1(u/1.1) over [-1.1, 1.1], which IterInverse
+     * overrides; the refit is about 1.018x. With NiterInverse zero the refit's inverse is only its
+     * initial guess checked, which converges because the guess of a linear forward transformation
+     * is exact; the original's guess, if it were kept, would leave every position bad.
+     */
+    @Test
+    void aRefittedCopyDropsTheCachedInverse() {
+        ChebyMap cm = cheby(1, 1, d(1.0, 1, 1, 0.1, 1, 3), d(1.0, 1, 1), d(-1.0), d(1.0), d(-1.1), d(1.1));
+        cm.set("IterInverse=1");
+        double[] t = d(-0.9, 0.3, 1.05);
+        Lines sb = new Lines().add(tran(cm, 3, t, false));
+        ChebyMap copy = (ChebyMap) cm.copy();
+        PolyMap fit = assertInstanceOf(ChebyMap.class, copy.polyTran(true, 0.01, 0.1, 3, null, null));
+        sb.add(iter(fit));
+        fit.set("IterInverse=1,NiterInverse=0");
+        sb.add(tran(fit, 3, t, false));
+        fit.clear("NiterInverse");
+        sb.add(tran(fit, 3, t, false)).add(tran(fit, 3, d(-1.0, 0.5, 1.0), true));
+        sb.add(tran(cm, 3, t, false));
+        assertCase("refit_copy_inverse", sb.toString());
     }
 
     @Test
@@ -885,7 +931,9 @@ class ChebyMapProbeTest {
                 "polytran_own_box",
                 "polytran_forward_own_box",
                 "polytran_no_box",
-                "domain_unequal");
+                "domain_unequal",
+                "old_dump_forward_only",
+                "refit_copy_inverse");
         assertEquals(new ArrayList<>(FUSED.keySet()), read);
     }
 }

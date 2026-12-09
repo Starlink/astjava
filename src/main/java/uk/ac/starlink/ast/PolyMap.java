@@ -619,6 +619,53 @@ public class PolyMap extends Mapping {
     }
 
     /**
+     * C's {@code ncoeff_f}, the number of forward coefficients of each original output, or null
+     * when there are none; not a copy, for a subclass's iterative inverse.
+     */
+    final int[] forwardCounts() {
+        return ncoeffF;
+    }
+
+    /** C's {@code coeff_f}, the forward coefficient values of each original output; not a copy. */
+    final double[][] forwardCoeffs() {
+        return coeffF;
+    }
+
+    /**
+     * C's {@code power_f}: per original output, per forward coefficient, the power of each original
+     * input; not a copy.
+     */
+    final int[][][] forwardPowers() {
+        return powerF;
+    }
+
+    /**
+     * C's {@code jacobian} as it stands, or null when it has not been made since the coefficients
+     * were last replaced; a subclass overriding {@link #getJacobian} keeps its own Jacobian here.
+     */
+    final PolyMap[] cachedJacobian() {
+        return jacobian;
+    }
+
+    /** Stores {@code jac} as C's {@code jacobian}, which {@link #storeArrays} discards. */
+    final void cacheJacobian(PolyMap[] jac) {
+        jacobian = jac;
+    }
+
+    /**
+     * C's {@code lintrunc} as it stands, or null when it has not been made since the coefficients
+     * were last replaced; a subclass overriding {@link #linearGuess} keeps its own guess here.
+     */
+    final Mapping cachedLinearGuess() {
+        return lintrunc;
+    }
+
+    /** Stores {@code guess} as C's {@code lintrunc}, which {@link #storeArrays} discards. */
+    final void cacheLinearGuess(Mapping guess) {
+        lintrunc = guess;
+    }
+
+    /**
      * C's {@code astPolyCoeffs}: the coefficients of the forward ({@code forward}) or inverse
      * transformation of the PolyMap as it stands, in the form the constructor takes them, grouped
      * by the output each defines, in output order, and within each output in the order they were
