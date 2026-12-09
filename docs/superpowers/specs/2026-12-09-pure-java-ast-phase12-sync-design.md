@@ -56,8 +56,10 @@ Recon on 2026-12-09.
   - FitsChan `SetFits` keeps an overwritten card's comment when the new value equals the old one converted to the new type (`card_list.rs`, `same_value_as_written`);
   - SkyFrame gives `System` as `Unknown` in mixed case, as C's `SystemString` does;
   - a SpecFrame system name in a label is lower case, as C's `SystemLabel` gives it (`specframe.rs` near 2167);
-  - reading a Region's Native dump with `ActUnt` set gives no warning;
-  - Region setters always remap through the FrameSet whatever Adaptive is (`Region::remap_frame`), which may or may not reflect a Java defect.
+  - reading a Region's Native dump with `ActUnt` set gives no warning.
+- **Not a fix**: Rust's new `Region::remap_frame` (`66e2816a`, "Port StcsChan writing") is the port of C's protected `astSet<Attribute>` on a Region, which always remaps the Region's FrameSet, where the public `astSet` remaps only when Adaptive is set.
+  Only StcsChan writing uses it, in Rust and in C; Java's Region already follows the public rule.
+  It is not applicable until Java has a caller.
 - **Open C bugs this pin may fix**: at least "A ChebyMap is written as SIP coefficients of powers" (`6014bc3b`), and possibly the ChebyMap and PolyMap entries on `astChebyDomain` and `NiterInverse`.
 
 ## Goals
@@ -123,7 +125,7 @@ This list is Claude's proposal.
    The PolyMap hooks, validation and loader leniency, zero Jacobian column, `PolyTran` changes, the ChebyMap bounded inverse, the SIP exclusion; `testchebyinverse.c` and the `testchebymap.c`, `testpolymap.c`, `testpolymapinv.c` and `testthreads.c` additions.
 7. **Regions (PR #126 and Rust).**
    `RegionMask` chunked masking honouring Closed, the negated CmpRegion fix; `testmaskboundary.c` and the `testregionhardening.c` expectations.
-8. **Rust's own fixes**: the FitsChan comment rule, SkyFrame `Unknown`, the SpecFrame label, the `ActUnt` warning, the Region remap question, and whatever else the survey finds.
+8. **Rust's own fixes**: the FitsChan comment rule, SkyFrame `Unknown`, the SpecFrame label, the `ActUnt` warning, and whatever else the survey finds.
 9. **Report**: the account table, the rulings, and the `rust-c-differences.md` and `c-library-bugs.md` updates, kept current by each task.
 
 ## Calls made in writing this design
@@ -140,5 +142,4 @@ These are Claude's, for the user to check.
 ## Left to the builder
 
 - The exact task split and order, after the pin move.
-- Whether `Region::remap_frame` corresponds to a Java defect; if it does, it is ported, and if not the report says why.
 - How the Java ChebyMap inverse is structured internally, as long as it mirrors C's control flow and the jniast API is unchanged.
