@@ -825,6 +825,118 @@ class PolyMapTest {
         assertArrayEquals(new boolean[] {true, false, false}, state(pm2), "Error 8016-8018");
     }
 
+    /**
+     * An explicitly set IterInverse survives a dump round trip when it is legal, is refused when
+     * there is no forward transformation to iterate on, and a dump recording an unusable value
+     * loads with it unset (Rust {@code c_iter_inverse_set_and_dumped_8034_8041}). C asks for the
+     * attribute through the constructor's options string, which the Java constructor does not take,
+     * so the PolyMap is made and then set, as the options string does.
+     */
+    @Test
+    void cIterInverseSetAndDumped80348041() {
+        double[] fwd3 = {2.0, 1, 1};
+        double[] inv3 = {0.5, 1, 1};
+        PolyMap pm2 = new PolyMap(1, 1, 1, fwd3, 1, inv3);
+        pm2.set("IterInverse=1");
+        assertTrue(pm2.test("IterInverse"), "Error 8034");
+        assertEquals(1, pm2.getI("IterInverse"), "Error 8035");
+        AstObject back = ChannelText.read(ChannelText.dump(pm2));
+        assertTrue(back.test("IterInverse") && back.getI("IterInverse") == 1, "Error 8036");
+
+        PolyMap noForward = new PolyMap(1, 1, 0, null, 1, inv3);
+        AstException e = assertThrows(AstException.class, () -> noForward.setI("IterInverse", 1), "Error 8037-8038");
+        assertEquals(AstException.AST__ATTIN, e.getStatus(), "Error 8037-8038");
+        assertEquals(0, noForward.getI("IterInverse"), "Error 8039");
+
+        AstObject loaded = ChannelText.read(" Begin PolyMap\n Nin = 1\n IsA Mapping\n MPI1 = 1\n NCI1 = 1\n CI1 = 0.5\n"
+                + " PI1 = 1\n IterInv = 1\n End PolyMap\n");
+        assertInstanceOf(PolyMap.class, loaded, "Error 8040");
+        assertFalse(loaded.test("IterInverse") || loaded.getI("IterInverse") != 0, "Error 8041");
+    }
+
+    /**
+     * Iteration controls must be usable: a TolInverse that is not positive and finite, and a
+     * negative NiterInverse, are refused with AST__ATTIN and C's message, and leave the defaults in
+     * place (Rust {@code c_iteration_controls_are_validated_8042_8048}, with C's check 8044, which
+     * Rust's unsigned setter cannot express).
+     */
+    @Test
+    void cIterationControlsAreValidated80428048() {
+        PolyMap pm2 = cPoly(1, new double[] {2.0, 1, 1});
+        String[] bad = {"TolInverse=0", "TolInverse=-1", "NiterInverse=-1"};
+        String[] messages = {
+            "astSetTolInverse(PolyMap): Invalid value 0 supplied for TolInverse (must be positive and finite).",
+            "astSetTolInverse(PolyMap): Invalid value -1 supplied for TolInverse (must be positive and finite).",
+            "astSetNiterInverse(PolyMap): Invalid value -1 supplied for NiterInverse (must be zero or positive)."
+        };
+        for (int k = 0; k < bad.length; k++) {
+            String setting = bad[k];
+            AstException e = assertThrows(AstException.class, () -> pm2.set(setting), "Error " + (8042 + k));
+            assertEquals(AstException.AST__ATTIN, e.getStatus(), "Error " + (8042 + k));
+            assertEquals(messages[k], e.getMsgText(), "Error " + (8042 + k));
+        }
+        AstException e =
+                assertThrows(AstException.class, () -> pm2.setD("TolInverse", Double.POSITIVE_INFINITY), "Error 8045");
+        assertEquals(AstException.AST__ATTIN, e.getStatus(), "Error 8045");
+        assertEquals(
+                "astSetTolInverse(PolyMap): Invalid value inf supplied for TolInverse (must be positive and finite).",
+                e.getMsgText(),
+                "Error 8045");
+        assertEquals(1.0e-6, pm2.getD("TolInverse"), "Error 8046");
+        assertEquals(4, pm2.getI("NiterInverse"), "Error 8047");
+        pm2.set("NiterInverse=0,TolInverse=1e-3");
+        assertEquals(0, pm2.getI("NiterInverse"), "Error 8048");
+        assertEquals(1.0e-3, pm2.getD("TolInverse"));
+    }
+
+    /**
+     * A forward-only PolyMap whose outputs all ignore one input has a singular Jacobian everywhere,
+     * because the derivative with respect to that input has no terms; its iterative inverse gives
+     * bad positions rather than an error (Rust {@code c_singular_jacobian_everywhere_is_bad_8049_8051}).
+     */
+    @Test
+    void cSingularJacobianEverywhereIsBad80498051() {
+        // out1 = x, out2 = x*x.
+        PolyMap ps = cPoly(2, new double[] {1.0, 1, 1, 0, 1.0, 2, 2, 0});
+        assertTrue(ps.getTranInverse(), "Error 8049");
+        double[][] back = ps.tran2(1, new double[] {2.0}, new double[] {4.0}, false);
+        assertArrayEquals(new double[] {BAD, BAD}, new double[] {back[0][0], back[1][0]}, "Error 8050-8051");
+    }
+
+    /**
+     * A forward transformation whose only coefficient is zero is defined, so the PolyMap has an
+     * iterative inverse, and its Jacobian has no terms at all: every column is a zero derivative and
+     * the inverse is bad. C's {@code GetJacobian} at {@code 8f08a9bd} writes the zero coefficient into
+     * a buffer sized for no terms and crashes here ({@code docs/c-library-bugs.md}, "The Jacobian of a
+     * PolyMap whose forward transformation has no terms is written through a null pointer").
+     */
+    @Test
+    void aForwardTransformationWithNoTermsHasABadInverse() {
+        PolyMap pm = cPoly(1, new double[] {0.0, 1, 1});
+        assertTrue(pm.getTranInverse());
+        assertEquals(BAD, pm.tran1(1, new double[] {1.0}, false)[0]);
+    }
+
+    /**
+     * Replacing a transformation's coefficients discards the linear guess the iterative inverse
+     * starts from, as C's {@code StoreArrays} does since {@code 1ac4d2bf}: with NiterInverse 0 the
+     * inverse is the guess itself, so a refitted copy whose guess came from the old forward
+     * coefficients would give the old answer.
+     */
+    @Test
+    void aRefitDiscardsTheLinearGuess() {
+        // Forward y = 2x, inverse x = y / 3; the forward fit to the inverse is y = 3x.
+        PolyMap pm = new PolyMap(1, 1, 1, new double[] {2.0, 1, 1}, 1, new double[] {1.0 / 3.0, 1, 1});
+        pm.set("IterInverse=1,NiterInverse=0");
+        assertEquals(1.5, pm.tran1(1, new double[] {3.0}, false)[0], 1.0e-12);
+        // The fit samples the inverse coefficients, not the iterative inverse.
+        pm.clear("IterInverse");
+        PolyMap refit = pm.polyTran(true, 1.0e-10, 1.0e-8, 3, new double[] {-10.0}, new double[] {10.0});
+        assertNotNull(refit);
+        refit.set("IterInverse=1");
+        assertEquals(1.0, refit.tran1(1, new double[] {3.0}, false)[0], 1.0e-9);
+    }
+
     // ------------------------------------------------------------------
     // Long arrays and the NaN path
     // ------------------------------------------------------------------

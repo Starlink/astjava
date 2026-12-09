@@ -434,10 +434,19 @@ public class ChebyMap extends PolyMap {
      * result is a ChebyMap whose new transformation is a Chebyshev polynomial over the box the
      * sampled values span, which becomes its bounding box.
      *
+     * <p>As in C, if both bounds are given they are used; otherwise, when the transformation
+     * sampled has a bounding box, the box is rebuilt for every axis, each pair put in ascending
+     * order (a ChebyMap's box may descend, and PolyMap's fit only samples the box; since {@code
+     * f0ca6396}), and a bound that was given replaces the rebuilt one. The box has as many values
+     * as the ChebyMap has axes (since {@code 383732af}), so a ChebyMap of three or more axes is
+     * refused by PolyMap's fit with {@code AST__BADNI} with or without a box.
+     *
      * @throws AstException with status {@code AST__NOBOX} if a bound is null and the transformation
      *     sampled has no bounding box, or the errors of PolyMap's
      */
     @Override
+    // The loop computes and orders the bounds, which PMD mistakes for a copy.
+    @SuppressWarnings("PMD.AvoidArrayLoops")
     PolyMap polyTran(boolean forward, double acc, double maxacc, int maxorder, double[] lbnd, double[] ubnd) {
         String word;
         double[] scale;
@@ -454,34 +463,42 @@ public class ChebyMap extends PolyMap {
             offset = offsetF;
             naxes = createdNin();
         }
-        double[] thisLbnd = lbnd;
-        if (thisLbnd == null) {
-            thisLbnd = boxEdge(scale, offset, naxes, -1.0, word, "lower");
-        }
-        double[] thisUbnd = ubnd;
-        if (thisUbnd == null) {
-            thisUbnd = boxEdge(scale, offset, naxes, 1.0, word, "upper");
-        }
-        return super.polyTran(forward, acc, maxacc, maxorder, thisLbnd, thisUbnd);
-    }
-
-    /**
-     * The lower ({@code edge} -1) or upper ({@code edge} +1) bounds C's {@code PolyTran} takes from
-     * the box of the transformation sampled, for at most its first two axes.
-     */
-    private double[] boxEdge(double[] scale, double[] offset, int naxes, double edge, String word, String which) {
-        if (scale == null || offset == null) {
+        double[] thisLbnd;
+        double[] thisUbnd;
+        if (lbnd != null && ubnd != null) {
+            thisLbnd = lbnd;
+            thisUbnd = ubnd;
+        } else if (scale != null && offset != null) {
+            thisLbnd = new double[naxes];
+            thisUbnd = new double[naxes];
+            // The positions whose normalised values are -1 and +1. C rebuilds them through
+            // AxisBounds, which also moves a bound inwards to one the evaluator accepts and reports
+            // AST__NOBOX for an axis whose normalisation describes no interval.
+            for (int k = 0; k < naxes; k++) {
+                thisLbnd[k] = (-1.0 - offset[k]) / scale[k];
+                thisUbnd[k] = (1.0 - offset[k]) / scale[k];
+                // C: a descending pair is put in ascending order (chebymap.c PolyTran, since
+                // f0ca6396).
+                if (thisLbnd[k] > thisUbnd[k]) {
+                    double dtmp = thisLbnd[k];
+                    thisLbnd[k] = thisUbnd[k];
+                    thisUbnd[k] = dtmp;
+                }
+            }
+            if (lbnd != null) {
+                thisLbnd = lbnd;
+            }
+            if (ubnd != null) {
+                thisUbnd = ubnd;
+            }
+        } else {
             throw Ast.err(
                     AstException.AST__NOBOX,
                     "astPolyTran(" + astClass() + "): The " + word + " transformation is not a Chebyshev polynomial "
-                            + "and therefore requires a user-supplied bounding box. But no " + which
-                            + " bounds were supplied. ");
+                            + "and therefore requires a user-supplied bounding box. But no "
+                            + (lbnd == null ? "lower" : "upper") + " bounds were supplied. ");
         }
-        double[] b = new double[Math.min(naxes, 2)];
-        for (int i = 0; i < b.length; i++) {
-            b[i] = (edge - offset[i]) / scale[i];
-        }
-        return b;
+        return super.polyTran(forward, acc, maxacc, maxorder, thisLbnd, thisUbnd);
     }
 
     /**

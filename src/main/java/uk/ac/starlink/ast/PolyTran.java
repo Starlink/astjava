@@ -37,13 +37,27 @@ final class PolyTran {
 
     /**
      * C's {@code ReplaceTransformation}: replaces the forward ({@code forward}) or inverse
-     * transformation of {@code map} as it stands with a fit to samples of the other one; see {@link
-     * PolyMap#polyTran}.
+     * transformation of {@code map} as it stands with a fit to samples of the other one of {@code
+     * source}; see {@link PolyMap#polyTran}.
+     *
+     * <p>{@code source} is the caller's PolyMap, of which {@code map} is a copy, and is sampled at
+     * every order, as C does since {@code 36a41126} and {@code 7f589a2c}: the set-up for each order
+     * ({@link PolyMap#fitPoly1DInit}, {@link PolyMap#fitPoly2DInit}) may store in {@code map} the
+     * normalisation of the coefficients it is fitting before they are known, which in a ChebyMap
+     * changes the transformation being replaced, and the transformation sampled can depend on it, as
+     * an iterative inverse evaluates the forward transformation.
      *
      * @return whether a fit at least as good as {@code maxacc} was made and stored
      */
     static boolean replaceTransformation(
-            PolyMap map, boolean forward, double acc, double maxacc, int maxorder, double[] lbnd, double[] ubnd) {
+            PolyMap map,
+            PolyMap source,
+            boolean forward,
+            double acc,
+            double maxacc,
+            int maxorder,
+            double[] lbnd,
+            double[] ubnd) {
         String cls = map.astClass();
         int ndim = map.getNin();
         if (map.getNout() != ndim) {
@@ -96,11 +110,11 @@ final class PolyTran {
             Fit fit;
             if (ndim == 2) {
                 double[] scales = new double[4];
-                double[][] table = samplePoly2D(map, !forward, lbnd, ubnd, 2 * order, scales);
+                double[][] table = samplePoly2D(source, !forward, lbnd, ubnd, 2 * order, scales);
                 fit = fitPoly2D(map, forward, table[0].length, acc, order, table, scales);
             } else {
                 double[] scales = new double[2];
-                double[][] table = samplePoly1D(map, !forward, lbnd[0], ubnd[0], 2 * order, scales);
+                double[][] table = samplePoly1D(source, !forward, lbnd[0], ubnd[0], 2 * order, scales);
                 fit = fitPoly1D(map, forward, table[0].length, acc, order, table, scales);
             }
             if (fit != null && (fit.racc < acc || (fit.racc < maxacc && order == maxord))) {

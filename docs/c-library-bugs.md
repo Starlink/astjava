@@ -37,6 +37,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A Top, Bottom or Direction that is not a number set on a SpecFrame or TimeFrame recurses without end](#a-top-bottom-or-direction-that-is-not-a-number-set-on-a-specframe-or-timeframe-recurses-without-end)
 - [Writing a FITS header takes about eight times as long for each axis WCSAXES adds](#writing-a-fits-header-takes-about-eight-times-as-long-for-each-axis-wcsaxes-adds)
 - [A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours](#a-polymaps-niterinverse-has-no-upper-limit-so-a-dump-can-make-its-inverse-run-for-hours)
+- [The Jacobian of a PolyMap whose forward transformation has no terms is written through a null pointer](#the-jacobian-of-a-polymap-whose-forward-transformation-has-no-terms-is-written-through-a-null-pointer)
 - [Writing a FITS header with a spectral axis takes minutes for some tens of WCS axes](#writing-a-fits-header-with-a-spectral-axis-takes-minutes-for-some-tens-of-wcs-axes)
 - [The last index of one CD keyword sets the size of the CD matrix a FITS read translates](#the-last-index-of-one-cd-keyword-sets-the-size-of-the-cd-matrix-a-fits-read-translates)
 - [A Begin item whose value is an Object crashes the reader](#a-begin-item-whose-value-is-an-object-crashes-the-reader)
@@ -333,9 +334,19 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - What happens: NiterInverse, the most iterations the iterative inverse of a PolyMap makes for each point, defaults to 4, and any value is accepted, from a setting or from a dump's `NiterInv`.
   A dump of a FrameSet whose PolyMap has `IterInv = 1` and `NiterInv = 2147483647` makes the inverse transformation iterate each point that does not converge two billion times.
 - Consequence: a dump of a few kilobytes makes any program that uses the inverse of the Mapping it reads stop responding.
-- Java: as C (`PolyMap.iterativeInverse`): the inverse of six points has not finished after 120 s; the dump is the input `fuzz/open/native_read/polymap-niterinverse-of-two-billion` of `src/test/resources`, which `OpenFindingsTest` holds.
+- Java: as C (`PolyMap.iterInverse`): the inverse of six points has not finished after 120 s; the dump is the input `fuzz/open/native_read/polymap-niterinverse-of-two-billion` of `src/test/resources`, which `OpenFindingsTest` holds.
 - Rust: the same; its `docs/issues/c-library-quirks.md` records it as "A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours", with the same input among its fuzz targets' open findings.
 - Reproducer: `fuzz_entry native ../../src/test/resources/fuzz/open/native_read/polymap-niterinverse-of-two-billion`, run from this directory: the forward transformation takes 0.000 s, and the inverse has not finished after 150 s (after 120 s at `8f08a9bd`).
+
+### The Jacobian of a PolyMap whose forward transformation has no terms is written through a null pointer
+
+- C location: `polymap.c` `GetJacobian` (2028 at `8f08a9bd`, the newest upstream commit checked), which allocates room for as many coefficients as the forward transformation holds at 2124 and, since `c0603536` ("Give a PolyMap Jacobian column with no terms a zero derivative"), writes one zero coefficient for a column with no terms at 2181 to 2187.
+- What happens: a forward coefficient of zero is not kept, but the forward transformation is still defined, so a PolyMap made with only zero forward coefficients and no inverse ones has an iterative inverse by default.
+  Its forward transformation holds no terms, so `GetJacobian` allocates nothing, which `astMalloc` gives as a null pointer, and every column of the Jacobian has no terms; the zero coefficient for the first column is written through the null pointer.
+- Consequence: the inverse transformation of such a PolyMap, which should give bad positions as for any singular Jacobian, crashes the program; before `c0603536` it reported `AST__TRNND`.
+- Java: the zero coefficient always has room, so the inverse gives bad positions, the result `c0603536` intends (`PolyMap.getJacobian`; `PolyMapTest.aForwardTransformationWithNoTermsHasABadInverse`).
+- Rust: treats a forward transformation of zero coefficients as undefined (`docs/rust-c-differences.md`, "PolyMap with all-zero coefficients"), so such a PolyMap has no inverse; not in its quirks file.
+- Reproducer: `polymap_empty_jacobian`: the sanitiser build reports a store to a null pointer in `GetJacobian` and stops, and the build with the default flags stops with a segmentation fault, at `8f08a9bd`.
 
 ### Writing a FITS header with a spectral axis takes minutes for some tens of WCS axes
 

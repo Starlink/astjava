@@ -682,6 +682,33 @@ class ChebyMapTest {
     }
 
     /**
+     * polyTran on a ChebyMap: more than two axes is refused with AST__BADNI with or without a box,
+     * and a descending box is sampled in ascending order (Rust {@code c_poly_tran_tests_3001_3004},
+     * C 3001-3004, chebymap.c {@code PolyTran} since {@code 383732af} and {@code f0ca6396}).
+     */
+    @Test
+    void cPolyTranTests30013004() {
+        double[] cofs3 = {
+            1.0, 1, 1, 0, 0,
+            1.0, 2, 0, 1, 0,
+            1.0, 3, 0, 0, 1
+        };
+        double[] lb3 = {-1.0, -1.0, -1.0};
+        double[] ub3 = {1.0, 1.0, 1.0};
+        ChebyMap cm = new ChebyMap(3, 3, 3, cofs3, 0, null, lb3, ub3, null, null);
+        AstException e =
+                assertThrows(AstException.class, () -> cm.polyTran(false, 1.0e-8, 1.0e-6, 4, lb3, ub3), "Error 3001");
+        assertEquals(AstException.AST__BADNI, e.getStatus(), "Error 3001");
+        e = assertThrows(AstException.class, () -> cm.polyTran(false, 1.0e-8, 1.0e-6, 4, null, null), "Error 3002");
+        assertEquals(AstException.AST__BADNI, e.getStatus(), "Error 3002");
+
+        // y = 2 T1(z) over [10, 0] is y = 2 - 0.4x, so its inverse maps y = 1 to x = 2.5.
+        ChebyMap desc = new ChebyMap(1, 1, 1, new double[] {2.0, 1, 1}, 0, null, d(10.0), d(0.0), null, null);
+        PolyMap pm = assertInstanceOf(PolyMap.class, desc.polyTran(false, 1.0e-8, 1.0e-6, 3, null, null), "Error 3003");
+        assertEquals(2.5, pm.tran1(1, d(1.0), false)[0], 1.0e-6, "Error 3004");
+    }
+
+    /**
      * polyCoeffs gives the coefficients of the ChebyMap as it stands, so an inverted ChebyMap's
      * forward coefficients are those it was created with for the inverse, as C's astPolyCoeffs gives
      * them.

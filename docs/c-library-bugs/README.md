@@ -25,6 +25,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `chebymap_polymap_cancel` | none | A ChebyMap cancels with a PolyMap of the same coefficients |
 | `chebymap_inverted_domain` | none | `astChebyDomain` of an inverted ChebyMap with different numbers of inputs and outputs |
 | `chebymap_sip` | none | A ChebyMap is written as SIP coefficients of powers |
+| `polymap_empty_jacobian` | none | The Jacobian of a PolyMap whose forward transformation has no terms is written through a null pointer |
 | `merge_invert` | none | Simplifying a CmpMap changes the Invert attribute of a component it holds |
 | `cmpmap_equal_shared` | none | Comparing two CmpMaps that share a component gives a wrong answer and changes the component |
 | `isa_end_object_item` | none, or `isa` | An IsA or End item whose value is an Object crashes the reader |

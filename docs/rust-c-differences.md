@@ -474,15 +474,37 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### PolyMap with all-zero coefficients
 
 - C: the per-output coefficient arrays exist, so the transformation is defined and the IterInverse default follows from it.
+  **C quirk**: since `c0603536` the iterative inverse of a PolyMap whose forward coefficients are all zero writes through a null pointer in `GetJacobian` (`docs/c-library-bugs.md`, "The Jacobian of a PolyMap whose forward transformation has no terms is written through a null pointer"); before, it reported `AST__TRNND`.
 - Rust: treats all-zero coefficients as undefined.
-- Java: as C.
+- Java: as C, except that the iterative inverse of such a PolyMap gives bad positions, the result `c0603536` intends for a singular Jacobian (`PolyMapTest.aForwardTransformationWithNoTermsHasABadInverse`).
 
 ### An iterative inverse for a PolyMap with no forward coefficients
 
-- C: since `857f4a99`, IterInverse defaults to off for a PolyMap created without forward coefficients, and setting it, through the attribute, the constructor's options or a dump, is AST__ATTIN, "astSetIterInverse(PolyMap): Cannot use an iterative inverse because the PolyMap was created without a forward transformation."; the message for unequal numbers of inputs and outputs gains a space after the colon.
+- C: since `857f4a99`, IterInverse defaults to off for a PolyMap created without forward coefficients, and setting it, through the attribute or the constructor's options, is AST__ATTIN, "astSetIterInverse(PolyMap): Cannot use an iterative inverse because the PolyMap was created without a forward transformation."; the message for unequal numbers of inputs and outputs gains a space after the colon.
   Before, such a PolyMap offered an iterative inverse, which read the missing coefficient arrays.
-- Rust: as C since `610af2cd`.
-- Java: as C (`PolyMap.getIterInverse`, `PolyMap.setIterInverse`; `PolyMapInvCTest`).
+  From `857f4a99` to `8dd310dd` a dump recording `IterInv = 1` without forward coefficients was refused with the same error; since `8dd310dd` `astLoadPolyMap` loads it with IterInverse unset, so that dumps written by earlier versions still load.
+- Rust: as C since `610af2cd`, and loads such a dump with IterInverse unset since `4e8c1829`.
+- Java: as C (`PolyMap.getIterInverse`, `PolyMap.setIterInverse`, the loader; `PolyMapInvCTest`, `PolyMapTest.cIterInverseSetAndDumped80348041`).
+
+### PolyMap iteration controls
+
+- C: since `4aae11f8` `SetTolInverse` refuses a value that is not positive and finite, "astSetTolInverse(PolyMap): Invalid value 0 supplied for TolInverse (must be positive and finite).", and `SetNiterInverse` a negative value, "astSetNiterInverse(PolyMap): Invalid value -1 supplied for NiterInverse (must be zero or positive).", both AST__ATTIN and leaving the value as it was; before, any value was accepted.
+  Since `03c48a51` `astLoadPolyMap` loads a dump recording such a `TolInv` or `NiterInv` with the attribute unset.
+- Rust: as C since `4e8c1829`; its `set_niter_inverse` takes an unsigned count, so a negative value cannot be given.
+- Java: as C (`PolyMap.setTolInverse`, `PolyMap.setNiterInverse`, the loader; `PolyMapTest.cIterationControlsAreValidated80428048`, `PolyMapInvCTest.unusableIterationControlsInADumpLoadUnset`).
+
+### A PolyMap Jacobian column with no terms
+
+- C: since `c0603536` `GetJacobian` describes a derivative with no terms by a single zero coefficient, so the iterative inverse of a PolyMap whose outputs all ignore one input gives bad positions; before, the column's PolyMap had no forward transformation and the inverse reported `AST__TRNND`.
+- Rust: as C since `4e8c1829`.
+- Java: as C (`PolyMap.getJacobian`; `PolyMapTest.cSingularJacobianEverywhereIsBad80498051`, the `neg_polymap_unused_input` simplification fixture).
+
+### Fitting a PolyMap or ChebyMap with `astPolyTran`
+
+- C: since `36a41126` and `7f589a2c` `ReplaceTransformation` samples the caller's PolyMap at every polynomial order, not the copy being refitted, whose normalisation a ChebyMap's set-up for each order changes.
+  Since `383732af` ChebyMap's `PolyTran` sizes the bounding box it passes on by the number of axes, so a ChebyMap of three or more axes is refused with AST__BADNI with or without a box, and since `f0ca6396` it puts a descending box rebuilt from the ChebyMap's own bounds into ascending order, where PolyMap's fit refused it with AST__NODEF.
+- Rust: as C since `4e8c1829`.
+- Java: as C (`PolyTran.replaceTransformation`, `ChebyMap.polyTran`; `ChebyMapTest.cPolyTranTests30013004`).
 
 ### Values that are not finite in a PolyMap
 
@@ -492,9 +514,9 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### PolyMap `StoreArrays` caches
 
-- C: keeps the `lintrunc` and Jacobian caches when the arrays are stored again.
+- C: since `1ac4d2bf` `StoreArrays` discards the `lintrunc` and Jacobian caches when the arrays are stored again; before, it kept them, so a fitted copy took its initial guess from the coefficients it had replaced.
 - Rust: clears them.
-- Java: as C.
+- Java: as C (`PolyMap.storeArrays`; `PolyMapTest.aRefitDiscardsTheLinearGuess`).
 
 ### PolyMap with no inputs or no outputs
 

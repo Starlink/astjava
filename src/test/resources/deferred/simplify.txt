@@ -7,4 +7,3 @@ simplify/cheby_large_offset.map | pin 8f08a9bd: Task 7 (row 7.3, dad380be: a for
 simplify/cheby_linear_lone_reduce.map | pin 8f08a9bd: Task 7 (row 7.3, dad380be: a forward-only square ChebyMap has an iterative inverse)
 simplify/neg_cheby_quadratic_no_reduce.map | pin 8f08a9bd: Task 7 (row 7.3, dad380be: a forward-only square ChebyMap has an iterative inverse)
 simplify/neg_chebymap_standalone.map | pin 8f08a9bd: Task 7 (row 7.3, dad380be: a forward-only square ChebyMap has an iterative inverse)
-simplify/neg_polymap_unused_input.map | pin 8f08a9bd: Task 6 (row 6.12, c0603536: a PolyMap Jacobian column with no terms has a zero derivative)
