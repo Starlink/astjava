@@ -43,6 +43,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A WcsMap with no projection whose latitude axis lies outside it reads past its parameters](#a-wcsmap-with-no-projection-whose-latitude-axis-lies-outside-it-reads-past-its-parameters)
 - [A QV card with a string value crashes `SpecTrans`](#a-qv-card-with-a-string-value-crashes-spectrans)
 - [A FrameSet whose nodes form a long chain overflows the stack](#a-frameset-whose-nodes-form-a-long-chain-overflows-the-stack)
+- [`IsMapLinear` takes an axis whose values are all below 1e-12 to be linear](#ismaplinear-takes-an-axis-whose-values-are-all-below-1e-12-to-be-linear)
 - [A dump of a few kilobytes of large LutMaps needs gigabytes of memory](#a-dump-of-a-few-kilobytes-of-large-lutmaps-needs-gigabytes-of-memory)
 - [An Ellipse whose primary axis has a length that is not a number reads uninitialised values](#an-ellipse-whose-primary-axis-has-a-length-that-is-not-a-number-reads-uninitialised-values)
 - [A Region with a coordinate at infinity reaches `AST__INTER`](#a-region-with-a-coordinate-at-infinity-reaches-ast__inter)
@@ -415,6 +416,18 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Rust: finds the path by a breadth-first search (`find_path`), and joins its Mappings in series one at a time (`compose_path`), whose transformation recurses (`CmpMap::transform_into`, `series_batches`): its fuzz target, built for release, overflows a 2 MB thread's stack at 1500 nodes (not at 1000) and the 8 MB stack of the main thread at 5000 (not at 3000); not in its quirks file.
 - Reproducer: `frameset_chain` (50000 nodes), against the build with the default flags: `read a FrameSet of 50000 nodes, status 0`, then a SIGSEGV; against the sanitiser build, AddressSanitizer reports a stack-overflow in `Span` at `frameset.c:10466`, called from `Span` at `frameset.c:10499`.
   `frameset_chain 40000` transforms 5 to 5; `frameset_chain cmpmap 50000` gives `joined 49999 UnitMaps, status 0` and then a SIGSEGV in the transformation (the sanitiser build overflows already while the CmpMap is made, in `ManageLock` at `cmpmap.c:1231`).
+
+### `IsMapLinear` takes an axis whose values are all below 1e-12 to be linear
+
+- C location: `fitschan.c` `IsMapLinear` (20077), which compares the bounds of the output with `astEQUAL` at 20257, replaces them with -1 and 1 when their mean is no larger than `1.0E-15` at 20259, and ignores an input whose range is zero by `astEQUAL` at 20347; called by `SpectralAxes` (31616, 31655, 31694, 31822) and `OtherAxes` (25313) as `Write` describes each axis.
+  The same at `8f08a9bd`, the newest upstream commit checked.
+- What happens: the values of an axis carry its units, so they may all be far below the absolute floor of 1e-12 that `astEQUAL` applies, as the energies of a spectral axis in joules are (about 9e-25 J).
+  `IsMapLinear` then finds the lowest and highest values of the axis equal, and, their mean being below 1e-15, tests the range -1 to 1 in place of the axis's own; there the inverse of a velocity-sampled energy axis gives the same pixel coordinate everywhere, so the pixel axis is taken to be independent of the axis and the axis to be linear.
+  Upstream `39f2484b`, `2c2d387a` and `7530e827` (`astEQUALREL`) made the same correction in the Mapping classes, but not here.
+- Consequence: FITS-WCS describes an energy axis in joules sampled linearly in velocity (`CTYPE1 = 'ENER-VEL'`) as a linear `ENER` axis, with CRPIX 1 and the rate at pixel 1, so the header written gives energies that differ from those of the header read by up to 1.1e-27 J, more than ten pixels, at the reference pixel (`wcsconv/inputs/ener-vel.head`).
+- Java: as C (`FitsIsMapLinear`); `FitsChanWriteTest.everyInScopeHeaderRoundTrips` lists `ener-vel.head` as not round-tripped.
+- Rust: compares as C does (`fset_to_store/is_map_linear.rs`); not in its quirks file.
+- Reproducer: `ismaplinear_small_units`: `CTYPE1  = 'ENER    '`, and at pixel 512.5 `header 9.425e-25 J, read back 9.413835505e-25 J`.
 
 ### A dump of a few kilobytes of large LutMaps needs gigabytes of memory
 

@@ -4,8 +4,9 @@ import java.util.Arrays;
 
 /**
  * WinMap's {@code MapMerge} (winmap.c) and the functions of winmap.c it uses: {@code CanSwap},
- * {@code PermGet}, the swaps {@code WinMat}, {@code WinPerm} and {@code WinWcs}, and the merges
- * {@code WinWin}, {@code WinZoom}, {@code WinShift}, {@code WinUnit} and {@code WinDiagMat}.
+ * {@code PermGet}, the swaps {@code WinMat}, {@code WinPerm} and {@code WinWcs}, {@code
+ * MergeSeries} and {@code MergePair}, and the merges {@code WinWin}, {@code WinZoom}, {@code
+ * WinShift}, {@code WinUnit} and {@code WinDiagMat}.
  *
  * <p>Each function that applies a Mapping of a list in the orientation the list gives it sets the
  * Mapping's Invert attribute to that value while it reads the Mapping, and puts the attribute back
@@ -13,17 +14,21 @@ import java.util.Arrays;
  */
 final class WinMapMerge {
 
+    /** C's {@code DBL_EPSILON}. */
+    private static final double DBL_EPSILON = Math.ulp(1.0);
+
     private WinMapMerge() {}
 
     /**
-     * winmap.c {@code MapMerge}. A WinMap whose shifts are all zero becomes a diagonal MatrixMap,
-     * unless none of its scales has a value. Otherwise it merges with a neighbouring WinMap,
-     * ZoomMap, ShiftMap, UnitMap or square diagonal MatrixMap whose scales are all defined ({@link
-     * #isSquareDiagonal}); in series, failing that, it is distributed into a neighbouring parallel
-     * CmpMap if that simplifies either half, or else it is swapped with a neighbouring MatrixMap,
-     * PermMap or WcsMap, if the swap can be made, towards the nearest Mapping it could merge with
-     * or where the swap simplifies something. If nothing changed and its scales are all one, it
-     * becomes a ShiftMap.
+     * winmap.c {@code MapMerge}. A WinMap whose shifts are all exactly zero becomes a diagonal
+     * MatrixMap, unless none of its scales has a value. Otherwise it merges with a neighbouring
+     * WinMap, ZoomMap, ShiftMap, UnitMap or square diagonal MatrixMap whose scales are all defined
+     * ({@link #isSquareDiagonal}), in series with as many neighbours as {@link #mergeSeries} takes;
+     * in series, failing that, it is distributed into a neighbouring parallel CmpMap if that
+     * simplifies either half, or else it is swapped with a neighbouring MatrixMap, PermMap or
+     * WcsMap, if the swap can be made, towards the nearest Mapping it could merge with or where the
+     * swap simplifies something. If nothing changed and its scales are all one, it becomes a
+     * ShiftMap, its scales being compared with one by {@code astEQUALREL}.
      *
      * @param thisMap the nominated WinMap, at {@code where} in the list
      * @return the index of the first entry changed, or -1 if nothing changed
@@ -35,9 +40,12 @@ final class WinMapMerge {
 
         WinMap newwm = (WinMap) list.map(where);
         double[] storedShifts = newwm.storedShifts();
+        // C: ( newwm->a )[ i ] != 0.0. Only an exact zero will do: a shift in the units of its axis
+        // may legitimately be very small, and one that is zero but for rounding has already been
+        // set to zero where it was formed (mergeSeries, MatrixMap.mtrTranShift, the corners).
         boolean diag = true;
         for (int i = 0; i < nin; i++) {
-            if (!MappingHelpers.astEqual(storedShifts[i], 0.0)) {
+            if (storedShifts[i] != 0.0) {
                 diag = false;
                 break;
             }
@@ -69,32 +77,34 @@ final class WinMapMerge {
         } else {
             Mapping lower = where > 0 ? list.map(where - 1) : null;
             Mapping upper = where < list.size() - 1 ? list.map(where + 1) : null;
-            boolean diag1 = lower != null
-                    && lower.getClass() == MatrixMap.class
-                    && isSquareDiagonal((MatrixMap) lower, list.invert(where - 1));
-            boolean diag2 = upper != null
-                    && upper.getClass() == MatrixMap.class
-                    && isSquareDiagonal((MatrixMap) upper, list.invert(where + 1));
-
-            int i1;
-            int i2;
-            if (lower != null && directlyMergeable(lower, diag1)) {
-                i1 = where - 1;
-                i2 = where;
-            } else if (upper != null && directlyMergeable(upper, diag2)) {
-                i1 = where;
-                i2 = where + 1;
+            if (series) {
+                result = mergeSeries(list, where);
+                if (result == -1) {
+                    if (isCmpMap(lower) || isCmpMap(upper)) {
+                        result = distribute(oldwm, list, where);
+                    } else {
+                        result = swap(list, where, lower, upper, series);
+                    }
+                }
             } else {
-                i1 = -1;
-                i2 = -1;
-            }
-
-            if (i1 >= 0) {
-                result = mergeDirectly(list, where, i1, i2, series);
-            } else if (series && (isCmpMap(lower) || isCmpMap(upper))) {
-                result = distribute(oldwm, list, where);
-            } else if (series) {
-                result = swap(list, where, lower, upper, series);
+                int i1;
+                int i2;
+                if (lower != null && mergeTarget(lower, list.invert(where - 1))) {
+                    i1 = where - 1;
+                    i2 = where;
+                } else if (upper != null && mergeTarget(upper, list.invert(where + 1))) {
+                    i1 = where;
+                    i2 = where + 1;
+                } else {
+                    i1 = -1;
+                    i2 = -1;
+                }
+                if (i1 >= 0) {
+                    boolean[] invert = new boolean[1];
+                    Mapping merged = mergePair(list, where, i1, i2, false, invert);
+                    list.replacePairWith(i1, merged, invert[0]);
+                    result = i1;
+                }
             }
         }
 
@@ -102,7 +112,8 @@ final class WinMapMerge {
             double[] storedScales = oldwm.storedScales();
             boolean isshift = true;
             for (int i = 0; i < nin; i++) {
-                if (!MappingHelpers.astEqual(storedScales[i], 1.0)) {
+                // C: astEQUALREL( ( oldwm->b )[ i ], 1.0 ).
+                if (!MappingHelpers.astEqualRel(storedScales[i], 1.0)) {
                     isshift = false;
                     break;
                 }
@@ -115,14 +126,9 @@ final class WinMapMerge {
                 } finally {
                     oldwm.restoreInvert(saved);
                 }
-                // A shift zero to within the tolerance the scales were just tested against is
-                // zero, so that rounding left by an earlier merge does not decide whether the
-                // ShiftMap's dump has the item.
-                for (int i = 0; i < nin; i++) {
-                    if (MappingHelpers.astEqual(a[i], 0.0)) {
-                        a[i] = 0.0;
-                    }
-                }
+                // The shifts are used as they are: one that is zero but for rounding has already
+                // been set to zero where it was formed, so a shift here is either exactly zero or
+                // significant.
                 list.set(where, new ShiftMap(Arrays.copyOf(a, nin)), false);
                 result = where;
             }
@@ -137,18 +143,6 @@ final class WinMapMerge {
 
     private static boolean isCmpMap(Mapping m) {
         return m != null && isClass(m, CmpMap.class);
-    }
-
-    /**
-     * Whether a WinMap can merge directly with {@code m}: a WinMap, ZoomMap, ShiftMap or UnitMap,
-     * or a MatrixMap found diagonal ({@code diag}).
-     */
-    private static boolean directlyMergeable(Mapping m, boolean diag) {
-        return isClass(m, WinMap.class)
-                || isClass(m, ZoomMap.class)
-                || isClass(m, ShiftMap.class)
-                || isClass(m, UnitMap.class)
-                || diag;
     }
 
     /**
@@ -180,51 +174,202 @@ final class WinMapMerge {
     }
 
     /**
-     * The WinMap at {@code where} merged with its neighbour, the pair being the entries {@code i1}
-     * and {@code i2}, which the merged Mapping replaces.
+     * winmap.c {@code MergePair}: the WinMap equal to the WinMap at {@code where} and its neighbour,
+     * the pair being the entries {@code i1} and {@code i2}, applied in series or in parallel. The
+     * list is not changed.
      *
-     * @return {@code i1}
+     * @param invert receives at index 0 the Invert value with which to apply the result: that of
+     *     the WinMap, which is itself the result, for a UnitMap neighbour in series, and false
+     *     otherwise
      */
-    private static int mergeDirectly(MergeList list, int where, int i1, int i2, boolean series) {
+    private static WinMap mergePair(MergeList list, int where, int i1, int i2, boolean series, boolean[] invert) {
         Mapping first = list.map(i1);
         Mapping second = list.map(i2);
         boolean inv1 = list.invert(i1);
         boolean inv2 = list.invert(i2);
         boolean winFirst = i1 == where;
         Mapping neighbour = winFirst ? second : first;
-        Mapping merged;
-        boolean invert = false;
+        invert[0] = false;
         if (isClass(neighbour, WinMap.class)) {
-            merged = winWin(first, second, inv1, inv2, series);
+            return winWin(first, second, inv1, inv2, series);
         } else if (isClass(neighbour, ZoomMap.class)) {
-            merged = winFirst
+            return winFirst
                     ? winZoom((WinMap) first, (ZoomMap) second, inv1, inv2, true, series)
                     : winZoom((WinMap) second, (ZoomMap) first, inv2, inv1, false, series);
         } else if (isClass(neighbour, ShiftMap.class)) {
-            merged = winFirst
+            return winFirst
                     ? winShift((WinMap) first, (ShiftMap) second, inv1, inv2, true, series)
                     : winShift((WinMap) second, (ShiftMap) first, inv2, inv1, false, series);
         } else if (isClass(neighbour, MatrixMap.class)) {
-            merged = winFirst
+            return winFirst
                     ? winDiagMat((WinMap) first, (MatrixMap) second, inv1, inv2, true, series)
                     : winDiagMat((WinMap) second, (MatrixMap) first, inv2, inv1, false, series);
         } else if (isClass(neighbour, UnitMap.class)) {
             if (series) {
-                merged = list.map(where);
-                invert = list.invert(where);
-            } else {
-                merged = winFirst
-                        ? winUnit((WinMap) first, (UnitMap) second, inv1, true)
-                        : winUnit((WinMap) second, (UnitMap) first, inv2, false);
+                invert[0] = list.invert(where);
+                return (WinMap) list.map(where);
             }
+            return winFirst
+                    ? winUnit((WinMap) first, (UnitMap) second, inv1, true)
+                    : winUnit((WinMap) second, (UnitMap) first, inv2, false);
         } else {
             throw Ast.err(
                     AstException.AST__INTER,
                     "astMapMerge(WinMap): Cannot merge a WinMap with a " + neighbour.astClass()
                             + " (internal AST programming error).");
         }
-        list.replacePairWith(i1, merged, invert);
-        return i1;
+    }
+
+    /**
+     * winmap.c {@code MergeSeries}: merges the WinMap at {@code where} in a series list with a
+     * neighbour it can merge with directly ({@link #mergeTarget}), the lower one if both can be,
+     * and, if that neighbour was a WinMap or a ShiftMap, goes on merging the result with the next
+     * neighbour for as long as that is a WinMap or a ShiftMap too.
+     *
+     * <p>A shift of the merged WinMap is the sum of a term from each Mapping merged, each multiplied
+     * by the scales of the Mappings after it. Where these cancel, what is left depends on the order
+     * of the operations and on how each was rounded (whether a multiply and an add were contracted,
+     * for instance), not on the Mappings. So the uncertainty of each shift is tracked over the whole
+     * series, each value that went into it (the terms, their products with the scales, and each
+     * sum on the way) being taken as good to one unit in its last place, and at the end a shift of
+     * a WinMap made here that is no larger than its uncertainty is set to zero. One unit rather than
+     * a half is allowed because the terms are often the result of an earlier merge or of a move
+     * past a MatrixMap: two shifts cancel if they are within two units in the last place of being
+     * equal and opposite, and do not if they are four or more apart. Successive WinMaps and
+     * ShiftMaps are merged in one go so that every value added is included: shifts of 1023.5, 0.3,
+     * -1023.5 and -0.3 leave -4.5e-14, a quarter of the spacing of values near 1023.8 but two
+     * hundred times that of values near 0.3. A ZoomMap, UnitMap or diagonal MatrixMap adds nothing
+     * to a shift, so nothing more is merged with one of these in the same call, which would change
+     * the form a series simplifies to. No other test is made for a negligible shift: the terms carry
+     * the units of their axes, so a shift may be significant however small it is.
+     *
+     * @return the index of the merged WinMap, the first entry changed, or -1 if the WinMap merged
+     *     with neither neighbour, the list then being unchanged
+     */
+    private static int mergeSeries(MergeList list, int where) {
+        int result = -1;
+        double[] unc = null;
+        boolean added = false;
+        boolean fresh = false;
+        int nin = 0;
+        int cur = where;
+        while (true) {
+            int i1;
+            int i2;
+            if (cur > 0 && mergeTarget(list.map(cur - 1), list.invert(cur - 1))) {
+                i1 = cur - 1;
+                i2 = cur;
+            } else if (cur < list.size() - 1 && mergeTarget(list.map(cur + 1), list.invert(cur + 1))) {
+                i1 = cur;
+                i2 = cur + 1;
+            } else {
+                break;
+            }
+            Mapping neighbour = list.map(i1 == cur ? i2 : i1);
+
+            // Only a WinMap or a ShiftMap adds to the shifts; once one merge has been made, another
+            // is made only if both are of that kind.
+            boolean adds = isClass(neighbour, WinMap.class) || isClass(neighbour, ShiftMap.class);
+            if (result != -1 && !(adds && added)) {
+                break;
+            }
+            added = adds;
+
+            // The terms of the WinMap as the list applies it, and those of the merged WinMap.
+            WinMap wm = (WinMap) list.map(cur);
+            double[][] t0;
+            int saved = wm.swapInvert(list.invert(cur));
+            try {
+                t0 = wm.winTerms();
+            } finally {
+                wm.restoreInvert(saved);
+            }
+            double[] a0 = t0[0];
+            double[] b0 = t0[1];
+            nin = a0.length;
+            boolean[] invert = new boolean[1];
+            WinMap newwm = mergePair(list, cur, i1, i2, true, invert);
+            double[][] t1;
+            saved = newwm.swapInvert(invert[0]);
+            try {
+                t1 = newwm.winTerms();
+            } finally {
+                newwm.restoreInvert(saved);
+            }
+            double[] a1 = t1[0];
+            double[] b1 = t1[1];
+
+            // The uncertainty of each shift is held as the sum of the absolute values of everything
+            // that went into it, each uncertain by one unit in its last place: to begin with the
+            // shift of the WinMap, and after that also the shift left by the previous merge.
+            if (unc == null) {
+                unc = new double[nin];
+            }
+            for (int i = 0; i < nin; i++) {
+                if (unc[i] == AstObject.AST__BAD
+                        || a0[i] == AstObject.AST__BAD
+                        || b0[i] == AstObject.AST__BAD
+                        || a1[i] == AstObject.AST__BAD
+                        || b1[i] == AstObject.AST__BAD) {
+                    // Unknown, so the shift is left alone, from now on.
+                    unc[i] = AstObject.AST__BAD;
+                } else if (i1 == cur) {
+                    // The neighbour comes after the WinMap: it scales the shift, and everything
+                    // that went into it, and adds its own shift; the scaled shift is a further
+                    // rounded value unless the scale is one.
+                    if (b0[i] != 0.0) {
+                        double fac = b1[i] / b0[i];
+                        double prod = a0[i] * fac;
+                        double term = a1[i] - prod;
+                        unc[i] = (unc[i] + Math.abs(a0[i])) * Math.abs(fac) + Math.abs(term);
+                        if (Math.abs(fac) != 1.0) {
+                            unc[i] += Math.abs(prod);
+                        }
+                    } else {
+                        unc[i] = AstObject.AST__BAD;
+                    }
+                } else {
+                    // The neighbour comes before the WinMap: its shift, scaled by the WinMap, is
+                    // added to the shift, a product of two values unless the scale is one.
+                    double term = a1[i] - a0[i];
+                    unc[i] += Math.abs(a0[i]) + Math.abs(term);
+                    if (Math.abs(b0[i]) != 1.0) {
+                        unc[i] += Math.abs(term);
+                    }
+                }
+                // An exactly zero shift has no uncertainty: everything in it cancelled exactly,
+                // or the two Mappings were found to be the inverse of each other.
+                if (a1[i] == 0.0) {
+                    unc[i] = 0.0;
+                }
+            }
+
+            list.replacePairWith(i1, newwm, invert[0]);
+            cur = i1;
+            result = i1;
+            // A UnitMap leaves the WinMap that was given; any other merge makes a new WinMap,
+            // applied forward.
+            if (!isClass(neighbour, UnitMap.class)) {
+                fresh = true;
+            }
+        }
+
+        // A WinMap made here is referred to only by the list, so its terms can be changed in place.
+        if (fresh) {
+            WinMap wm = (WinMap) list.map(cur);
+            double[] a = wm.storedShifts();
+            for (int i = 0; i < nin; i++) {
+                // C: unc[ i ] != AST__BAD && unc[ i ] <= DBL_MAX && wm->a[ i ] != AST__BAD &&
+                // fabs( wm->a[ i ] ) <= DBL_EPSILON*unc[ i ].
+                if (unc[i] != AstObject.AST__BAD
+                        && unc[i] <= Double.MAX_VALUE
+                        && a[i] != AstObject.AST__BAD
+                        && Math.abs(a[i]) <= DBL_EPSILON * unc[i]) {
+                    wm.zeroStoredShift(i);
+                }
+            }
+        }
+        return result;
     }
 
     /**
@@ -620,7 +765,8 @@ final class WinMapMerge {
      * winmap.c {@code WinMat}: swaps a WinMap and a MatrixMap applied in series, the entries at
      * {@code base} and {@code base + 1}, the WinMap at {@code base + iwm}, if they can be. The
      * WinMap's scales go into the matrix ({@link MatrixMap#mtrProduct}), and its shifts,
-     * transformed by the matrix, become the shifts of a WinMap of unit scales on the other side;
+     * transformed by the matrix with any that is zero but for rounding set to zero ({@link
+     * MatrixMap#mtrTranShift}), become the shifts of a WinMap of unit scales on the other side;
      * each new Mapping is simplified, and is applied with its own Invert attribute.
      *
      * <p>They cannot be swapped if a term of the WinMap is not finite or is bad, if the product
@@ -654,10 +800,6 @@ final class WinMapMerge {
             }
             if (ok) {
                 MatrixMap m1 = new MatrixMap(nin, nin, MatrixMap.DIAGONAL, b);
-                double[][] pset1 = new double[nin][1];
-                for (int i = 0; i < nin; i++) {
-                    pset1[i][0] = a[i];
-                }
                 if (iwm == 0) {
                     if (mm.getNin() > mm.getNout() && mm.getTranInverse()) {
                         for (int i = mm.getNout(); i < nin; i++) {
@@ -670,12 +812,14 @@ final class WinMapMerge {
                         m2 = m1.mtrProduct(mm);
                     }
                     if (m2 != null) {
-                        pset2 = mm.transform(pset1, 1, true);
+                        // C: astMtrTranShift( mm, pset1, 1 ), pset1 holding the shifts.
+                        pset2 = MatrixMapMerge.column(mm.mtrTranShift(a, true));
                     }
                 } else {
                     m2 = mm.mtrProduct(m1);
                     if (m2 != null && m2.getNin() == m2.getNout() && m2.getTranInverse()) {
-                        pset2 = m2.transform(pset1, 1, false);
+                        // C: astMtrTranShift( m2, pset1, 0 ).
+                        pset2 = MatrixMapMerge.column(m2.mtrTranShift(a, false));
                     }
                 }
                 if (pset2 != null) {
@@ -822,10 +966,10 @@ final class WinMapMerge {
     /**
      * winmap.c {@code WinWin}: the WinMap equal to two WinMaps applied in series or in parallel,
      * each with the Invert value given. In series, two WinMaps applied in opposite senses whose
-     * stored terms are equal to within {@code astEQUAL} cancel exactly; otherwise the terms are
-     * composed, a shift negligible against the geometric mean of the two shifts becoming zero and
-     * a scale within 1e-15 of one becoming one, and a bad term, or as in Rust one that is not
-     * finite ({@link #badTerm}), making the axis bad.
+     * stored terms are equal to within {@code astEQUALREL} ({@link MappingHelpers#astEqualRel})
+     * cancel exactly; otherwise the terms are composed, a scale within 1e-15 of one becoming one, and
+     * a bad term ({@link #badTerm}) making the axis bad. A shift that is zero but for rounding is
+     * left to {@link #mergeSeries}, which knows what went into it.
      */
     static WinMap winWin(Mapping map1, Mapping map2, boolean inv1, boolean inv2, boolean series) {
         WinMap wm1 = (WinMap) map1;
@@ -855,7 +999,8 @@ final class WinMapMerge {
                 double[] sb2 = wm2.storedScales();
                 cancel = true;
                 for (int i = 0; i < nin0; i++) {
-                    if (!MappingHelpers.astEqual(sa1[i], sa2[i]) || !MappingHelpers.astEqual(sb1[i], sb2[i])) {
+                    // C: astEQUALREL on ( wm1->a )[ i ], ( wm2->a )[ i ] and the b terms.
+                    if (!MappingHelpers.astEqualRel(sa1[i], sa2[i]) || !MappingHelpers.astEqualRel(sb1[i], sb2[i])) {
                         cancel = false;
                         break;
                     }
@@ -867,13 +1012,11 @@ final class WinMapMerge {
             } else {
                 for (int i = 0; i < nin0; i++) {
                     if (!badTerm(a0[i]) && !badTerm(b0[i]) && !badTerm(a1[i]) && !badTerm(b1[i])) {
-                        double amean = Math.sqrt(Math.abs(a0[i] * a1[i]));
                         a0[i] *= b1[i];
                         a0[i] += a1[i];
                         b0[i] *= b1[i];
-                        if (Math.abs(a0[i]) < amean * 1e-15) {
-                            a0[i] = 0.0;
-                        }
+                        // C: fabs( *b0 - 1.0 ) < 1E-15. A shift zero but for rounding is left to
+                        // the caller, which knows what went into it (mergeSeries).
                         if (Math.abs(b0[i] - 1.0) < 1e-15) {
                             b0[i] = 1.0;
                         }
@@ -894,8 +1037,8 @@ final class WinMapMerge {
      * winmap.c {@code WinZoom}: the WinMap equal to a WinMap and a ZoomMap applied in series or in
      * parallel, each with the Invert value given, the WinMap first if {@code win1}. In series the
      * WinMap's scales, and if it comes first its shifts, are multiplied by the effective zoom
-     * factor, a bad term, or as in Rust one that is not finite ({@link #badTerm}), making the axis
-     * bad; in parallel the ZoomMap's axes get a zero shift and that factor as scale.
+     * factor, a bad term ({@link #badTerm}) making the axis bad; in parallel the ZoomMap's axes get
+     * a zero shift and that factor as scale.
      */
     static WinMap winZoom(WinMap wm, ZoomMap zm, boolean winv, boolean zinv, boolean win1, boolean series) {
         int oldWinv = wm.swapInvert(winv);
@@ -940,8 +1083,8 @@ final class WinMapMerge {
      * winmap.c {@code WinShift}: the WinMap equal to a WinMap and a ShiftMap applied in series or
      * in parallel, each with the Invert value given, the WinMap first if {@code win1}. In series
      * the effective shifts are added to the WinMap's shifts, after the WinMap's scales if it comes
-     * second, a bad term, or as in Rust one that is not finite ({@link #badTerm}), making the axis
-     * bad; in parallel the ShiftMap's axes get its shifts and a unit scale.
+     * second, a bad term ({@link #badTerm}) making the axis bad; in parallel the ShiftMap's axes get
+     * its shifts and a unit scale.
      */
     static WinMap winShift(WinMap wm, ShiftMap sm, boolean winv, boolean sinv, boolean win1, boolean series) {
         int oldWinv = wm.swapInvert(winv);
@@ -1003,8 +1146,8 @@ final class WinMapMerge {
      * MatrixMap applied in series or in parallel, each with the Invert value given, the WinMap
      * first if {@code win1}; a unit matrix is taken as a diagonal of ones. In series the WinMap's
      * scales, and if it comes first its shifts, are multiplied by the diagonal elements, a bad
-     * term, or as in Rust one that is not finite ({@link #badTerm}), making the axis bad; in
-     * parallel the MatrixMap's axes get a zero shift and their diagonal element as scale.
+     * term ({@link #badTerm}) making the axis bad; in parallel the MatrixMap's axes get a zero shift
+     * and their diagonal element as scale.
      *
      * @throws AstException with status {@code AST__INTER} if the MatrixMap is not diagonal and
      *     square
@@ -1056,15 +1199,14 @@ final class WinMapMerge {
     }
 
     /**
-     * Whether a term met in composing two Mappings in series makes the axis bad: the bad value,
-     * as in C, or, as Rust's {@code compose_linear_terms} takes it, a value that is not finite. In C
-     * an inverted WinMap of scale 1e-320 beside a ZoomMap gives an infinite scale and a NaN shift,
-     * which the last step of its {@code MapMerge} finds equal to one and zero by {@code astEQUAL}
-     * and makes a ShiftMap of NaN; Rust, and so Java, keeps a WinMap of bad terms, which transforms
-     * as that ShiftMap does.
+     * Whether a term met in composing two Mappings in series makes the axis bad: the bad value, as
+     * C tests ({@code WinWin}, {@code WinZoom}, {@code WinShift}, {@code WinDiagMat}). A term that is
+     * not finite is composed as it is: an inverted WinMap of scale 1e-320 beside a ZoomMap gives, as
+     * in C, a WinMap of infinite scale and NaN shift, where Rust's {@code compose_linear_terms}
+     * makes the axis bad.
      */
     private static boolean badTerm(double v) {
-        return v == AstObject.AST__BAD || !Double.isFinite(v);
+        return v == AstObject.AST__BAD;
     }
 
     /** The values of {@code x} followed by those of {@code y}. */

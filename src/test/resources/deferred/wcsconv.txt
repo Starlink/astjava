@@ -8,4 +8,3 @@ awav-gra-mars_native | pin 8f08a9bd: Task 4 (rows 4.2, 4.4 and 4.9: a grism head
 awav-gra-mars_fits-wcs | pin 8f08a9bd: Task 4 (rows 4.2, 4.4 and 4.9: a grism header of 7111f2d8 read and written with the analytic GrismRate scale)
 wave-gra_native | pin 8f08a9bd: Task 4 (rows 4.2, 4.4 and 4.9: a grism header of 7111f2d8 read and written with the analytic GrismRate scale)
 awav-gri_native | pin 8f08a9bd: Task 4 (rows 4.2, 4.4 and 4.9: a grism header of 7111f2d8 read and written with the analytic GrismRate scale)
-ener-vel_native | pin 8f08a9bd: Task 3 (row 3.2, 7530e827: a WinMap shift below 1e-12, in joules, is kept)

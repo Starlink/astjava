@@ -75,7 +75,8 @@ public class ZoomMap extends Mapping {
 
     /**
      * zoommap.c {@code Equal}: {@code that} is a ZoomMap with the same numbers of inputs and
-     * outputs whose stored factor is, to within {@code astEQUAL}, this one's if their Invert
+     * outputs whose stored factor is, to within {@code astEQUALREL} ({@link
+     * MappingHelpers#astEqualRel}), since a factor carries the units of its axes, this one's if their Invert
      * attributes are the same, and its reciprocal if not. C compares the factors as stored, zero
      * for a Zoom attribute that has been cleared.
      */
@@ -89,9 +90,11 @@ public class ZoomMap extends Mapping {
             return false;
         }
         if (getInvert() == other.getInvert()) {
-            return MappingHelpers.astEqual(zoom, other.zoom);
+            // C: astEQUALREL( this->zoom, that->zoom ).
+            return MappingHelpers.astEqualRel(zoom, other.zoom);
         }
-        return MappingHelpers.astEqual(zoom, 1.0 / other.zoom);
+        // C: astEQUALREL( this->zoom, 1.0/that->zoom ).
+        return MappingHelpers.astEqualRel(zoom, 1.0 / other.zoom);
     }
 
     /**

@@ -38,6 +38,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `fuzz_entry` | `native ../../src/test/resources/fuzz/regressions/native_read/wcsmap-of-a-bad-type-with-one-axis-and-a-parameter` | A WcsMap with no projection whose latitude axis lies outside it reads past its parameters |
 | `fuzz_entry` | `fits ../../src/test/resources/fuzz/regressions/fitschan_read_write/qv-card-with-a-string-value` | A QV card with a string value crashes `SpecTrans` |
 | `frameset_chain` | none, `40000`, or `cmpmap 50000` | A FrameSet whose nodes form a long chain overflows the stack |
+| `ismaplinear_small_units` | none | `IsMapLinear` takes an axis whose values are all below 1e-12 to be linear |
 | `lutmap_tree` | none, or a depth such as `2` | A dump of a few kilobytes of large LutMaps needs gigabytes of memory |
 | `cmpframe_centre_format` | none | CmpFrame `Centre` lends the Format of the wrong axis |
 | `grf_colours` | none | The PLplot and logging graphics modules draw a Colour index in colours other than PGPLOT's |

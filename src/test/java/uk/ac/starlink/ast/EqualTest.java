@@ -960,8 +960,8 @@ class EqualTest {
     /**
      * C compares ZoomMaps' factors as stored, zero once the Zoom attribute is cleared, so a ZoomMap
      * whose Zoom is cleared, though its factor is 1, does not equal a ZoomMap of factor 1; against
-     * an inverted ZoomMap the reciprocal of zero is infinite, which {@code astEQUAL} finds equal to
-     * anything.
+     * an inverted ZoomMap the reciprocal of zero is infinite, which {@code astEQUALREL} finds equal
+     * to no finite factor, so neither comparison with an inverted ZoomMap is equal.
      */
     @Test
     void zoommapsCompareTheirStoredFactorsAsC() {

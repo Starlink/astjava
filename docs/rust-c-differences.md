@@ -384,9 +384,27 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### Simplifying an inverted WinMap with a subnormal scale
 
-- C: an inverted WinMap of scale 1e-320 has an inverse scale too large to represent; followed by a ZoomMap it merges into a WinMap of infinite scale and NaN shift (`WinZoom`, `winmap.c`), which the last step of WinMap's `MapMerge` finds equal to a scale of one by `astEQUAL`, whose tolerance an infinite operand makes infinite, and turns into a ShiftMap of NaN, whose inverse is bad where the original's is not.
-- Rust: departs from C (`compose_linear_terms`, `mappings/winmap.rs`; its quirks entry "Simplifying an inverted WinMap with a subnormal scale gives a ShiftMap of NaN"): a term that is not finite is bad, so the merged WinMap holds bad terms and stays a WinMap, transforming as C's ShiftMap does.
-- Java: as Rust: in the series merges of a WinMap with a WinMap, ZoomMap, ShiftMap or diagonal MatrixMap, a term that is not finite makes the axis bad (`WinMapMerge.badTerm`; `WinMapTest.winmapWithASubnormalScaleBesideAZoommapSimplifies`).
+- C: an inverted WinMap of scale 1e-320 has an inverse scale too large to represent; followed by a ZoomMap it merges into a WinMap of infinite scale and NaN shift (`WinTerms` gives 1/1e-320 and -0 times that, and `WinZoom`, `winmap.c`, tests only for `AST__BAD`).
+  Since `7530e827` the WinMap stays a WinMap, which gives NaN in both directions, where the inverse of the original does not: the last step of WinMap's `MapMerge` compares the scale with one by `astEQUALREL`, which finds an infinite value equal to no finite one.
+  Before, it compared by `astEQUAL`, whose tolerance an infinite operand made infinite, and turned the WinMap into a ShiftMap of NaN.
+- Rust: departs from C (`compose_linear_terms`, `mappings/winmap.rs`; its quirks entry "Simplifying an inverted WinMap with a subnormal scale gives a WinMap of NaN and infinity"): a term that is not finite is bad, so the merged WinMap holds bad terms, and gives bad values in both directions.
+- Java: as C in the simplification: the series merges of a WinMap with a WinMap, ZoomMap, ShiftMap or diagonal MatrixMap make an axis bad only for a bad term, so the result is C's WinMap of NaN shift and infinite scale (`WinMapMerge.badTerm`; `WinMapTest.anInvertedWinMapWithASubnormalScaleKeepsCsTerms`).
+  A Java WinMap takes an axis with a term that is not finite as undefined, so the result gives bad values where C's gives NaN, as no Java transformation gives a NaN ("Infinite input coordinates").
+
+### Terms that carry the units of an axis
+
+- C: since `2c2d387a`, `7530e827` and `39f2484b`, the terms of a WinMap, the shifts of a ShiftMap, the factor of a ZoomMap and the elements of a MatrixMap are compared by `astEQUALREL` (`object.h`), `astEQUAL`'s relative tolerance of 1e5 times `DBL_EPSILON` without its absolute floor of 1e-12: in `Equal` of the four classes, in `WinWin`'s test for two WinMaps that cancel, in WinMap's test for a ShiftMap and in MatrixMap's test for a ZoomMap; WinMap's test for a diagonal MatrixMap takes only an exact zero as no shift.
+  MatrixMap's `Equal` compares the matrices by `SameMatrix`, which also finds two elements equal if they differ by no more than 1e-12 times the largest absolute value in the same row of either matrix, or in the same column if that is smaller.
+  Before, terms below 1e-12 were all equal to each other and to zero: a WinMap with a shift of 1.5e-14 m simplified to a MatrixMap without it, and a FITS energy axis in joules lost its CRVAL (`wcsconv/inputs/ener-vel.head`).
+- Rust: as C since `9bd6c5b7` (`ast_equal_rel`, `mappings/helpers/mod.rs`).
+- Java: as C (`MappingHelpers.astEqualRel`, `MatrixMap.sameMatrix`; `WinMapCTest`, the checks of `testwinmap.c`; `MappingHelpersTest`; `EqualTest.zoommapsCompareTheirStoredFactorsAsC`).
+
+### A shift that is zero but for rounding
+
+- C: since `d5bcea0b`, a shift that is zero but for rounding is set to zero where it is formed, if it is no larger than the sum of the absolute values that went into it times `DBL_EPSILON`: when a WinMap is merged in series with its neighbours (`MergeSeries`, `winmap.c`, which merges a run of WinMaps and ShiftMaps in one call so that every value added is counted), when a shift is moved past a full MatrixMap (`astMtrTranShift`, `matrixmap.c`, from `MatWin` and `WinMat`), and when a WinMap's terms are found from the corners of two windows (`astInitWinMap`).
+  It replaces `WinWin`'s test against the geometric mean of the two shifts and the `astEQUAL` test of a shift against zero before a WinMap becomes a ShiftMap, so the dump of a simplified Mapping no longer depends on whether the compiler contracted a multiply and an add.
+- Rust: as C since `9bd6c5b7` (`merge_series`, `winmap_merge.rs`; `mtr_tran_shift`, `matrix.rs`; `from_corners`, `winmap.rs`).
+- Java: as C (`WinMapMerge.mergeSeries`, `MatrixMap.mtrTranShift`, the corner constructor of `WinMap`; `WinMapCTest`).
 
 ### Comparing two MatrixMaps changes them
 
@@ -699,8 +717,8 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### Comparing two ZoomMaps
 
 - **C quirk**: `Equal` (`zoommap.c`) compares the factors as stored, which is zero once the Zoom attribute has been cleared, though the factor is then 1: a ZoomMap whose Zoom is cleared does not equal a ZoomMap of factor 1.
-  For ZoomMaps with different Invert attributes it compares one factor with the reciprocal of the other, which for a cleared Zoom is infinite, and `astEQUAL` finds an infinite value equal to any finite value that is not bad (probe `src/test/resources/probes/equal_probe.c`, case `zoommap_cleared_zoom`).
-- Rust: compares the factors in use, and, for different Invert attributes, their product with 1.
+  For ZoomMaps with different Invert attributes it compares one factor with the reciprocal of the other, which for a cleared Zoom is infinite; since `39f2484b` it compares by `astEQUALREL`, which finds an infinite value equal to no finite value, where `astEQUAL` found it equal to any finite value that is not bad (probe `src/test/resources/probes/equal_probe.c`, case `zoommap_cleared_zoom`).
+- Rust: compares the factors in use, and, for different Invert attributes, one with the reciprocal of the other.
 - Java: as C.
 
 ### The attributes of a new GrismMap
