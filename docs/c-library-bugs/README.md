@@ -55,7 +55,7 @@ For an entry about time or memory, which the sanitisers do not see, the times an
 
 ## Building
 
-Build the C library, at the pinned commit (`51123135`, the `reference/starlink-ast` submodule) or at an upstream commit, with the sanitisers, so that they see inside the library (`tools/probes.sh build <commit> <dir>` makes this build as `<dir>/build-ast-san`, with the builds the probes use):
+Build the C library, at the pinned commit (`8f08a9bd`, the `reference/starlink-ast` submodule) or at an upstream commit, with the sanitisers, so that they see inside the library (`tools/probes.sh build <commit> <dir>` makes this build as `<dir>/build-ast-san`, with the builds the probes use):
 
 ```sh
 cmake -S reference/starlink-ast -B /path/to/build-ast-san -DCMAKE_BUILD_TYPE=Debug -DAST_ENABLE_SANITIZERS=ON

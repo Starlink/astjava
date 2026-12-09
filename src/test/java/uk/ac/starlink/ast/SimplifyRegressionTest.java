@@ -70,7 +70,7 @@ class SimplifyRegressionTest {
     private static final String DEFERRED = "simplify-cases";
 
     /** The rows of the manifest. */
-    private static final int MANIFEST_ROWS = 518;
+    private static final int MANIFEST_ROWS = 521;
 
     /** The manifest, relative to the fixtures. */
     private static final String MANIFEST = "simplify/cases.txt";

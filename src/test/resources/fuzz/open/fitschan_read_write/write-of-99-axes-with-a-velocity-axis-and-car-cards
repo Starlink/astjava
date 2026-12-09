@@ -1,0 +1,28 @@
+WCSAXES =                   99
+CTYPE1  = 'RA---TAN'           / Celestial longitude      ?                      
+CTYPE2  = 'DEC--TAN'           / Celestial latitude                             
+CTYPE3  = 'VELO-LSD'         1.0 / Ref              / Type of co-ordinate on axis 3                  
+CRVAL1  =         .359H
+CTYPE1  = 'RA---CAR'           / RA---%%%, %%% is the projection, e.g., AIT
+CRPIX1  =                 36.5 / Reference pixel
+CRVAL1  =            266.41683 / RA at the reference pixel
+CDELT1  =                  -5. / X-axis incr per pixel !t ref pixel (deg)
+CUNIT1  = 'deg     '           / Physical unit of X-axis
+CTYPE2  = 'DEC--CAR'           / DEC---%%%, %%% is the projection, e.g., AIT
+CRPIX2  =                 18.5 / Reference pixel
+CRVAL2  =            -29.00781 / DEC at the reference pixel
+CDELT2  =                   5. / Y-axis incr per pixel at ref pixel (deg)
+CUNIT2  = 'deg     '           / Physical unit of Y-axis
+CROTA2  =                   0. / Image rotation (deg)
+DATE    = '2011-03-16T11:50:24' /
+TELESCOP= 'GLAST   '           / Name of telescope generating data
+INSTRUME= 'LAT     '           / Name of instrument generating data
+EQUINOX =                2000. / Equinox of RA & DEC specifications
+CREATOR = 'gtmodel '           / Software creating file
+HISTORY                   $Id: LatCountsMapTemplate,v 1.2 2004/09/24 03:54:20 jc
+HISTORY h''ng E
+CHECKSUM= 'AU2LCU0IAU0IAU       150.0 / Reference RA (deg1                             
+CROTA2  =                  0.0 / Axis rotation                                  
+CRVAL2  =                   -0
+CRPIX1  =              180.500 / Reference pixel on axis 1
+CDELT2  =              0.01000 / Degrees/pixel

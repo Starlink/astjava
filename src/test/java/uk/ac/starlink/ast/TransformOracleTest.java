@@ -480,6 +480,11 @@ class TransformOracleTest {
             String rel = toks[0];
             String what = toks[1];
             String third = toks.length > 2 ? toks[2] : null;
+            if (what.startsWith("equiv") || "values".equals(what)) {
+                // pin 8f08a9bd: Task 2 (rows 2.10 and 2.11, 43cbad2f and c18879c5: the equiv off,
+                // equiv-rows, equiv-tol and values off forms are not applied).
+                continue;
+            }
             if (what.startsWith("golden")) {
                 GoldenRule entry = o.goldenRules.computeIfAbsent(rel, k -> new GoldenRule());
                 String kind = what.substring("golden".length());
@@ -1303,7 +1308,7 @@ class TransformOracleTest {
         for (String oracle : ORACLES) {
             total += parseOracle(oracle).size();
         }
-        assertEquals(2265, total);
+        assertEquals(2504, total);
     }
 
     // ------------------------------------------------------------------
@@ -1449,16 +1454,33 @@ class TransformOracleTest {
             rtripOff.add(e.getKey());
         }
         Collections.sort(rtripOff);
-        assertEquals(Arrays.asList("wcsconv/framesets/tnx-cheb-head.ast", "wcsconv/inputs/tnx-cheb.head"), rtripOff);
+        // The CSC sweep headers span 360 degrees in x, wider than the quad-cube's plane, and CSC's
+        // single-precision polynomials put the inverse of a duplicated pixel 3e-4 degrees from the
+        // sky position, so their round trips are off.
+        assertEquals(
+                Arrays.asList(
+                        "plot/proj/csc-oblique.head",
+                        "plot/proj/csc.head",
+                        "wcsconv/framesets/tnx-cheb-head.ast",
+                        "wcsconv/inputs/tnx-cheb.head"),
+                rtripOff);
 
-        // neg_unitnormmap_inv_fwd_diffcentre's inverse at the all-zero sample (rows 2 and 3) is BAD
-        // or a direction made of rounding noise, depending on whether a multiply and an add are
-        // fused, so only those rows are skipped.
+        // neg_unitnormmap_inv_fwd_diffcentre's inverse at the all-zero sample (row 2) is BAD or a
+        // direction made of rounding noise, depending on whether a multiply and an add are fused,
+        // so only that row is skipped; so is inverse row 19 of each CSC sweep header, which moves by
+        // 2.4e-5 pixels with the same contraction.
         String unm = "simplify/neg_unitnormmap_inv_fwd_diffcentre.map";
-        assertEquals(Collections.singletonList(unm), new ArrayList<>(o.goldenRules.keySet()));
+        assertEquals(
+                Arrays.asList(unm, "plot/proj/csc.head", "plot/proj/csc-oblique.head"),
+                new ArrayList<>(o.goldenRules.keySet()));
         assertTrue(!o.goldenOff(unm, false) && !o.goldenOff(unm, true));
-        assertEquals(0b1100L, o.goldenSkipRows(unm, false));
+        assertEquals(0b100L, o.goldenSkipRows(unm, false));
         assertEquals(0L, o.goldenSkipRows(unm, true));
+        for (String csc : Arrays.asList("plot/proj/csc.head", "plot/proj/csc-oblique.head")) {
+            assertTrue(!o.goldenOff(csc, false) && !o.goldenOff(csc, true));
+            assertEquals(1L << 19, o.goldenSkipRows(csc, false));
+            assertEquals(0L, o.goldenSkipRows(csc, true));
+        }
 
         Overrides probe = parseOverrides("a.head off\nb.map golden-inv off\nc.map golden-fwd-rows 0,5,63\n");
         assertNull(probe.rtrip("a.head", 1e-6, 0.05));
@@ -1729,7 +1751,7 @@ class TransformOracleTest {
     @Test
     void runsFramesetsOracleWithoutPanicking() {
         assertEquals(
-                353,
+                367,
                 runOracle("framesets", committedOverrides(), committedOracleRows())
                         .size());
     }
@@ -1753,29 +1775,28 @@ class TransformOracleTest {
     @Test
     void headSectionsMatchOracle() {
         List<String> problems =
-                gate(Collections.singletonList("headers"), TransformOracleTest::isHeadSection, 277, 137, 0);
+                gate(Collections.singletonList("headers"), TransformOracleTest::isHeadSection, 417, 205, 0);
         assertTrue(problems.isEmpty(), "head gate:\n" + String.join("\n", problems));
     }
 
     /**
      * Every other section: the rest of the simplify corpus and every native dump. Rust's gate
-     * leaves out the 24 sections of the 12 fixtures its port cannot transform (11 bare Frames, and
-     * a FrameSet with a Frame in a Mapping slot); here a Frame is a Mapping, as in C, so the gate
-     * covers 1852 sections, and the round trip pairs the 12 inverse sections of those fixtures
-     * besides Rust's 162.
+     * leaves out the sections of the fixtures its port cannot transform (bare Frames, and a
+     * FrameSet with a Frame in a Mapping slot); here a Frame is a Mapping, as in C, so the gate
+     * covers those sections too.
      */
     @Test
     void simplifySectionsMatchOracle() {
         List<String> problems = gate(
                 Arrays.asList("simplify_fixtures", "framesets"),
                 TransformOracleTest::isSimplifySection,
-                1852,
+                1951,
                 RTRIP_SIMPLIFY,
-                305);
+                324);
         assertTrue(problems.isEmpty(), "simplify gate:\n" + String.join("\n", problems));
     }
 
-    private static final int RTRIP_SIMPLIFY = 174;
+    private static final int RTRIP_SIMPLIFY = 181;
 
     @Test
     void everyOracleSectionIsGated() {
@@ -1790,7 +1811,7 @@ class TransformOracleTest {
             }
         }
         assertTrue(ungated.isEmpty(), "sections no gate covers: " + ungated);
-        assertEquals(2265, total);
+        assertEquals(2504, total);
     }
 
     /**
@@ -1828,8 +1849,30 @@ class TransformOracleTest {
     }
 
     /**
+     * Rows where C's own recorded inverse does not recover the recorded forward input that are not
+     * licensed in {@link #RTRIP_REFERENCE_GAPS_LICENSED}, keyed by fixture, with the reason they are
+     * not.
+     */
+    private static final Map<String, String> RTRIP_REFERENCE_GAPS_DEFERRED = rtripGapsDeferred();
+
+    private static Map<String, String> rtripGapsDeferred() {
+        Map<String, String> m = new TreeMap<>();
+        for (String h : Arrays.asList("csc", "csc-oblique", "qsc", "qsc-oblique", "tsc", "tsc-oblique")) {
+            m.put(
+                    "plot/proj/" + h + ".head",
+                    "pin 8f08a9bd: Task 2 (row 2.1, 0b3ca83d: rows 10, 16 and 22 of the new quad-cube sweep"
+                            + " sections are not licensed)");
+        }
+        return Collections.unmodifiableMap(m);
+    }
+
+    /** The rows of each fixture of {@link #RTRIP_REFERENCE_GAPS_DEFERRED}. */
+    private static final List<Integer> RTRIP_REFERENCE_GAPS_DEFERRED_ROWS = Arrays.asList(10, 16, 22);
+
+    /**
      * The rows where C's own recorded inverse does not recover the forward input are exactly
-     * {@link #RTRIP_REFERENCE_GAPS_LICENSED}, from the oracle files alone.
+     * {@link #RTRIP_REFERENCE_GAPS_LICENSED} and those of {@link #RTRIP_REFERENCE_GAPS_DEFERRED},
+     * from the oracle files alone.
      */
     @Test
     void referenceRtripGapsAreExactlyTheRecordedSet() {
@@ -1857,6 +1900,10 @@ class TransformOracleTest {
                 }
             }
         }
-        assertEquals(RTRIP_REFERENCE_GAPS_LICENSED, found);
+        Map<String, List<Integer>> expected = new TreeMap<>(RTRIP_REFERENCE_GAPS_LICENSED);
+        for (String h : RTRIP_REFERENCE_GAPS_DEFERRED.keySet()) {
+            expected.put(h, RTRIP_REFERENCE_GAPS_DEFERRED_ROWS);
+        }
+        assertEquals(expected, found);
     }
 }

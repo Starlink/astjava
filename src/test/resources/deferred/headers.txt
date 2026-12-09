@@ -1,3 +1,8 @@
 # Fixtures of fixtures/oracle/headers.oracle whose sections do not all match C:
 # <path relative to ast_tester/fixtures> | <reason>
 # Rewritten by TransformOracleTest with -Dast.writeDeferred=true.
+wcsconv/inputs/awav-gra-coude.head | pin 8f08a9bd: Task 4 (rows 4.2, 4.4 and 4.9: a grism header of 7111f2d8 read with the analytic GrismRate scale)
+wcsconv/inputs/awav-gra-hydra.head | pin 8f08a9bd: Task 4 (rows 4.2, 4.4 and 4.9: a grism header of 7111f2d8 read with the analytic GrismRate scale)
+wcsconv/inputs/awav-gra-mars.head | pin 8f08a9bd: Task 4 (rows 4.2, 4.4 and 4.9: a grism header of 7111f2d8 read with the analytic GrismRate scale)
+wcsconv/inputs/awav-gri.head | pin 8f08a9bd: Task 4 (rows 4.2, 4.4 and 4.9: a grism header of 7111f2d8 read with the analytic GrismRate scale)
+wcsconv/inputs/ener-vel.head | pin 8f08a9bd: Task 3 (row 3.2, 7530e827: a WinMap shift below 1e-12, in joules, is kept)

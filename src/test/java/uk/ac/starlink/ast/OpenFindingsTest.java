@@ -64,7 +64,15 @@ class OpenFindingsTest {
                     fc.putFits(card, false);
                 }
                 fc.clear("Card");
-                assertEquals(cards.size(), fc.getNcard(), path + ": the cards");
+                // A card with an illegal value is stored with ASTWARN cards that say so.
+                int stored = 0;
+                for (String card = fc.findFits("%f", true); card != null; card = fc.findFits("%f", true)) {
+                    if (!card.startsWith("ASTWARN ")) {
+                        stored++;
+                    }
+                }
+                fc.clear("Card");
+                assertEquals(cards.size(), stored, path + ": the cards");
                 assertNotNull(fc.getEncoding(), path + ": the Encoding");
                 break;
             }
@@ -100,13 +108,14 @@ class OpenFindingsTest {
     }
 
     /**
-     * A header of ten WCS axes, whose write takes about eight times as long for each axis; one of
-     * 40 WCS axes with a spectral axis, whose write matches every part of the WCS axes; and one
-     * whose read translates a CD matrix of 300 by 300 elements.
+     * Headers of ten WCS axes, and of nine with a SIP distortion, whose write takes about eight
+     * times as long for each axis; headers of 40 and of 99 WCS axes with a spectral axis, whose
+     * write matches every part of the WCS axes; and one whose read translates a CD matrix of 300 by
+     * 300 elements.
      */
     @TestFactory
     List<DynamicTest> fitschanReadWrite() throws IOException {
-        return check(FuzzEntry.Target.FITSCHAN_READ_WRITE, 3);
+        return check(FuzzEntry.Target.FITSCHAN_READ_WRITE, 7);
     }
 
     /**

@@ -2,7 +2,7 @@
 
 Bugs in the C AST library (`reference/starlink-ast`) found while porting it to Java, each a candidate for an upstream fix.
 Line numbers are those of `3d3f255f`, the previous pin, and of `1d0714fb`, the tip of the upstream pull request that hardens the library (Starlink/ast PR #104).
-Every reproducer here was rerun against the sanitiser build of the pin, `51123135`, except the timing entries, whose times are measured on the build with the default flags: each bug is still present there, except where an entry says the pin fixes it.
+Every reproducer here was rerun against the sanitiser build of the pin, `8f08a9bd`, except the timing entries, whose times are measured on the build with the default flags: each bug is still present there, except where an entry says the pin fixes it.
 Bugs that PR #104 fixes are not listed.
 
 Each entry gives the C location, what happens, the consequence for a caller, what Java does, and a reproducer in [`c-library-bugs/`](c-library-bugs/), whose [`README.md`](c-library-bugs/README.md) says how to build and run them.
@@ -234,6 +234,8 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
   A ChebyMap with as many inputs as outputs, or not inverted, is not affected.
 - Java: `chebyDomain` returns, for each direction and Invert value, the box C chooses with that box's own number of axes, which is the number of inputs (forward) or outputs (inverse) of the ChebyMap as it stands (`ChebyMapProbeTest.givesTheDomainsWithUnequalAxes`); `docs/rust-c-differences.md`, "`astChebyDomain` of an inverted ChebyMap with different numbers of inputs and outputs".
 - Rust: returns a stored box with its own number of axes; without the requested box it takes the number of axes from the ChebyMap as it stands, as C does, and gives bad bounds where `map_box` fails; not in its quirks file.
+- Fixed in the pin: `dc9e1037` ("Fix review findings on the ChebyMap bounded inverse") takes the numbers of axes from the ChebyMap as created; at `8f08a9bd` `chebymap_inverted_domain` gives every box with its own number of axes (`forward 1 axes 2: -1 -2 : 1 2` for ChebyMap(1, 2), inverted) and no sanitiser report.
+  The text below describes `51123135`.
 - Reproducer: `chebymap_inverted_domain`: `forward 1 axes 2: -1 -77 : 1 -77` (one bound of two written), then `AddressSanitizer: heap-buffer-overflow ... READ of size 8 ... in ChebyDomain chebymap.c:360`; built without the sanitisers it goes on to `astMapBox(ChebyMap): Output coordinate index (2) invalid - it should be in the range 1 to 1.` for the forward-only ChebyMap(2, 1), inverted.
 
 ### A ChebyMap is written as SIP coefficients of powers
@@ -244,6 +246,8 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
   The same FrameSet with a MathMap of the same transformation in place of the ChebyMap is not written at all (the reproducer's last line).
 - Java: a ChebyMap is passed over when looking for the SIP polynomial (`FitsSipIntWorld.sipIntWorld`), so it is never written as SIP coefficients; with no other PolyMap the FrameSet is not written, as C does for the MathMap (`FitsSipIntWorldTest.aChebyMapIsNotWrittenAsSip`), and a plain PolyMap later in the Mapping, which C would not reach, is taken instead; `docs/rust-c-differences.md`, "A ChebyMap in a FrameSet written as SIP".
 - Rust: `sip_int_world.rs` takes only a PolyMap, so a ChebyMap is passed over, as in Java; not in its quirks file.
+- Fixed in the pin: `6014bc3b` ("Keep ChebyMaps out of FitsChan SIP output"); at `8f08a9bd` `chebymap_sip` writes nothing (`written 0`) for the ChebyMap, as Java does.
+  The text below describes `51123135`.
 - Reproducer: `chebymap_sip`: `written 1`, `A_1_0   =                 49.0`, `A_2_0   =                  5.0`, and `pixel 1 1: FrameSet -0.7650817839 1.570485557 header 2.005209305 1.507388147`; with the MathMap, `MathMap written 0 ncard 2 status 0`.
 
 ### Simplifying a CmpMap changes the Invert attribute of a component it holds
@@ -317,18 +321,20 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Consequence: a header of a few cards makes any program that writes the WCS it reads (a copy, a reprojection) run for minutes or longer.
 - Java: as C, since `FitsIsMapLinear.isMapLinear` and `CmpMap.mapSplit` follow it: 0.27 s, 0.81 s, about 10 s and 168 s for 7, 8, 9 and 10 axes on the same machine, nine axes at the fuzz targets' limit of 10 s, on one side of it or the other from run to run.
   So the input `fuzz/open/fitschan_read_write/slow-write-of-ten-axes` of `src/test/resources`, which `OpenFindingsTest` holds, is these cards with `WCSAXES = 10`, well over the limit.
+  A SIP distortion makes each split slower: `fuzz/open/fitschan_read_write/write-of-nine-axes-with-sip`, which the fuzz driver made from a header of three axes, a SIP distortion and a frequency axis by adding `WCSAXES = 9`, has not finished its write after 80 s here, nor after 100 s in C at `8f08a9bd`, where Java and C split the CmpMap holding the SIP PolyMap for each output.
 - Rust: the same; its `docs/issues/c-library-quirks.md` records it as "Writing a FITS header takes about eight times as long for each axis WCSAXES adds", with the five cards above among its fuzz targets' open findings (`slow-write-of-nine-axes`).
-- Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/slow-write-of-ten-axes`, run from this directory: `write to a FitsChan 306.528 s` with the build of the pin with the default flags.
+- Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/slow-write-of-ten-axes`, run from this directory: `write to a FitsChan 306.528 s` with the build of the pin with the default flags; with `write-of-nine-axes-with-sip` in its place the write has not finished after 100 s at `8f08a9bd`.
 
 ### A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours
 
-- C location: `polymap.c` `SetNiterInverse` and `GetNiterInverse` (6481 to 6485 at `51123135`, the newest upstream commit checked), the loader's `astReadInt( channel, "niterinv", ... )` (7752), and `IterInverse` (2501), which takes the attribute as its limit on iterations at 2656.
+- C location: `polymap.c` `SetNiterInverse` and `GetNiterInverse` (6481 to 6485 at `51123135`; 6617 to 6625 at `8f08a9bd`, the newest upstream commit checked), the loader's `astReadInt( channel, "niterinv", ... )` (7752; 7919), and `IterInverse` (2501; 2561), which takes the attribute as its limit on iterations at 2656 (2731).
+  `4aae11f8` ("Reject unusable TolInverse and NiterInverse values"), in the pin, rejects a negative value but sets no upper limit.
 - What happens: NiterInverse, the most iterations the iterative inverse of a PolyMap makes for each point, defaults to 4, and any value is accepted, from a setting or from a dump's `NiterInv`.
   A dump of a FrameSet whose PolyMap has `IterInv = 1` and `NiterInv = 2147483647` makes the inverse transformation iterate each point that does not converge two billion times.
 - Consequence: a dump of a few kilobytes makes any program that uses the inverse of the Mapping it reads stop responding.
 - Java: as C (`PolyMap.iterativeInverse`): the inverse of six points has not finished after 120 s; the dump is the input `fuzz/open/native_read/polymap-niterinverse-of-two-billion` of `src/test/resources`, which `OpenFindingsTest` holds.
 - Rust: the same; its `docs/issues/c-library-quirks.md` records it as "A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours", with the same input among its fuzz targets' open findings.
-- Reproducer: `fuzz_entry native ../../src/test/resources/fuzz/open/native_read/polymap-niterinverse-of-two-billion`, run from this directory: the forward transformation takes 0.000 s, and the inverse has not finished after 150 s.
+- Reproducer: `fuzz_entry native ../../src/test/resources/fuzz/open/native_read/polymap-niterinverse-of-two-billion`, run from this directory: the forward transformation takes 0.000 s, and the inverse has not finished after 150 s (after 120 s at `8f08a9bd`).
 
 ### Writing a FITS header with a spectral axis takes minutes for some tens of WCS axes
 
@@ -348,6 +354,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
   The build of the pin with the default flags takes 0.56 s, 1.6 s, 4.4 s, 9.9 s and 121 s for 9, 12, 16, 20 and 40 axes on macOS AArch64.
 - Consequence: a header of a few cards makes any program that writes the WCS it reads run for minutes or longer.
 - Java: as C (`FitsFsetToStore.setReferencePosition`, `FitsSpectralAxes.spectralAxes`, `FrameSet.restoreIntegrity`, `CmpFrame.match`), though faster: 1.6 s, 2.8 s, 11 s, 30 s and 46 s for 16, 20, 30, 40 and 45 axes on the same machine; the six cards are the input `fuzz/open/fitschan_read_write/write-of-a-spectral-header-of-40-axes` of `src/test/resources`, which `OpenFindingsTest` holds.
+  The fuzz driver also makes, from the fixtures added in `8f08a9bd`, three headers of `WCSAXES = 99` with a `VELO-LSD` axis whose write has not finished after 100 s in C at `8f08a9bd` (built with the default flags) nor within the limit here: `fuzz/open/fitschan_read_write/write-of-99-axes-with-a-velocity-axis`, `fuzz/open/fitschan_read_write/write-of-99-axes-with-a-velocity-axis-and-car-cards` and `fuzz/open/fitschan_read_write/write-of-99-axes-after-a-velocity-card`, which `OpenFindingsTest` holds.
   The fuzz driver reached it from headers whose `WCSAXES` it set to 99 or whose keyword it gave an axis index such as 30 (`CRPIX30`), and from one whose CDELT of `1e-320` C turns into a NaN, which `IsMapLinear` takes for a linear axis, where this library, as the Rust port, finds a bad value and goes on to the spectral system that is (`docs/rust-c-differences.md`, "Simplifying an inverted WinMap with a subnormal scale").
 - Rust: not in its quirks file; its write follows the same C functions.
 - Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/write-of-a-spectral-header-of-40-axes`, run from this directory: `write to a FitsChan 121.041 s`.

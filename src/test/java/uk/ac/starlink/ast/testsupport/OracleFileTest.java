@@ -17,19 +17,19 @@ class OracleFileTest {
 
     @Test
     void sectionCounts() {
-        assertEquals(277, load("headers.oracle").size());
-        assertEquals(353, load("framesets.oracle").size());
-        assertEquals(1635, load("simplify_fixtures.oracle").size());
+        assertEquals(417, load("headers.oracle").size());
+        assertEquals(367, load("framesets.oracle").size());
+        assertEquals(1720, load("simplify_fixtures.oracle").size());
     }
 
     @Test
     void firstHeaderSection() {
         OracleSection s = load("headers.oracle").get(0);
-        assertEquals("programs/joye_car_headers/CAR_model.head", s.path);
+        assertEquals("plot/proj/air-oblique.head", s.path);
         assertEquals(2, s.nin);
         assertEquals(2, s.nout);
         assertTrue(s.forward);
-        assertArrayEquals(new double[] {1, 1, 1.504617338324905, -1.0209198256704075}, s.rows[0], 0.0);
+        assertArrayEquals(new double[] {1, 1, 2.9762359972522154, -0.427762010016122}, s.rows[0], 0.0);
         assertEquals(1e-7, s.rtol, 0.0);
         assertEquals(1e-7, s.atol, 0.0);
         assertEquals(1e-9, s.equivRtol, 0.0);

@@ -9,6 +9,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -112,10 +113,23 @@ class FixtureFullDumpOracleTest {
         return new BigInteger(Long.toUnsignedString(h));
     }
 
-    /** Whether the fixture's Full = 1 text differs from C's. */
+    /** Whether the fixture is in the fixture tree; the probe data may name one the tree has dropped. */
+    private static boolean present(String relpath) {
+        return Files.isRegularFile(Fixtures.root().resolve(relpath));
+    }
+
+    /** Whether the fixture's Full = 1 text differs from C's; a fixture not in the tree differs. */
     private static boolean differs(String relpath, BigInteger hash) {
+        if (!present(relpath)) {
+            return true;
+        }
         String text = fullDump(relpath);
         return text == null || !fnv1a(text).equals(hash);
+    }
+
+    /** The classes the fixture needs that the library lacks, or null; null for a fixture not in the tree. */
+    private static String needs(String relpath) {
+        return present(relpath) ? NativeClasses.needs(Fixtures.read(relpath)) : null;
     }
 
     /** Rewrites the deferred list, and gives the differences no missing class explains. */
@@ -125,7 +139,7 @@ class FixtureFullDumpOracleTest {
         List<String> unexplained = new ArrayList<>();
         for (Map.Entry<String, BigInteger> c : cases.entrySet()) {
             if (differs(c.getKey(), c.getValue())) {
-                String reason = Deferred.newReason(NativeClasses.needs(Fixtures.read(c.getKey())), old.get(c.getKey()));
+                String reason = Deferred.newReason(needs(c.getKey()), old.get(c.getKey()));
                 entries.put(c.getKey(), reason);
                 if (Deferred.UNEXPLAINED.equals(reason)) {
                     unexplained.add(c.getKey());
@@ -162,7 +176,7 @@ class FixtureFullDumpOracleTest {
                     problems.add(relpath + " is deferred (" + reason + ") but matches C; remove it from " + DEFERRED
                             + ".txt");
                 } else {
-                    String p = Deferred.reasonProblem(reason, NativeClasses.needs(Fixtures.read(relpath)));
+                    String p = Deferred.reasonProblem(reason, needs(relpath));
                     if (p != null) {
                         problems.add(relpath + " " + p);
                     }

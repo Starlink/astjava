@@ -1,0 +1,10 @@
+WCSAXES =                   99
+CTYPE1  = 'RA---TAN'           / Celestial longitude      ?                      
+CTYPE2  = 'DEC--TAN'           / Celestial latitude                             
+CTYPE3  = 'VELO-LSD'         1.0 / Ref              / Type Bf co-ordinate on axis 3                  
+CTYPE2  = 'DEC--TAN'           / Celestial latitude                             
+CRVAL1  =                    3
+CROTA2  =                  0.0BEGASTs rotation                                  
+CRVAL2  =                   -0
+CRPIX1  =              180.500 / Reference pixel on axis 1
+CDELT2  =              0.01000 / Degrees/pixel
