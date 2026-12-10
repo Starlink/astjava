@@ -15,9 +15,9 @@
  * coordinates beyond the int range), partly and wholly off the grid, in one
  * and three dimensions, and for each jniast type. Each array starts as 0, 1, 2
  * in turn. A "mask" line gives the count C returns, then the array as %.17g
- * values, then whether Negated is set on the Box afterwards: region.c Mask<X>
- * negates the Region it masks with in place when it masks the inside, and
- * with no Mapping that Region is the one given. Errors: a Mapping with the
+ * values, then whether Negated is set on the Box afterwards: before 34af2037
+ * region.c Mask<X> negated the Region it masks with in place to mask the
+ * inside, which with no Mapping is the one given. Errors: a Mapping with the
  * wrong number of inputs or outputs, a grid with the wrong number of
  * dimensions, and a lower bound above its upper bound.
  *
@@ -29,7 +29,7 @@
  * Each case starts with a line "== <name>". A "status" line gives the
  * status of a failed call. Values are written with %.17g.
  *
- * Built against the C library at 51123135 with its static libraries:
+ * Built against the C library at 8f08a9bd with its static libraries:
  *   cc -std=c11 -ffp-contract=off -I<build> -o region_overlap_mask_probe
  *      region_overlap_mask_probe.c <build>/libast.a <build>/libast_pal.a
  *      <build>/libast_err.a <build>/libast_grf3d.a <build>/libast_grf_2.0.a

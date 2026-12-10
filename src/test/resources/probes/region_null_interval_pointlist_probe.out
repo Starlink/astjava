@@ -201,11 +201,11 @@ bounds 0 0 0 0
 !  astRegBaseMesh(Interval): The Interval given is unbounded and therefore no boundary mesh can be produced (internal AST programming error).
 status 233933410
 == interval_above_inside
-mask 7 0 1 2 9 9 9 9 9 9 9
+mask 8 0 1 9 9 9 9 9 9 9 9
 == interval_above_outside
 mask 2 9 9 2 0 1 2 0 1 2 0
 == interval_below_inside
-mask 6 9 9 9 9 9 9 0 1 2 0
+mask 7 9 9 9 9 9 9 9 1 2 0
 == interval_below_outside
 mask 3 0 1 2 0 1 2 0 9 9 9
 == interval_above_bounds

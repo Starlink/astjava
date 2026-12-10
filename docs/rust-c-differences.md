@@ -1491,11 +1491,12 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### Negating a Region in place to test overlap or to mask
 
-- C: region.c `OverlapX` negates the first Region with `astNegate` and back again to compare its negation with the second, and `Mask<X>` does the same to the Region it masks with when it masks the inside, which with no Mapping is the Region given; `astNegate` sets Negated, so afterwards Negated is set (to its old value) and what the Region kept about its boundary is discarded.
+- C: region.c `OverlapX` negates the first Region with `astNegate` and back again to compare its negation with the second; `astNegate` sets Negated, so afterwards Negated is set (to its old value) and what the Region kept about its boundary is discarded.
+  Before `34af2037`, `Mask<X>` did the same to the Region it masks with when it masks the inside, which with no Mapping is the Region given; it now classifies the pixels by the Region as supplied, never negating it, so a mask leaves the Region's Negated as it found it.
   cmpregion.c negates a component in place in the same way to mesh an OR and to test its boundary (`RegBaseMesh`, `RegPins`), and prism.c to find whether a Prism is bounded (`GetBounded`).
   After an error between the two negations, the second does nothing (the status is bad), so the Region or component is left negated.
 - Rust: compares and masks with a negated copy, leaving the Region alone.
-- Java: as C (`RegionOverlap.overlap`, `RegionMask.mask`); `RegionOverlapMaskProbeTest` pins the Negated flag from `src/test/resources/probes/region_overlap_mask_probe.c`.
+- Java: as C (`RegionOverlap.overlap`); `RegionOverlapMaskProbeTest` pins the Negated flag from `src/test/resources/probes/region_overlap_mask_probe.c`, and `MaskBoundaryCTest` checks that a mask leaves Closed and Negated as it found them.
   After an error, Java restores Negated (in `finally`) where C leaves the Region or component negated.
 
 ### The negated copy of an Adaptive Region after a change of coordinate system
@@ -1649,7 +1650,7 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Java: each Region's points, Bounded, bounds, membership, uncertainty, boundary mesh, grid, masks without a Mapping, overlaps with finite Regions, simplification, dump and read-back error are C's, including C's own `AST__INTER`s for them (`RegionInfiniteTest`, `PolygonTest.infiniteVertexMatchesC`, against `probes/region_infinite_probe.c` and `probes/region_polygon_infinite_probe.c`).
   Everything else that differs follows from "Infinite input coordinates", which makes a value that is not finite bad in every Mapping:
   - `getRegionPoints` gives a NaN defining point (the circumference point of an infinite radius) as `AST__BAD`;
-  - mapping the Region by a Mapping other than a UnitMap, masking through a Mapping, and making a Prism of it (whose bounds map each component through a UnitMap) give `AST__NODEF`, where C answers (a mask of 0 or 30 pixels, the Prism's bounds), and so does another Region's overlap with a Region whose default uncertainty is centred on a NaN;
+  - mapping the Region by a Mapping other than a UnitMap, masking through a Mapping, and making a Prism of it (whose bounds map each component through a UnitMap) give `AST__NODEF`, where C answers (a mask of 0 pixels, which for the Circle was 30 before `34af2037`, and the Prism's bounds), and so does another Region's overlap with a Region whose default uncertainty is centred on a NaN;
   - the overlap of two such Regions ends at region.c's "Neither ... has a finite boundary" (`AST__INTER`), since each mesh, carried into the other's Frame, is all bad, where C, whose Mappings pass infinities, answers 1 or reaches its "cannot determine the overlap" (`AST__INTER`) by another path.
   In a sweep of 28 calls on each of twelve such Regions and its overlaps with each (336 calls; the review's `Sweep.java` against `csweep/sweep.c` at `51123135`), C gives `AST__INTER` in 47 and Java in 93: 9 are C's status and message, 32 C's status with region.c's other message, and 52 are overlaps between two such Regions that C answers with 1; Java gives `AST__NODEF` in 6 calls where C gives `AST__INTER` (a mask through a ZoomMap of the Box with an infinite side, and that Box's overlaps with the Circle given by a circumference point at infinity), and in the masks and Prisms where C answers.
   `RegionInfiniteTest.pairsMasksAndPrismsMatchCOrTheInfiniteInputRule` pins a case of each.
@@ -1722,8 +1723,9 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 - C: cmpregion.c `Transform` applies a negated CmpRegion as the other operator of its components' negations (`GetRegions`), and a closed Region holds its boundary whether or not it is negated, so a point on the boundary of a closed CmpRegion is inside both the CmpRegion and its negation.
   The AND of the square [0, 1] x [0, 1] with the negation of the OR of the unit Circles about (-1, 0) and (1, 0), negated, keeps (0, 0.5), on the square's edge. **C quirk.**
-- Rust: `test_regions.rs` `cmpregion_negated_reversal` expects that point to be made bad; the Rust library was not examined beyond its test.
-- Java: as C; `RegionsTest.cmpRegionNegatedReversal` takes the value from `src/test/resources/probes/regions_cross_probe.c`.
+- Rust: as C since `fbe70e9c`, whose `CmpRegion::reg_base_mask` applies Negated through negated copies of the components; before, it inverted the un-negated membership and so made that point bad.
+  Its `test_regions.rs` `cmpregion_basic_or_negated_and_box` and `cmpregion_negated_reversal` now build C's square, [-1, 1] x [-1, 1] from a centre and a corner, as `testregions.c` does, where they gave the square by its bounds.
+- Java: as C (`CmpRegion.regBaseMask`); `RegionsTest.aNegatedAndOfClosedRegionsHoldsTheirBoundary` takes the value from `src/test/resources/probes/regions_cross_probe.c`, and `RegionsTest.cmpRegionNegatedReversal` checks `testregions.c`'s values with C's square.
 
 ### The overlap of a Prism and a negated Region
 

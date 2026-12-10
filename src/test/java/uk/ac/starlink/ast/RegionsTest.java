@@ -27,8 +27,8 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * <p>Expected values are C's: those of {@code testregions.c} where the Rust test takes them from
  * it; C's bounds, from the probe {@code probes/regions_cross_probe.c}, where the Rust test checks
  * bounds of its own; and otherwise those the Rust test records, which the probe finds C gives for
- * each overlap and for several of the membership tests on the sky. The one the probe finds C does
- * not give is replaced by C's ({@link #cmpRegionNegatedReversal}). The other membership tests on
+ * each overlap and for several of the membership tests on the sky; {@link
+ * #aNegatedAndOfClosedRegionsHoldsTheirBoundary} checks the probe's CmpRegion. The other membership tests on
  * the sky, which the probe does not make, test points well clear of every boundary. The dumps of
  * Regions with Negated, Closed, MeshSize and FillFactor set are C's, from {@code
  * probes/region_dump_probe.c}.
@@ -514,12 +514,11 @@ class RegionsTest {
     // ------------------------------------------------------------------
 
     /**
-     * {@code checkCmpRegion}'s CmpRegion: the unit square ANDed with the negation of the OR of the
-     * unit Circles about (-1, 0) and (1, 0).
+     * {@code checkCmpRegion}'s CmpRegion: the square {@code r1} ANDed with the negation of the OR
+     * of the unit Circles about (-1, 0) and (1, 0).
      */
-    private static CmpRegion squareWithoutCircles() {
+    private static CmpRegion squareWithoutCircles(Box r1) {
         Frame f = new Frame(2);
-        Box r1 = boxBounds(f, new double[] {0.0, 0.0}, new double[] {1.0, 1.0});
         Circle r2 = circleEdge(f, new double[] {-1.0, 0.0}, new double[] {0.0, 0.0});
         Circle r3 = circleEdge(f, new double[] {1.0, 0.0}, new double[] {0.0, 0.0});
         CmpRegion cr = new CmpRegion(r2, r3, CmpRegion.AST__OR);
@@ -527,35 +526,73 @@ class RegionsTest {
         return new CmpRegion(cr, r1, CmpRegion.AST__AND);
     }
 
+    /**
+     * {@code checkCmpRegion}'s square: C's {@code astBox} with form 0, a centre (0, 0) and a corner
+     * (1, 1), so the square [-1, 1] x [-1, 1].
+     */
+    private static Box cornerSquare() {
+        return boxCorner(new Frame(2), new double[] {0.0, 0.0}, new double[] {1.0, 1.0});
+    }
+
     private static final double[][] SQUARE_POINTS = {{0.0, 0.5}, {0.2, 1.5}, {0.5, 0.5}, {-0.5, 0.5}};
 
-    /** CmpRegion Errors 11 to 18. */
+    /** C transforms through the simplified Region, so the CmpRegion and its simplification must agree. */
+    private static void assertSimplifiedAgrees(CmpRegion cr) {
+        double[][] r = tranRows(cr, true, SQUARE_POINTS);
+        double[][] s = tranRows(cr.simplify(), true, SQUARE_POINTS);
+        for (int i = 0; i < SQUARE_POINTS.length; i++) {
+            assertArrayEquals(r[i], s[i], "simplified CmpRegion differs at point " + i);
+        }
+    }
+
+    /**
+     * CmpRegion Errors 11 to 18: (0, 0.5) is more than 1 from both centres and inside the square,
+     * (0.2, 1.5) outside the square, and (0.5, 0.5) and (-0.5, 0.5) inside a Circle.
+     */
     @Test
     void cmpRegionBasicOrNegatedAndBox() {
-        double[][] r = tranRows(squareWithoutCircles(), true, SQUARE_POINTS);
+        CmpRegion cr2 = squareWithoutCircles(cornerSquare());
+        assertSimplifiedAgrees(cr2);
+        double[][] r = tranRows(cr2, true, SQUARE_POINTS);
         assertArrayEquals(new double[] {0.0, 0.5}, r[0], "CmpRegion:Error 11-12");
         assertArrayEquals(new double[] {BAD, BAD}, r[1], "CmpRegion:Error 13-14");
         assertArrayEquals(new double[] {BAD, BAD}, r[2], "CmpRegion:Error 15-16");
         assertArrayEquals(new double[] {BAD, BAD}, r[3], "CmpRegion:Error 17-18");
     }
 
-    /**
-     * CmpRegion Errors 19 to 26: the same, negated. The Rust test gives the square by its bounds
-     * where {@code testregions.c} gives it by its centre and a corner (the square [-1, 1] x [-1,
-     * 1]), so (0, 0.5) lies on its boundary; a closed Region holds its boundary whether or not it
-     * is negated, so C keeps the point (probe case {@code square_without_circles_negated}), where
-     * the Rust test expects it to be bad.
-     */
+    /** CmpRegion Errors 19 to 26: the same, negated, so each point changes side. */
     @Test
     void cmpRegionNegatedReversal() {
-        CmpRegion cr2 = squareWithoutCircles();
+        CmpRegion cr2 = squareWithoutCircles(cornerSquare());
         cr2.negate();
+        assertSimplifiedAgrees(cr2);
         double[][] r = tranRows(cr2, true, SQUARE_POINTS);
-        assertArrayEquals(new double[] {1.0, 1.0, 1.0, 1.0}, probeValues("square_without_circles_negated", "tran"));
-        assertArrayEquals(new double[] {0.0, 0.5}, r[0], "CmpRegion:Error 19-20, C's value");
+        assertArrayEquals(new double[] {BAD, BAD}, r[0], "CmpRegion:Error 19-20");
         assertArrayEquals(new double[] {0.2, 1.5}, r[1], "CmpRegion:Error 21-22");
         assertArrayEquals(new double[] {0.5, 0.5}, r[2], "CmpRegion:Error 23-24");
         assertArrayEquals(new double[] {-0.5, 0.5}, r[3], "CmpRegion:Error 25-26");
+    }
+
+    /**
+     * A negated CmpRegion applies Negated through negated copies of its components, which keep
+     * Closed, as C's {@code Transform} does, rather than inverting its own membership. With the
+     * unit square given by its bounds, (0, 0.5) lies on the boundary of the closed square, which
+     * holds it whether or not it is negated, so the point is in the CmpRegion and in its negation
+     * (probe cases {@code square_without_circles} and {@code square_without_circles_negated}).
+     */
+    @Test
+    void aNegatedAndOfClosedRegionsHoldsTheirBoundary() {
+        CmpRegion cr2 = squareWithoutCircles(boxBounds(new Frame(2), new double[] {0.0, 0.0}, new double[] {1.0, 1.0}));
+        double[][] r = tranRows(cr2, true, SQUARE_POINTS);
+        assertArrayEquals(new double[] {1.0, 0.0, 0.0, 0.0}, probeValues("square_without_circles", "tran"));
+        assertArrayEquals(new double[] {0.0, 0.5}, r[0], "un-negated");
+        cr2.negate();
+        r = tranRows(cr2, true, SQUARE_POINTS);
+        assertArrayEquals(new double[] {1.0, 1.0, 1.0, 1.0}, probeValues("square_without_circles_negated", "tran"));
+        assertArrayEquals(new double[] {0.0, 0.5}, r[0], "negated");
+        assertArrayEquals(new double[] {0.2, 1.5}, r[1], "negated");
+        assertArrayEquals(new double[] {0.5, 0.5}, r[2], "negated");
+        assertArrayEquals(new double[] {-0.5, 0.5}, r[3], "negated");
     }
 
     // ------------------------------------------------------------------

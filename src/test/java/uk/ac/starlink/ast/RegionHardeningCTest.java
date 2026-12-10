@@ -231,11 +231,12 @@ class RegionHardeningCTest {
         Interval above = new Interval(frame(1), new double[] {3.0}, new double[] {BAD}, null);
         Interval below = new Interval(frame(1), new double[] {BAD}, new double[] {7.0}, null);
 
-        // A pixel on the edge of a closed Region is in neither the Region nor its negation.
+        // A pixel on the edge of a closed Region is inside the Region, so it is changed when
+        // masking the inside and not when masking the outside.
         assertMask("Masking outside an Interval with no upper limit", above, false, 2, "1100000000");
-        assertMask("Masking inside an Interval with no upper limit", above, true, 7, "0001111111");
+        assertMask("Masking inside an Interval with no upper limit", above, true, 8, "0011111111");
         assertMask("Masking outside an Interval with no lower limit", below, false, 3, "0000000111");
-        assertMask("Masking inside an Interval with no lower limit", below, true, 6, "1111110000");
+        assertMask("Masking inside an Interval with no lower limit", below, true, 7, "1111111000");
 
         // A PointList with the wrong number of grid dimensions.
         PointList list = new PointList(frame(2), 2, new double[][] {{1.0, 3.0}, {2.0, 4.0}}, null);

@@ -37,7 +37,7 @@
  * Each case starts with a line "== <name>". A "status" line gives the
  * status of a failed call. Values are written with %.17g.
  *
- * Built and run by tools/probes.sh against the C library at 51123135, with
+ * Built and run by tools/probes.sh against the C library at 8f08a9bd, with
  * its static libraries, as the recipe at the end says. That library is
  * unchanged: its pointlist.c allocates an int for each element of the
  * RegPins mask (59aaa1be), which the CmpRegions with a PointList component

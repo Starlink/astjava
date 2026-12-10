@@ -20,6 +20,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [The overlap of a PointList and a PointList holding some of its points fails](#the-overlap-of-a-pointlist-and-a-pointlist-holding-some-of-its-points-fails)
 - [A Polygon with vertices near 1e308 contains positions outside it](#a-polygon-with-vertices-near-1e308-contains-positions-outside-it)
 - [The boundary mesh of a Polygon with a vertex at infinity converts NaN to `int`](#the-boundary-mesh-of-a-polygon-with-a-vertex-at-infinity-converts-nan-to-int)
+- [A Polygon counts the crossings of a line from its reference point through a vertex wrongly](#a-polygon-counts-the-crossings-of-a-line-from-its-reference-point-through-a-vertex-wrongly)
 - [A Channel writes an infinite value that it refuses to read](#a-channel-writes-an-infinite-value-that-it-refuses-to-read)
 - [The overlap of a Region with no boundary mesh and a Region about the origin recurses without end](#the-overlap-of-a-region-with-no-boundary-mesh-and-a-region-about-the-origin-recurses-without-end)
 - [The grid of a PointList grows to about the cube of its MeshSize](#the-grid-of-a-pointlist-grows-to-about-the-cube-of-its-meshsize)
@@ -141,6 +142,18 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: `(int)` of a NaN is 0 in Java, so the mesh is the vertices, C's on AArch64, on every platform (`Polygon.regBaseMesh`; `PolygonTest.infiniteVertexMatchesC`); `docs/rust-c-differences.md`, "Bad and non-finite vertices of a Polygon".
 - Rust: `as usize` of a NaN is 0 (`polygon.rs` `region_base_mesh`), the same mesh; its quirks file records the Polygon ("A Polygon with a vertex at infinity leaves out positions inside it") but not the conversion.
 - Reproducer: `polygon_infinite_vertex`: `mesh 3 points status 0`, after the UBSan reports above against the sanitiser build.
+
+### A Polygon counts the crossings of a line from its reference point through a vertex wrongly
+
+- C location: `polygon.c` `Transform` (6292 at `8f08a9bd`, the newest upstream commit checked), which takes a point as inside when the line from the Polygon's cached interior reference point to it (`astLineDef`, 6445) crosses an even number of edges (`astLineCrossing`, 6465); `frame.c` `LineCrossing` (6724) counts a crossing at `0 <= t1 < len1` and `0 <= t2 < len2` (6854), so a crossing at a vertex belongs to the second edge alone.
+  Upstream records it as open in `docs/issues/2026-12-08-polygon-vertex-ray-crossing.md`.
+- What happens: the line directions are unit vectors, whose components are not exactly representable, so when the line passes through a vertex the rounding of the crossing distances can put the crossing just before the end of the first edge or just before the start of the second, and the vertex is counted twice or not at all.
+  For the triangle (7.5, 4.5), (55.5, 4.5), (7.5, 52.5), whose reference point is (19.5, 16.5), the points (60, 3), (63, 2) and (69, 0), outside it on the line through the vertex (55.5, 4.5), are kept, and their neighbours (60, 3.5) and (61, 3) are not, with the build of the pin without contraction (`build-ast-nofma`); the builds that contract multiply-adds (`build-ast`, `build-ast-o3`, `build-ast-san`) round differently and keep none of them.
+  The square (0, 0), (10, 0), (10, 10), (0, 10), whose arithmetic is exact, does not keep (12, 12) on its diagonal.
+- Consequence: `astTran<X>` and `astPointInRegion` on a Polygon in a basic Frame can misclassify a point collinear, to within rounding, with the reference point and a vertex; `astMask<X>` is affected only for such a point within the bounding box it consults, so `ast_tester/testmaskboundary.c` compares a Polygon's mask with `astTran2` only within the Polygon's bounding box.
+- Java: as C without contraction: `Polygon.regBaseMask` and `Frame.lineCrossing` are the ports of `Transform` and `LineCrossing`, and keep the three points and not their neighbours (`PolygonTest.aLineThroughAVertexIsCountedAsC`); `MaskBoundaryCTest` compares a Polygon's mask with its transformation only within its bounding box, as C does.
+- Rust: its quirks file records it ("A Polygon miscounts the boundary crossings of a line from its reference point through a vertex"), and the port mirrors it.
+- Reproducer: `polygon_vertex_ray`: `triangle kept 1 1 1 0 0; square kept 0 status 0` against `build-ast-nofma` (built with `SANITIZE=`), and `triangle kept 0 0 0 0 0; square kept 0 status 0` against the sanitiser build, which contracts.
 
 ### A Channel writes an infinite value that it refuses to read
 

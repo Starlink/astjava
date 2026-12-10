@@ -14,6 +14,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `cmpregion_regtrace` | none | CmpRegion `RegTrace` tests its first component twice; CmpRegion `RegSplit` maps an unsplit CmpRegion into its own Frame again; CmpRegion `RegSplit` ignores the CmpRegion's own Negated |
 | `ellipse_nan_axis` | none | An Ellipse whose primary axis has a length that is not a number reads uninitialised values |
 | `infinite_region_inter` | none, `cannot` or `neither` | A Region with a coordinate at infinity reaches `AST__INTER` |
+| `polygon_vertex_ray` | none | A Polygon counts the crossings of a line from its reference point through a vertex wrongly |
 | `polygon_infinite_vertex` | none | The boundary mesh of a Polygon with a vertex at infinity converts NaN to `int` |
 | `polygon_infinite_vertex` | `dump` | A Channel writes an infinite value that it refuses to read |
 | `polygon_box_overlap` | none, or `circle` | The overlap of a Region with no boundary mesh and a Region about the origin recurses without end |
