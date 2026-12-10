@@ -153,6 +153,65 @@ class CorruptInputTest {
     }
 
     /**
+     * Rust {@code long_table_column_name}: the name of a Table column is put in the key of each of
+     * its cells, and a name of more than a hundred characters is refused when a dump is read.
+     */
+    @Test
+    void longTableColumnName() {
+        Table table = new Table();
+        table.addColumn("COLNAME", KeyMap.AST__INTTYPE, new int[0], " ");
+        table.mapPut0I("COLNAME(1)", 1, null);
+        table.mapPut0I("COLNAME(3)", 3, null);
+        String dump = ChannelText.toCString(table);
+        assertTrue(dump.contains("COLNAME"));
+        StringBuilder longName = new StringBuilder();
+        for (int i = 0; i < 150; i++) {
+            longName.append('N');
+        }
+        assertC(
+                readError(dump.replace("COLNAME", longName)),
+                AstException.AST__LDERR,
+                "astLoad(Table): The name of column 1 read for a Table is too long (it must have no more than 100 "
+                        + "characters).",
+                "Error while reading a Table from a Channel.");
+    }
+
+    /**
+     * A Table column read with a shape {@code addColumn} could not have made, or with a stored
+     * length its shape does not give, is refused; C's {@code GetColumnLength} would multiply the
+     * lengths in an {@code int}, which overflows, and would use a stored length as it is.
+     */
+    @Test
+    void tableColumnShapesAreCheckedWhenRead() {
+        Table table = new Table();
+        table.addColumn("COLNAME", KeyMap.AST__INTTYPE, new int[] {2, 3}, " ");
+        table.addColumn("SCALAR", KeyMap.AST__INTTYPE, new int[0], " ");
+        table.getColumnLength("COLNAME");
+        String dump = ChannelText.toCString(table);
+        assertTrue(dump.contains(" Val1 = 6\n") && dump.contains(" V3_1 = 2\n V3_2 = 3\n"), dump);
+        // The dump as written, with a scalar column that has no shape or length, is read.
+        Table read = (Table) ChannelText.read(dump);
+        assertEquals(6, read.getColumnLength("COLNAME"));
+        assertEquals(1, read.getColumnLength("SCALAR"));
+        assertC(
+                readError(dump.replace(" V3_1 = 2\n", " V3_1 = 0\n")),
+                AstException.AST__LDERR,
+                "astLoad(Table): Column 1 read for a Table has an axis of length 0.",
+                "Error while reading a Table from a Channel.");
+        assertC(
+                readError(dump.replace(" Val1 = 6\n", " Val1 = 0\n")
+                        .replace(" V3_1 = 2\n V3_2 = 3\n", " V3_1 = 65536\n V3_2 = 65536\n")),
+                AstException.AST__LDERR,
+                "astLoad(Table): Column 1 read for a Table has more elements than a column can hold.",
+                "Error while reading a Table from a Channel.");
+        assertC(
+                readError(dump.replace(" Val1 = 6\n", " Val1 = 7\n")),
+                AstException.AST__LDERR,
+                "astLoad(Table): Column 1 read for a Table has a length (7) that its shape does not give (6).",
+                "Error while reading a Table from a Channel.");
+    }
+
+    /**
      * A CmpFrame read whose components are each within the limit, but whose axes together are
      * beyond it, is refused, as C's {@code astLoadCmpFrame} refuses it (cmpframe.c, the test of
      * {@code naxes > AST__MXAXES} after the components are read). The messages are those C at

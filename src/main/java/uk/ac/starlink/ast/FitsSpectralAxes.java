@@ -15,8 +15,8 @@ import uk.ac.starlink.ast.internal.pal.Pal;
  *
  * <p>C tries the {@code -X2P} and grism algorithms by setting the System and Unit of the axis
  * through the FrameSet, which remaps the current Frame, and setting them back, so the FrameSet is
- * remapped as C remaps it. The {@code -TAB} description holds a FitsTable, which this library
- * does not have; where C makes one, an {@link UnsupportedOperationException} is thrown. The grism
+ * remapped as C remaps it. A {@code -TAB} axis has its look-up table added to the write's
+ * FitsTable, its reference value kept as AXREF and its CRVAL zero. The grism
  * algorithm extracts the GrismMap from the end of the pixel to wavelength Mapping ({@link
  * #extractGrismMap}).
  *
@@ -64,14 +64,13 @@ final class FitsSpectralAxes {
      * @param wperm the zero-based FITS axis describing each current Frame axis
      * @param s the coordinate version character
      * @param store the store
+     * @param tables the look-up table of the write, which a {@code -TAB} axis adds its columns to
      * @param crvals the reference value of each current Frame axis, {@code AST__BAD} where there
      *     is none, or null for none at all
      * @param axisDone a flag for each current Frame axis, set for each axis described
      * @param method the calling method, for messages
      * @param cls the class of the object written, for messages
      * @return the Mapping from the current Frame to intermediate world coordinates
-     * @throws UnsupportedOperationException where C describes an axis with the {@code -TAB}
-     *     algorithm, which needs FitsTable
      */
     static Mapping spectralAxes(
             FitsChan fc,
@@ -80,6 +79,7 @@ final class FitsSpectralAxes {
             int[] wperm,
             char s,
             FitsStore store,
+            FitsMapTab.TableStore tables,
             double[] crvals,
             boolean[] axisDone,
             String method,
@@ -282,17 +282,37 @@ final class FitsSpectralAxes {
                 }
             }
 
-            // The -TAB algorithm, when TabOK is positive.
+            // The -TAB algorithm, when TabOK is positive, its columns added to any table an earlier
+            // axis made.
             int extver = fc.getTabOK();
             if (ctype == null && extver > 0) {
+                FitsTable[] table = {tables.table};
+                int[] icolmain = new int[1];
+                int[] icolindex = new int[1];
+                int[] interp = new int[1];
                 Mapping tmap0 = FitsMapTab.isMapTab1D(
-                        map, 1.0, null, wcsfrm, dim, iax, fitsI, new int[1], new int[1], new int[1]);
+                        map, 1.0, null, wcsfrm, dim, iax, fitsI, table, icolmain, icolindex, interp);
                 if (tmap0 != null) {
-                    // C stores the table version in the header of the FitsTable holding the
-                    // table, and the column names.
-                    throw new UnsupportedOperationException(
-                            "SpectralAxes(FitsChan): the -TAB description of FITS-WCS axis " + (fitsI + 1)
-                                    + " needs FitsTable");
+                    ctype = withCode(origSystem, "-TAB");
+
+                    // The intermediate world coordinates are the grid coordinates of the look-up,
+                    // so CRVAL is zero, the reference value being kept as AXREF.
+                    // C's bad value is an item not set.
+                    store.axref[fitsI] = crval != AST__BAD ? crval : null;
+                    crval = 0.0;
+                    axmap = FitsMapTab.storeTabAxis(
+                            store,
+                            table[0],
+                            extver,
+                            tmap0,
+                            icolmain[0],
+                            icolindex[0],
+                            interp[0],
+                            iax,
+                            fitsI,
+                            nwcs,
+                            wperm);
+                    tables.table = table[0];
                 }
             }
 

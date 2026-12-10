@@ -124,11 +124,6 @@ tests/test_serialisation.rs::any_object_skyframe_not_a_mapping | Rust-only API (
 tests/test_serialisation.rs::a_keymap_is_neither_a_mapping_nor_a_frame_nor_a_region | Rust-only API (AnyObject)
 tests/test_fitschan_read.rs::unset_system_still_leaves_system_unset | Rust-only API (SkyFrame::unset_system)
 tests/test_fitschan_c_inline.rs::show_fits_succeeds | astShowFits (out-of-scope method; jniast has no showFits)
-tests/test_fitschan_tab.rs::tab_spectrum | needs FitsTable
-tests/test_fitschan_tab.rs::check_tab | needs FitsTable
-tests/test_fitschan_tab.rs::check_tab_sparse | needs FitsTable
-tests/test_fitschan_tab.rs::check_tab2 | needs FitsTable
-tests/test_fitschan_tab.rs::strict_sweep_error_asks_no_table_source | needs FitsTable
 tests/test_resample_oracle.rs::too_few_params_is_an_error | Rust-only API (a params slice of any length; jniast's Interpolator factories fix the parameters)
 tests/test_resample.rs::user_flags_reach_the_callers_interpolator_and_kernel | Rust-only API (the user flags AST__URESAMP1-4, which jniast's ResampleFlags lacks)
 tests/test_rebin_oracle.rs::too_few_params_is_an_error | Rust-only API (a params slice of any length; jniast's Spreader factories fix the parameters)
@@ -227,12 +222,10 @@ tests/test_region_stc_oracle.rs::error_ellipse_licence_is_still_needed | Rust-on
 tests/traits_compile.rs::dummy_region_implements_all_traits | Rust-only API (Region trait)
 tests/traits_compile.rs::region_is_object_safe | Rust-only API (Region trait)
 tests/traits_compile.rs::dyn_types_are_send | Rust-only API (Send trait bound)
-tests/test_size_limits.rs::a_table_of_too_many_rows_is_refused | needs Table
 tests/test_cast.rs::casts | needs Plot3D (its Plot3D casts; the rest is CastCTest.casts)
 tests/test_attr_strings.rs::used_values_can_be_got_through_a_given_backend | Rust-only API (a backend given for one get; the Java Plot draws through its own Grf)
 tests/test_attr_strings.rs::cases_with_no_rust_value_still_differ | Rust-only API (the operations Rust cannot give; AttrStringsOracleTest compares them with C)
 tests/test_cmpframe_mapping.rs::excluded_split_dumps_still_differ | Rust-only API (Rust writes a picked Frame as a UnitMap; CmpFrameMappingOracleTest compares C's dumps)
-tests/test_corruptinput.rs::long_table_column_name | needs Table
 tests/test_corruptinput.rs::attributes | needs Plot3D (its Plot3D names; the rest is FrameCorruptInputTest.longAttributeNamesAndValues)
 tests/test_plot.rs::plot_forwards_the_frameset_methods_c_inherits | Rust-only API (checks the generated forwarding of Frame and Mapping methods that a Java subclass inherits)
 tests/test_gridgeom.rs::the_seam_abort_reproduces_with_the_macos_rotation_matrix | Rust-only API (a defect of Rust's libm-dependent seam abort; GridGeomCTest draws every row)

@@ -25,7 +25,7 @@ class FitsWcsCelestialTest {
 
     /** Rust's test helper {@code build_celestial}: the primary axes, DefB1950 false, no RFVAL. */
     private static FitsWcsCelestial.CelestialResult buildCelestial(FitsStore store) {
-        return FitsWcsCelestial.buildCelestialWithDefB1950(store, ' ', false, null, new FitsWarnings());
+        return FitsWcsCelestial.buildCelestialWithDefB1950(store, ' ', false, null, null, new FitsWarnings());
     }
 
     /** A 2-axis store with the given CTYPE and CRVAL values. */
@@ -230,11 +230,11 @@ class FitsWcsCelestialTest {
         FitsStore store = store2("RA---TAN", "DEC--TAN", 120.0, 30.0);
         store.pv[0][3] = 180.0;
         FitsWarnings warnings = new FitsWarnings();
-        FitsWcsCelestial.buildCelestialWithDefB1950(store, ' ', false, null, warnings);
+        FitsWcsCelestial.buildCelestialWithDefB1950(store, ' ', false, null, null, warnings);
         assertTrue(warnings.list().stream().noneMatch(w -> "nolonpole".equals(w.condition)));
         FitsStore bare = store2("RA---TAN", "DEC--TAN", 120.0, 30.0);
         FitsWarnings bareWarnings = new FitsWarnings();
-        FitsWcsCelestial.buildCelestialWithDefB1950(bare, ' ', false, null, bareWarnings);
+        FitsWcsCelestial.buildCelestialWithDefB1950(bare, ' ', false, null, null, bareWarnings);
         assertTrue(bareWarnings.list().stream().anyMatch(w -> "nolonpole".equals(w.condition)));
     }
 

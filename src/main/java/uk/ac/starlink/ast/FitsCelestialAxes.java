@@ -9,8 +9,9 @@ import java.util.List;
  * SplitMap} and {@code SplitMap2} (fitschan.c).
  *
  * <p>Ported from Rust {@code fitschan/fset_to_store/celestial_axes.rs}, following fitschan.c.
- * Describing celestial axes with the {@code -TAB} algorithm needs a FitsTable, which this library
- * does not have.
+ * Celestial axes that the Mapping makes separable look-up tables of, with TabOK positive, are
+ * described with the {@code -TAB} algorithm, their tables in degrees going in a FitsTable
+ * ({@code celestialTab}).
  */
 final class FitsCelestialAxes {
 
@@ -74,15 +75,13 @@ final class FitsCelestialAxes {
      *     axes' are exchanged if their intermediate world axes are
      * @param s the coordinate version character
      * @param store the store
+     * @param tables the look-up table of the write, which {@code -TAB} axes add their columns to
      * @param axisDone a flag for each current Frame axis, set for each celestial axis
      * @param isoff as {@link FitsSkySys#skySys} takes it
      * @param method the calling method, for messages
      * @param cls the class of the object written, for messages
      * @return the Mapping from the current Frame to intermediate world coordinates for the
      *     celestial axes, or a UnitMap if they cannot be described
-     * @throws UnsupportedOperationException if C would describe the celestial axes with the {@code
-     *     -TAB} algorithm (TabOK positive, no projection or ForceTab set, and axes {@link
-     *     FitsMapTab#isMapTab2D} can tabulate), which needs FitsTable
      */
     static Mapping celestialAxes(
             FitsChan fc,
@@ -91,6 +90,7 @@ final class FitsCelestialAxes {
             int[] wperm,
             char s,
             FitsStore store,
+            FitsMapTab.TableStore tables,
             boolean[] axisDone,
             int isoff,
             String method,
@@ -266,40 +266,8 @@ final class FitsCelestialAxes {
                 }
 
             } else if (extver > 0) {
-                // The -TAB algorithm, if the axes can be tabulated. C takes any FitsTable already in
-                // the store, which a write of this library's Mappings never holds (only a -TAB axis
-                // makes one).
-                int[] icolmainlon = new int[1];
-                int[] icolmainlat = new int[1];
-                int[] icolindexlon = new int[1];
-                int[] icolindexlat = new int[1];
-                int[] mlon = new int[1];
-                int[] mlat = new int[1];
-                int[] interplon = new int[1];
-                int[] interplat = new int[1];
-                Mapping tmap0 = FitsMapTab.isMapTab2D(
-                        map,
-                        AST__DR2D,
-                        "deg",
-                        wcsfrm,
-                        dim,
-                        ilon,
-                        ilat,
-                        fitsIlon,
-                        fitsIlat,
-                        icolmainlon,
-                        icolmainlat,
-                        icolindexlon,
-                        icolindexlat,
-                        mlon,
-                        mlat,
-                        interplon,
-                        interplat);
-                if (tmap0 != null) {
-                    // C goes on to store the table's details, and the table, in its FitsTable.
-                    throw new UnsupportedOperationException(method + "(" + cls
-                            + "): describing celestial axes with the -TAB algorithm needs FitsTable");
-                }
+                ret = celestialTab(
+                        fc, map, skyfrm, wcsfrm, dim, wperm, s, store, tables, extver, ilon, ilat, isoff, method, cls);
             }
         }
 
@@ -307,6 +275,145 @@ final class FitsCelestialAxes {
             return ret.simplify();
         }
         return new UnitMap(nwcs);
+    }
+
+    /**
+     * The celestial axes {@code ilon} and {@code ilat} of the WCS Frame described by look-up tables,
+     * as C's {@code CelestialAxes} describes them when the pixel to world Mapping {@code map} has
+     * no projection, or ForceTab is set, and TabOK ({@code extver}) is positive: their columns, in
+     * degrees, are added to the write's table, and the keywords {@link FitsSkySys#skySys} stores
+     * for an unknown projection, CRVAL and the {@code -TAB} parameters are stored. The intermediate
+     * world coordinates are the grid coordinates of the look-ups less CRVAL, which is the grid
+     * position of the SkyFrame's SkyRef where the look-up from world to grid coordinates can be
+     * made, and 1 otherwise, SkyRef then being kept in degrees as AXREF.
+     *
+     * @return the Mapping from the current Frame to intermediate world coordinates, or null if the
+     *     axes cannot be tabulated
+     */
+    private static Mapping celestialTab(
+            FitsChan fc,
+            Mapping map,
+            SkyFrame skyfrm,
+            Frame wcsfrm,
+            double[] dim,
+            int[] wperm,
+            char s,
+            FitsStore store,
+            FitsMapTab.TableStore tables,
+            int extver,
+            int ilon,
+            int ilat,
+            int isoff,
+            String method,
+            String cls) {
+        int nwcs = wcsfrm.getNaxes();
+        int fitsIlon = wperm[ilon];
+        int fitsIlat = wperm[ilat];
+
+        // The Mapping from (lon, lat), in radians, to the grid coordinates of the look-ups, the
+        // columns being added to any table an earlier axis made.
+        FitsTable[] table = {tables.table};
+        int[] icolmainlon = new int[1];
+        int[] icolmainlat = new int[1];
+        int[] icolindexlon = new int[1];
+        int[] icolindexlat = new int[1];
+        int[] mlon = new int[1];
+        int[] mlat = new int[1];
+        int[] interplon = new int[1];
+        int[] interplat = new int[1];
+        Mapping tmap0 = FitsMapTab.isMapTab2D(
+                map,
+                AST__DR2D,
+                "deg",
+                wcsfrm,
+                dim,
+                ilon,
+                ilat,
+                fitsIlon,
+                fitsIlat,
+                table,
+                icolmainlon,
+                icolmainlat,
+                icolindexlon,
+                icolindexlat,
+                mlon,
+                mlat,
+                interplon,
+                interplat);
+        if (tmap0 == null) {
+            return null;
+        }
+
+        // CTYPE, CNAME, EQUINOX, MJD-OBS and RADESYS.
+        FitsSkySys.skySys(fc, skyfrm, 0, 0, store, fitsIlon, fitsIlat, s, isoff, method, cls);
+
+        // CRVAL: the grid coordinates of SkyRef where the look-up can be made in that direction,
+        // otherwise 1, SkyRef then being kept as AXREF.
+        double[] crval = {1.0, 1.0};
+        if (skyfrm.testSkyRef(1) && skyfrm.testSkyRef(2)) {
+            double[] skyfid = {skyfrm.getSkyRef(skyfrm.getLonAxis()), skyfrm.getSkyRef(skyfrm.getLatAxis())};
+            if (tmap0.getTranForward()) {
+                double[][] out = tmap0.tran2(1, new double[] {skyfid[0]}, new double[] {skyfid[1]}, true);
+                crval[0] = out[0][0];
+                crval[1] = out[1][0];
+            } else {
+                store.axref[fitsIlon] = AST__DR2D * skyfid[0];
+                store.axref[fitsIlat] = AST__DR2D * skyfid[1];
+            }
+        }
+
+        // From the world coordinates to the grid coordinates, then to intermediate world
+        // coordinates by subtracting CRVAL.
+        tmap0 = new CmpMap(tmap0, new ShiftMap(new double[] {-crval[0], -crval[1]}), true);
+        store.crval[fitsIlon] = crval[0];
+        store.crval[fitsIlat] = crval[1];
+
+        // The -TAB parameters: the extension, the table version (also EXTVER in the table's
+        // header), the columns, the axis of each coordinate array, and the interpolation method.
+        store.ps[fitsIlon][0] = FitsMapTab.TABEXTNAME;
+        store.ps[fitsIlat][0] = FitsMapTab.TABEXTNAME;
+        store.setPv(fitsIlon, 1, (double) extver);
+        store.setPv(fitsIlat, 1, (double) extver);
+        FitsMapTab.setExtver(table[0], extver);
+        store.ps[fitsIlon][1] = table[0].columnName(icolmainlon[0]);
+        store.ps[fitsIlat][1] = table[0].columnName(icolmainlat[0]);
+        if (icolindexlon[0] >= 0) {
+            store.ps[fitsIlon][2] = table[0].columnName(icolindexlon[0]);
+        }
+        if (icolindexlat[0] >= 0) {
+            store.ps[fitsIlat][2] = table[0].columnName(icolindexlat[0]);
+        }
+        store.setPv(fitsIlon, 3, (double) mlon[0]);
+        store.setPv(fitsIlat, 3, (double) mlat[0]);
+        store.setPv(fitsIlon, 4, (double) interplon[0]);
+        store.setPv(fitsIlat, 4, (double) interplat[0]);
+        tables.table = table[0];
+
+        // The look-ups beside a UnitMap for the other axes, between a PermMap taking the WCS axes
+        // to that order and its inverse.
+        Mapping tmap2 = nwcs > 2 ? new CmpMap(tmap0, new UnitMap(nwcs - 2), false) : tmap0;
+        int[] inperm = new int[nwcs];
+        int[] outperm = new int[nwcs];
+        outperm[0] = ilon;
+        outperm[1] = ilat;
+        int j = 0;
+        for (int i = 2; i < nwcs; i++) {
+            while (j == ilon || j == ilat) {
+                j++;
+            }
+            outperm[i] = j++;
+        }
+        for (int i = 0; i < nwcs; i++) {
+            inperm[outperm[i]] = i;
+        }
+        PermMap pm = PermMap.fromInternal(nwcs, inperm, nwcs, outperm, null);
+        Mapping tmap3 = new CmpMap(pm, tmap2, true);
+        PermMap pmInv = (PermMap) pm.copy();
+        pmInv.invert();
+        tmap2 = new CmpMap(tmap3, pmInv, true);
+
+        // Then into FITS axis order.
+        return new CmpMap(tmap2, FitsMapTab.fitsOrderPerm(wperm), true);
     }
 
     /**

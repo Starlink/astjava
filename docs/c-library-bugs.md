@@ -56,6 +56,11 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [CmpRegion `RegTrace` tests its first component twice](#cmpregion-regtrace-tests-its-first-component-twice)
 - [CmpRegion `RegSplit` maps an unsplit CmpRegion into its own Frame again](#cmpregion-regsplit-maps-an-unsplit-cmpregion-into-its-own-frame-again)
 - [CmpRegion `RegSplit` ignores the CmpRegion's own Negated](#cmpregion-regsplit-ignores-the-cmpregions-own-negated)
+- [`PurgeRows` counts a value of row 0 before the start of its array](#purgerows-counts-a-value-of-row-0-before-the-start-of-its-array)
+- [The length of a Table column whose element count an `int` cannot hold overflows](#the-length-of-a-table-column-whose-element-count-an-int-cannot-hold-overflows)
+- [The public `astMapPut1A` skips a Table's checks of the cell](#the-public-astmapput1a-skips-a-tables-checks-of-the-cell)
+- [The public `astMapGet0A`, `astMapGet1A` and `astMapGetElemA` skip a Table's checks of the key](#the-public-astmapget0a-astmapget1a-and-astmapgetelema-skip-a-tables-checks-of-the-key)
+- [The FITS axis order of a `-TAB` axis is built from a FITS axis past the last](#the-fits-axis-order-of-a--tab-axis-is-built-from-a-fits-axis-past-the-last)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -588,6 +593,57 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as C (`CmpRegion.regSplit`, the `or_disjoint_neg` case of `RegionTraceTest.regSplitMatchesTheCLibrary`).
 - Rust: the same (its quirks file, "CmpRegion `RegSplit` ignores the CmpRegion's own Negated").
 - Reproducer: `cmpregion_regtrace`, last lines: the point (50, 50) is inside the negated CmpRegion and inside neither of the two Regions `RegSplit` returns.
+
+### `PurgeRows` counts a value of row 0 before the start of its array
+
+- C location: `table.c` `PurgeRows` (3699 at `8f08a9bd`, the newest upstream commit checked), which allocates one count per row at 3756, refuses a key whose row index is beyond the last row at 3770, and adds to the count of row `iold` at `w1[ iold - 1 ]` at 3778.
+- What happens: a key whose row index is 0 or negative is not refused, so its value is counted one or more elements before the start of the array.
+  `astMapPut<X>` refuses such a key, but `astMapRename`, which a Table inherits from KeyMap unchanged, does not, so `astMapRename( table, "Fred(1)", "Fred(0)" )` makes one.
+- Consequence: the write lands in the header AST's memory allocator keeps before the array, so `astFree` at 3818 reports `AST__PTRIN` ("Invalid pointer or corrupted memory"); a more negative index writes further outside the array.
+- Java: refuses such a key as it refuses one beyond the last row, with `AST__INTER` ("Illegal key ... found in a Table") (`Table.purgeRows`).
+- Rust: its `purge_rows` would index its count vector with a wrapped-round index and panic; not in its quirks file.
+- Reproducer: `table_purge_row_zero`: `Invalid pointer or corrupted memory`, then `Nrow 0 status 233933634` (`AST__PTRIN`), on the sanitiser build and the build with the default flags.
+
+### The length of a Table column whose element count an `int` cannot hold overflows
+
+- C location: `table.c` at the pin, `8f08a9bd`: `AddColumn` (410) checks only that each axis length is at least 1, and `GetColumnLength` (1419) multiplies the lengths in an `int` at 1502.
+- What happens: for axis lengths whose product an `int` cannot hold the multiplication overflows, which is undefined; in practice it wraps, so lengths of 65536 and 65536 give a ColumnLength of 0, with no error.
+  A dump reaches it too: `astLoadTable` reads the column definitions without checking their `Shape` or a stored `Length`, which `GetColumnLength` then uses as it is.
+- Consequence: the column's cells take a wrong number of elements, so every vector put to them is refused or a wrong one accepted, and a FitsTable built from it writes a wrong `TFORMn`.
+- Java: `addColumn` refuses such a shape with `AST__DIMIN` (`Table.addColumn`), and a Table read refuses a column whose `Shape` has a length below 1 or such a product, or whose stored `Length` is not that product, with `AST__LDERR` (`Table.checkLoadedShape`); `docs/rust-c-differences.md`, "A column whose element count an `int` cannot hold".
+- Rust: `column_length` multiplies the lengths as an `i32` product, which panics in a debug build and wraps in a release build; not in its quirks file.
+- Reproducer: `table_column_length_overflow`: UndefinedBehaviorSanitizer reports `signed integer overflow: 65536 * 65536 cannot be represented in type 'int'` at `table.c:1502` on the sanitiser build, and both builds print `ColumnLength 0 status 0`.
+
+### The public `astMapPut1A` skips a Table's checks of the cell
+
+- C location: at the pin, `8f08a9bd`, `keymap.h` 590 defines the public `astMapPut1A` as `astMapPut1AId_` (`keymap.c` 5278), which converts the Object identifiers and stores the entry itself, rather than calling the virtual `MapPut1A` that `table.c` overrides (`MapPut1<X>`, 3134, expanded for `A` at 3196).
+- What happens: a C program's `astMapPut1A` on a Table makes none of the Table's checks of the cell (the column's type and length, the key, parameters) and does not raise Nrow; the reproducer stores a vector of three Objects in row 2 of a column of scalar ints with no error, and Nrow stays 0, where `astMapPut0A` of the same column is refused with `AST__BADTYP`.
+- Consequence: a Table can hold a cell of the wrong type and length, which the getters, `astPurgeRows` and a FitsTable's header then meet, and a cell beyond the last row that Nrow does not count.
+- Java: `Table.mapPut1A` overrides KeyMap's and makes the checks of the other `mapPut1<X>` methods (`TableTest`).
+- Rust: `Table::put_1a` (`table/mod.rs`, the `typed_access` macro) checks the cell as its other `put_1<x>` methods do; not in its quirks file.
+- Reproducer: `table_put1a_bypass` prints `astMapPut1A: status 0 Nrow 0 type 4 length 3`, then C's `astMapPut0A(Table): Failed to store a AstObject * value ...` error and `astMapPut0A: status 233934274` (`AST__BADTYP`), on the sanitiser build and the build with the default flags.
+
+### The public `astMapGet0A`, `astMapGet1A` and `astMapGetElemA` skip a Table's checks of the key
+
+- C location: at the pin, `8f08a9bd`, `keymap.h` 588, 589 and 591 define the public `astMapGet0A`, `astMapGet1A` and `astMapGetElemA` as `astMapGet0AId_` (`keymap.c` 5826), `astMapGet1AId_` (6522) and `astMapGetElemAId_` (7419), which read the entry themselves and convert the Objects to identifiers, rather than calling the virtual `MapGet0A`, `MapGet1A` and `MapGetElemA` that `table.c` overrides (`MapGet0<X>` 2431, `MapGet1<X>` 2576 and `MapGetElem<X>` 2797, expanded for `A`).
+- What happens: a C program's Object getters on a Table skip the Table's checks of the key, which the getters of the other types make.
+  With KeyError set, a key that is not a cell of a column of the Table is reported with `AST__MPKER` ("No value was found ...") where the other getters report `AST__BADKEY` ("... the table does not contain a column called ..." or "... the cell name is invalid"), and a cell beyond Nrow is reported with `AST__MPKER` where the other getters give no value and no error.
+  A cell beyond Nrow that the public `astMapPut1A` stored (the entry above) is read, where the other getters give no value.
+- Consequence: the Object getters of a Table report errors with another code than the getters of the other types, and read cells the Table does not count.
+- Java: `Table.mapGet0A`, `mapGet1A` and `mapGetElemA` override KeyMap's and make the checks of the other getters (`TableTest.theObjectGettersCheckTheKey`).
+- Rust: `Table::get_0a`, `get_1a` and `get_elem_a` (`table/mod.rs`, the `typed_access` macro) check the key through `gettable` as the other getters do; not in its quirks file.
+- Reproducer: `table_get_a_bypass` gives, for each case, status 233934250 (`AST__MPKER`) for the Object getter and 233934266 (`AST__BADKEY`) for `astMapGet0I`, status 0 for `astMapGet0I` of a cell beyond Nrow, and `found 1` for `astMapGet0A` of the cell beyond Nrow that `astMapPut1A` stored with Nrow left at 1, on the sanitiser build and the build with the default flags.
+
+### The FITS axis order of a `-TAB` axis is built from a FITS axis past the last
+
+- C location: `fitschan.c` at the pin, `8f08a9bd`: `OtherAxes` (25104) at 25386-25395, `SpectralAxes` (31348) at 32000-32009 and `CelestialAxes` (5272) at 5903-5946, each building the PermMap into FITS axis order with `inperm[ i ] = wperm[ i ]; outperm[ wperm[ i ] ] = i;`.
+- What happens: when two world axes depend on one pixel axis, `WorldAxes` (41113) gives a world axis a FITS axis past the last, so `wperm` holds an index equal to the number of world axes.
+  The loop then writes `outperm` one element past its last, and leaves the element no world axis names uninitialised; the PermMap takes the index in `inperm` as giving a bad value, and the uninitialised element as whatever it holds.
+  The two arrays are allocated with `sizeof( double )` for each `int` element, so the write lands inside the allocation and the sanitisers do not see it.
+- Consequence: the PermMap of the `-TAB` axis depends on uninitialised memory; for the FrameSet of the reproducer the write goes on to return 0.
+- Java: an index past the last gives a bad value, as C's PermMap takes it, and so does an output no world axis feeds (`FitsMapTab.fitsOrderPerm`); `docs/rust-c-differences.md`, "The FITS axis order of a `-TAB` axis".
+- Rust: `fits_order_perm` in `fitschan/fset_to_store/map_tab.rs` does the same, its comment noting C's write past the array; not in its quirks file.
+- Reproducer: `tab_wperm_past_end` prints `written 0` and `status 0`; under a debugger, with a breakpoint at `fitschan.c:25383`, `wperm` holds {2, 0} with `nwcs` 2, so `outperm[ 2 ]` is written and `outperm[ 1 ]` is not.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

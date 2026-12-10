@@ -301,14 +301,14 @@ class FitsWcsReadTest {
         store.ctype[1] = "Y";
         store.cname[1] = "Height";
         store.cunit[0] = "m";
-        Frame frame = FitsWcsRead.buildWorld(store, null, ' ', new FitsWarnings()).frame;
+        Frame frame = FitsWcsRead.buildWorld(store, null, null, ' ', new FitsWarnings()).frame;
         assertEquals("X", frame.getSymbol(1));
         assertEquals("X", frame.getLabel(1));
         assertEquals("Height", frame.getLabel(2));
         assertEquals("m", frame.getUnit(1));
         assertEquals("X-Y", frame.getDomain());
         store.wcsname = "Plane";
-        frame = FitsWcsRead.buildWorld(store, null, ' ', new FitsWarnings()).frame;
+        frame = FitsWcsRead.buildWorld(store, null, null, ' ', new FitsWarnings()).frame;
         assertEquals("PLANE", frame.getDomain());
         assertEquals("Plane coordinates", frame.getTitle());
     }

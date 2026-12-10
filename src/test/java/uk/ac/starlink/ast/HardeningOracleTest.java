@@ -49,10 +49,6 @@ class HardeningOracleTest {
 
     private static Map<String, String> excludedCases() {
         Map<String, String> m = new LinkedHashMap<>();
-        for (int i : new int[] {24, 25, 120}) {
-            m.put("testcorruptinput#" + i, "needs Table");
-        }
-        m.put("testcorruptinput#26", "needs FitsTable");
         for (int i = 45; i <= 51; i++) {
             m.put("testloaderhardening#" + i, "needs Plot3D");
         }

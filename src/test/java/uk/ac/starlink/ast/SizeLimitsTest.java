@@ -289,6 +289,16 @@ class SizeLimitsTest {
                 "Entry 1 read has 10000000 elements");
     }
 
+    /** Rust {@code a_table_of_too_many_rows_is_refused}: a row's cells are named by its number. */
+    @Test
+    void aTableOfTooManyRowsIsRefused() {
+        assertTooMany(
+                " Begin Table\n IsA KeyMap\n Nrow = " + TOO_MANY + "\n End Table\n",
+                "astLoadTable",
+                "Table",
+                "The Table read has 10000000 rows");
+    }
+
     @Test
     void aKeyMapEntryOfTheMostElementsLoads() {
         KeyMap map = (KeyMap) within10s(() -> ChannelText.read(

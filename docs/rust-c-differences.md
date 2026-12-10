@@ -2234,7 +2234,7 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: when `IsMapTab1D` returns a Mapping for an axis, `OtherAxes` stores the table version in the header of the FitsTable made with it (`fitschan.c` `OtherAxes`); since `afc179b0` a Mapping is returned only with a table.
   Before, a Mapping returned with no table columns made it dereference a null FitsTable.
 - Rust: `other_axes` in `fitschan/fset_to_store/other_axes.rs` gets `None` from `is_map_tab_1d` for an axis with no table.
-- Java: throws `UnsupportedOperationException` for any Mapping `IsMapTab1D` returns there (this library has no FitsTable); `FitsWriteCTest.twoAxesThatDependOnOnePixelAxis` is such a case, which C writes into a FitsTable before it finds that the FrameSet cannot be written.
+- Java: as C (`FitsOtherAxes.otherAxes`); `FitsWriteCTest.twoAxesThatDependOnOnePixelAxis` is a case that C, and Java, describe with a FitsTable before finding that the FrameSet cannot be written.
 
 ### Two SkyFrames or two SpecFrames in `MakeFitsFrameSet`
 
@@ -2693,6 +2693,127 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 - Java does not record the positions of the tick marks a grid draws (C's `SaveTick`, which only a 3-D Plot reads), and does not write the minus signs of numerical labels as U+2212 where a Grf can draw any Unicode character, which Rust does and C cannot (the Java `Grf` has no such capability).
 - Numerical labels of equal index are sorted stably, as Rust sorts them; C's `qsort` breaks the ties as the platform does.
+
+## Tables
+
+### A purge of a Table holding a key of a row below 1
+
+- C: `PurgeRows` (table.c:3699) refuses a key whose row index is beyond the last row (3770) but not one below the first, and counts its value at `w1[ iold - 1 ]` (3778), before the start of its array.
+  `astMapPut<X>` refuses such a key, but `astMapRename`, which a Table inherits from KeyMap, does not, so `astMapRename( table, "Fred(1)", "Fred(0)" )` makes one; `astFree` then reports `AST__PTRIN`.
+  **C bug** (`docs/c-library-bugs.md`, "`PurgeRows` counts a value of row 0 before the start of its array").
+- Rust: `purge_rows` (`table/mod.rs:863`) refuses only a row beyond the last as C does, and indexes its counts with `(i - 1) as usize`, which for row 0 is out of bounds and panics.
+- Java: refuses a row below 1 as it refuses one beyond the last, with `AST__INTER` ("Illegal key ... found in a Table") (`Table.purgeRows`; `TableTest.aPurgeRefusesARowBelowTheFirst`).
+
+### An element put in an empty cell of a column of more than one element
+
+- C: `MapPutElem<X>` (table.c:3272) checks the key, the type and the element index, raises Nrow to the cell's row (3321), and then calls KeyMap's `MapPutElem<X>`, which for an absent or undefined entry calls the virtual `astMapPut1<X>` with a vector of one element (keymap.c:8550); the Table's `MapPut1<X>` refuses it with `AST__BADTYP` when the column has more than one element per cell, so Nrow is left raised.
+- Rust: the `put_elem` methods (`table/mod.rs:1256`) call `put_1<x>` for an empty cell before `extend_rows`, so the failed put leaves Nrow as it was.
+- Java: as C (`Table.mapPutElem<X>`; `TableTest.anElementOfAnEmptyCellIsAVectorOfOne`).
+
+### A cell key whose row index an `int` cannot hold
+
+- C: `ParseKey` reads the row index with `astSscanf( key, "%*[^(]%n(%d) %n", ... )` (table.c:3643), and a `%d` conversion of a number an `int` cannot hold is undefined.
+- Rust: `split_cell_key` (`table/mod.rs:231`) reads the row index as an `i64`, refusing only one an `i64` cannot hold, so a key such as `Fred(4294967297)` is a cell of row 4294967297.
+- Java: a row index an `int` cannot hold makes the cell name invalid (`AST__BADKEY`, "the cell name is invalid."), since Nrow is an `int` (`Table.parseKey`; `TableTest.cellKeysParseAsCScansThem`).
+
+### The column or parameter definitions read from a dump
+
+- C: `astLoadTable` (table.c:5186 and 5206) keeps the Object read for `Columns` or `Params` as it is, after `astCheckLoaded` has checked it is a KeyMap, so a Table read there holds its definitions in a Table, whose put checks then refuse the definition `astAddColumn` stores (`AST__BADKEY`); an absent item leaves the Table with no KeyMap of definitions, which `ColumnProps` (940) passes to `astClone`.
+- Rust: `read_keymap` (`table/serial.rs:93`) keeps only the KeyMap part of a Table read there, and gives an empty KeyMap for an absent item.
+- Java: keeps a Table read there, as C does, and gives an empty KeyMap for an absent item, as Rust does (`Table.loadDefinitions`).
+
+### A column whose element count an `int` cannot hold
+
+- C: `AddColumn` (table.c:410) accepts any axis lengths of at least 1, and `GetColumnLength` multiplies them in an `int` (1502), whose overflow is undefined and in practice wraps, so lengths of 65536 and 65536 give a column of 0 elements per cell (a **C bug**, `docs/c-library-bugs.md`, "The length of a Table column whose element count an `int` cannot hold overflows").
+- Rust: `add_column` (`table/mod.rs:318`) accepts them too, and `column_length` (612) multiplies them as an `i32` product, which panics in a debug build and wraps in a release build.
+- Java: `addColumn` refuses such a shape with `AST__DIMIN` ("The axis lengths for new column ... give more elements than a column can hold") (`Table.addColumn`; `TableTest.aColumnTooLargeToCountIsRefused`).
+  A Table read, where C's `astLoadTable` and Rust's `from_node` take the column definitions as they are, refuses with `AST__LDERR` a column whose `Shape` has a length below 1 or lengths whose product an `int` cannot hold, or whose stored `Length` is not that product (1 for a column with no `Shape`), so nothing `addColumn` makes is refused (`Table.checkLoadedShape`; `CorruptInputTest.tableColumnShapesAreCheckedWhenRead`).
+
+### The data type named by the error of a put of the wrong type
+
+- C: the `AST__BADTYP` messages of `MapPut0<X>`, `MapPut1<X>` and `MapPutElem<X>` (table.c:3032, 3164 and 3303) name the type of the value put with the C type the macro is expanded for (`#Xtype`), such as `unsigned char`, `const char *` and `AstObject *`, and `const unsigned char` and `const char *const` for `MapPut1<X>`, and the column's type with `TypeString`.
+- Rust: names both with `type_string` (`table/mod.rs:203`), C's `TypeString` names, such as `byte`, `string` and `Object`.
+- Java: as C (`Table.cScalarType` and `cVectorType`; `TableTest.aPutOfTheWrongTypeNamesItsCType`, whose texts are those C gives).
+
+## FitsTables
+
+### The null values given to astGetColumnData
+
+- C: `GetColumnData` (fitstable.c:1500) passes `fnull` and `dnull` through `astCheckNaNF` and `astCheckNaN`, which turn the finite sentinels `AST__NANF` and `AST__NAN` (`-0.95*FLT_MAX` and `-0.95*DBL_MAX`, pointset.h:289 and 319) into NaN; `testfitstable.c:303` asks for NaN that way.
+- Rust: `get_column_data` (`fitstable/mod.rs:734`) uses `fnull` and `dnull` as given, so a NaN is given as NaN, and the sentinel value is a finite value that fills empty cells and replaces infinite and NaN values.
+- Java: as Rust (`FitsTable.getColumnDataF` and `getColumnDataD`); `FitsTableCTest` gives `Float.NaN` where the C test gives `AST__NANF`.
+
+### TFORM repeat counts and TDIM dimensions beyond the range of an `int`
+
+- C: `GenerateColumns` reads the repeat count and each dimension with `sscanf( ..., "%d%n", ... )` (fitstable.c:1151 and 1233), which is undefined for a number an `int` cannot hold, and multiplies the dimensions in an `int` (1234), whose overflow is undefined and in practice wraps, so a `TDIMn` such as `(65537,65537)` matches a `TFORMn` of `131073J`.
+- Rust: `scan_int` (`fitstable/mod.rs:148`) reads an `i64`, and the product saturates (425), so such a `TDIMn` is reported as inconsistent with its `TFORMn` (`AST__BDFTS`), and a repeat count beyond the `int` range makes a column of that length.
+- Java: reads and multiplies as Rust does; a repeat count, a dimension or a product of dimensions an `int` cannot hold, which a Table column cannot have, is refused with `AST__BDFTS` ("Keyword ... has unsupported value ...", naming `TDIMn`, or `TFORMn` when there is no `TDIMn`) (`FitsTable(FitsChan)`; `FitsTableTest.aDimensionBeyondTheIntRangeIsRefused`, `aProductOfDimensionsBeyondTheIntRangeIsRefused`, `tdimDimensionsTooLargeToMultiplyDoNotMatchTform`).
+
+### Long values in the FitsTable error messages
+
+- C: the message for inconsistent `TFORMn` and `TDIMn` keywords copies the `TFORMn` value into a 50-character buffer (fitstable.c:1272), cutting it to 49 characters, and the `AST__BADSIZ` message of `PutColumnData` gives both sizes as `(int)` casts of `size_t` values (2219), which wrap beyond the `int` range.
+- Rust: gives the whole `TFORMn` value and the sizes as `usize` values (`fitstable/mod.rs:447` and 895).
+- Java: as Rust, the sizes as `long` values (`FitsTable.putRows`).
+
+### Cells holding fewer values than the column length
+
+- C: `GetColumnData` reads each cell with `astMapGet1<X>` into the caller's array (fitstable.c:1521 to 1559), which fills only the values the cell holds, so for a cell holding fewer than the column length, such as one of a Table read from a dump, whose cells are not checked, the rest of the cell's part of the array keeps whatever the caller left there.
+- Rust: `get_column_data` pads each cell with zeros, or with null bytes for strings (`fitstable/mod.rs:760`).
+- Java: pads with zeros, or with empty strings (`FitsTable.getColumnData<X>`).
+
+### Strings of width 0 to store
+
+- C: `astPutColumnData` is given the size of its buffer in bytes, 0 for strings of width 0, so it cannot be given such strings to store.
+- Rust: `put_column_data` (`fitstable/mod.rs:870`) clears the column, without an error, for a `ColumnData::String` of `len` 0 holding values.
+- Java: `putColumnData(String, 0, String[])` with a non-empty array throws `IllegalArgumentException` (`FitsTableTest.stringsOfLengthZeroAreRefused`).
+
+### The type of the column data stored
+
+- C: `astPutColumnData` takes the data as untyped memory, so data of another type than the column's are stored as the column's type, byte for byte.
+- Rust: `put_column_data` (`fitstable/mod.rs:870`) takes a `ColumnData` of one type, and refuses one that is not the column's type with `AST__BADTYP`.
+- Java: as Rust, with one `putColumnData` method per type, and one `getColumnData<X>` method per type, which refuses a column of another type with `AST__BADTYP` (`FitsTableTest.aColumnArrayOfTheWrongTypeIsRefused`).
+
+### The strings given by astGetColumnData
+
+- C: `GetColumnData` (fitstable.c:1559) copies each string into a fixed-length field of `astGetColumnLenC` characters, the length of the longest string in the column, padded with nulls.
+- Rust: `get_column_data` (`fitstable/mod.rs:734`) gives each string as the bytes of such a field, padded with nulls.
+- Java: gives each string without the padding, cut to `getColumnLenC` characters as C's field cuts it, since a Java `String` carries its own length (`FitsTable.getColumnDataC`).
+
+## FitsChan -TAB reads
+
+### The table source
+
+- C: `astTableSource` registers a function that `GetNamedTable` (fitschan.c:14413-14426) calls with the FitsChan, the extension name, version and level, and the status; the function stores the table it reads with `astPutTable`, which stores a copy, and reports failure by setting the status, which ends the read with that error.
+  `Copy` gives a copy of the FitsChan no source (fitschan.c:44847-44848).
+- Rust: `set_table_source` registers a `TableSource` whose `read_table` returns the table, `None` when it cannot, or an error, which ends the read; the FitsChan stores the table it returns under the extension name asked for (`fitschan/wcs_tab.rs`, `TabReader::named_table`), and a clone has no source.
+- Java: as Rust, with the `TableSource` interface; the FitsChan stores a copy of the table returned, as `astPutTable` does (`FitsWcsTab.namedTable`).
+  An `AstException` from the source ends the read as a C source setting the status does, so with IgnoreBadAlt set it leaves out an alternate axis description as C does; any other exception ends the read and reaches the caller unchanged, after the cards are restored as for a failed read (`FitsWcsRead.read`; `FitsChanTableSourceTest.anExceptionFromTheSourceReachesTheCaller`).
+
+### Removing the tables a read used
+
+- C: `TabMapping` removes each table it used with `astRemoveTables( this, extname )` (fitschan.c:35157), which splits its argument at commas, so a table whose extension name holds a comma is not removed, and the tables named by its parts are.
+- Rust: `tab_mapping` removes each with `map_remove` of the whole name (`fitschan/wcs_tab.rs`).
+- Java: as C (`FitsWcsTab.tabMapping` calls `FitsChan.removeTables`).
+
+### The CTYPE value of a `-TAB` axis
+
+- C: `TabMapping` builds the CTYPE value without `-TAB` in a 21-character buffer, the first four characters with `strncpy` and the rest with `snprintf` (fitschan.c:35085-35086), so the value is cut to 20 characters.
+- Rust: keeps the whole value (`fitschan/wcs_tab.rs`).
+- Java: as C (`FitsWcsTab.tabMapping`).
+
+### A stored table that is not a FitsTable
+
+- C: `GetNamedTable` takes whatever Object the entry of the tables KeyMap holds (`astMapGet0A`, fitschan.c:14431), so a Table that is not a FitsTable is read as one, an Object of another class fails in `astHasColumn` (`astCheckTable`), and an entry that is not an Object fails with `AST__MPGER`; only a FitsChan read from a dump can hold such an entry, since `astPutTables` stores only FitsTables.
+- Rust: reports `AST__NOTAB` for any entry that is not a FitsTable (`TabReader::named_table`).
+- Java: as Rust (`FitsWcsTab.namedTable`).
+
+## FitsChan -TAB writes
+
+### The FITS axis order of a `-TAB` axis
+
+- C: `OtherAxes`, `SpectralAxes` and `CelestialAxes` build the PermMap into FITS axis order with `outperm[ wperm[ i ] ] = i`, so when two world axes depend on one pixel axis and `WorldAxes` gives one a FITS axis past the last, they write past the end of `outperm` and leave an element of it uninitialised, which the PermMap uses (a **C bug**, `docs/c-library-bugs.md`, "The FITS axis order of a `-TAB` axis is built from a FITS axis past the last").
+- Rust: `fits_order_perm` in `fitschan/fset_to_store/map_tab.rs` gives a bad value for the index past the last, as C's PermMap does, and for the output no world axis feeds.
+- Java: as Rust, since C's element is undefined (`FitsMapTab.fitsOrderPerm`; `FitsWriteCTest.twoAxesThatDependOnOnePixelAxis`, which returns 0 as C does).
 
 ## Test harness
 

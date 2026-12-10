@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -446,7 +445,17 @@ class FitsSpectralAxesTest {
             wperm[i] = i;
         }
         return FitsSpectralAxes.spectralAxes(
-                new FitsChan(), fs, dim, wperm, ' ', store, crvals, axisDone, "astWrite", "FitsChan");
+                new FitsChan(),
+                fs,
+                dim,
+                wperm,
+                ' ',
+                store,
+                new FitsMapTab.TableStore(),
+                crvals,
+                axisDone,
+                "astWrite",
+                "FitsChan");
     }
 
     /** The PolyMap of the Taylor series to degree 20 of {@code sr exp(slope p)}. */
@@ -789,7 +798,7 @@ class FitsSpectralAxesTest {
     }
 
     @Test
-    void tabulatedAxisNeedsFitsTable() {
+    void tabulatedAxisIsWrittenAsTab() {
         // C probe cases quad_tab and forcetab: C writes FREQ-TAB, with its table in a FitsTable.
         for (FrameSet fs : Arrays.asList(
                 oneAxis(spec("System=FREQ"), quadratic(1.4, 0.001, 0.0001)),
@@ -797,9 +806,19 @@ class FitsSpectralAxesTest {
             String attrs = fs.getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT) instanceof ZoomMap
                     ? "TabOK=1,ForceTab=1"
                     : "TabOK=1";
-            UnsupportedOperationException e =
-                    assertThrows(UnsupportedOperationException.class, () -> written(fs, attrs, 100, 0));
-            assertTrue(e.getMessage().endsWith("needs FitsTable"), e.getMessage());
+            FitsChan fc = new FitsChan();
+            fc.setEncoding("FITS-WCS");
+            fc.set(attrs);
+            fc.putFits("NAXIS   = 1", false);
+            fc.putFits("NAXIS1  = 100", false);
+            assertEquals(1, fc.write(fs));
+            fc.setCard(1);
+            assertEquals("FREQ-TAB", fc.getFitsS("CTYPE1"));
+            fc.setCard(1);
+            assertEquals("WCS-TAB", fc.getFitsS("PS1_0"));
+            KeyMap tables = fc.getTables();
+            assertEquals(1, tables.mapSize());
+            assertInstanceOf(FitsTable.class, tables.mapGet0A("WCS-TAB"));
         }
     }
 

@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -58,8 +57,8 @@ class FitsCelestialAxesTest {
         }
         FitsStore store = new FitsStore(nwcs);
         boolean[] axisDone = new boolean[nwcs];
-        Mapping map =
-                FitsCelestialAxes.celestialAxes(fc, fs, dim, wperm, ' ', store, axisDone, 0, "astWrite", "FitsChan");
+        Mapping map = FitsCelestialAxes.celestialAxes(
+                fc, fs, dim, wperm, ' ', store, new FitsMapTab.TableStore(), axisDone, 0, "astWrite", "FitsChan");
         return new Result(map, store, wperm, axisDone);
     }
 
@@ -232,17 +231,32 @@ class FitsCelestialAxesTest {
 
     /**
      * With TabOK positive and no projection, C tabulates separable celestial axes whose grid
-     * dimensions are known (IsMapTab1D samples each and creates a FitsTable), which needs
-     * FitsTable.
+     * dimensions are known (IsMapTab1D samples each into the write's FitsTable), and stores the
+     * {@code -TAB} parameters: each axis the first of its own coordinate array, and with no SkyRef
+     * a CRVAL of 1.
      */
     @Test
-    void separableAxesWithTabOkNeedFitsTable() {
+    void separableAxesWithTabOkAreTabulated() {
         FitsChan fc = new FitsChan();
         fc.set("TabOK=1");
-        UnsupportedOperationException e = assertThrows(
-                UnsupportedOperationException.class,
-                () -> celestialAxes(fc, noProjectionFrameSet(), new double[] {100, 100}));
-        assertTrue(e.getMessage().endsWith("needs FitsTable"), e.getMessage());
+        FrameSet fs = noProjectionFrameSet();
+        FitsStore store = new FitsStore(2);
+        FitsMapTab.TableStore tables = new FitsMapTab.TableStore();
+        boolean[] axisDone = new boolean[2];
+        Mapping map = FitsCelestialAxes.celestialAxes(
+                fc, fs, new double[] {100, 100}, new int[] {0, 1}, ' ', store, tables, axisDone, 0, "a", "b");
+        assertFalse(map instanceof UnitMap);
+        assertTrue(store.ctype[0].endsWith("-TAB"), store.ctype[0]);
+        assertTrue(store.ctype[1].endsWith("-TAB"), store.ctype[1]);
+        for (int i = 0; i < 2; i++) {
+            assertEquals(1.0, store.crval[i]);
+            assertEquals("WCS-TAB", store.ps[i][0]);
+            assertEquals("COORDS" + (i + 1), store.ps[i][1]);
+            assertEquals(1.0, store.pv[i][1]);
+            assertEquals(1.0, store.pv[i][3]);
+            assertEquals(0.0, store.pv[i][4]);
+        }
+        assertEquals("deg", tables.table.getColumnUnit("COORDS1"));
     }
 
     /**

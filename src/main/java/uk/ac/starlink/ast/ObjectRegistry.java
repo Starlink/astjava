@@ -48,6 +48,8 @@ final class ObjectRegistry {
                 return Ellipse::new;
             case "FitsChan":
                 return FitsChan::new;
+            case "FitsTable":
+                return FitsTable::new;
             case "FluxFrame":
                 return FluxFrame::new;
             case "Frame":
@@ -120,6 +122,8 @@ final class ObjectRegistry {
                 return StcSearchLocation::new;
             case "SwitchMap":
                 return SwitchMap::new;
+            case "Table":
+                return Table::new;
             case "TimeFrame":
                 return TimeFrame::new;
             case "TimeMap":

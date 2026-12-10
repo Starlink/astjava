@@ -178,8 +178,15 @@ public class FitsChan extends Channel {
     /** The ForceTab attribute, or null if unset. */
     private Integer forceTab;
 
-    /** The FitsTables the {@code -TAB} algorithm uses, C's {@code tables}, or null if none was stored. */
+    /**
+     * The FitsTables the {@code -TAB} algorithm uses, keyed by extension name, C's {@code tables}: null
+     * until a table is first stored, as C creates the KeyMap then; a dump holds the KeyMap whenever
+     * it exists, even when empty.
+     */
     private KeyMap tables;
+
+    /** The source of the tables a {@code -TAB} read asks for, C's {@code tabsource}, or null. */
+    private TableSource tableSource;
 
     /**
      * Creates a FitsChan whose cards are the Strings {@code cardIt} gives. They are read through
@@ -570,9 +577,12 @@ public class FitsChan extends Channel {
         sourcePending = false;
         sourceSaved = false;
         hasSink = false;
+        // C's Copy copies the tables (astCopy of the KeyMap copies each FitsTable) and gives the
+        // copy no table source (fitschan.c:44847-44848, 44891).
         if (tables != null) {
             tables = (KeyMap) tables.copy();
         }
+        tableSource = null;
     }
 
     // ------------------------------------------------------------------
@@ -796,8 +806,8 @@ public class FitsChan extends Channel {
      * @throws AstException as {@link Channel#read} does for the NATIVE encoding, with status {@code
      *     AST__BADIN} also if a long string has a {@code CONTINUE} card missing; or the error of
      *     making the FrameSet for another encoding
-     * @throws UnsupportedOperationException if the encoding is not NATIVE and the description
-     *     needs a class this library lacks
+     * @throws RuntimeException any exception other than an AstException that a {@linkplain
+     *     #setTableSource table source} throws, unchanged
      */
     @Override
     public AstObject read() {
@@ -857,8 +867,6 @@ public class FitsChan extends Channel {
     /**
      * The FrameSet the cards describe in {@code enc}, an encoding other than NATIVE, or null if they
      * describe none (C's {@code FitsToStore} and {@code FsetFromStore}).
-     *
-     * @throws UnsupportedOperationException where the description needs a class this library lacks
      */
     private AstObject readForeign(Encoding enc) {
         // MODERN-JAVA(21): switch expression
@@ -963,9 +971,6 @@ public class FitsChan extends Channel {
      * writer ({@link #fitsFromStore}). {@link #write} removes the cards a write that gives false
      * wrote, as C's {@code FixNew} does, putting back each card one of them replaced,
      * and leaves end-of-file current after one that gives true.
-     *
-     * @throws UnsupportedOperationException where describing the FrameSet needs a class this
-     *     library lacks
      */
     boolean writeForeign(FrameSet fs, Encoding enc) {
         // The image dimensions, where known.
@@ -979,7 +984,21 @@ public class FitsChan extends Channel {
         // C's Write passes FsetToStore its method and class names in the wrong order, so the
         // method its warnings name is the class (C-library quirk, kept).
         FitsPlaneStores store = FitsFsetToStore.fsetToStore(this, fs, naxis, dim, enc, astClass(), "astWrite");
-        return store != null && fitsFromStore(store, enc, dim, fs, "astWrite", astClass());
+        if (store == null) {
+            return false;
+        }
+        boolean ret = fitsFromStore(store, enc, dim, fs, "astWrite", astClass());
+
+        // C's FitsFromStore: the look-up table of any -TAB axes goes to the FitsChan, where
+        // getTables finds it, whether or not the header could be written.
+        FitsTable table = store.tables.table;
+        if (table != null) {
+            if (tables == null) {
+                tables = new KeyMap();
+            }
+            tables.mapPut0A(FitsMapTab.TABEXTNAME, table, null);
+        }
+        return ret;
     }
 
     /**
@@ -1259,8 +1278,8 @@ public class FitsChan extends Channel {
      * fails, and then every remaining card with a WCS keyword is removed as a read removes it. The
      * first remaining card is then current.
      *
-     * @throws UnsupportedOperationException if the Encoding is not NATIVE and a description needs a
-     *     class this library lacks
+     * @throws RuntimeException any exception other than an AstException that a {@linkplain
+     *     #setTableSource table source} throws, unchanged
      */
     public void purgeWCS() {
         readFromSource();
@@ -1297,6 +1316,155 @@ public class FitsChan extends Channel {
         cardList = new FitsCardList();
         keySeq = new HashMap<>();
         tables = null;
+    }
+
+    // ------------------------------------------------------------------
+    // FitsTables
+    // ------------------------------------------------------------------
+
+    /**
+     * Stores a copy of a FITS binary table in the FitsChan, under the name of the FITS extension it
+     * belongs in, replacing any table stored under that name.
+     *
+     * <p>The tables a FitsChan holds provide the look-up tables that a FITS-WCS header using the
+     * {@code -TAB} algorithm refers to, which a {@link #read} needs (see the TabOK attribute). Changing
+     * {@code table} afterwards does not change the copy stored. Since the tables a read will need are
+     * often not known in advance, a {@linkplain #setTableSource table source} can supply them as the
+     * read asks for them instead. {@link #getTables} returns the tables stored, and {@link #putTables}
+     * stores several at once.
+     *
+     * @param table the table
+     * @param extnam the name of the FITS extension the table belongs in
+     */
+    public void putTable(FitsTable table, String extnam) {
+        // C: astPutTable creates the KeyMap when the first table is stored and stores astCopy of the
+        // table (fitschan.c PutTable).
+        if (tables == null) {
+            tables = new KeyMap();
+        }
+        tables.mapPut0A(extnam, table.copy(), null);
+    }
+
+    /**
+     * Stores a copy of each FitsTable in a KeyMap in the FitsChan, as {@link #putTable} does, under
+     * its key. Each key is the name of the FITS extension the table belongs in, and each entry should
+     * hold a single FitsTable; other entries are ignored. The tables are added to those already
+     * stored, replacing any stored under the same name.
+     *
+     * @param tables the tables, keyed by extension name
+     */
+    public void putTables(KeyMap tables) {
+        // C: fitschan.c PutTables takes the scalar Object entries that are FitsTables.
+        int nentry = tables.mapSize();
+        for (int ientry = 0; ientry < nentry; ientry++) {
+            String key = tables.mapKey(ientry);
+            if (tables.mapType(key) == KeyMap.AST__OBJECTTYPE && tables.mapLength(key) == 1) {
+                AstObject obj = tables.mapGet0A(key);
+                if (obj instanceof FitsTable) {
+                    putTable((FitsTable) obj, key);
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns a copy of the FitsTables the FitsChan holds, each keyed by the name of the FITS
+     * extension it belongs in.
+     *
+     * <p>Tables are stored by {@link #putTable}, {@link #putTables} and a {@linkplain #setTableSource
+     * table source}, and by a {@link #write} that describes axes with the {@code -TAB} algorithm (when
+     * the TabOK attribute is positive), which stores their look-up tables under the name {@code
+     * WCS-TAB}, with the TabOK value as {@code EXTVER} in the table's header, whether or not the header
+     * could be written. A {@link #read} removes the tables it uses.
+     *
+     * @return a KeyMap holding a copy of each table, or null if the FitsChan holds none
+     */
+    public KeyMap getTables() {
+        // C: fitschan.c GetTables returns astCopy of the KeyMap when it holds any table.
+        return tables != null && tables.mapSize() > 0 ? (KeyMap) tables.copy() : null;
+    }
+
+    /**
+     * Removes FitsTables from the FitsChan.
+     *
+     * <p>{@code key} is the extension name of a table, or a list of names separated by commas, in
+     * which {@code \,} stands for a comma within a name. A blank {@code key} removes every table. A
+     * name is matched as a {@link KeyMap} key is, case included and trailing spaces ignored, and a
+     * name with no table is not an error. A null {@code key} is blank, as C's {@code astChrLen} counts
+     * a null string as empty.
+     *
+     * @param key the names of the tables to remove, or blank or null for all of them
+     */
+    public void removeTables(String key) {
+        // C: fitschan.c RemoveTables, splitting the list with astChrSplitC.
+        if (tables == null) {
+            return;
+        }
+        if (key == null || FitsCard.chrLen(key) == 0) {
+            while (tables.mapSize() > 0) {
+                tables.mapRemove(tables.mapKey(0));
+            }
+        } else {
+            for (String word : chrSplitC(key, ',')) {
+                tables.mapRemove(word);
+            }
+        }
+    }
+
+    /**
+     * C's {@code astChrSplitC} (memory.c): the words of {@code str} separated by {@code delim}, a
+     * delimiter preceded by a backslash being kept in its word in place of the backslash. There is a
+     * word after the last delimiter, empty when the string ends with one.
+     */
+    private static List<String> chrSplitC(String str, char delim) {
+        List<String> words = new ArrayList<>();
+        StringBuilder word = new StringBuilder();
+        boolean escaped = false;
+        for (int i = 0; i < str.length(); i++) {
+            char c = str.charAt(i);
+            if (c == delim) {
+                if (escaped) {
+                    word.setCharAt(word.length() - 1, delim);
+                    escaped = false;
+                } else {
+                    words.add(word.toString());
+                    word.setLength(0);
+                }
+            } else {
+                word.append(c);
+                if (escaped) {
+                    escaped = false;
+                } else if (c == '\\') {
+                    escaped = true;
+                }
+            }
+        }
+        words.add(word.toString());
+        return words;
+    }
+
+    /**
+     * Registers a source of the FITS binary tables a FITS-WCS header using the {@code -TAB} algorithm
+     * refers to, replacing any source registered before.
+     *
+     * <p>A {@link #read} of a header that describes axes with the {@code -TAB} algorithm needs the
+     * tables holding their look-up values, and reads such axes only when the TabOK attribute is
+     * positive. The tables can be stored beforehand with {@link #putTable} or {@link #putTables}, but
+     * that needs the extension names, which are held in the header and so are often not known in
+     * advance. A source is instead asked for each table by the read, with the extension's name,
+     * version and level, whenever the table is needed. A table it supplies is stored under the
+     * extension name asked for, replacing any stored there, and used; when it supplies none, a table
+     * already stored under that name is used. A copy of the FitsChan has no source.
+     *
+     * @param source the source, or null to remove any source
+     */
+    public void setTableSource(TableSource source) {
+        tableSource = source;
+    }
+
+    /** Removes any table source {@link #setTableSource} registered. */
+    public void clearTableSource() {
+        tableSource = null;
     }
 
     /**
@@ -1981,10 +2149,15 @@ public class FitsChan extends Channel {
 
     /**
      * The FitsTables a {@code -TAB} read looks for its tables in, keyed by extension name, C's
-     * {@code tables}, or null if none was stored.
+     * {@code tables} itself, or null if none was ever stored.
      */
-    KeyMap getTables() {
+    KeyMap tableStore() {
         return tables;
+    }
+
+    /** The table source {@link #setTableSource} registered, or null. */
+    TableSource registeredTableSource() {
+        return tableSource;
     }
 
     /** The TabOK attribute (default 0). */
