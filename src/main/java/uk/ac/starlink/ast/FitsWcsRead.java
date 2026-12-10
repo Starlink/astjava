@@ -20,8 +20,8 @@ import java.util.List;
  * axis (celestial, spectral, the others) and any {@code -TAB} look-ups, all in series.
  *
  * <p>Spectral axes are described by {@link FitsWcsSpectral}, grism axes with a GrismMap. A {@code
- * -TAB} axis when TabOK is above zero needs a table,
- * which a FitsChan here holds only when read from a dump (see {@link #tabMapping}).
+ * -TAB} axis when TabOK is above zero is looked up in a FitsTable the FitsChan holds or its table
+ * source supplies ({@link FitsWcsTab#tabMapping}).
  *
  * <p>Ported from Rust {@code fitschan/wcs_read.rs} and the FITS-WCS branch of {@code
  * fitschan/mod.rs}'s {@code read}.
@@ -49,10 +49,15 @@ final class FitsWcsRead {
      * stored as {@code ASTWARN} cards. {@link FitsChan#read} then makes the marked cards used, or,
      * when no FrameSet is made and Clean is not set, available again (C's {@code FixUsed}).
      *
+     * <p>An exception a table source throws ends the read as an error C's read reports does, and
+     * is then thrown unchanged.
+     *
      * @throws AstException as C's read reports it
-     * @throws UnsupportedOperationException if the header has a {@code -TAB} axis with TabOK above
-     *     zero whose table the FitsChan holds, or a {@code -GRI} or {@code -GRA} axis
+     * @throws RuntimeException as a table source throws it
      */
+    // The decoding's exceptions are caught whatever their class, since one thrown by a table source
+    // ends the read as C's source function setting the status does.
+    @SuppressWarnings("PMD.AvoidCatchingGenericException")
     static FrameSet read(FitsChan fc, FitsChan.Encoding encoding) {
         FitsCardList cards = fc.cards();
         boolean defB1950 = fc.getDefB1950();
@@ -70,11 +75,13 @@ final class FitsWcsRead {
         FitsWarnings readWarnings = fc.warnList(METHOD);
         List<int[]> cursors = new ArrayList<>();
         FrameSet decoded = null;
-        AstException decodeError = null;
+        RuntimeException decodeError = null;
         if (swept == null) {
             try {
                 decoded = decodeWcsStores(fc, trans, defB1950, cursors, readWarnings);
-            } catch (AstException e) {
+            } catch (RuntimeException e) {
+                // An AstException, or an exception from a table source, which C would see as the
+                // error status its source function sets.
                 decodeError = e;
             }
         }
@@ -203,7 +210,7 @@ final class FitsWcsRead {
     private static FrameSet finishForeignRead(
             FitsChan fc,
             FrameSet decoded,
-            AstException decodeError,
+            RuntimeException decodeError,
             AstException swept,
             FitsWarnings readWarnings,
             List<int[]> cursors,
@@ -466,14 +473,16 @@ final class FitsWcsRead {
             FitsWarnings warnings,
             List<int[]> cursors) {
         FitsStore store = store0.copy();
-        tabMapping(fc, store, s);
+        // C's WcsMapFrm first makes the look-up Mapping of any -TAB axes, which removes the -TAB
+        // from their CTYPE values.
+        FitsWcsTab.TabLookup tab = FitsWcsTab.tabMapping(fc, store, s);
         Mapping map1 = FitsWcsMatrix.buildPixelToIwc(store, cards, warnings, cursors);
         FitsWcsCelestial.CelestialResult celestial = FitsWcsCelestial.buildCelestialWithDefB1950(
-                store, s, defB1950, readRfval(cards, store.naxis, s), warnings);
-        World world = buildWorld(store, celestial, s, warnings);
+                store, s, defB1950, readRfval(cards, store.naxis, s), tab, warnings);
+        World world = buildWorld(store, celestial, tab, s, warnings);
         Frame frm = world.frame;
-        Mapping ret =
-                buildPixelToWorld(store, map1, celestial, world.spectralMap).simplify();
+        Mapping ret = buildPixelToWorld(store, map1, celestial, world.spectralMap, tab)
+                .simplify();
         frm.setIdent(String.valueOf(s));
         if (store.dut1 != null) {
             frm.setDut1(store.dut1 * SPD);
@@ -515,66 +524,6 @@ final class FitsWcsRead {
             rfval[i] = cards.getFloat(FitsWcsKeywords.keyFor("RFVAL", i + 1, s));
         }
         return rfval;
-    }
-
-    /**
-     * C's {@code TabMapping} (fitschan.c), which makes the look-up Mapping of every {@code -TAB}
-     * axis of axis description {@code s} when the TabOK attribute of {@code fc} is above zero; with
-     * TabOK at most zero it makes none, a non-spectral {@code -TAB} axis is read as linear, and a
-     * spectral one is refused by {@code WcsSpectral}.
-     *
-     * <p>For the first {@code -TAB} axis C reads the name of the extension holding its table
-     * (PS{@code i}_0, which has no default), the extension version and level (PV{@code i}_1 and
-     * PV{@code i}_2, default 1), and fetches the table ({@code GetNamedTable}). The table's columns
-     * then give the LutMaps of the look-up. No table source can be registered with a FitsChan here,
-     * as jniast offers none, so the table is one the FitsChan holds.
-     *
-     * @throws AstException with status {@code AST__NOFTS} if PS{@code i}_0 is not given, or
-     *     {@code AST__NOTAB} if the FitsChan holds no table of that name
-     * @throws UnsupportedOperationException if the FitsChan holds a table of that name, whose use
-     *     needs FitsTable
-     */
-    private static void tabMapping(FitsChan fc, FitsStore store, char s) {
-        if (fc.getTabOK() <= 0) {
-            return;
-        }
-        // store.naxis is C's wcsaxes here: WCSAXES, or the number of pixel axes without it.
-        for (int iaxis = 0; iaxis < store.naxis; iaxis++) {
-            String ctype = store.ctype[iaxis];
-            if (ctype != null && ctype.length() > 4 && ctype.startsWith("-TAB", 4)) {
-                String extname = store.ps[iaxis][0];
-                if (extname == null) {
-                    throw Ast.err(
-                            AstException.AST__NOFTS,
-                            METHOD + "(" + fc.astClass() + "): No value can be found for PS" + (iaxis + 1) + "_0" + s
-                                    + ".");
-                }
-                Double dval = store.pv[iaxis][1];
-                int extver = dval != null ? (int) (double) dval : 1;
-                dval = store.pv[iaxis][2];
-                int extlevel = dval != null ? (int) (double) dval : 1;
-                namedTable(fc, extname, extver, extlevel);
-            }
-        }
-    }
-
-    /**
-     * C's {@code GetNamedTable} (fitschan.c) with errors reported: the table the FitsChan holds
-     * under {@code extname}.
-     *
-     * @throws AstException with status {@code AST__NOTAB} if there is none
-     * @throws UnsupportedOperationException if there is one, whose use needs FitsTable
-     */
-    private static void namedTable(FitsChan fc, String extname, int extver, int extlevel) {
-        KeyMap tables = fc.getTables();
-        if (tables == null || !tables.mapHasKey(extname)) {
-            throw Ast.err(
-                    AstException.AST__NOTAB,
-                    METHOD + "(" + fc.astClass() + "): Failed to read FITS binary table from extension '" + extname
-                            + "' (extver=" + extver + ", extlevel=" + extlevel + ").");
-        }
-        throw new UnsupportedOperationException(
-                "FitsChan: the -TAB table in extension '" + extname + "' needs FitsTable");
     }
 
     /**
@@ -640,13 +589,17 @@ final class FitsWcsRead {
      *       spectral ({@code WcsSpectral});
      *   <li>a UnitMap when the celestial and spectral stages describe every axis, and otherwise
      *       one Mapping per axis in parallel: {@link #othersAxisMap} for an axis no other stage
-     *       describes and a UnitMap for the others ({@code WcsOthers}).
+     *       describes and a UnitMap for the others ({@code WcsOthers});
+     *   <li>the look-ups of any {@code -TAB} axes, {@code tab}'s Mapping, when {@code tab} is not
+     *       null.
      * </ol>
-     *
-     * <p>No {@code -TAB} look-up Mapping reaches here (see {@link #tabMapping}).
      */
     private static Mapping buildPixelToWorld(
-            FitsStore store, Mapping map1, FitsWcsCelestial.CelestialResult celestial, Mapping map3) {
+            FitsStore store,
+            Mapping map1,
+            FitsWcsCelestial.CelestialResult celestial,
+            Mapping map3,
+            FitsWcsTab.TabLookup tab) {
         int naxis = store.naxis;
         boolean[] claimed = claimedAxes(store, celestial);
         boolean otherAxis = false;
@@ -669,7 +622,8 @@ final class FitsWcsRead {
         }
         Mapping map5 = new CmpMap(map1, map2, true);
         Mapping map6 = new CmpMap(map5, map3, true);
-        return new CmpMap(map6, map4, true);
+        Mapping map7 = new CmpMap(map6, map4, true);
+        return tab != null ? new CmpMap(map7, tab.map, true) : map7;
     }
 
     /**
@@ -743,7 +697,11 @@ final class FitsWcsRead {
      * @param warnings receives the warnings the spectral stage raises
      */
     static World buildWorld(
-            FitsStore store, FitsWcsCelestial.CelestialResult celestial, char s, FitsWarnings warnings) {
+            FitsStore store,
+            FitsWcsCelestial.CelestialResult celestial,
+            FitsWcsTab.TabLookup tab,
+            char s,
+            FitsWarnings warnings) {
         int naxis = store.naxis;
         boolean[] claimed = claimedAxes(store, celestial);
         int nother = 0;
@@ -767,8 +725,13 @@ final class FitsWcsRead {
         Frame frame = seedLinearFrame(store, all, others);
         if (celestial != null) {
             frame = wcsCelestialFrame(frame, celestial, naxis);
-            iwcUnits[celestial.lonAxis] = "deg";
-            iwcUnits[celestial.latAxis] = "deg";
+            // The IWC of a celestial -TAB axis are in unknown units (fitschan.c:37453-37454).
+            if (tab == null || !tab.axes[celestial.lonAxis]) {
+                iwcUnits[celestial.lonAxis] = "deg";
+            }
+            if (tab == null || !tab.axes[celestial.latAxis]) {
+                iwcUnits[celestial.latAxis] = "deg";
+            }
         }
         FitsWcsSpectral.Result spectral = FitsWcsSpectral.wcsSpectral(store, s, frame, iwcUnits, celestial, warnings);
         frame = spectral.frame;

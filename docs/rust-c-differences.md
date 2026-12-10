@@ -2779,6 +2779,34 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: `get_column_data` (`fitstable/mod.rs:734`) gives each string as the bytes of such a field, padded with nulls.
 - Java: gives each string without the padding, cut to `getColumnLenC` characters as C's field cuts it, since a Java `String` carries its own length (`FitsTable.getColumnDataC`).
 
+## FitsChan -TAB reads
+
+### The table source
+
+- C: `astTableSource` registers a function that `GetNamedTable` (fitschan.c:14413-14426) calls with the FitsChan, the extension name, version and level, and the status; the function stores the table it reads with `astPutTable`, which stores a copy, and reports failure by setting the status, which ends the read with that error.
+  `Copy` gives a copy of the FitsChan no source (fitschan.c:44847-44848).
+- Rust: `set_table_source` registers a `TableSource` whose `read_table` returns the table, `None` when it cannot, or an error, which ends the read; the FitsChan stores the table it returns under the extension name asked for (`fitschan/wcs_tab.rs`, `TabReader::named_table`), and a clone has no source.
+- Java: as Rust, with the `TableSource` interface; the FitsChan stores a copy of the table returned, as `astPutTable` does (`FitsWcsTab.namedTable`).
+  An `AstException` from the source ends the read as a C source setting the status does, so with IgnoreBadAlt set it leaves out an alternate axis description as C does; any other exception ends the read and reaches the caller unchanged, after the cards are restored as for a failed read (`FitsWcsRead.read`; `FitsChanTableSourceTest.anExceptionFromTheSourceReachesTheCaller`).
+
+### Removing the tables a read used
+
+- C: `TabMapping` removes each table it used with `astRemoveTables( this, extname )` (fitschan.c:35157), which splits its argument at commas, so a table whose extension name holds a comma is not removed, and the tables named by its parts are.
+- Rust: `tab_mapping` removes each with `map_remove` of the whole name (`fitschan/wcs_tab.rs`).
+- Java: as C (`FitsWcsTab.tabMapping` calls `FitsChan.removeTables`).
+
+### The CTYPE value of a `-TAB` axis
+
+- C: `TabMapping` builds the CTYPE value without `-TAB` in a 21-character buffer, the first four characters with `strncpy` and the rest with `snprintf` (fitschan.c:35085-35086), so the value is cut to 20 characters.
+- Rust: keeps the whole value (`fitschan/wcs_tab.rs`).
+- Java: as C (`FitsWcsTab.tabMapping`).
+
+### A stored table that is not a FitsTable
+
+- C: `GetNamedTable` takes whatever Object the entry of the tables KeyMap holds (`astMapGet0A`, fitschan.c:14431), so a Table that is not a FitsTable is read as one, an Object of another class fails in `astHasColumn` (`astCheckTable`), and an entry that is not an Object fails with `AST__MPGER`; only a FitsChan read from a dump can hold such an entry, since `astPutTables` stores only FitsTables.
+- Rust: reports `AST__NOTAB` for any entry that is not a FitsTable (`TabReader::named_table`).
+- Java: as Rust (`FitsWcsTab.namedTable`).
+
 ## Test harness
 
 ### Round trips where C's own recorded inverse fails

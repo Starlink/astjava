@@ -115,6 +115,8 @@ Table|method|public|void|removeColumn(String)
 Table|method|public|void|removeParameter(String)
 Table|method|public|void|removeRow(int)
 Table|type|public|class|Table
+TableSource|method|public abstract|FitsTable|readTable(String,int,int)
+TableSource|type|public abstract|interface|TableSource
 UnitNormMap|constructor|public||<init>(int,double[])
 UnitNormMap|type|public|class|UnitNormMap
 grf.LogGrf|constructor|public||<init>(Writer)

@@ -79,3 +79,9 @@ KeyMap.AST__SINTTYPE | C's AST__SINTTYPE data type code (keymap.h), which jniast
 KeyMap.AST__UNDEFTYPE | C's AST__UNDEFTYPE data type code (keymap.h), which jniast's KeyMap lacks; a Table column can be of this type
 KeyMap.AST__BYTETYPE | C's AST__BYTETYPE data type code (keymap.h), which jniast's KeyMap lacks; a Table column can be of this type
 KeyMap.AST__KINTTYPE | C's AST__KINTTYPE data type code (keymap.h), which jniast's KeyMap lacks; a Table column can be of this type
+FitsChan.putTable(FitsTable,String) | C's astPutTable, which jniast's FitsChan lacks: stores a FitsTable a -TAB read uses
+FitsChan.putTables(KeyMap) | C's astPutTables, which jniast's FitsChan lacks
+FitsChan.getTables() | C's astGetTables, which jniast's FitsChan lacks
+FitsChan.removeTables(String) | C's astRemoveTables, which jniast's FitsChan lacks
+FitsChan.setTableSource(TableSource) | C's astTableSource, which jniast's FitsChan lacks: registers a source of the tables a -TAB read asks for
+FitsChan.clearTableSource() | C's astTableSource with a null function, which jniast's FitsChan lacks

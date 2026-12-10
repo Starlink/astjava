@@ -201,11 +201,11 @@ final class FitsWcsCelestial {
 
     /**
      * The projection a celestial CTYPE names, from its last four characters when it is longer
-     * than four, and otherwise CAR, made linear: C's {@code WcsCelestial} (fitschan.c:36210-36220).
-     * With no {@code -TAB} axes (see {@link #buildCelestialWithDefB1950}) C's {@code AST__WCSBAD}
-     * case for a short CTYPE does not arise.
+     * than four, and otherwise none ({@code AST__WCSBAD}) when the axis description has {@code
+     * -TAB} axes ({@code hasTab}), or else CAR, made linear: C's {@code WcsCelestial}
+     * (fitschan.c:37030-37042).
      */
-    private static int projectionOf(int i, String ctype, char s) {
+    private static int projectionOf(int i, String ctype, char s, boolean hasTab) {
         int ctlen = ctype.length();
         if (ctlen > 4) {
             String last4 = ctype.substring(ctlen - 4);
@@ -216,7 +216,7 @@ final class FitsWcsCelestial {
             }
             return prj;
         }
-        return WcsMap.AST__CAR;
+        return hasTab ? WcsMap.AST__WCSBAD : WcsMap.AST__CAR;
     }
 
     /**
@@ -227,11 +227,12 @@ final class FitsWcsCelestial {
      * followed by {@code -}, and a latitude CTYPE {@code DEC}, {@code EL}, {@code xLAT} or {@code
      * yzLT}; an axis without a CTYPE raises a {@code noctype} warning. Two longitude or two
      * latitude axes, an unknown projection, axes of different systems or projections, and one
-     * axis without the other are errors.
+     * axis without the other are errors, except that a single axis with no projection, as a
+     * {@code -TAB} axis has ({@code hasTab}), is no celestial axis.
      *
      * @throws AstException with status {@code AST__BDFTS} for a malformed pair
      */
-    private static CelestialAxes findCelestialAxes(FitsStore store, char s, FitsWarnings warnings) {
+    private static CelestialAxes findCelestialAxes(FitsStore store, char s, boolean hasTab, FitsWarnings warnings) {
         FoundAxis lon = null;
         FoundAxis lat = null;
         boolean forcedCarLin = false;
@@ -252,8 +253,8 @@ final class FitsWcsCelestial {
                             + keyName("CTYPE", lon.axis + 1, s) + "' (='" + lon.ctype
                             + "') both describe celestial longitude axes.");
                 }
-                int prj = projectionOf(i, ctype, s);
-                forcedCarLin |= ctype.length() <= 4;
+                int prj = projectionOf(i, ctype, s, hasTab);
+                forcedCarLin |= prj == WcsMap.AST__CAR && ctype.length() <= 4;
                 lon = new FoundAxis(i, system, prj, ctype);
             }
             system = isAxis(ctype, new String[] {"DEC", "EL"}, "LAT", "LT");
@@ -263,8 +264,8 @@ final class FitsWcsCelestial {
                             + keyName("CTYPE", lat.axis + 1, s) + "' (='" + lat.ctype
                             + "') both describe celestial latitude axes.");
                 }
-                int prj = projectionOf(i, ctype, s);
-                forcedCarLin |= ctype.length() <= 4;
+                int prj = projectionOf(i, ctype, s, hasTab);
+                forcedCarLin |= prj == WcsMap.AST__CAR && ctype.length() <= 4;
                 lat = new FoundAxis(i, system, prj, ctype);
             }
         }
@@ -280,9 +281,9 @@ final class FitsWcsCelestial {
                         + lat.ctype + "' and '" + lon.ctype + "').");
             }
             return new CelestialAxes(lon.axis, lat.axis, lon.prj, lon.sys, forcedCarLin);
-        } else if (lat != null) {
+        } else if (lat != null && lat.prj != WcsMap.AST__WCSBAD) {
             throw bdfts("A latitude axis ('" + lat.ctype + "') was found without a corresponding longitude axis.");
-        } else if (lon != null) {
+        } else if (lon != null && lon.prj != WcsMap.AST__WCSBAD) {
             throw bdfts("A longitude axis ('" + lon.ctype + "') was found without a corresponding latitude axis.");
         }
         return null;
@@ -300,18 +301,25 @@ final class FitsWcsCelestial {
      * (fitschan.c:36554-36559). Warnings are added to {@code warnings} as C's {@code Warn} adds
      * them, so those raised before an error are kept.
      *
-     * <p>Rust's {@code tab} argument (the look-up of {@code -TAB} axes) is not taken: with TabOK
-     * above zero a {@code -TAB} axis needs a table and the read stops before this is reached, and
-     * otherwise there is no look-up, so C's {@code tabmap} is always null here, and neither its
-     * projectionless {@code AST__WCSBAD} axes nor its modification of the look-up arise.
+     * <p>{@code tab} is the look-up of any {@code -TAB} axes (C's {@code tabmap} and {@code
+     * tabaxis}), or null. With it, a celestial CTYPE too short to name a projection has none, and
+     * such axes map linearly onto celestial coordinates in whatever units their CRVAL values have.
+     * When both celestial axes use {@code -TAB}, the look-up is made to give radians on them, and
+     * the reference position is looked up too and then set as SkyRef whatever SkyRef the
+     * SkyFrame has (fitschan.c:37456-37500).
      *
      * @throws AstException with status {@code AST__BDFTS} for malformed celestial axes, an
      *     unrecognised RADESYS or an ill-conditioned native to celestial conversion, or {@code
      *     AST__BADIN} for a warning with Strict in force
      */
     static CelestialResult buildCelestialWithDefB1950(
-            FitsStore store, char s, boolean defB1950, Double[] rfval, FitsWarnings warnings) {
-        CelestialAxes axes = findCelestialAxes(store, s, warnings);
+            FitsStore store,
+            char s,
+            boolean defB1950,
+            Double[] rfval,
+            FitsWcsTab.TabLookup tab,
+            FitsWarnings warnings) {
+        CelestialAxes axes = findCelestialAxes(store, s, tab != null, warnings);
         if (axes == null) {
             return null;
         }
@@ -324,21 +332,26 @@ final class FitsWcsCelestial {
         // it never writes the attribute back.
         boolean carlin = store.carLin || axes.forcedCarLin;
 
-        // The MatrixMap scaling the celestial axes from degrees to radians.
+        // The MatrixMap scaling the celestial axes from degrees to radians, only with a
+        // projection.
         double[] mat = new double[naxes];
         for (int i = 0; i < naxes; i++) {
             mat[i] = i == axlat || i == axlon ? AST__DD2R : 1.0;
         }
-        Mapping map1 = new MatrixMap(naxes, naxes, mat);
+        Mapping map1 = latprj != WcsMap.AST__WCSBAD ? new MatrixMap(naxes, naxes, mat) : new UnitMap(naxes);
 
-        WcsMap map2;
+        Mapping map2;
         Mapping map3;
         double reflon;
         double reflat;
-        if (latprj == WcsMap.AST__CAR && carlin) {
+        if ((latprj == WcsMap.AST__CAR && carlin) || latprj == WcsMap.AST__WCSBAD) {
             // CAR under CarLin is a linear mapping of IWC onto celestial coordinates: a WcsMap
-            // with no projection, then a WinMap adding CRVAL in radians.
-            map2 = new WcsMap(naxes, WcsMap.AST__WCSBAD, axlon + 1, axlat + 1);
+            // with no projection, then a WinMap adding CRVAL in radians. Axes with no projection,
+            // as -TAB axes are, have a UnitMap in place of the WcsMap, and the CRVAL values keep
+            // their own units.
+            map2 = latprj == WcsMap.AST__CAR
+                    ? new WcsMap(naxes, WcsMap.AST__WCSBAD, axlon + 1, axlat + 1)
+                    : new UnitMap(naxes);
             double[] ina = new double[naxes];
             double[] inb = new double[naxes];
             double[] outa = new double[naxes];
@@ -349,16 +362,18 @@ final class FitsWcsCelestial {
                 outa[i] = 0.0;
                 outb[i] = 1.0;
             }
-            reflon = store.crval[axlon] != null ? store.crval[axlon] * AST__DD2R : AST__BAD;
-            reflat = store.crval[axlat] != null ? store.crval[axlat] * AST__DD2R : AST__BAD;
+            double scale = latprj == WcsMap.AST__CAR ? AST__DD2R : 1.0;
+            reflon = store.crval[axlon] != null ? store.crval[axlon] * scale : AST__BAD;
+            reflat = store.crval[axlat] != null ? store.crval[axlat] * scale : AST__BAD;
             addOrBad(outa, outb, axlon, reflon);
             addOrBad(outa, outb, axlat, reflat);
             map3 = new WinMap(naxes, ina, inb, outa, outb);
         } else {
-            map2 = new WcsMap(naxes, latprj, axlon + 1, axlat + 1);
-            setProjectionParameters(store, map2, axlon, axlat, warnings);
-            map2.invert();
-            map3 = wcsNative(store, map2, -1, -1, warnings, "astRead", "FitsChan");
+            WcsMap wcsmap = new WcsMap(naxes, latprj, axlon + 1, axlat + 1);
+            setProjectionParameters(store, wcsmap, axlon, axlat, warnings);
+            wcsmap.invert();
+            map3 = wcsNative(store, wcsmap, -1, -1, warnings, "astRead", "FitsChan");
+            map2 = wcsmap;
             reflon = store.crval[axlon] != null ? store.crval[axlon] * AST__DD2R : AST__BAD;
             reflat = store.crval[axlat] != null ? store.crval[axlat] * AST__DD2R : AST__BAD;
         }
@@ -366,8 +381,10 @@ final class FitsWcsCelestial {
         // A non-zero parameter 0 on the longitude axis moves the fiducial point away from the IWC
         // origin, so the IWC are shifted onto the projection plane coordinates of the fiducial
         // point (fitschan.c:36491-36520). TPN uses the parameter for a polynomial term.
-        if (map2.getWcsType() != WcsMap.AST__TPN && map2.getPV(axlon, 0) != 0.0) {
-            double[] ppc = FitsFiducial.getFiducialPpc(map2);
+        if (latprj != WcsMap.AST__WCSBAD
+                && ((WcsMap) map2).getWcsType() != WcsMap.AST__TPN
+                && ((WcsMap) map2).getPV(axlon, 0) != 0.0) {
+            double[] ppc = FitsFiducial.getFiducialPpc((WcsMap) map2);
             if (ppc[0] != AST__BAD && ppc[1] != AST__BAD) {
                 double[] shifts = new double[naxes];
                 shifts[axlon] = ppc[0];
@@ -388,6 +405,27 @@ final class FitsWcsCelestial {
             reflat = rfval[axlat] * AST__DD2R;
         }
         boolean refPosForced = false;
+
+        // The look-up of a pair of -TAB celestial axes gives degrees, which the SkyFrame needs in
+        // radians, and the reference position is looked up too and then set whatever SkyRef the
+        // SkyFrame has (fitschan.c:37456-37500).
+        if (tab != null && tab.axes[axlon] && tab.axes[axlat]) {
+            double[] zoom = new double[naxes];
+            for (int i = 0; i < naxes; i++) {
+                zoom[i] = i == axlat || i == axlon ? AST__DD2R : 1.0;
+            }
+            tab.map = new CmpMap(tab.map, new MatrixMap(naxes, naxes, zoom), true);
+            if (reflon != AST__BAD && reflat != AST__BAD) {
+                double[] ina = new double[naxes];
+                ina[axlat] = reflat;
+                ina[axlon] = reflon;
+                double[] outa = tab.map.tranN(1, naxes, ina, true, naxes);
+                reflon = outa[axlon];
+                reflat = outa[axlat];
+                refPosForced = true;
+            }
+        }
+
         if (store.axref[axlon] != null && store.axref[axlat] != null) {
             reflon = store.axref[axlon] * AST__DD2R;
             reflat = store.axref[axlat] * AST__DD2R;
