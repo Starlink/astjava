@@ -1,5 +1,8 @@
 package uk.ac.starlink.ast.testsupport;
 
+import java.util.Collections;
+import java.util.List;
+
 /**
  * One section of a C transform oracle: sampled inputs and the C library's outputs for one fixture
  * in one direction, with the tolerances stated in the oracle file's header.
@@ -36,7 +39,30 @@ public final class OracleSection {
 
     public final double rtripAtol;
 
-    OracleSection(String path, int nin, int nout, boolean forward, double[][] rows, double[] tol) {
+    /**
+     * The kind of each output axis that the section's {@code # axes:} line names ({@code lon},
+     * {@code lat}, {@code lonoff}, {@code latoff}, {@code spec}, {@code dsb}, {@code time}, {@code
+     * flux} or {@code other}), or an empty list for a section with no such line. C writes the line
+     * after the forward section of a fixture that loads as a FrameSet, describing its current Frame.
+     */
+    public final List<String> axisKinds;
+
+    /**
+     * The unit of each output axis that the section's {@code # axes:} line names, as C writes it:
+     * {@code rad} for a sky axis, otherwise the Frame's {@code Unit(i)} with each space written as
+     * {@code _}, or {@code -} when it is empty; an empty list for a section with no such line.
+     */
+    public final List<String> axisUnits;
+
+    OracleSection(
+            String path,
+            int nin,
+            int nout,
+            boolean forward,
+            double[][] rows,
+            double[] tol,
+            List<String> axisKinds,
+            List<String> axisUnits) {
         this.path = path;
         this.nin = nin;
         this.nout = nout;
@@ -48,6 +74,8 @@ public final class OracleSection {
         this.equivAtol = tol[3];
         this.rtripRtol = tol[4];
         this.rtripAtol = tol[5];
+        this.axisKinds = Collections.unmodifiableList(axisKinds);
+        this.axisUnits = Collections.unmodifiableList(axisUnits);
     }
 
     /** Number of points. */

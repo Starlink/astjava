@@ -1,6 +1,6 @@
 # Differences between the C library and the Rust port
 
-The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `51123135`, the commit the Rust port pins at `c767069a`).
+The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `8f08a9bd`, the commit the Rust port pins at `dc75e748`).
 Porting class by class, with the C source as the final reference, turns up places where the Rust port does not behave as C does.
 This document records each one, so that the Rust port can be brought into line with C, and so that the Java and Rust ports stay in agreement.
 
@@ -384,9 +384,27 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### Simplifying an inverted WinMap with a subnormal scale
 
-- C: an inverted WinMap of scale 1e-320 has an inverse scale too large to represent; followed by a ZoomMap it merges into a WinMap of infinite scale and NaN shift (`WinZoom`, `winmap.c`), which the last step of WinMap's `MapMerge` finds equal to a scale of one by `astEQUAL`, whose tolerance an infinite operand makes infinite, and turns into a ShiftMap of NaN, whose inverse is bad where the original's is not.
-- Rust: departs from C (`compose_linear_terms`, `mappings/winmap.rs`; its quirks entry "Simplifying an inverted WinMap with a subnormal scale gives a ShiftMap of NaN"): a term that is not finite is bad, so the merged WinMap holds bad terms and stays a WinMap, transforming as C's ShiftMap does.
-- Java: as Rust: in the series merges of a WinMap with a WinMap, ZoomMap, ShiftMap or diagonal MatrixMap, a term that is not finite makes the axis bad (`WinMapMerge.badTerm`; `WinMapTest.winmapWithASubnormalScaleBesideAZoommapSimplifies`).
+- C: an inverted WinMap of scale 1e-320 has an inverse scale too large to represent; followed by a ZoomMap it merges into a WinMap of infinite scale and NaN shift (`WinTerms` gives 1/1e-320 and -0 times that, and `WinZoom`, `winmap.c`, tests only for `AST__BAD`).
+  Since `7530e827` the WinMap stays a WinMap, which gives NaN in both directions, where the inverse of the original does not: the last step of WinMap's `MapMerge` compares the scale with one by `astEQUALREL`, which finds an infinite value equal to no finite one.
+  Before, it compared by `astEQUAL`, whose tolerance an infinite operand made infinite, and turned the WinMap into a ShiftMap of NaN.
+- Rust: departs from C (`compose_linear_terms`, `mappings/winmap.rs`; its quirks entry "Simplifying an inverted WinMap with a subnormal scale gives a WinMap of NaN and infinity"): a term that is not finite is bad, so the merged WinMap holds bad terms, and gives bad values in both directions.
+- Java: as C in the simplification: the series merges of a WinMap with a WinMap, ZoomMap, ShiftMap or diagonal MatrixMap make an axis bad only for a bad term, so the result is C's WinMap of NaN shift and infinite scale (`WinMapMerge.badTerm`; `WinMapTest.anInvertedWinMapWithASubnormalScaleKeepsCsTerms`).
+  A Java WinMap takes an axis with a term that is not finite as undefined, so the result gives bad values where C's gives NaN, as no Java transformation gives a NaN ("Infinite input coordinates").
+
+### Terms that carry the units of an axis
+
+- C: since `2c2d387a`, `7530e827` and `39f2484b`, the terms of a WinMap, the shifts of a ShiftMap, the factor of a ZoomMap and the elements of a MatrixMap are compared by `astEQUALREL` (`object.h`), `astEQUAL`'s relative tolerance of 1e5 times `DBL_EPSILON` without its absolute floor of 1e-12: in `Equal` of the four classes, in `WinWin`'s test for two WinMaps that cancel, in WinMap's test for a ShiftMap and in MatrixMap's test for a ZoomMap; WinMap's test for a diagonal MatrixMap takes only an exact zero as no shift.
+  MatrixMap's `Equal` compares the matrices by `SameMatrix`, which also finds two elements equal if they differ by no more than 1e-12 times the largest absolute value in the same row of either matrix, or in the same column if that is smaller.
+  Before, terms below 1e-12 were all equal to each other and to zero: a WinMap with a shift of 1.5e-14 m simplified to a MatrixMap without it, and a FITS energy axis in joules lost its CRVAL (`wcsconv/inputs/ener-vel.head`).
+- Rust: as C since `9bd6c5b7` (`ast_equal_rel`, `mappings/helpers/mod.rs`).
+- Java: as C (`MappingHelpers.astEqualRel`, `MatrixMap.sameMatrix`; `WinMapCTest`, the checks of `testwinmap.c`; `MappingHelpersTest`; `EqualTest.zoommapsCompareTheirStoredFactorsAsC`).
+
+### A shift that is zero but for rounding
+
+- C: since `d5bcea0b`, a shift that is zero but for rounding is set to zero where it is formed, if it is no larger than the sum of the absolute values that went into it times `DBL_EPSILON`: when a WinMap is merged in series with its neighbours (`MergeSeries`, `winmap.c`, which merges a run of WinMaps and ShiftMaps in one call so that every value added is counted), when a shift is moved past a full MatrixMap (`astMtrTranShift`, `matrixmap.c`, from `MatWin` and `WinMat`), and when a WinMap's terms are found from the corners of two windows (`astInitWinMap`).
+  It replaces `WinWin`'s test against the geometric mean of the two shifts and the `astEQUAL` test of a shift against zero before a WinMap becomes a ShiftMap, so the dump of a simplified Mapping no longer depends on whether the compiler contracted a multiply and an add.
+- Rust: as C since `9bd6c5b7` (`merge_series`, `winmap_merge.rs`; `mtr_tran_shift`, `matrix.rs`; `from_corners`, `winmap.rs`).
+- Java: as C (`WinMapMerge.mergeSeries`, `MatrixMap.mtrTranShift`, the corner constructor of `WinMap`; `WinMapCTest`).
 
 ### Comparing two MatrixMaps changes them
 
@@ -456,15 +474,38 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### PolyMap with all-zero coefficients
 
 - C: the per-output coefficient arrays exist, so the transformation is defined and the IterInverse default follows from it.
+  **C quirk**: since `c0603536` the iterative inverse of a PolyMap whose forward coefficients are all zero writes through a null pointer in `GetJacobian` (`docs/c-library-bugs.md`, "The Jacobian of a PolyMap whose forward transformation has no terms is written through a null pointer"); before, it reported `AST__TRNND`.
 - Rust: treats all-zero coefficients as undefined.
-- Java: as C.
+- Java: as C, except that the iterative inverse of such a PolyMap gives bad positions, the result `c0603536` intends for a singular Jacobian (`PolyMapTest.aForwardTransformationWithNoTermsHasABadInverse`).
 
 ### An iterative inverse for a PolyMap with no forward coefficients
 
-- C: since `857f4a99`, IterInverse defaults to off for a PolyMap created without forward coefficients, and setting it, through the attribute, the constructor's options or a dump, is AST__ATTIN, "astSetIterInverse(PolyMap): Cannot use an iterative inverse because the PolyMap was created without a forward transformation."; the message for unequal numbers of inputs and outputs gains a space after the colon.
+- C: since `857f4a99`, IterInverse defaults to off for a PolyMap created without forward coefficients, and setting it, through the attribute or the constructor's options, is AST__ATTIN, "astSetIterInverse(PolyMap): Cannot use an iterative inverse because the PolyMap was created without a forward transformation."; the message for unequal numbers of inputs and outputs gains a space after the colon.
   Before, such a PolyMap offered an iterative inverse, which read the missing coefficient arrays.
-- Rust: as C since `610af2cd`.
-- Java: as C (`PolyMap.getIterInverse`, `PolyMap.setIterInverse`; `PolyMapInvCTest`).
+  From `857f4a99` to `8dd310dd` a dump recording `IterInv = 1` without forward coefficients was refused with the same error; since `8dd310dd` `astLoadPolyMap` loads it with IterInverse unset, so that dumps written by earlier versions still load.
+- Rust: as C since `610af2cd`, and loads such a dump with IterInverse unset since `4e8c1829`.
+- Java: as C (`PolyMap.getIterInverse`, `PolyMap.setIterInverse`, the loader; `PolyMapInvCTest`, `PolyMapTest.cIterInverseSetAndDumped80348041`).
+
+### PolyMap iteration controls
+
+- C: since `4aae11f8` `SetTolInverse` refuses a value that is not positive and finite, "astSetTolInverse(PolyMap): Invalid value 0 supplied for TolInverse (must be positive and finite).", and `SetNiterInverse` a negative value, "astSetNiterInverse(PolyMap): Invalid value -1 supplied for NiterInverse (must be zero or positive).", both AST__ATTIN and leaving the value as it was; before, any value was accepted.
+  Since `03c48a51` `astLoadPolyMap` loads a dump recording such a `TolInv` or `NiterInv` with the attribute unset.
+- Rust: as C since `4e8c1829`; its `set_niter_inverse` takes an unsigned count, so a negative value cannot be given.
+- Java: as C (`PolyMap.setTolInverse`, `PolyMap.setNiterInverse`, the loader; `PolyMapTest.cIterationControlsAreValidated80428048`, `PolyMapInvCTest.unusableIterationControlsInADumpLoadUnset`).
+
+### A PolyMap Jacobian column with no terms
+
+- C: since `c0603536` `GetJacobian` describes a derivative with no terms by a single zero coefficient, so the iterative inverse of a PolyMap whose outputs all ignore one input gives bad positions; before, the column's PolyMap had no forward transformation and the inverse reported `AST__TRNND`.
+- Rust: as C since `4e8c1829`.
+- Java: as C (`PolyMap.getJacobian`; `PolyMapTest.cSingularJacobianEverywhereIsBad80498051`, the `neg_polymap_unused_input` simplification fixture).
+
+### Fitting a PolyMap or ChebyMap with `astPolyTran`
+
+- C: since `36a41126` and `7f589a2c` `ReplaceTransformation` samples the caller's PolyMap at every polynomial order, not the copy being refitted, whose normalisation a ChebyMap's set-up for each order changes.
+  Since `383732af` ChebyMap's `PolyTran` sizes the bounding box it passes on by the number of axes, so a ChebyMap of three or more axes is refused with AST__BADNI with or without a box, and since `f0ca6396` it puts a descending box rebuilt from the ChebyMap's own bounds into ascending order, where PolyMap's fit refused it with AST__NODEF.
+  Since `38114d58` the box it rebuilds is the interval of each axis that the forward evaluator accepts (`AxisBounds`), nudged inside [-1, 1] after rounding, and an axis with no such interval is AST__NOBOX, "The forward (or inverse) transformation has no usable bounding box on axis k."; a bound the caller gives replaces the rebuilt one.
+- Rust: as C since `4e8c1829`.
+- Java: as C (`PolyTran.replaceTransformation`, `ChebyMap.polyTran`, `ChebyMap.axisBounds`; `ChebyMapTest.cPolyTranTests30013004`, `ChebyMapTest.cDomainBoundsAreEvaluable620622`, `ChebyMapTest.cForwardRefitSamplesTheSuppliedTransformation790795`).
 
 ### Values that are not finite in a PolyMap
 
@@ -474,9 +515,9 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### PolyMap `StoreArrays` caches
 
-- C: keeps the `lintrunc` and Jacobian caches when the arrays are stored again.
-- Rust: clears them.
-- Java: as C.
+- C: `StoreArrays` discards the `lintrunc` and Jacobian caches when the arrays are stored again. **C bug**, fixed in `1ac4d2bf`: before, it kept them, so a fitted copy took its initial guess from the coefficients it had replaced.
+- Rust: cleared them before the fix as well (`PolyMap::store_terms` at `c767069a`), so Rust and C now agree and no difference remains; the entry records the fixed C bug.
+- Java: as C (`PolyMap.storeArrays`; `PolyMapTest.aRefitDiscardsTheLinearGuess`, `ChebyMapProbeTest.aRefittedCopyDropsTheCachedInverse`).
 
 ### PolyMap with no inputs or no outputs
 
@@ -699,8 +740,8 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### Comparing two ZoomMaps
 
 - **C quirk**: `Equal` (`zoommap.c`) compares the factors as stored, which is zero once the Zoom attribute has been cleared, though the factor is then 1: a ZoomMap whose Zoom is cleared does not equal a ZoomMap of factor 1.
-  For ZoomMaps with different Invert attributes it compares one factor with the reciprocal of the other, which for a cleared Zoom is infinite, and `astEQUAL` finds an infinite value equal to any finite value that is not bad (probe `src/test/resources/probes/equal_probe.c`, case `zoommap_cleared_zoom`).
-- Rust: compares the factors in use, and, for different Invert attributes, their product with 1.
+  For ZoomMaps with different Invert attributes it compares one factor with the reciprocal of the other, which for a cleared Zoom is infinite; since `39f2484b` it compares by `astEQUALREL`, which finds an infinite value equal to no finite value, where `astEQUAL` found it equal to any finite value that is not bad (probe `src/test/resources/probes/equal_probe.c`, case `zoommap_cleared_zoom`).
+- Rust: compares the factors in use, and, for different Invert attributes, one with the reciprocal of the other.
 - Java: as C.
 
 ### The attributes of a new GrismMap
@@ -711,11 +752,13 @@ The entries are grouped by area, in the order the Java classes were ported.
   Its loader keeps the `IsSimp` card as C's does, though `docs/issues/c-library-quirks.md` ("The `IsSimp` card does not survive being read back") counts GrismMap among the classes whose loaders discard it.
 - Java: as C; jniast's constructor makes a GrismMap with no attribute set.
 
-### Comparing two GrismMaps
+### Comparing two GrismMaps, and when two cancel
 
-- **C quirk**: `Equal` (`grismmap.c`) compares the attributes as stored, `AST__BAD` (or `INT_MAX` for GrismM) when unset, so a GrismMap with no attribute set does not equal one with each attribute set to its default, though the two transform alike (probe `src/test/resources/probes/grismmap_probe.c`, case `equal`, `default_vs_set_to_defaults`).
-- Rust: compares the values in use.
-- Java: as C.
+- C: since `616364e2`, `Equal` and `CanMerge` (`grismmap.c`) both ask `SameGrism`, which compares the attribute values in use, defaults for those unset, and the constants derived from them, by `astEQUALREL` (GrismM exactly), so a GrismMap with no attribute set equals one with each attribute set to its default (probe `src/test/resources/probes/grismmap_probe.c`, case `equal`, `default_vs_set_to_defaults`).
+  `CanMerge` replaces a GrismMap and a GrismMap applied in the opposite direction by a UnitMap only when the two describe the same grism (`eb463414`) and the first gives values: its constants are defined and it has dispersion (`616364e2`).
+  Before, `Equal` compared the attributes as stored, `AST__BAD` (or `INT_MAX` for GrismM) when unset, and `CanMerge` compared the attributes by `astEQUAL`, whose absolute floor of 1e-12 finds two wavelengths in metres equal, and required GrismM to differ, so a GrismMap followed by its own inverse was not simplified, and one followed by the inverse of a GrismMap of another order was replaced by a UnitMap.
+- Rust: as C since `9bd6c5b7` (`GrismMap::same_grism`, `try_merge`).
+- Java: as C (`GrismMap.sameGrism`; `GrismMapCTest`, the checks of `testgrismmap.c`).
 
 ### Merging a GrismMap with a ZoomMap whose own Invert attribute is set
 
@@ -900,9 +943,9 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### Multiply-adds contracted in a UnitNormMap's arithmetic
 
-- **C quirk**, the Rust repository's "`UnitNormMap`'s zero-norm guard is defeated by compiler multiply-add contraction": a compiler allowed to contract a multiply and an add into a fused multiply-add, as Apple clang is by default when it optimises, does so in `unitnormmap.c`'s inverse, `in*norm + centre`, and in `winmap.c`'s `x*b + a`.
+- **C quirk**, the Rust repository's "`UnitNormMap`'s zero-norm guard is defeated by compiler multiply-add contraction": a compiler allowed to contract a multiply and an add into a fused multiply-add, as Apple clang is by default at every optimisation level, does so in `unitnormmap.c`'s inverse, `in*norm + centre`, and in `winmap.c`'s `x*b + a`.
   The pinned library built for release on macOS AArch64 then gives values a few units in the last place away from the unfused ones, and, where an inverse reconstructs exactly the centre of the next UnitNormMap (fixture `neg_unitnormmap_inv_fwd_diffcentre` at its zero sample), a unit vector made of the rounding residue where the unfused arithmetic gives a bad unit vector and a zero norm (probe `src/test/resources/probes/normmap_probe.c`, built against both a default and a `-ffp-contract=off` library; the rows that differ are listed in `src/test/resources/deferred/oracle-rows.txt`).
-  The library built unoptimised (as the phase 8 C build is) does not contract them and gives the unfused values.
+  The library built unoptimised contracts them too (Apple clang's default `-ffp-contract=on` applies at `-O0`); only the library built with `-ffp-contract=off` gives the unfused values.
 - Rust: never contracts, so it gives the unfused values.
 - Java: never contracts, so it gives the unfused values; the listed probe rows are compared with the library built with `-ffp-contract=off`.
 
@@ -945,10 +988,11 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### The bounding boxes a ChebyMap keeps
 
 - C: `astInitChebyMap` (`chebymap.c`) stores the scale and offset onto [-1, 1] of the input box only when there are forward coefficients, and of the output box only when there are inverse coefficients; it reads no bounds array otherwise, so either may be null.
+  Since `d06e7d00` a missing box for a direction that has coefficients is AST__NOBOX ("No input bounding box supplied, but the forward transformation is defined.", and the same for the output box and the inverse).
   `astLoadChebyMap` reads a transformation's scales and offsets only when it has coefficients, takes a transformation with none of them as an ordinary polynomial, of the plain powers of its inputs, and refuses one with some but not all (AST__OBJIN).
   It accepts no inputs or no outputs, as `astInitPolyMap` does, and reads only as many bounds as there are axes (probe `src/test/resources/probes/chebymap_probe.c`, cases `ctor_no_axes`, `domain_no_forward`, `load_standard_polynomial`, `load_insufficient` and `load_unused_scales`).
 - Rust: `ChebyMap::new` always keeps the input box, refuses no inputs or no outputs and a bounds slice of the wrong length, refuses inverse coefficients without an output box, and its loader refuses a ChebyMap with no forward box.
-- Java: as C; a bounds array that is used and null is a `NullPointerException` naming it, and one shorter than the axes AST__DIMIN, as jniast checks its arrays.
+- Java: as C, a bounds array that is used and null being AST__NOBOX (`ChebyMapTest.cBoxRequiredOnlyWithCoefficients610613`); one shorter than the axes is AST__DIMIN, as jniast checks its arrays.
 
 ### A ChebyMap's domain when the other box cannot be mapped
 
@@ -958,22 +1002,30 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### `astChebyDomain` of an inverted ChebyMap with different numbers of inputs and outputs
 
-- **C bug**: `ChebyDomain` (`chebymap.c`) chooses the box of the ChebyMap as created but takes its number of axes from the ChebyMap as it stands, so for an inverted ChebyMap with different numbers of inputs and outputs it reads beyond the box, leaves bounds unwritten, or asks `astMapBox` for outputs that do not exist (`docs/c-library-bugs.md`).
-- Rust: sizes a stored box by its own length; without the requested box it takes the count of the ChebyMap as it stands, as C does, and gives bad bounds where `map_box` fails.
-- Java: the box C chooses, with that box's own number of axes in both cases, which is the number of inputs (forward) or outputs (inverse) of the ChebyMap as it stands: inverted, each direction gives the other direction's domain of the ChebyMap as created.
+- C: since `dc9e1037` `ChebyDomain` (`chebymap.c`) takes the numbers of axes from the ChebyMap as created, so each box has its own number of axes; before, it took them from the ChebyMap as it stands, and for an inverted ChebyMap with different numbers of inputs and outputs read beyond the box.
+  Since `38114d58` a box rebuilt from a scale and offset is the interval the forward evaluator accepts (`AxisBounds`), so its upper bound can be a few units in the last place below the box given to the constructor.
+- Rust: as C since `4e8c1829`.
+- Java: as C (`ChebyMap.chebyDomain`; `ChebyMapProbeTest.givesTheDomainsWithUnequalAxes`, `ChebyMapTest.cDomainOfAnInvertedRectangularChebymap810815`).
 
 ### A ChebyMap in a FrameSet written as SIP
 
-- **C bug**: `SIPIntWorld` (`fitschan.c`) takes a ChebyMap as the SIP polynomial, since `astIsAPolyMap` holds for it, and writes its Chebyshev coefficients as SIP's coefficients of powers, without its normalisation, so the header does not describe the FrameSet (`docs/c-library-bugs.md`, "A ChebyMap is written as SIP coefficients of powers").
-- Rust: takes only a PolyMap (`sip_int_world.rs`), so a ChebyMap is passed over.
-- Java: as Rust; a ChebyMap is never written as SIP coefficients, and with no other PolyMap the FrameSet is not written as FITS-WCS, as C does not write it with a MathMap of the same transformation in place of the ChebyMap.
-  With a plain PolyMap later in the Mapping, Java and Rust take that one as the SIP polynomial, where C stops at the ChebyMap.
+- C: since `6014bc3b` `SIPIntWorld` (`fitschan.c`) passes over a ChebyMap when looking for the SIP polynomial; before, it took one as a PolyMap and wrote its Chebyshev coefficients as SIP's coefficients of powers.
+- Rust: takes only a PolyMap (`sip_int_world.rs`).
+- Java: as C (`FitsSipIntWorld.sipIntWorld`; `FitsSipIntWorldTest.aChebyMapIsNotWrittenAsSip`, `FitsSipIntWorldTest.aChebyMapWithAnIterativeInverseIsNotWrittenAsSip`).
 
 ### IterInverse of a ChebyMap in its dump
 
-- C: a ChebyMap's `GetIterInverse` gives 0 whatever the attribute holds, but the attribute can be set; `Dump` (`polymap.c`) writes the value held when it is set and the class's default otherwise, so a ChebyMap with IterInverse set to 1 is dumped with `IterInv = 1` (probe case `no_inverse`).
-- Rust: never writes IterInv, NiterInv or TolInv as set for a ChebyMap.
+- C: since `dad380be` a ChebyMap has no `GetIterInverse` of its own, so IterInverse takes PolyMap's default, on for a square ChebyMap with forward coefficients and no inverse ones; `Dump` (`polymap.c`) writes the value held when it is set and the default otherwise (probe case `no_inverse`).
+- Rust: as C since `4e8c1829`.
 - Java: as C.
+
+### The bounded iterative inverse of a ChebyMap
+
+- C: since `cda4a848` and the commits after it up to `8f08a9bd`, `IterInverse` (`chebymap.c`) solves by Newton's method confined to the forward bounding box, seeded by `LinearGuess` (the affine approximation at the centre of the box, then the linear Chebyshev terms) and clipped into the box, with a Jacobian built from Chebyshev derivatives (`GetJacobian`), batch backtracking of up to 32 halvings (`IterSteps`), one nudge of a quarter of the half-width off a singular point, and NiterInverse defaulting to 10; a position it cannot solve is bad, without an error.
+  `GetJacobian` sorts the derivative terms with `qsort`, which need not keep the order of terms that compare equal, so the order in which three or more of them are summed can depend on the C library's `qsort`.
+- Rust: as C since `4e8c1829`, with a stable sort.
+- Java: as C, with a stable sort as Rust (`ChebyMap.iterInverse`, `ChebyMap.getJacobian`, `ChebyMap.linearGuess`; `ChebyInverseCTest`, the `ChebyMapTest` checks 700 to 803).
+  A NaN target or one produced by the forward transformation is bad, as with `AST_REPLACE_NAN` set (see "Values that are not finite in a PolyMap").
 
 ### A ChebyMap compared with a PolyMap
 
@@ -1439,11 +1491,12 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### Negating a Region in place to test overlap or to mask
 
-- C: region.c `OverlapX` negates the first Region with `astNegate` and back again to compare its negation with the second, and `Mask<X>` does the same to the Region it masks with when it masks the inside, which with no Mapping is the Region given; `astNegate` sets Negated, so afterwards Negated is set (to its old value) and what the Region kept about its boundary is discarded.
+- C: region.c `OverlapX` negates the first Region with `astNegate` and back again to compare its negation with the second; `astNegate` sets Negated, so afterwards Negated is set (to its old value) and what the Region kept about its boundary is discarded.
+  Before `34af2037`, `Mask<X>` did the same to the Region it masks with when it masks the inside, which with no Mapping is the Region given; it now classifies the pixels by the Region as supplied, never negating it, so a mask leaves the Region's Negated as it found it.
   cmpregion.c negates a component in place in the same way to mesh an OR and to test its boundary (`RegBaseMesh`, `RegPins`), and prism.c to find whether a Prism is bounded (`GetBounded`).
   After an error between the two negations, the second does nothing (the status is bad), so the Region or component is left negated.
 - Rust: compares and masks with a negated copy, leaving the Region alone.
-- Java: as C (`RegionOverlap.overlap`, `RegionMask.mask`); `RegionOverlapMaskProbeTest` pins the Negated flag from `src/test/resources/probes/region_overlap_mask_probe.c`.
+- Java: as C (`RegionOverlap.overlap`); `RegionOverlapMaskProbeTest` pins the Negated flag from `src/test/resources/probes/region_overlap_mask_probe.c`, and `MaskBoundaryCTest` checks that a mask leaves Closed and Negated as it found them.
   After an error, Java restores Negated (in `finally`) where C leaves the Region or component negated.
 
 ### The negated copy of an Adaptive Region after a change of coordinate system
@@ -1597,7 +1650,7 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Java: each Region's points, Bounded, bounds, membership, uncertainty, boundary mesh, grid, masks without a Mapping, overlaps with finite Regions, simplification, dump and read-back error are C's, including C's own `AST__INTER`s for them (`RegionInfiniteTest`, `PolygonTest.infiniteVertexMatchesC`, against `probes/region_infinite_probe.c` and `probes/region_polygon_infinite_probe.c`).
   Everything else that differs follows from "Infinite input coordinates", which makes a value that is not finite bad in every Mapping:
   - `getRegionPoints` gives a NaN defining point (the circumference point of an infinite radius) as `AST__BAD`;
-  - mapping the Region by a Mapping other than a UnitMap, masking through a Mapping, and making a Prism of it (whose bounds map each component through a UnitMap) give `AST__NODEF`, where C answers (a mask of 0 or 30 pixels, the Prism's bounds), and so does another Region's overlap with a Region whose default uncertainty is centred on a NaN;
+  - mapping the Region by a Mapping other than a UnitMap, masking through a Mapping, and making a Prism of it (whose bounds map each component through a UnitMap) give `AST__NODEF`, where C answers (a mask of 0 pixels, which for the Circle was 30 before `34af2037`, and the Prism's bounds), and so does another Region's overlap with a Region whose default uncertainty is centred on a NaN;
   - the overlap of two such Regions ends at region.c's "Neither ... has a finite boundary" (`AST__INTER`), since each mesh, carried into the other's Frame, is all bad, where C, whose Mappings pass infinities, answers 1 or reaches its "cannot determine the overlap" (`AST__INTER`) by another path.
   In a sweep of 28 calls on each of twelve such Regions and its overlaps with each (336 calls; the review's `Sweep.java` against `csweep/sweep.c` at `51123135`), C gives `AST__INTER` in 47 and Java in 93: 9 are C's status and message, 32 C's status with region.c's other message, and 52 are overlaps between two such Regions that C answers with 1; Java gives `AST__NODEF` in 6 calls where C gives `AST__INTER` (a mask through a ZoomMap of the Box with an infinite side, and that Box's overlaps with the Circle given by a circumference point at infinity), and in the masks and Prisms where C answers.
   `RegionInfiniteTest.pairsMasksAndPrismsMatchCOrTheInfiniteInputRule` pins a case of each.
@@ -1670,8 +1723,9 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 - C: cmpregion.c `Transform` applies a negated CmpRegion as the other operator of its components' negations (`GetRegions`), and a closed Region holds its boundary whether or not it is negated, so a point on the boundary of a closed CmpRegion is inside both the CmpRegion and its negation.
   The AND of the square [0, 1] x [0, 1] with the negation of the OR of the unit Circles about (-1, 0) and (1, 0), negated, keeps (0, 0.5), on the square's edge. **C quirk.**
-- Rust: `test_regions.rs` `cmpregion_negated_reversal` expects that point to be made bad; the Rust library was not examined beyond its test.
-- Java: as C; `RegionsTest.cmpRegionNegatedReversal` takes the value from `src/test/resources/probes/regions_cross_probe.c`.
+- Rust: as C since `fbe70e9c`, whose `CmpRegion::reg_base_mask` applies Negated through negated copies of the components; before, it inverted the un-negated membership and so made that point bad.
+  Its `test_regions.rs` `cmpregion_basic_or_negated_and_box` and `cmpregion_negated_reversal` now build C's square, [-1, 1] x [-1, 1] from a centre and a corner, as `testregions.c` does, where they gave the square by its bounds.
+- Java: as C (`CmpRegion.regBaseMask`); `RegionsTest.aNegatedAndOfClosedRegionsHoldsTheirBoundary` takes the value from `src/test/resources/probes/regions_cross_probe.c`, and `RegionsTest.cmpRegionNegatedReversal` checks `testregions.c`'s values with C's square.
 
 ### The overlap of a Prism and a negated Region
 
@@ -2229,7 +2283,7 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 - C: `SetValue` replaces a card with the keyword it writes, and `SetFits` keeps that card's comment when the new card has none or when the old value, converted to the type of the new one by `CnvValue`, is the same: equal integers, floating values equal to `astEQUAL` (whose floor is 1.0E-12), or strings `Similar` finds alike; a string's comment equal to its value is dropped (`fitschan.c` `SetValue`, `SetFits`, `MAKE_FSET`).
   A probe keeps the comment of `CRPIX1 = 1 / old int comment` when `CRPIX1 = 1.0` is written.
-- Rust: `put_or_append` in `fitschan/card_list.rs` keeps the comment only when the two values have the same type and are similar, comparing floating values with a `DBL_MIN` floor and strings ignoring case and trailing blanks only.
+- Rust: since `9bd6c5b7`, as C: `put_or_append` in `fitschan/card_list.rs` converts the old value to the new value's type (`same_value_as_written`); before, it kept the comment only when the two values had the same type and were similar, comparing floating values with a `DBL_MIN` floor.
 - Java: the writers of the foreign encodings follow C (`FitsCardList.setValueAsWriter`); the read's keyword translations keep the comparison they had.
 
 ### A failed write loses a card it replaced

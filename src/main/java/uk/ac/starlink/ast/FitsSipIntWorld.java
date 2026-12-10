@@ -84,12 +84,9 @@ final class FitsSipIntWorld {
         inaxes[0] = inax1[0];
         inaxes[1] = inax1[1];
 
-        // The first PolyMap of the simplified Mapping as a list in series that is not a ChebyMap.
-        // C takes the first Mapping for which astIsAPolyMap holds, a ChebyMap among them, and then
-        // writes its Chebyshev coefficients as SIP's coefficients of powers, without its
-        // normalisation (docs/c-library-bugs.md); a ChebyMap is passed over here, as in the Rust
-        // port, so it is never described with SIP coefficients, and a plain PolyMap later in the
-        // list, which C would not reach, is taken instead.
+        // The first PolyMap of the simplified Mapping as a list in series that is not a ChebyMap,
+        // as in C (fitschan.c SIPIntWorld, since 6014bc3b) and the Rust port: SIP coefficients are
+        // coefficients of powers, which cannot describe a Chebyshev series.
         Mapping smap = tmap1.simplify();
         List<Mapping> mapList = new ArrayList<>();
         List<Boolean> invertList = new ArrayList<>();

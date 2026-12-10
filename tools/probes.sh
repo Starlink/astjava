@@ -8,13 +8,16 @@
 #       the probes and the reproducers of docs/c-library-bugs use, each with
 #       its static archives, out of tree in DIR:
 #         cmake -S DIR/src -B DIR/build-ast -DBUILD_TESTING=OFF
-#             (CMake's default flags: unoptimised, no contraction)
+#             (CMake's default flags: unoptimised, but Apple clang still
+#             contracts a*b+c into a fused multiply-add at -O0)
 #         cmake -S DIR/src -B DIR/build-ast-o3 -DCMAKE_BUILD_TYPE=Release
 #             -DBUILD_TESTING=OFF
 #             (the compiler's default flags, which contract a*b+c into a
 #             fused multiply-add on AArch64)
 #         cmake -S DIR/src -B DIR/build-ast-nofma -DCMAKE_BUILD_TYPE=Release
 #             -DBUILD_TESTING=OFF -DCMAKE_C_FLAGS=-ffp-contract=off
+#             (the only build that does not contract, and so the one
+#             whose arithmetic Java's matches)
 #         cmake -S DIR/src -B DIR/build-ast-san -DCMAKE_BUILD_TYPE=Debug
 #             -DBUILD_TESTING=OFF -DAST_ENABLE_SANITIZERS=ON
 #             (AddressSanitizer and UndefinedBehaviorSanitizer, for

@@ -97,7 +97,8 @@ public class ShiftMap extends Mapping {
     /**
      * shiftmap.c {@code Equal}: {@code that} is a ShiftMap with the same numbers of inputs and
      * outputs and, if their Invert attributes are the same, equal shifts, or, if not, shifts equal
-     * and opposite, each to within {@code astEQUAL}.
+     * and opposite, each to within {@code astEQUALREL} ({@link MappingHelpers#astEqualRel}): a shift
+     * carries the units of its axis, so the comparison has no absolute floor.
      */
     @Override
     boolean equalTo(AstObject that) {
@@ -112,7 +113,8 @@ public class ShiftMap extends Mapping {
         boolean same = getInvert() == other.getInvert();
         for (int i = 0; i < nin; i++) {
             double want = same ? other.shift[i] : -other.shift[i];
-            if (!MappingHelpers.astEqual(shift[i], want)) {
+            // C: astEQUALREL( this->shift[ i ], that->shift[ i ] ), or -(that->shift[ i ]).
+            if (!MappingHelpers.astEqualRel(shift[i], want)) {
                 return false;
             }
         }

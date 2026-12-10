@@ -2514,8 +2514,11 @@ public abstract class Region extends Frame {
      *     input for each axis of the Region and an output for each grid dimension; null if the
      *     Region is in grid coordinates already, as a UnitMap would make it
      * @param inside whether to set the pixels whose centres are inside the Region, rather than
-     *     those whose centres are not inside it; which pixels are inside allows for Negated, so the
-     *     inside of a Region is the outside of its negation
+     *     those whose centres are not inside it; which pixels are inside allows for Negated, and
+     *     Closed decides whether a pixel whose centre lies exactly on the boundary is inside.
+     *     Negating a Region does not change Closed, so the boundary pixels of a closed Region are
+     *     inside both the Region and its negation, and masking the inside of a Region differs from
+     *     masking the outside of its negation at pixel centres on the boundary
      * @param ndim the number of grid dimensions, at least one
      * @param lbnd the coordinate of the centre of the first pixel on each grid dimension
      * @param ubnd the coordinate of the centre of the last pixel on each grid dimension; each pixel

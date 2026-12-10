@@ -16,7 +16,7 @@
  * Each case starts with a line "== <name>"; error reports, which the error
  * module writes to standard error, are merged in order (stdout unbuffered).
  * The probe is built from the repository root against two builds of the C
- * library at 51123135 on macOS AArch64 (Apple clang 21), made with
+ * library at 8f08a9bd on macOS AArch64 (Apple clang 21), made with
  *   cmake -S reference/starlink-ast -B <build> -DCMAKE_BUILD_TYPE=Release
  *         -DBUILD_TESTING=OFF [-DCMAKE_C_FLAGS=-ffp-contract=off]
  * The first, with the compiler's default flags, contracts a*b+c into a
@@ -33,7 +33,7 @@
  * chebymap_probe_nocontract.json (-ffp-contract=off), since the dumps hold
  * C's item names, which the spelling check rejects.  The two differ only
  * in the lines deferred/oracle-rows.txt lists for this probe.  The library
- * built with CMake's default (unoptimised) flags gives the second output. */
+ * built unoptimised (build-ast) contracts too, and gives neither output. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -730,8 +730,7 @@ static void focus_cases( void ) {
    }
 
    /* astChebyDomain of ChebyMaps with different numbers of inputs and
-      outputs, not inverted (inverted, C reads beyond the boxes; see
-      docs/c-library-bugs.md). */
+      outputs. */
    head( "domain_unequal" );
    {
       double fc[] = { 1.0, 1, 1, 2.0, 2, 1 };
@@ -748,6 +747,54 @@ static void focus_cases( void ) {
       cm = astChebyMap( 2, 1, 2, fc2, 0, NULL, lb2, ub2, NULL, NULL, " " );
       domain( cm, 1 );
       domain( cm, 0 );
+   }
+
+   /* A forward-only ChebyMap dumped in the form written before 73965fec,
+      with no IterInv line: u = 1 + T1(x') + 0.5 T2(x'), v = T1(y') over
+      [0, 10] on each axis. The inverse of (10, 0) lies outside the box. */
+   head( "old_dump_forward_only" );
+   {
+      AstObject *o = astFromString( " Begin ChebyMap\n    Nin = 2\n    Nout = 2\n IsA Mapping\n"
+                                    "    MPF1 = 2\n    MPF2 = 1\n    NCF1 = 3\n    NCF2 = 1\n"
+                                    "    CF1 = 1\n    CF2 = 1\n    CF3 = 0.5\n    CF4 = 1\n"
+                                    "    PF3 = 1\n    PF5 = 2\n    PF8 = 1\n IsA PolyMap\n"
+                                    "    FSCL1 = 0.2\n    FOFF1 = -1\n    FSCL2 = 0.2\n"
+                                    "    FOFF2 = -1\n End ChebyMap\n" );
+      double uv[ 6 ] = { 10.0, 1.25, 0.5, 0.0, 0.5, 0.5 };
+      if( !failed() ) {
+         iter( (AstMapping *) o );
+         tran( (AstMapping *) o, 3, 2, uv, 0 );
+      }
+   }
+
+   /* A copy of a ChebyMap whose iterative inverse has been used, carrying
+      its initial guess, with its forward transformation refitted:
+      0.7x + 0.4x^3 = T1(x) + 0.1 T3(x) over [-1, 1], inverse coefficients
+      x = T1(u/1.1) over [-1.1, 1.1], IterInverse set. The refit's inverse
+      is taken first with NiterInverse zero, so only its initial guess is
+      checked, then with NiterInverse cleared; then the original's again. */
+   head( "refit_copy_inverse" );
+   {
+      double fc[] = { 1.0, 1, 1, 0.1, 1, 3 };
+      double ic[] = { 1.0, 1, 1 };
+      double lb = -1.0, ub = 1.0, ilb = -1.1, iub = 1.1;
+      double t[ 3 ] = { -0.9, 0.3, 1.05 };
+      double x[ 3 ] = { -1.0, 0.5, 1.0 };
+      AstChebyMap *cp, *fit;
+      cm = astChebyMap( 1, 1, 2, fc, 1, ic, &lb, &ub, &ilb, &iub, "IterInverse=1" );
+      tran( (AstMapping *) cm, 3, 1, t, 0 );
+      cp = astCopy( cm );
+      fit = (AstChebyMap *) astPolyTran( cp, 1, 0.01, 0.1, 3, NULL, NULL );
+      if( !failed() && !fit ) printf( "-- no fit\n" );
+      if( fit ) {
+         iter( (AstMapping *) fit );
+         astSet( fit, "IterInverse=1,NiterInverse=0" );
+         tran( (AstMapping *) fit, 3, 1, t, 0 );
+         astClear( fit, "NiterInverse" );
+         tran( (AstMapping *) fit, 3, 1, t, 0 );
+         tran( (AstMapping *) fit, 3, 1, x, 1 );
+      }
+      tran( (AstMapping *) cm, 3, 1, t, 0 );
    }
 }
 

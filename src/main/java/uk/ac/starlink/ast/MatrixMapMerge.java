@@ -133,7 +133,9 @@ final class MatrixMapMerge {
                 && fMatrix[0] != AstObject.AST__BAD) {
             boolean zoom = true;
             for (int i = 1; i < nin; i++) {
-                if (!MappingHelpers.astEqual(fMatrix[i], fMatrix[i - 1])) {
+                // C: astEQUALREL( *b, *( b - 1 ) ); the terms carry the units of the axes and may
+                // all be very small, so they are compared with a relative tolerance alone.
+                if (!MappingHelpers.astEqualRel(fMatrix[i], fMatrix[i - 1])) {
                     zoom = false;
                     break;
                 }
@@ -523,7 +525,8 @@ final class MatrixMapMerge {
      * matrixmap.c {@code MatWin}: swaps a WinMap and a MatrixMap applied in series, the entries at
      * {@code base} and {@code base + 1}, the MatrixMap at {@code base + imm}, if they can be. The
      * WinMap's scales go into the matrix ({@link MatrixMap#mtrProduct}), and its shifts,
-     * transformed by the matrix, become the shifts of a WinMap of unit scales on the other side;
+     * transformed by the matrix with any that is zero but for rounding set to zero ({@link
+     * MatrixMap#mtrTranShift}), become the shifts of a WinMap of unit scales on the other side;
      * each new Mapping is simplified, and is applied with its own Invert attribute.
      *
      * <p>They cannot be swapped if a term of the WinMap is not finite or is bad, if the product
@@ -557,10 +560,6 @@ final class MatrixMapMerge {
             }
             if (ok) {
                 MatrixMap m1 = new MatrixMap(nin, nin, MatrixMap.DIAGONAL, b);
-                double[][] pset1 = new double[nin][1];
-                for (int i = 0; i < nin; i++) {
-                    pset1[i][0] = a[i];
-                }
                 if (imm == 1) {
                     if (mm.getNin() > mm.getNout() && mm.getTranInverse()) {
                         for (int i = mm.getNout(); i < nin; i++) {
@@ -573,12 +572,14 @@ final class MatrixMapMerge {
                         m2 = m1.mtrProduct(mm);
                     }
                     if (m2 != null) {
-                        pset2 = mm.transform(pset1, 1, true);
+                        // C: astMtrTranShift( mm, pset1, 1 ), pset1 holding the shifts.
+                        pset2 = column(mm.mtrTranShift(a, true));
                     }
                 } else {
                     m2 = mm.mtrProduct(m1);
                     if (m2 != null && m2.getNin() == m2.getNout() && m2.getTranInverse()) {
-                        pset2 = m2.transform(pset1, 1, false);
+                        // C: astMtrTranShift( m2, pset1, 0 ).
+                        pset2 = column(m2.mtrTranShift(a, false));
                     }
                 }
                 if (pset2 != null) {
@@ -610,6 +611,15 @@ final class MatrixMapMerge {
         Mapping sm2 = m2.simplify();
         maps.set(base + 1 - imm, sm2, sm2.getInvert());
         return true;
+    }
+
+    /** The values of {@code v} as a column, one point of {@code v.length} coordinates. */
+    static double[][] column(double[] v) {
+        double[][] out = new double[v.length][1];
+        for (int i = 0; i < v.length; i++) {
+            out[i][0] = v[i];
+        }
+        return out;
     }
 
     /** Whether a term of a WinMap, or a shift found for one, has a value: finite and not bad. */

@@ -22,9 +22,8 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  *
  * <p>Masking: {@link Region#maskD} and the other types, inside and outside, negated or not, with
  * no Mapping and through a ZoomMap, partly and wholly off the grid, in one and three dimensions,
- * and C's errors. region.c {@code Mask<X>} negates the Region it masks with in place when it masks
- * the inside, and with no Mapping that is the Region given, so that Negated is set on it
- * afterwards, as in C.
+ * and C's errors. region.c {@code Mask<X>} classifies the pixels by the Region as supplied, never
+ * negating it, so Negated is left as it was found, as in C.
  *
  * <p>The negated copy a Region keeps (region.c {@code GetNegation}) is not discarded when a Frame
  * attribute of an Adaptive Region changes, as in C, so it describes the Region in its old

@@ -14,6 +14,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `cmpregion_regtrace` | none | CmpRegion `RegTrace` tests its first component twice; CmpRegion `RegSplit` maps an unsplit CmpRegion into its own Frame again; CmpRegion `RegSplit` ignores the CmpRegion's own Negated |
 | `ellipse_nan_axis` | none | An Ellipse whose primary axis has a length that is not a number reads uninitialised values |
 | `infinite_region_inter` | none, `cannot` or `neither` | A Region with a coordinate at infinity reaches `AST__INTER` |
+| `polygon_vertex_ray` | none | A Polygon counts the crossings of a line from its reference point through a vertex wrongly |
 | `polygon_infinite_vertex` | none | The boundary mesh of a Polygon with a vertex at infinity converts NaN to `int` |
 | `polygon_infinite_vertex` | `dump` | A Channel writes an infinite value that it refuses to read |
 | `polygon_box_overlap` | none, or `circle` | The overlap of a Region with no boundary mesh and a Region about the origin recurses without end |
@@ -23,8 +24,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `switchmap_selector` | none | SwitchMap converts selector values outside the `int` range to `int` |
 | `unitnormmap_bad_centre` | none | A UnitNormMap with a bad centre writes outside its output |
 | `chebymap_polymap_cancel` | none | A ChebyMap cancels with a PolyMap of the same coefficients |
-| `chebymap_inverted_domain` | none | `astChebyDomain` of an inverted ChebyMap with different numbers of inputs and outputs |
-| `chebymap_sip` | none | A ChebyMap is written as SIP coefficients of powers |
+| `polymap_empty_jacobian` | none | The Jacobian of a PolyMap whose forward transformation has no terms is written through a null pointer |
 | `merge_invert` | none | Simplifying a CmpMap changes the Invert attribute of a component it holds |
 | `cmpmap_equal_shared` | none | Comparing two CmpMaps that share a component gives a wrong answer and changes the component |
 | `isa_end_object_item` | none, or `isa` | An IsA or End item whose value is an Object crashes the reader |
@@ -38,6 +38,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `fuzz_entry` | `native ../../src/test/resources/fuzz/regressions/native_read/wcsmap-of-a-bad-type-with-one-axis-and-a-parameter` | A WcsMap with no projection whose latitude axis lies outside it reads past its parameters |
 | `fuzz_entry` | `fits ../../src/test/resources/fuzz/regressions/fitschan_read_write/qv-card-with-a-string-value` | A QV card with a string value crashes `SpecTrans` |
 | `frameset_chain` | none, `40000`, or `cmpmap 50000` | A FrameSet whose nodes form a long chain overflows the stack |
+| `ismaplinear_small_units` | none | `IsMapLinear` takes an axis whose values are all below 1e-12 to be linear |
 | `lutmap_tree` | none, or a depth such as `2` | A dump of a few kilobytes of large LutMaps needs gigabytes of memory |
 | `cmpframe_centre_format` | none | CmpFrame `Centre` lends the Format of the wrong axis |
 | `grf_colours` | none | The PLplot and logging graphics modules draw a Colour index in colours other than PGPLOT's |
@@ -55,7 +56,7 @@ For an entry about time or memory, which the sanitisers do not see, the times an
 
 ## Building
 
-Build the C library, at the pinned commit (`51123135`, the `reference/starlink-ast` submodule) or at an upstream commit, with the sanitisers, so that they see inside the library (`tools/probes.sh build <commit> <dir>` makes this build as `<dir>/build-ast-san`, with the builds the probes use):
+Build the C library, at the pinned commit (`8f08a9bd`, the `reference/starlink-ast` submodule) or at an upstream commit, with the sanitisers, so that they see inside the library (`tools/probes.sh build <commit> <dir>` makes this build as `<dir>/build-ast-san`, with the builds the probes use):
 
 ```sh
 cmake -S reference/starlink-ast -B /path/to/build-ast-san -DCMAKE_BUILD_TYPE=Debug -DAST_ENABLE_SANITIZERS=ON

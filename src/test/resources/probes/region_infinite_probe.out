@@ -100,7 +100,7 @@ bounded 0
 == box_centre_open
 tran 0 0 1 0 1 1 1 1 0 1
 == box_centre_mask
-mask 6 9 9 9 9 9 9 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2
+mask 12 9 9 9 9 9 9 9 9 9 9 9 9 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2
 mask 18 0 1 2 0 1 2 0 1 2 0 1 2 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
 == box_centre_overlap_self
 overlap 5 5
@@ -264,7 +264,7 @@ bounded 0
 == circle_radius_open
 tran 0 0 0 0 0 0 0 0 0 0
 == circle_radius_mask
-mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+mask 0 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2
 mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
 == circle_radius_overlap_self
 overlap 5 5
@@ -344,7 +344,7 @@ bounded 0
 == circle_centre_open
 tran 0 0 0 0 0 0 0 0 0 0
 == circle_centre_mask
-mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+mask 0 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2
 mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
 == circle_centre_overlap_self
 overlap 5 5
@@ -503,7 +503,7 @@ bounded 0
 == ellipse_axis_open
 tran 0 0 0 0 0 0 0 0 0 0
 == ellipse_axis_mask
-mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+mask 0 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2
 mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
 == ellipse_axis_overlap_self
 overlap 5 5
@@ -584,7 +584,7 @@ bounded 0
 == ellipse_point_open
 tran 0 0 0 0 0 0 0 0 0 0
 == ellipse_point_mask
-mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+mask 0 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2
 mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
 == ellipse_point_overlap_self
 overlap 5 5
@@ -764,7 +764,7 @@ mask 0 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2
 !  astRegBaseMesh(Box): Distance around box perimeter is zero (internal AST programming error).
 status 233933410
 == maskzoom_circle_radius
-mask 30 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+mask 0 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2
 == prism_circle_radius
 bounds nan nan 0 nan nan 1
 == prism_box_whole

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -17,19 +18,19 @@ class OracleFileTest {
 
     @Test
     void sectionCounts() {
-        assertEquals(277, load("headers.oracle").size());
-        assertEquals(353, load("framesets.oracle").size());
-        assertEquals(1635, load("simplify_fixtures.oracle").size());
+        assertEquals(417, load("headers.oracle").size());
+        assertEquals(367, load("framesets.oracle").size());
+        assertEquals(1720, load("simplify_fixtures.oracle").size());
     }
 
     @Test
     void firstHeaderSection() {
         OracleSection s = load("headers.oracle").get(0);
-        assertEquals("programs/joye_car_headers/CAR_model.head", s.path);
+        assertEquals("plot/proj/air-oblique.head", s.path);
         assertEquals(2, s.nin);
         assertEquals(2, s.nout);
         assertTrue(s.forward);
-        assertArrayEquals(new double[] {1, 1, 1.504617338324905, -1.0209198256704075}, s.rows[0], 0.0);
+        assertArrayEquals(new double[] {1, 1, 2.9762359972522154, -0.427762010016122}, s.rows[0], 0.0);
         assertEquals(1e-7, s.rtol, 0.0);
         assertEquals(1e-7, s.atol, 0.0);
         assertEquals(1e-9, s.equivRtol, 0.0);
@@ -58,6 +59,59 @@ class OracleFileTest {
                         "# tol: rtol=1 atol=1 equiv_rtol=1 equiv_atol=1 rtrip_rtol=1 rtrip_atol=1\n"
                                 + "[a.map  nin=1 nout=2 dir=forward]\n 4 5\n",
                         "test"));
+    }
+
+    /**
+     * The {@code # axes:} line C writes straight after the header of a FrameSet's forward section
+     * gives the kind and unit of each output axis; a section without one has none.
+     */
+    @Test
+    void anAxesLineAfterASectionIsReadAsItsAxisKinds() {
+        List<OracleSection> secs = OracleFile.parseText(
+                "# tol: rtol=1 atol=1 equiv_rtol=1 equiv_atol=1 rtrip_rtol=1 rtrip_atol=1\n"
+                        + "[a.head  nin=2 nout=3 dir=forward]\n"
+                        + "# axes: lonoff|rad latoff|rad other|um______\n"
+                        + " 1 2  3 4 5\n"
+                        + "[a.head  nin=3 nout=2 dir=inverse]\n"
+                        + " 3 4 5  1 2\n",
+                "test");
+        assertEquals(2, secs.size());
+        assertEquals(Arrays.asList("lonoff", "latoff", "other"), secs.get(0).axisKinds);
+        assertEquals(Arrays.asList("rad", "rad", "um______"), secs.get(0).axisUnits);
+        assertEquals(1, secs.get(0).npoint());
+        assertTrue(secs.get(1).axisKinds.isEmpty());
+        assertTrue(secs.get(1).axisUnits.isEmpty());
+
+        // The committed oracles: the first headers section is of a celestial header.
+        OracleSection first = load("headers.oracle").get(0);
+        assertEquals(Arrays.asList("lon", "lat"), first.axisKinds);
+        assertEquals(Arrays.asList("rad", "rad"), first.axisUnits);
+        // C writes the line for the forward section of every fixture that loads as a FrameSet.
+        int withAxes = 0;
+        for (String name : Arrays.asList("headers.oracle", "framesets.oracle", "simplify_fixtures.oracle")) {
+            for (OracleSection s : load(name)) {
+                if (!s.axisKinds.isEmpty()) {
+                    assertTrue(s.forward, s.toString());
+                    assertEquals(s.nout, s.axisKinds.size(), s.toString());
+                    withAxes++;
+                }
+            }
+        }
+        assertEquals(209 + 159 + 4, withAxes);
+    }
+
+    @Test
+    void misplacedOrMalformedAxesLinesAreErrors() {
+        String tol = "# tol: rtol=1 atol=1 equiv_rtol=1 equiv_atol=1 rtrip_rtol=1 rtrip_atol=1\n";
+        for (String body : Arrays.asList(
+                "# axes: lon|rad\n[a.head  nin=1 nout=1 dir=forward]\n 1 2\n",
+                "[a.head  nin=1 nout=1 dir=forward]\n 1 2\n# axes: lon|rad\n",
+                "[a.head  nin=1 nout=2 dir=forward]\n# axes: lon|rad\n",
+                "[a.head  nin=1 nout=1 dir=forward]\n# axes: lon\n",
+                "[a.head  nin=1 nout=1 dir=forward]\n# axes: lon|\n",
+                "[a.head  nin=1 nout=1 dir=forward]\n# axes: lon|rad\n# axes: lon|rad\n")) {
+            assertThrows(IllegalArgumentException.class, () -> OracleFile.parseText(tol + body, "test"), body);
+        }
     }
 
     @Test

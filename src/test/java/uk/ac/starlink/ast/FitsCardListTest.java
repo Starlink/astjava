@@ -255,4 +255,19 @@ class FitsCardListTest {
         list.pushAstwarn("a repeated warning");
         assertEquals(pos, list.position());
     }
+
+    /**
+     * An overwritten card keeps its comment when its value, converted to the new value's type as
+     * C's {@code CnvValue} converts it, is the new value, as C's {@code SetFits} compares them: an
+     * integer card rewritten as the same floating value keeps its comment, and one rewritten with
+     * another value takes the new comment.
+     */
+    @Test
+    void anIntegerCardRewrittenWithTheSameFloatKeepsItsComment() {
+        FitsCardList list = FitsCardList.fromHeader("PV1_1   =                    1 / Diffraction order");
+        list.setValueAsWriter("PV1_1", FitsCard.Value.ofFloat(1.0), "Projection parameter", 10);
+        assertEquals("Diffraction order", list.find("PV1_1").comment);
+        list.setValueAsWriter("PV1_1", FitsCard.Value.ofFloat(2.0), "Projection parameter", 10);
+        assertEquals("Projection parameter", list.find("PV1_1").comment);
+    }
 }

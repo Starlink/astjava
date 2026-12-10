@@ -2,8 +2,11 @@ package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -188,13 +191,17 @@ class FitsChanEncodingsTest {
         String rel = "wcsconv/inputs/grism.head";
         FrameSet fs = FitsHeaders.readFrameSet(FitsHeaders.fixture(rel));
         uk.ac.starlink.ast.testsupport.OracleSection inv = FitsHeaders.headersOracle(rel, false);
+        List<String> misses = new ArrayList<>();
         for (int row = 1; row <= inv.npoint(); row++) {
             double s = FitsHeaders.oracleIn(inv, row)[0];
             double expected = FitsHeaders.oracleOut(inv, row)[0];
             double got = fs.tran1(1, new double[] {s}, false)[0];
             double tol = 1e-9 + 1e-9 * Math.abs(expected);
-            assertEquals(expected, got, tol, "row " + row + ": S=" + s);
+            if (Double.isNaN(got) || Math.abs(got - expected) > tol) {
+                misses.add("row " + row + ": S=" + s + " expected " + expected + " got " + got);
+            }
         }
+        assertTrue(misses.isEmpty(), String.join("\n", misses));
     }
 
     /**

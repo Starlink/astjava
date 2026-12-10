@@ -43,21 +43,21 @@ overlap 4 4 1 1
 == domains
 overlap 0 0 1 1
 == box_inside
-mask 1 0 1 2 0 1 2 0 1 2 0 1 2 0 1 9 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 1
+mask 9 0 1 2 0 1 2 0 9 9 9 1 2 0 9 9 9 1 2 0 9 9 9 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0
 == box_outside
 mask 27 9 9 9 9 9 9 9 1 2 0 9 9 9 1 2 0 9 9 9 1 2 0 9 9 9 9 9 9 9 9 9 9 9 9 9 9 0
 == negated_box_inside
-mask 27 9 9 9 9 9 9 9 1 2 0 9 9 9 1 2 0 9 9 9 1 2 0 9 9 9 9 9 9 9 9 9 9 9 9 9 9 1
+mask 35 9 9 9 9 9 9 9 9 9 9 9 9 9 9 2 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 1
 == negated_box_outside
 mask 1 0 1 2 0 1 2 0 1 2 0 1 2 0 1 9 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 1
 == zoomed_inside
-mask 1 0 1 2 0 1 2 0 1 2 0 1 2 0 1 9 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0
+mask 9 0 1 2 0 1 2 0 9 9 9 1 2 0 9 9 9 1 2 0 9 9 9 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0
 == zoomed_outside
 mask 27 9 9 9 9 9 9 9 1 2 0 9 9 9 1 2 0 9 9 9 1 2 0 9 9 9 9 9 9 9 9 9 9 9 9 9 9 0
 == huge_zoom_outside
 mask 0 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 0
 == off_edge_inside
-mask 2 0 1 2 0 9 9 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 1
+mask 6 0 1 2 9 9 9 0 1 2 9 9 9 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0
 == off_edge_outside
 mask 30 9 9 9 0 1 2 9 9 9 0 1 2 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 0
 == off_grid_inside
@@ -69,23 +69,23 @@ mask 36 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 
 == negated_off_grid_outside
 mask 0 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 1
 == grid_inside_box
-mask 36 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 1
+mask 36 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 0
 == half_pixel_edges
-mask 4 0 1 2 0 1 2 0 1 2 0 1 2 0 9 9 0 1 2 0 9 9 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 1
+mask 4 0 1 2 0 1 2 0 1 2 0 1 2 0 9 9 0 1 2 0 9 9 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0
 == one_d
-mask 3 0 1 2 9 9 9 0 1 2 0 1
+mask 5 0 1 9 9 9 9 9 1 2 0 0
 == three_d
 mask 63 0 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 0
 == float_inside
-mask 1 0 1 2 0 1 2 0 1 2 0 1 2 0 1 9 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 1
+mask 9 0 1 2 0 1 2 0 9 9 9 1 2 0 9 9 9 1 2 0 9 9 9 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0
 == long_outside
 mask 27 9 9 9 9 9 9 9 1 2 0 9 9 9 1 2 0 9 9 9 1 2 0 9 9 9 9 9 9 9 9 9 9 9 9 9 9 0
 == int_inside
-mask 1 0 1 2 0 1 2 0 1 2 0 1 2 0 1 9 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 1
+mask 9 0 1 2 0 1 2 0 9 9 9 1 2 0 9 9 9 1 2 0 9 9 9 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0
 == short_outside
 mask 27 9 9 9 9 9 9 9 1 2 0 9 9 9 1 2 0 9 9 9 1 2 0 9 9 9 9 9 9 9 9 9 9 9 9 9 9 0
 == byte_inside
-mask 1 0 1 2 0 1 2 0 1 2 0 1 2 0 1 9 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 1
+mask 9 0 1 2 0 1 2 0 9 9 9 1 2 0 9 9 9 1 2 0 9 9 9 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0
 == map_wrong_inputs
 !! AST: Error in routine maskd at line 118 in file src/test/resources/probes/region_overlap_mask_probe.c.
 !  astMaskD(Box): Bad number of mapping inputs (3).
@@ -112,7 +112,7 @@ status 233933850
 !  Error in input dimension 1.
 status 233933842
 == single_row
-mask 0 0 1
+mask 0 0 0
 == negation_adaptive
 negation 0 FREQ 1 0
 negation 1 FREQ 1 0

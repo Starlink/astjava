@@ -21,7 +21,7 @@
  * Each case starts with a line "== <name>". A "status" line gives the
  * status of a failed call. Values are written with %.17g.
  *
- * Built against the C library at 51123135 with its static libraries, as
+ * Built against the C library at 8f08a9bd with its static libraries, as
  * the recipe at the end says. */
 #include <stdio.h>
 #include "ast.h"

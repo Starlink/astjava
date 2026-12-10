@@ -151,6 +151,27 @@ class PolygonTest {
         assertEquals(2, triangle().getNaxes());
     }
 
+    /**
+     * The points beyond the vertex (55.5, 4.5) of this triangle on the line from its reference
+     * point (19.5, 16.5) are kept, and their neighbours not, as by C without contraction: upstream
+     * {@code docs/issues/2026-12-08-polygon-vertex-ray-crossing.md}, and the reproducer {@code
+     * docs/c-library-bugs/polygon_vertex_ray.c} against {@code build-ast-nofma}. The square's
+     * diagonal, whose arithmetic is exact, is classified correctly.
+     */
+    @Test
+    void aLineThroughAVertexIsCountedAsC() {
+        Polygon tri = poly(7.5, 4.5, 55.5, 4.5, 7.5, 52.5);
+        double[][] t =
+                tri.tran2(5, new double[] {60.0, 63.0, 69.0, 60.0, 61.0}, new double[] {3.0, 2.0, 0.0, 3.5, 3.0}, true);
+        boolean[] kept = new boolean[5];
+        for (int i = 0; i < 5; i++) {
+            kept[i] = t[0][i] != BAD;
+        }
+        assertArrayEquals(new boolean[] {true, true, true, false, false}, kept);
+        Polygon square = poly(0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0);
+        assertEquals(BAD, square.tran2(1, new double[] {12.0}, new double[] {12.0}, true)[0][0]);
+    }
+
     @Test
     void constructAcceptsFewerThan3Vertices() {
         poly(0.0, 0.0, 1.0, 1.0);

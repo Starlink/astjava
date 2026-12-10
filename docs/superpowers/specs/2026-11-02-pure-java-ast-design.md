@@ -36,7 +36,7 @@ This document describes the long-term port briefly and the first phase, a protot
 ### The C library (the final reference)
 
 - `~/work/starlink-ast`, upstream `https://github.com/Starlink/ast`.
-- The Rust port pins it as the submodule `reference/starlink-ast` at commit `51123135`.
+- The Rust port pins it as the submodule `reference/starlink-ast` at commit `8f08a9bd`.
 - `ast_tester/fixtures` holds language-neutral test data shared by the C and Rust repos (the Rust repo mirrors it in `crates/starlink-ast/tests/fixtures`).
 
 ### Test assets

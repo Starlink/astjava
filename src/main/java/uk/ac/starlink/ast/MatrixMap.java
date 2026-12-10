@@ -35,6 +35,9 @@ public class MatrixMap extends Mapping {
     /** The names of the storage forms in a dump, indexed by form. */
     private static final String[] FORM_NAMES = {"Full", "Diagonal", "Unit"};
 
+    /** C's {@code DBL_EPSILON}. */
+    private static final double DBL_EPSILON = Math.ulp(1.0);
+
     /** C's {@code sqrt(DBL_EPSILON)}: the significance limit, relative to a row or column. */
     private static final double SQRT_EPSILON = Math.sqrt(Math.ulp(1.0));
 
@@ -340,12 +343,12 @@ public class MatrixMap extends Mapping {
 
     /**
      * matrixmap.c {@code Equal}: {@code that} is a MatrixMap with the same numbers of inputs and
-     * outputs and, with both stored in full form for the duration, the same elements, to within
-     * {@code astEQUAL}, in the matrices each applies forward: the inverse matrix of an inverted
-     * MatrixMap. If either of those matrices is missing, the matrices each applies in the inverse
-     * direction are compared instead, and if either of those is missing too the MatrixMaps are
-     * taken to be equal. Both are compressed again afterwards ({@link #compressMatrix()}), which,
-     * as in C, may zero negligible elements of a matrix stored in full form.
+     * outputs and, with both stored in full form for the duration, the same matrices ({@link
+     * #sameMatrix}) applied forward: the inverse matrix of an inverted MatrixMap. If either of those
+     * matrices is missing, the matrices each applies in the inverse direction are compared instead,
+     * and if either of those is missing too the MatrixMaps are taken to be equal. Both are
+     * compressed again afterwards ({@link #compressMatrix()}), which, as in C, may zero negligible
+     * elements of a matrix stored in full form.
      */
     @Override
     boolean equalTo(AstObject that) {
@@ -363,20 +366,133 @@ public class MatrixMap extends Mapping {
         other.expandMatrix();
         double[] thisMatrix = getInvert() ? iMatrix : fMatrix;
         double[] thatMatrix = other.getInvert() ? other.iMatrix : other.fMatrix;
+        // These matrices have a row for each output and a column for each input.
+        int nrow = nout;
+        int ncol = nin;
         if (thisMatrix == null || thatMatrix == null) {
+            // The inverse matrices have a row for each input and a column for each output.
+            nrow = nin;
+            ncol = nout;
             thisMatrix = getInvert() ? fMatrix : iMatrix;
             thatMatrix = other.getInvert() ? other.fMatrix : other.iMatrix;
         }
         if (thisMatrix != null && thatMatrix != null) {
-            for (int i = 0; i < nin * nout; i++) {
-                if (!MappingHelpers.astEqual(thisMatrix[i], thatMatrix[i])) {
-                    result = false;
-                    break;
-                }
-            }
+            result = sameMatrix(nrow, ncol, thisMatrix, thatMatrix);
         }
         compressMatrix();
         other.compressMatrix();
+        return result;
+    }
+
+    /**
+     * matrixmap.c {@code SameMatrix}: whether two matrices of {@code nrow} rows of {@code ncol}
+     * elements, stored row by row, are equal. Two elements are equal if they are equal to within
+     * {@code astEQUALREL} ({@link MappingHelpers#astEqualRel}), both bad included, or if their
+     * difference is no larger than 1e-12 times the largest absolute value in the same row of either
+     * matrix, or in the same column if that is smaller. The second test allows for an element that
+     * should be zero but holds rounding noise, such as an off-diagonal element of the inverse of a
+     * matrix; the limit is relative to the other elements, not absolute, since the elements carry
+     * the units of the axes (a matrix that converts pixels to joules has elements of order 1e-26).
+     * A bad element is equal only to a bad element.
+     */
+    // C's !( fabs( mat1[ i ] - mat2[ i ] ) <= limit ) is kept so that a NaN difference is not equal.
+    @SuppressWarnings("PMD.LogicInversion")
+    static boolean sameMatrix(int nrow, int ncol, double[] mat1, double[] mat2) {
+        double[] rowmax = new double[nrow];
+        double[] colmax = new double[ncol];
+        for (double[] mat : new double[][] {mat1, mat2}) {
+            int i = 0;
+            for (int k = 0; k < nrow; k++) {
+                for (int j = 0; j < ncol; j++, i++) {
+                    double mval = mat[i];
+                    if (mval != AST__BAD) {
+                        mval = Math.abs(mval);
+                        if (mval > rowmax[k]) {
+                            rowmax[k] = mval;
+                        }
+                        if (mval > colmax[j]) {
+                            colmax[j] = mval;
+                        }
+                    }
+                }
+            }
+        }
+        int i = 0;
+        for (int k = 0; k < nrow; k++) {
+            for (int j = 0; j < ncol; j++, i++) {
+                if (!MappingHelpers.astEqualRel(mat1[i], mat2[i])) {
+                    // C: limit = 1.0E-12*astMIN( rowmax[ k ], colmax[ j ] ).
+                    double limit = 1.0e-12 * Math.min(rowmax[k], colmax[j]);
+                    if (mat1[i] == AST__BAD || mat2[i] == AST__BAD || !(Math.abs(mat1[i] - mat2[i]) <= limit)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * matrixmap.c {@code astMtrTranShift}: the shift terms of a WinMap, {@code shifts}, transformed
+     * by this MatrixMap as it is applied ({@code forward} or inverse, in its current orientation),
+     * as when a WinMap is moved to the other side of the MatrixMap, with each new shift that is
+     * zero but for rounding set to zero.
+     *
+     * <p>Each new shift is the sum of the old ones, each multiplied by an element of the matrix.
+     * Where the products cancel, what is left depends on the order of the operations and on how
+     * each was rounded (whether a multiply and an add were contracted, for instance), not on the
+     * Mappings. So the uncertainty of the sum is found, each shift, each element, each product and
+     * each partial sum being taken as good to one unit in its last place (one rather than a half,
+     * as the shifts and the elements of an inverse matrix have themselves been calculated), and a
+     * sum no larger than that is zero. A new shift is left as it is if any of its products is bad.
+     * No other test is made for a negligible shift: the terms of a WinMap carry the units of its
+     * axes, so a shift may be significant however small it is.
+     */
+    double[] mtrTranShift(double[] shifts, boolean forward) {
+        int nin = shifts.length;
+        double[][] in = new double[nin][1];
+        for (int i = 0; i < nin; i++) {
+            in[i][0] = shifts[i];
+        }
+        double[][] out = transform(in, 1, forward);
+
+        // Point j holds shift j on axis j and zero on every other axis; transforming it in the same
+        // way gives each of the products that are added to form each new shift.
+        double[][] pset1 = new double[nin][nin];
+        for (int i = 0; i < nin; i++) {
+            for (int j = 0; j < nin; j++) {
+                pset1[i][j] = i == j ? shifts[j] : 0.0;
+            }
+        }
+        double[][] pset2 = transform(pset1, nin, forward);
+
+        int nout = out.length;
+        double[] result = new double[nout];
+        for (int i = 0; i < nout; i++) {
+            result[i] = out[i][0];
+            double size = 0.0;
+            int j;
+            for (j = 0; j < nin; j++) {
+                if (pset2[i][j] == AST__BAD) {
+                    break;
+                }
+                size += Math.abs(pset2[i][j]);
+            }
+            // Each product is uncertain by one unit in its last place on account of each of its two
+            // factors, and again because it is rounded; each partial sum but the last is rounded
+            // too, and is no larger than the sum of the absolute values of the products.
+            if (j == nin && result[i] != AST__BAD) {
+                // C: unc = 3.0*size; if( nin > 2 ) unc += ( nin - 2 )*size.
+                double unc = 3.0 * size;
+                if (nin > 2) {
+                    unc += (nin - 2) * size;
+                }
+                // C: unc <= DBL_MAX && fabs( ptr_out[ i ][ 0 ] ) <= DBL_EPSILON*unc.
+                if (unc <= Double.MAX_VALUE && Math.abs(result[i]) <= DBL_EPSILON * unc) {
+                    result[i] = 0.0;
+                }
+            }
+        }
         return result;
     }
 

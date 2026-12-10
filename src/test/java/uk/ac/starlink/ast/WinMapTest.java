@@ -425,20 +425,26 @@ class WinMapTest {
 
     /**
      * An inverted WinMap whose scale is so small (1e-320) that its inverse scale overflows, before a
-     * ZoomMap, simplifies without error. C gives a ShiftMap with a NaN shift; Java, as Rust,
-     * treats a term that is not finite as bad, and keeps a WinMap of bad terms, which transforms
-     * as C's result does, giving bad values in both directions. Translation of Rust {@code
-     * winmap_with_a_subnormal_scale_beside_a_zoommap_simplifies}.
+     * ZoomMap, simplifies as C at {@code 8f08a9bd} simplifies it: to a WinMap whose shift is NaN and
+     * whose scale is infinite (checked against the C library). C's {@code WinTerms} gives the
+     * inverse terms, 1/1e-320 and -0 times that, and {@code WinZoom} keeps them, testing only for the
+     * bad value; Rust stores bad terms instead ({@code
+     * winmap_with_a_subnormal_scale_beside_a_zoommap_simplifies}). The WinMap gives NaN in both
+     * directions in C; a Java WinMap takes an axis with a term that is not finite as undefined, so
+     * it gives bad values, as no Java transformation gives a NaN.
      */
     @Test
-    void winmapWithASubnormalScaleBesideAZoommapSimplifies() {
+    void anInvertedWinMapWithASubnormalScaleKeepsCsTerms() {
         WinMap w = new WinMap(1, new double[] {0.0}, new double[] {1.0}, new double[] {0.0}, new double[] {1e-320});
         w.invert();
         Mapping simp = new CmpMap(w, new ZoomMap(1, 3.0), true).simplify();
-        assertInstanceOf(WinMap.class, simp);
+        WinMap win = assertInstanceOf(WinMap.class, simp);
+        assertFalse(win.getInvert());
+        assertTrue(Double.isNaN(win.storedShifts()[0]), "shift " + win.storedShifts()[0]);
+        assertEquals(Double.POSITIVE_INFINITY, win.storedScales()[0]);
         for (boolean forward : new boolean[] {true, false}) {
-            assertArrayEquals(
-                    new double[] {BAD, BAD}, simp.tran1(2, new double[] {0.5, 2.0}, forward), "forward " + forward);
+            double[] out = simp.tran1(2, new double[] {0.5, 2.0}, forward);
+            assertArrayEquals(new double[] {BAD, BAD}, out, "forward " + forward);
         }
     }
 }

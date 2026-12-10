@@ -259,9 +259,7 @@ public class GrismMap extends Mapping {
 
     /**
      * grismmap.c {@code Equal}: {@code that} is a GrismMap with the same numbers of inputs and
-     * outputs and the same Invert attribute, whose attributes and constants are, to within {@code
-     * astEQUAL}, this one's. C compares the attributes as stored, so an unset attribute differs
-     * from one set to its default.
+     * outputs and the same Invert attribute that describes the same grism ({@link #sameGrism}).
      */
     @Override
     boolean equalTo(AstObject that) {
@@ -272,17 +270,74 @@ public class GrismMap extends Mapping {
         if (other.getNin() != getNin() || other.getNout() != getNout() || getInvert() != other.getInvert()) {
             return false;
         }
-        return MappingHelpers.astEqual(nr, other.nr)
-                && MappingHelpers.astEqual(nrp, other.nrp)
-                && MappingHelpers.astEqual(waver, other.waver)
-                && MappingHelpers.astEqual(alpha, other.alpha)
-                && MappingHelpers.astEqual(g, other.g)
-                && m == other.m
-                && MappingHelpers.astEqual(eps, other.eps)
-                && MappingHelpers.astEqual(theta, other.theta)
-                && MappingHelpers.astEqual(k1, other.k1)
-                && MappingHelpers.astEqual(k2, other.k2)
-                && MappingHelpers.astEqual(k3, other.k3);
+        return sameGrism(this, other);
+    }
+
+    /**
+     * C's {@code SameGrism} (grismmap.c): whether two GrismMaps describe the same grism, their
+     * Invert attributes ignored. The attribute values, defaults for those not set, and the
+     * constants derived from them are compared by {@code astEQUALREL}, a relative tolerance alone:
+     * GrismWaveR is of order 5e-7 in metres, so an absolute floor such as {@code astEQUAL}'s 1e-12
+     * would find two quite different wavelengths equal, and the constants are sensitive to changes
+     * in the attributes far smaller than that. GrismM is compared exactly.
+     */
+    private static boolean sameGrism(GrismMap a, GrismMap b) {
+        // C: astEQUALREL( astGetGrismNR( this ), astGetGrismNR( that ) ) and so on, then
+        // astGetGrismM( this ) == astGetGrismM( that ) and astEQUALREL on k1, k2 and k3.
+        return MappingHelpers.astEqualRel(a.getGrismNRValue(), b.getGrismNRValue())
+                && MappingHelpers.astEqualRel(a.getGrismNRPValue(), b.getGrismNRPValue())
+                && MappingHelpers.astEqualRel(a.getGrismWaveRValue(), b.getGrismWaveRValue())
+                && MappingHelpers.astEqualRel(a.getGrismAlphaValue(), b.getGrismAlphaValue())
+                && MappingHelpers.astEqualRel(a.getGrismGValue(), b.getGrismGValue())
+                && a.getGrismMValue() == b.getGrismMValue()
+                && MappingHelpers.astEqualRel(a.getGrismEpsValue(), b.getGrismEpsValue())
+                && MappingHelpers.astEqualRel(a.getGrismThetaValue(), b.getGrismThetaValue())
+                && MappingHelpers.astEqualRel(a.k1, b.k1)
+                && MappingHelpers.astEqualRel(a.k2, b.k2)
+                && MappingHelpers.astEqualRel(a.k3, b.k3);
+    }
+
+    // ------------------------------------------------------------------
+    // Rate
+    // ------------------------------------------------------------------
+
+    /**
+     * C's {@code Rate} (grismmap.c): the derivative of the dispersion equation the transformation
+     * evaluates. Forward, from the grism parameter {@code g} to wavelength, it is {@code
+     * cos(atan(g) + k3) / (k2 * (1 + g*g))}, bad when {@code k2} is zero (no dispersion). Inverse,
+     * from wavelength to {@code g}, it is {@code k2 * (1 + g*g) / sqrt(1 - s*s)}, where {@code s =
+     * k2 * wave - k1} is the sine of the angle of the diffracted ray and {@code g = tan(asin(s) -
+     * k3)}, for {@code s} strictly between -1 and 1, where it is finite; at the reference
+     * wavelength this is FITS-WCS paper III eq. (81). With no dispersion the inverse sends every
+     * wavelength to one grism parameter, so its rate is zero wherever it gives one, a grazing ray
+     * ({@code s} of exactly -1 or 1) included. The rate is bad when a constant or {@code at[0]} is
+     * {@link #AST__BAD}, as C tests it.
+     */
+    @Override
+    double rateAt(double[] at, int ax1, int ax2) {
+        double result = AST__BAD;
+        // C: map->k1 != AST__BAD && map->k2 != AST__BAD && map->k3 != AST__BAD && at[ 0 ] != AST__BAD.
+        if (k1 != AST__BAD && k2 != AST__BAD && k3 != AST__BAD && at[0] != AST__BAD) {
+            if (!getInvert()) {
+                double g = at[0];
+                if (k2 != 0.0) {
+                    result = Math.cos(Math.atan(g) + k3) / (k2 * (1.0 + g * g));
+                }
+            } else {
+                double s = k2 * at[0] - k1;
+                // C: s >= -1.0 && s <= 1.0 with no dispersion, else s > -1.0 && s < 1.0, the rate
+                // being infinite at either end.
+                if (k2 == 0.0) {
+                    if (s >= -1.0 && s <= 1.0) {
+                        result = 0.0;
+                    }
+                } else if (s > -1.0 && s < 1.0) {
+                    double g = Math.tan(Math.asin(s) - k3);
+                    result = k2 * (1.0 + g * g) / Math.sqrt((1.0 - s) * (1.0 + s));
+                }
+            }
+        }
+        return result;
     }
 
     // ------------------------------------------------------------------
@@ -320,11 +375,12 @@ public class GrismMap extends Mapping {
      * C's {@code CanMerge} (grismmap.c): the Mapping equivalent to {@code map1} followed by {@code
      * map2}, applied with the Invert values {@code inv1} and {@code inv2}, one of which is a
      * GrismMap; or null if they cannot be merged. Two GrismMaps applied in opposite directions
-     * whose attributes are equal to within {@code astEQUAL}, except GrismM, which must differ,
-     * give a UnitMap. A GrismMap applied forward followed by a ZoomMap, or a ZoomMap followed by
-     * a GrismMap applied inverted, give a copy of the GrismMap with its GrismG, GrismNRP and
-     * GrismWaveR changed to describe wavelengths scaled by the zoom factor, applied in the
-     * direction of the GrismMap. Classes are compared by name, as C does.
+     * that describe the same grism ({@link #sameGrism}) give a UnitMap, if the first gives values
+     * (its constants are defined and {@code k2} is not zero). A GrismMap applied forward followed
+     * by a ZoomMap, or a ZoomMap followed by a GrismMap applied inverted, give a copy of the
+     * GrismMap with its GrismG, GrismNRP and GrismWaveR changed to describe wavelengths scaled by
+     * the zoom factor, applied in the direction of the GrismMap. Classes are compared by name, as
+     * C does.
      *
      * <p>The zoom factor is the ZoomMap's Zoom attribute, or its reciprocal when the ZoomMap's own
      * Invert attribute differs from the Invert value it is applied with (when it follows the
@@ -339,15 +395,18 @@ public class GrismMap extends Mapping {
             gmap = (GrismMap) map1;
             if ("GrismMap".equals(map2.astClass())) {
                 GrismMap gmap2 = (GrismMap) map2;
-                if (MappingHelpers.astEqual(gmap.getGrismNRValue(), gmap2.getGrismNRValue())
-                        && MappingHelpers.astEqual(gmap.getGrismNRPValue(), gmap2.getGrismNRPValue())
-                        && MappingHelpers.astEqual(gmap.getGrismWaveRValue(), gmap2.getGrismWaveRValue())
-                        && MappingHelpers.astEqual(gmap.getGrismAlphaValue(), gmap2.getGrismAlphaValue())
-                        && MappingHelpers.astEqual(gmap.getGrismGValue(), gmap2.getGrismGValue())
-                        && gmap.getGrismMValue() != gmap2.getGrismMValue()
-                        && MappingHelpers.astEqual(gmap.getGrismEpsValue(), gmap2.getGrismEpsValue())
-                        && MappingHelpers.astEqual(gmap.getGrismThetaValue(), gmap2.getGrismThetaValue())
-                        && inv1 != inv2) {
+                // Each undoes the other wherever the first gives a value, so the pair is a
+                // UnitMap, unless the first never gives one: the Transform gives no values in
+                // either direction if a constant is undefined, and none forward with no
+                // dispersion (k2 zero).
+                // C: inv1 != inv2 && SameGrism( gmap, gmap2 ), then gmap->k1 != AST__BAD &&
+                // gmap->k2 != AST__BAD && gmap->k3 != AST__BAD && gmap->k2 != 0.0.
+                if (inv1 != inv2
+                        && sameGrism(gmap, gmap2)
+                        && gmap.k1 != AST__BAD
+                        && gmap.k2 != AST__BAD
+                        && gmap.k3 != AST__BAD
+                        && gmap.k2 != 0.0) {
                     return new UnitMap(1);
                 }
                 return null;

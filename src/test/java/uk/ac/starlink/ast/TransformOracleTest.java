@@ -1,5 +1,6 @@
 package uk.ac.starlink.ast;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -8,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -15,6 +18,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,6 +26,7 @@ import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.CValues;
 import uk.ac.starlink.ast.testsupport.Deferred;
@@ -36,12 +41,16 @@ import uk.ac.starlink.ast.testsupport.OracleSection;
  * C transform oracles ({@code fixtures/oracle/{simplify_fixtures,headers,framesets}.oracle}) is
  * loaded, the recorded inputs are transformed again, and the outputs are compared with C's, with
  * the tolerances the oracle header states and the per-fixture overrides of {@code
- * fixtures/oracle/transform_oracle_overrides.txt}. On an angular output axis a difference of a
- * whole turn is accepted. An inverse section of a FITS header or a FrameSet dump is also checked to
- * recover the inputs of the forward section before it, and the forward section of a {@code .simp}
- * fixture (C's simplification of the {@code .map} of the same stem) is checked to agree with the
- * {@code .map}'s where C's recorded values agree, since simplification leaves transform values
- * alone.
+ * fixtures/oracle/transform_oracle_overrides.txt}. The absolute tolerance of every comparison is
+ * scaled to the recorded values of its axis ({@link #axisAtol}), and on an angular output axis a
+ * difference of a whole turn is accepted. An inverse section of a FITS header or a FrameSet dump is
+ * also checked to recover the inputs of the forward section before it. The forward section of a
+ * {@code .simp} fixture (C's simplification of the {@code .map} of the same stem) must agree with
+ * the {@code .map}'s at every sampled row, both as C recorded them and as computed here, since
+ * simplification leaves transform values alone; a pair that cannot be compared row by row fails,
+ * and so does a pair, or a {@code .map} with no {@code .simp}, that gives a value at fewer than
+ * {@link #MIN_CHECKED_INPUTS} distinct inputs, unless the overrides file accepts it. Every fixture
+ * C's generator scans has a section or a reason for having none ({@link #NO_SECTION}).
  *
  * <p>The three gates, {@code head_sections_match_oracle}, {@code slamap_sections_match_oracle}
  * and {@code simplify_sections_match_oracle}, divide the sections as Rust's do. Every section
@@ -88,8 +97,13 @@ class TransformOracleTest {
      * <p>tnx-cheb holds no ChebyMap: C turns the TNX Chebyshev distortion into the polynomial of a
      * TPN WcsMap, and C's own recorded sky to pixel values, though finite, recover the recorded pixel
      * in no row (both relpaths name the same object). tsc row 10 is a 360-degree alias: the image
-     * is wider than the quad-cube period. total_hi row 3 is an all-sky CAR header whose corner
-     * pixel does not recover.
+     * is wider than the quad-cube period. The six quad-cube sweep headers under {@code plot/proj/}
+     * are the same alias three times over: 800 pixels at 0.45 degrees a pixel span 360 degrees,
+     * wider than the quad-cube's canonical plane, so for the pixels in the duplicated part (rows
+     * 10, 16 and 22 of the sample) the recorded inverse is the canonical preimage 800 pixels away;
+     * for CSC the round trip is also off in the overrides file, since its single-precision
+     * polynomials put that preimage 3e-4 degrees from the original sky. total_hi row 3 is an
+     * all-sky CAR header whose corner pixel does not recover.
      */
     private static final Map<String, List<Integer>> RTRIP_REFERENCE_GAPS_LICENSED = rtripGaps();
 
@@ -103,6 +117,9 @@ class TransformOracleTest {
         m.put("wcsconv/framesets/tnx-cheb-head.ast", all);
         m.put("wcsconv/inputs/tsc.head", Collections.singletonList(10));
         m.put("wcsconv/framesets/tsc-head.ast", Collections.singletonList(10));
+        for (String h : Arrays.asList("csc", "csc-oblique", "qsc", "qsc-oblique", "tsc", "tsc-oblique")) {
+            m.put("plot/proj/" + h + ".head", Arrays.asList(10, 16, 22));
+        }
         m.put("programs/joye_car_headers/total_hi.head", Collections.singletonList(3));
         return Collections.unmodifiableMap(m);
     }
@@ -113,7 +130,7 @@ class TransformOracleTest {
 
     /**
      * C's {@code oracle_within_tol}: {@code |got-ref| <= atol + rtol*|ref|}. BAD matches only BAD;
-     * NaN never matches.
+     * NaN never matches; an infinity matches only the same infinity.
      */
     static boolean withinTol(double got, double reference, double rtol, double atol) {
         boolean gotBad = got == CValues.BAD;
@@ -123,6 +140,9 @@ class TransformOracleTest {
         }
         if (Double.isNaN(got) || Double.isNaN(reference)) {
             return false;
+        }
+        if (Double.isInfinite(got) || Double.isInfinite(reference)) {
+            return got == reference;
         }
         return Math.abs(got - reference) <= atol + rtol * Math.abs(reference);
     }
@@ -139,6 +159,43 @@ class TransformOracleTest {
             return false;
         }
         return Math.abs(Math.abs(got - reference) - TWO_PI) <= atol + rtol * Math.abs(reference);
+    }
+
+    /**
+     * C's {@code oracle_axis_scale}: the largest {@code |value|} of one axis, ignoring BAD and values
+     * that are not finite; 0 if there is none. Callers pass recorded values, so that the tolerance
+     * does not depend on the output being checked.
+     */
+    static double axisScale(double[] values) {
+        double scale = 0.0;
+        for (double v : values) {
+            if (v == CValues.BAD || Double.isNaN(v) || Double.isInfinite(v)) {
+                continue;
+            }
+            if (Math.abs(v) > scale) {
+                scale = Math.abs(v);
+            }
+        }
+        return scale;
+    }
+
+    /**
+     * C's {@code oracle_axis_atol}: the absolute tolerance for an axis of the given scale, {@code
+     * atol*scale} when the scale is below 1, so that the tolerance is relative to the axis's own
+     * magnitude, and {@code atol} otherwise. An axis whose recorded values are all zero has no
+     * magnitude to measure against and also gets {@code atol}.
+     */
+    static double axisAtol(double atol, double scale) {
+        return scale > 0.0 && scale < 1.0 ? atol * scale : atol;
+    }
+
+    /** {@link #axisAtol} of each axis of {@code recorded}, scaled by {@link #axisScale}. */
+    private static double[] axisAtols(double atol, double[][] recorded) {
+        double[] out = new double[recorded.length];
+        for (int a = 0; a < recorded.length; a++) {
+            out[a] = axisAtol(atol, axisScale(recorded[a]));
+        }
+        return out;
     }
 
     /** C's {@code axis_match}: wrap-aware on angular axes, plain otherwise. */
@@ -396,10 +453,31 @@ class TransformOracleTest {
         long invRows;
     }
 
-    /** The parsed {@code transform_oracle_overrides.txt}; round-trip and golden rules are separate. */
+    /**
+     * The parsed {@code transform_oracle_overrides.txt}. Round-trip, golden, equivalence and value
+     * rules are looked up independently, as in C's {@code check_transform_oracle}.
+     *
+     * <p>Equivalence lines are keyed on a {@code .map} relpath: {@code equiv off} accepts a {@code
+     * .map}/{@code .simp} pair whose recorded outputs agree, with a value, at fewer than {@link
+     * #MIN_CHECKED_INPUTS} sampled inputs; {@code equiv-rows <list>} accepts a recorded disagreement
+     * between the two at only the listed rows, which are then not compared; and {@code equiv-tol
+     * <rtol> <atol>} compares the pair to a looser tolerance. {@code values off} accepts a {@code
+     * .map} with no {@code .simp} partner whose recorded outputs have a value at fewer than {@link
+     * #MIN_CHECKED_INPUTS} sampled inputs.
+     */
     static final class Overrides {
         final Map<String, RtripRule> rtripRules = new LinkedHashMap<>();
         final Map<String, GoldenRule> goldenRules = new LinkedHashMap<>();
+        final Set<String> equivOffRules = new LinkedHashSet<>();
+        final Map<String, Long> equivRowRules = new LinkedHashMap<>();
+        final Map<String, double[]> equivTolRules = new LinkedHashMap<>();
+        final Set<String> valuesOffRules = new LinkedHashSet<>();
+
+        /**
+         * Lines that could not be read, each reported rather than applied, so that a line with a
+         * typo does not silently waive or tighten a check.
+         */
+        final List<String> badLines = new ArrayList<>();
 
         /** The round-trip tolerances {@code {rtol, atol}}, or null if the check is off. */
         double[] rtrip(String relpath, double defRtol, double defAtol) {
@@ -424,6 +502,34 @@ class TransformOracleTest {
                 return 0L;
             }
             return forward ? g.fwdRows : g.invRows;
+        }
+
+        /**
+         * Whether a {@code .map} fixture is accepted although its recorded {@code .map} and {@code
+         * .simp} outputs agree, with a value, at fewer than {@link #MIN_CHECKED_INPUTS} inputs.
+         */
+        boolean equivOff(String relpath) {
+            return equivOffRules.contains(relpath);
+        }
+
+        /** The rows at which a {@code .map} fixture's recorded outputs may disagree with its {@code .simp}. */
+        long equivAcceptRows(String relpath) {
+            Long rows = equivRowRules.get(relpath);
+            return rows == null ? 0L : rows;
+        }
+
+        /** The equivalence tolerances {@code {rtol, atol}} of a {@code .map} fixture. */
+        double[] equivTol(String relpath, double defRtol, double defAtol) {
+            double[] t = equivTolRules.get(relpath);
+            return t == null ? new double[] {defRtol, defAtol} : t.clone();
+        }
+
+        /**
+         * Whether a {@code .map} fixture with no {@code .simp} partner is accepted although its
+         * recorded outputs have a value at fewer than {@link #MIN_CHECKED_INPUTS} inputs.
+         */
+        boolean valuesOff(String relpath) {
+            return valuesOffRules.contains(relpath);
         }
     }
 
@@ -480,7 +586,27 @@ class TransformOracleTest {
             String rel = toks[0];
             String what = toks[1];
             String third = toks.length > 2 ? toks[2] : null;
-            if (what.startsWith("golden")) {
+            if ("equiv-tol".equals(what)) {
+                Double rtol = parseOrNull(third);
+                Double atol = parseOrNull(toks.length > 3 ? toks[3] : null);
+                // C accepts only two tolerances greater than zero, which a NaN is not.
+                if (rtol == null || atol == null || rtol.isNaN() || atol.isNaN() || rtol <= 0.0 || atol <= 0.0) {
+                    o.badLines.add("bad overrides line (equiv-tol needs two positive tolerances): " + line);
+                } else {
+                    o.equivTolRules.put(rel, new double[] {rtol, atol});
+                }
+            } else if ("equiv-rows".equals(what)) {
+                long rows = parseRowList(third == null ? "" : third);
+                o.equivRowRules.merge(rel, rows, (a, b) -> a | b);
+            } else if ("equiv".equals(what)) {
+                if ("off".equals(third)) {
+                    o.equivOffRules.add(rel);
+                }
+            } else if ("values".equals(what)) {
+                if ("off".equals(third)) {
+                    o.valuesOffRules.add(rel);
+                }
+            } else if (what.startsWith("golden")) {
                 GoldenRule entry = o.goldenRules.computeIfAbsent(rel, k -> new GoldenRule());
                 String kind = what.substring("golden".length());
                 if ("-fwd-rows".equals(kind)) {
@@ -500,8 +626,17 @@ class TransformOracleTest {
         return o;
     }
 
+    /**
+     * The committed overrides file, which must read without a bad line: C's checker stops on one,
+     * so that a typo waives or tightens nothing.
+     */
     static Overrides committedOverrides() {
-        return parseOverrides(Fixtures.read("oracle/transform_oracle_overrides.txt"));
+        Overrides o = parseOverrides(Fixtures.read("oracle/transform_oracle_overrides.txt"));
+        if (!o.badLines.isEmpty()) {
+            throw new IllegalStateException("transform_oracle_overrides.txt has lines the checker cannot read:\n"
+                    + String.join("\n", o.badLines));
+        }
+        return o;
     }
 
     // ------------------------------------------------------------------
@@ -680,10 +815,37 @@ class TransformOracleTest {
     // Checks
     // ------------------------------------------------------------------
 
+    /** The checks of C's {@code check_transform_oracle}, each with the label C reports it by. */
     enum CheckKind {
         GOLDEN_FWD("golden-fwd"),
         GOLDEN_INV("golden-inv"),
-        EQUIVALENCE("equivalence"),
+        /** Live {@code .map} and {@code .simp} outputs differ where the recorded ones agree. */
+        EQUIVALENCE("equiv"),
+        /**
+         * The recorded {@code .map} and {@code .simp} outputs differ at a row no override accepts:
+         * the simplification changes the transform.
+         */
+        EQUIV_RECORDED("equiv-recorded"),
+        /** An {@code equiv-rows} override names a row whose recorded outputs agree. */
+        EQUIV_STALE("equiv-rows"),
+        /**
+         * The recorded {@code .map} and {@code .simp} outputs agree, with a value, at fewer than
+         * {@link #MIN_CHECKED_INPUTS} inputs and no override accepts the pair.
+         */
+        EQUIV_NEVER("equiv-never"),
+        /** An {@code equiv off} override for a pair that is compared. */
+        EQUIV_OVERRIDE("equiv-override"),
+        /** The {@code .map} and {@code .simp} sections have different numbers of outputs. */
+        EQUIV_SHAPE("equiv-shape"),
+        /** The {@code .map} and {@code .simp} sections were sampled at different inputs. */
+        EQUIV_INPUTS("equiv-inputs"),
+        /**
+         * A {@code .map} with no {@code .simp} partner whose recorded outputs have a value at fewer
+         * than {@link #MIN_CHECKED_INPUTS} inputs, which no override accepts.
+         */
+        VALUES_NEVER("values-never"),
+        /** A {@code values off} override for a {@code .map} that has values. */
+        VALUES_OVERRIDE("values-override"),
         ROUND_TRIP("round-trip");
 
         final String label;
@@ -711,12 +873,25 @@ class TransformOracleTest {
             this.rel = relDiff(got, reference);
         }
 
+        /**
+         * A failure of a section as a whole, not of one value: {@code n} is what was counted
+         * against {@link #MIN_CHECKED_INPUTS}, or the {@code .map}'s output count against the
+         * {@code .simp}'s. Its row is -1, so that no row of {@code deferred/oracle-rows.txt}
+         * excuses it.
+         */
+        static AxisMiss section(CheckKind check, int n, int against) {
+            return new AxisMiss(check, -1, 0, against, n);
+        }
+
         boolean bad() {
             return got == CValues.BAD || reference == CValues.BAD;
         }
     }
 
-    /** Golden check: live outputs against the recorded ones, axis by axis. */
+    /**
+     * Golden check: live outputs against the recorded ones, axis by axis, the absolute tolerance on
+     * each axis scaled to that axis's recorded values ({@link #axisAtol}).
+     */
     static List<AxisMiss> compareGolden(
             CheckKind check,
             double[][] live,
@@ -727,6 +902,7 @@ class TransformOracleTest {
             double atol) {
         List<AxisMiss> misses = new ArrayList<>();
         int npoint = recorded.length == 0 ? 0 : recorded[0].length;
+        double[] atols = axisAtols(atol, recorded);
         for (int row = 0; row < npoint; row++) {
             if (row < 64 && ((skipRows >>> row) & 1L) == 1L) {
                 continue;
@@ -734,7 +910,7 @@ class TransformOracleTest {
             for (int axis = 0; axis < recorded.length; axis++) {
                 double got = live[axis][row];
                 double reference = recorded[axis][row];
-                if (!axisMatch(got, reference, rtol, atol, angular[axis])) {
+                if (!axisMatch(got, reference, rtol, atols[axis], angular[axis])) {
                     misses.add(new AxisMiss(check, row, axis, reference, got));
                 }
             }
@@ -743,33 +919,196 @@ class TransformOracleTest {
     }
 
     /**
-     * Equivalence check: the live {@code .map} outputs against the live {@code .simp} outputs, only
-     * where C's recorded values for the two agree (where they do not, the point was outside the
-     * domain the two share).
+     * C's {@code MIN_CHECKED_INPUTS}: a Mapping and its simplification nearly always agree at one
+     * point, the origin, whatever the simplification did (a Mapping that sends every input to zero
+     * agrees there with a UnitMap), so a fixture counts as checked only if it gives a value at this
+     * many distinct sampled inputs.
      */
-    static List<AxisMiss> compareEquiv(
+    static final int MIN_CHECKED_INPUTS = 2;
+
+    /**
+     * C's {@code distinct_inputs}: the number of distinct input points among the rows {@code p} of
+     * {@code inputs} ({@code [nin][npoint]}) for which {@code keep[p]} holds.
+     */
+    static int distinctInputs(double[][] inputs, boolean[] keep) {
+        int n = 0;
+        for (int p = 0; p < keep.length; p++) {
+            if (!keep[p]) {
+                continue;
+            }
+            boolean seen = false;
+            for (int q = 0; q < p && !seen; q++) {
+                if (!keep[q]) {
+                    continue;
+                }
+                boolean same = true;
+                for (int a = 0; a < inputs.length && same; a++) {
+                    // Exact comparison, as C's: the rows are the same sampled point or not.
+                    same = inputs[a][q] == inputs[a][p];
+                }
+                seen = same;
+            }
+            if (!seen) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /**
+     * C's {@code valued_inputs}: the number of distinct sampled inputs at which a section's
+     * recorded outputs include at least one value that is not BAD.
+     */
+    static int valuedInputs(OracleSection s) {
+        double[][] out = s.outputs();
+        boolean[] keep = new boolean[s.npoint()];
+        for (int p = 0; p < keep.length; p++) {
+            for (double[] col : out) {
+                if (col[p] != CValues.BAD) {
+                    keep[p] = true;
+                    break;
+                }
+            }
+        }
+        return distinctInputs(s.inputs(), keep);
+    }
+
+    /** What {@link #compareEquiv} found. */
+    static final class EquivResult {
+        final List<AxisMiss> misses;
+
+        /**
+         * Distinct inputs at which the recorded outputs agree on every axis and include a value
+         * that is not BAD: zero when the recorded values agree nowhere, or only where both forms
+         * are BAD.
+         */
+        final int nagree;
+
+        /** Accepted rows whose recorded outputs agree, so whose {@code equiv-rows} override is stale. */
+        final int nstale;
+
+        EquivResult(List<AxisMiss> misses, int nagree, int nstale) {
+            this.misses = misses;
+            this.nagree = nagree;
+            this.nstale = nstale;
+        }
+    }
+
+    /**
+     * C's {@code compare_equiv}. Simplification must not change a Mapping's values, so the {@code
+     * .map} and {@code .simp} forward outputs must agree at every sampled point, both as recorded
+     * and as computed now. Values that are both BAD agree, since a Region must stay BAD outside
+     * itself.
+     *
+     * <p>A row whose recorded outputs disagree is reported as a simplification that changes the
+     * transform, unless it is one of {@code acceptRows} (a bitmap of 0-based rows from the
+     * overrides file), in which case the row is not compared at all; a listed row whose recorded
+     * outputs agree is stale and reported too. {@code inputs} holds the sampled inputs, which the
+     * two sections share. The absolute tolerance on each axis is scaled to the larger of the two
+     * forms' recorded values.
+     */
+    static EquivResult compareEquiv(
+            double[][] inputs,
             double[][] mapLive,
             double[][] simpLive,
             double[][] mapRef,
             double[][] simpRef,
             boolean[] angular,
             double rtol,
-            double atol) {
+            double atol,
+            long acceptRows) {
         List<AxisMiss> misses = new ArrayList<>();
         int npoint = mapRef.length == 0 ? 0 : mapRef[0].length;
+        boolean[] agree = new boolean[npoint];
+        int nstale = 0;
+        double[] atols = new double[mapRef.length];
+        for (int a = 0; a < mapRef.length; a++) {
+            atols[a] = axisAtol(atol, Math.max(axisScale(mapRef[a]), axisScale(simpRef[a])));
+        }
         for (int row = 0; row < npoint; row++) {
-            for (int axis = 0; axis < mapRef.length; axis++) {
-                if (!axisMatch(mapRef[axis][row], simpRef[axis][row], rtol, atol, angular[axis])) {
-                    continue;
+            int badAxis = -1;
+            boolean rowValued = false;
+            for (int axis = 0; axis < mapRef.length && badAxis < 0; axis++) {
+                if (!axisMatch(mapRef[axis][row], simpRef[axis][row], rtol, atols[axis], angular[axis])) {
+                    badAxis = axis;
+                } else if (mapRef[axis][row] != CValues.BAD) {
+                    rowValued = true;
                 }
+            }
+            boolean accepted = row < 64 && ((acceptRows >>> row) & 1L) == 1L;
+            if (accepted) {
+                if (badAxis < 0) {
+                    misses.add(new AxisMiss(CheckKind.EQUIV_STALE, row, 0, simpRef[0][row], mapRef[0][row]));
+                    nstale++;
+                }
+                continue;
+            }
+            if (badAxis >= 0) {
+                misses.add(new AxisMiss(
+                        CheckKind.EQUIV_RECORDED, row, badAxis, simpRef[badAxis][row], mapRef[badAxis][row]));
+                continue;
+            }
+            agree[row] = rowValued;
+            for (int axis = 0; axis < mapRef.length; axis++) {
                 double a = mapLive[axis][row];
                 double b = simpLive[axis][row];
-                if (!axisMatch(a, b, rtol, atol, angular[axis])) {
+                if (!axisMatch(a, b, rtol, atols[axis], angular[axis])) {
                     misses.add(new AxisMiss(CheckKind.EQUIVALENCE, row, axis, b, a));
                 }
             }
         }
-        return misses;
+        return new EquivResult(misses, distinctInputs(inputs, agree), nstale);
+    }
+
+    /**
+     * The failure, if any, of a pair or a lone {@code .map} that gives a value at {@code n}
+     * distinct inputs, as C decides it: too few and not {@code waived} is barely checked ({@code
+     * never}), and {@code waived} with enough is a stale override ({@code stale}).
+     */
+    static List<AxisMiss> checkedInputsMisses(CheckKind never, CheckKind stale, int n, boolean waived) {
+        if (n < MIN_CHECKED_INPUTS && !waived) {
+            return Collections.singletonList(AxisMiss.section(never, n, MIN_CHECKED_INPUTS));
+        }
+        if (n >= MIN_CHECKED_INPUTS && waived) {
+            return Collections.singletonList(AxisMiss.section(stale, n, MIN_CHECKED_INPUTS));
+        }
+        return Collections.emptyList();
+    }
+
+    /**
+     * How a {@code .simp} forward section relates to the {@code .map} forward section before it
+     * (C's {@code pair_state}).
+     */
+    enum PairState {
+        /** Not the two forms of one fixture. */
+        NONE,
+        /** A pair with different numbers of outputs, so their outputs cannot be compared. */
+        SHAPE,
+        /** A pair not sampled at the same inputs, so their rows cannot be paired. */
+        INPUTS,
+        /** A pair that can be compared. */
+        OK
+    }
+
+    static PairState pairState(OracleSection map, OracleSection simp) {
+        if (map == null || !pathStem(map.path).equals(pathStem(simp.path))) {
+            return PairState.NONE;
+        }
+        if (map.nout != simp.nout) {
+            return PairState.SHAPE;
+        }
+        if (map.nin != simp.nin || map.npoint() != simp.npoint()) {
+            return PairState.INPUTS;
+        }
+        for (int p = 0; p < map.npoint(); p++) {
+            for (int a = 0; a < map.nin; a++) {
+                // C's same_inputs compares the sampled points exactly.
+                if (map.rows[p][a] != simp.rows[p][a]) {
+                    return PairState.INPUTS;
+                }
+            }
+        }
+        return PairState.OK;
     }
 
     /**
@@ -790,7 +1129,8 @@ class TransformOracleTest {
      * Round-trip check: the inverse of the forward outputs recovers the forward inputs, skipping
      * points whose forward output was BAD, accepting a different point that the forward
      * transformation takes to the same output (an alias), and excusing, last, a row C's own
-     * recorded inverse does not recover either.
+     * recorded inverse does not recover either. The alias comparison is the golden one, its absolute
+     * tolerance scaled to each axis of the recorded forward outputs ({@link #axisAtol}).
      */
     static List<AxisMiss> compareRtrip(
             Mapping map, OracleSection fwd, double[][] invLive, double[][] invRef, double rtol, double atol) {
@@ -804,6 +1144,7 @@ class TransformOracleTest {
         } catch (AstException e) {
             sky2 = null;
         }
+        double[] skyAtols = axisAtols(fwd.atol, fwdOut);
         for (int row = 0; row < npoint; row++) {
             boolean fbad = false;
             for (int b = 0; b < fwd.nout; b++) {
@@ -822,7 +1163,7 @@ class TransformOracleTest {
             if (sky2 != null) {
                 boolean alias = true;
                 for (int b = 0; b < fwd.nout; b++) {
-                    alias &= withinTolWrap(sky2[b][row], fwdOut[b][row], fwd.rtol, fwd.atol);
+                    alias &= withinTolWrap(sky2[b][row], fwdOut[b][row], fwd.rtol, skyAtols[b]);
                 }
                 if (alias) {
                     continue;
@@ -928,18 +1269,26 @@ class TransformOracleTest {
      */
     static List<SectionReport> runOracle(String oracle, Overrides overrides, Map<String, ExcusedRows> excused) {
         List<SectionReport> reports = new ArrayList<>();
+        List<OracleSection> sections = parseOracle(oracle);
+        // The forward .simp sections, for finding a .map's partner (C's has_simp_partner).
+        Set<String> simpFwd = new HashSet<>();
+        for (OracleSection s : sections) {
+            if (s.forward && hasExt(s.path, ".simp")) {
+                simpFwd.add(s.path);
+            }
+        }
         OracleSection prevFwdAny = null;
         OracleSection prevMapAny = null;
         OracleSection prevFwd = null;
         OracleSection prevMap = null;
         double[][] prevMapLive = null;
-        for (OracleSection s : parseOracle(oracle)) {
+        for (OracleSection s : sections) {
             SectionReport r = new SectionReport(oracle, s);
             reports.add(r);
             boolean grid = hasExt(s.path, ".head") || hasExt(s.path, ".ast");
             double[] rtripTol = overrides.rtrip(s.path, s.rtripRtol, s.rtripAtol);
             r.rtripPaired = !s.forward && grid && rtripTol != null && pairsAsRtrip(prevFwdAny, s);
-            if (s.forward && hasExt(s.path, ".simp") && prevMapAny != null && pairsAsEquiv(prevMapAny, s)) {
+            if (s.forward && hasExt(s.path, ".simp") && pairState(prevMapAny, s) == PairState.OK) {
                 r.equivPartner = prevMapAny.path;
             }
             if (s.forward) {
@@ -983,10 +1332,48 @@ class TransformOracleTest {
                 misses.addAll(compareRtrip(map, prevFwd, live, s.outputs(), rtripTol[0], rtripTol[1]));
                 r.rtrip = true;
             }
-            if (s.forward && hasExt(s.path, ".simp") && prevMap != null && pairsAsEquiv(prevMap, s)) {
-                misses.addAll(compareEquiv(
-                        prevMapLive, live, prevMap.outputs(), s.outputs(), angular, s.equivRtol, s.equivAtol));
-                r.equiv = true;
+            // A pair that cannot be compared fails, since it would otherwise pass whatever its
+            // simplification did.
+            if (s.forward && hasExt(s.path, ".simp")) {
+                PairState pair = pairState(prevMap, s);
+                if (pair == PairState.SHAPE) {
+                    misses.add(AxisMiss.section(CheckKind.EQUIV_SHAPE, prevMap.nout, s.nout));
+                } else if (pair == PairState.INPUTS) {
+                    misses.add(AxisMiss.section(CheckKind.EQUIV_INPUTS, 0, 0));
+                } else if (pair == PairState.OK) {
+                    double[] tol = overrides.equivTol(prevMap.path, s.equivRtol, s.equivAtol);
+                    EquivResult e = compareEquiv(
+                            s.inputs(),
+                            prevMapLive,
+                            live,
+                            prevMap.outputs(),
+                            s.outputs(),
+                            angular,
+                            tol[0],
+                            tol[1],
+                            overrides.equivAcceptRows(prevMap.path));
+                    misses.addAll(e.misses);
+                    // A pair whose recorded outputs agree, with a value, at too few inputs is
+                    // barely compared, and an override for a pair that is compared is stale; both
+                    // depend only on the recorded values.
+                    misses.addAll(checkedInputsMisses(
+                            CheckKind.EQUIV_NEVER,
+                            CheckKind.EQUIV_OVERRIDE,
+                            e.nagree,
+                            overrides.equivOff(prevMap.path)));
+                    r.equiv = true;
+                } else if (pair != PairState.NONE) {
+                    throw new IllegalStateException("unexpected pair state " + pair);
+                }
+            }
+            // A .map with no .simp partner is checked only against its recorded outputs, so those
+            // must give a value at enough inputs to pin something.
+            if (s.forward && hasExt(s.path, ".map") && !simpFwd.contains(pathStem(s.path) + ".simp")) {
+                misses.addAll(checkedInputsMisses(
+                        CheckKind.VALUES_NEVER,
+                        CheckKind.VALUES_OVERRIDE,
+                        valuedInputs(s),
+                        overrides.valuesOff(s.path)));
             }
             if (s.forward) {
                 prevFwd = s;
@@ -1018,12 +1405,6 @@ class TransformOracleTest {
 
     private static boolean pairsAsRtrip(OracleSection fwd, OracleSection inv) {
         return fwd != null && fwd.path.equals(inv.path) && fwd.nin == inv.nout && fwd.npoint() == inv.npoint();
-    }
-
-    private static boolean pairsAsEquiv(OracleSection map, OracleSection simp) {
-        return map.nout == simp.nout
-                && map.npoint() == simp.npoint()
-                && pathStem(map.path).equals(pathStem(simp.path));
     }
 
     /** The deferred list of an oracle file. */
@@ -1303,7 +1684,7 @@ class TransformOracleTest {
         for (String oracle : ORACLES) {
             total += parseOracle(oracle).size();
         }
-        assertEquals(2265, total);
+        assertEquals(2504, total);
     }
 
     // ------------------------------------------------------------------
@@ -1315,12 +1696,19 @@ class TransformOracleTest {
 
     private static final double GOLDEN_ATOL = 1e-7;
 
+    /** The equivalence tolerances every committed oracle states. */
+    private static final double EQUIV_RTOL = 1e-9;
+
+    private static final double EQUIV_ATOL = 1e-9;
+
     @Test
     void committedOraclesStateTheGoldenTolerances() {
         for (String oracle : ORACLES) {
             OracleSection s = parseOracle(oracle).get(0);
             assertEquals(GOLDEN_RTOL, s.rtol, oracle);
             assertEquals(GOLDEN_ATOL, s.atol, oracle);
+            assertEquals(EQUIV_RTOL, s.equivRtol, oracle);
+            assertEquals(EQUIV_ATOL, s.equivAtol, oracle);
         }
     }
 
@@ -1334,6 +1722,10 @@ class TransformOracleTest {
         assertFalse(withinTol(CValues.BAD, 1.0, GOLDEN_RTOL, GOLDEN_ATOL));
         assertFalse(withinTol(1.0, CValues.BAD, GOLDEN_RTOL, GOLDEN_ATOL));
         assertFalse(withinTol(Double.NaN, 1.0, 1e9, 1e9));
+        // Two infinities of the same sign are an exact match; anything else is not.
+        assertTrue(withinTol(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, 0.0, 0.0));
+        assertFalse(withinTol(Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, 1e9, 1e9));
+        assertFalse(withinTol(Double.POSITIVE_INFINITY, 1.0, 1e9, Double.POSITIVE_INFINITY));
     }
 
     @Test
@@ -1449,23 +1841,142 @@ class TransformOracleTest {
             rtripOff.add(e.getKey());
         }
         Collections.sort(rtripOff);
-        assertEquals(Arrays.asList("wcsconv/framesets/tnx-cheb-head.ast", "wcsconv/inputs/tnx-cheb.head"), rtripOff);
+        // The CSC sweep headers span 360 degrees in x, wider than the quad-cube's plane, and CSC's
+        // single-precision polynomials put the inverse of a duplicated pixel 3e-4 degrees from the
+        // sky position, so their round trips are off. tnx-cheb: FitsChan converts the TNX Chebyshev
+        // distortion to the ordinary polynomial of a TPN WcsMap, whose inverse returns finite
+        // coordinates but does not round-trip; the header and its dump are both listed, since an
+        // override is keyed on the relpath.
+        assertEquals(
+                Arrays.asList(
+                        "plot/proj/csc-oblique.head",
+                        "plot/proj/csc.head",
+                        "wcsconv/framesets/tnx-cheb-head.ast",
+                        "wcsconv/inputs/tnx-cheb.head"),
+                rtripOff);
 
-        // neg_unitnormmap_inv_fwd_diffcentre's inverse at the all-zero sample (rows 2 and 3) is BAD
-        // or a direction made of rounding noise, depending on whether a multiply and an add are
-        // fused, so only those rows are skipped.
+        // neg_unitnormmap_inv_fwd_diffcentre's inverse at the all-zero sample (row 2) is BAD or a
+        // direction made of rounding noise, depending on whether a multiply and an add are fused,
+        // so only that row is skipped; so is inverse row 19 of each CSC sweep header, which moves by
+        // 2.4e-5 pixels with the same contraction.
         String unm = "simplify/neg_unitnormmap_inv_fwd_diffcentre.map";
-        assertEquals(Collections.singletonList(unm), new ArrayList<>(o.goldenRules.keySet()));
+        assertEquals(
+                Arrays.asList(unm, "plot/proj/csc.head", "plot/proj/csc-oblique.head"),
+                new ArrayList<>(o.goldenRules.keySet()));
         assertTrue(!o.goldenOff(unm, false) && !o.goldenOff(unm, true));
-        assertEquals(0b1100L, o.goldenSkipRows(unm, false));
+        assertEquals(0b100L, o.goldenSkipRows(unm, false));
         assertEquals(0L, o.goldenSkipRows(unm, true));
+        for (String csc : Arrays.asList("plot/proj/csc.head", "plot/proj/csc-oblique.head")) {
+            assertTrue(!o.goldenOff(csc, false) && !o.goldenOff(csc, true));
+            assertEquals(1L << 19, o.goldenSkipRows(csc, false));
+            assertEquals(0L, o.goldenSkipRows(csc, true));
+        }
 
-        Overrides probe = parseOverrides("a.head off\nb.map golden-inv off\nc.map golden-fwd-rows 0,5,63\n");
+        assertTrue(o.badLines.isEmpty(), o.badLines.toString());
+
+        // Pairs whose recorded outputs agree, with a value, at fewer than MIN_CHECKED_INPUTS
+        // sampled inputs: Regions that contain a single point or none, which are BAD at almost
+        // every sample, and the SphMap cancellation whose rows all disagree as recorded (below).
+        List<String> equivOff = new ArrayList<>(o.equivOffRules);
+        Collections.sort(equivOff);
+        assertEquals(
+                Arrays.asList(
+                        "simplify/box_pointlist_merge.map",
+                        "simplify/cap_box_permmap_null.map",
+                        "simplify/cap_box_permmap_null_first.map",
+                        "simplify/cap_pointlist_01.map",
+                        "simplify/cap_pointlist_02.map",
+                        "simplify/defunc_nullregion_2d.map",
+                        "simplify/interval_pointlist_merge.map",
+                        "simplify/nullregion_merge_tail.map",
+                        "simplify/nullregion_parallel_merge_pair.map",
+                        "simplify/nullregion_self_simplify.map",
+                        "simplify/nullregion_unc_fillfactor_merge.map",
+                        "simplify/pointlist_parallel_merge_pair.map",
+                        "simplify/pointlist_unc_fillfactor_merge.map",
+                        "simplify/sph_fwd_inv_unitradius_cancel.map"),
+                equivOff);
+
+        // Rows at which the recorded .map and .simp outputs disagree: Region merges in parallel,
+        // which make a point AST__BAD that was BAD on one axis only, and those whose uncertainty
+        // or mesh differs at the boundary samples; a Polygon whose curved edges become chords; and
+        // the SphMap with UnitRadius set and its inverse, the identity only on the unit sphere, at
+        // every row.
+        Map<String, Long> equivRows = new TreeMap<>(o.equivRowRules);
+        Map<String, Long> expectRows = new TreeMap<>();
+        expectRows.put("simplify/box_nullregion_merge.map", parseRowList("0,1,7,10,11,14,15,18,19,22,23"));
+        expectRows.put("simplify/box_parallel_merge.map", parseRowList("5,6,7,9,10,12,13,18,19,20,23"));
+        expectRows.put("simplify/box_pointlist_merge.map", parseRowList("3,6,8"));
+        expectRows.put("simplify/box_unc_fillfactor_merge.map", parseRowList("6,7,8,9,10,12,14,17,18,19,20,21,22,23"));
+        expectRows.put("simplify/cap_poly_bend_allowed.map", parseRowList("8"));
+        expectRows.put("simplify/interval_nullregion_merge.map", parseRowList("0,5,7,9,11,13,15,17,19,21,23"));
+        expectRows.put("simplify/interval_parallel_merge.map", parseRowList("5,6,7,9,10,12,13,18,19,20,23"));
+        expectRows.put("simplify/interval_pointlist_merge.map", parseRowList("3,6"));
+        expectRows.put("simplify/interval_unc_fillfactor_merge.map", parseRowList("4,5,6,11,12,16,17,18,19,22,23"));
+        expectRows.put("simplify/merge_box_fillfactor_product.map", parseRowList("5,6,7,9,10,12,13,18,19,20,23"));
+        expectRows.put("simplify/merge_box_meshsize_scaled.map", parseRowList("5,6,7,9,10,12,13,18,19,20,23"));
+        expectRows.put("simplify/merge_interval_meshsize_scaled.map", parseRowList("5,6,7,9,11,12,13,17,19,23"));
+        expectRows.put("simplify/pointlist_parallel_merge_pair.map", parseRowList("6"));
+        expectRows.put("simplify/pointlist_unc_fillfactor_merge.map", parseRowList("6"));
+        expectRows.put("simplify/sph_fwd_inv_unitradius_cancel.map", (1L << 24) - 1);
+        assertEquals(expectRows, equivRows);
+
+        // y = x^2 followed by an inverse fitted with astPolyTran: the identity only to the fit's
+        // accuracy, 4.6e-8, so compared to that rather than to 1e-9.
+        assertEquals(Collections.singleton("simplify/poly_fitted_inverse_cancel.map"), o.equivTolRules.keySet());
+        assertArrayEquals(
+                new double[] {1e-7, 1e-7},
+                o.equivTol("simplify/poly_fitted_inverse_cancel.map", EQUIV_RTOL, EQUIV_ATOL),
+                0.0);
+
+        // Lone .maps with a value at one sampled input at most: two NullRegions in series, two
+        // PointLists of one point in series, and a WcsMap that never receives a usable coordinate.
+        List<String> valuesOff = new ArrayList<>(o.valuesOffRules);
+        Collections.sort(valuesOff);
+        assertEquals(
+                Arrays.asList(
+                        "simplify/neg_nullregion_series.map",
+                        "simplify/neg_pointlist_series.map",
+                        "simplify/neg_wcsmap_perm_disconnect_lower.map"),
+                valuesOff);
+
+        // The parser still works, so a future entry would take effect.
+        Overrides probe = parseOverrides("a.head off\nb.map golden-inv off\nc.map golden-fwd-rows 0,5,63\n"
+                + "waived.map equiv off\nnotoff.map equiv on\nallbad.map values off\n"
+                + "differs.map equiv-rows 1,2\nloose.map equiv-tol 1e-7 2e-7\n");
         assertNull(probe.rtrip("a.head", 1e-6, 0.05));
         assertTrue(probe.goldenOff("b.map", false));
         assertFalse(probe.goldenOff("c.map", true));
         assertEquals(1L | 1L << 5 | 1L << 63, probe.goldenSkipRows("c.map", true));
         assertEquals(0L, probe.goldenSkipRows("c.map", false));
+        // An equivalence line affects neither round-trip nor golden lookups, and only "off" waives
+        // the check.
+        assertTrue(probe.equivOff("waived.map") && !probe.equivOff("noisy.map"));
+        assertFalse(probe.equivOff("notoff.map"));
+        assertArrayEquals(new double[] {1e-6, 0.05}, probe.rtrip("waived.map", 1e-6, 0.05), 0.0);
+        assertTrue(!probe.goldenOff("waived.map", true) && !probe.goldenOff("waived.map", false));
+        // A value line is looked up independently of an equivalence line, and a row list for
+        // disagreements independently of both.
+        assertTrue(probe.valuesOff("allbad.map") && !probe.equivOff("allbad.map"));
+        assertFalse(probe.valuesOff("waived.map"));
+        assertEquals(0x6L, probe.equivAcceptRows("differs.map"));
+        assertFalse(probe.equivOff("differs.map"));
+        assertEquals(0L, probe.equivAcceptRows("waived.map"));
+        assertArrayEquals(new double[] {1e-6, 0.05}, probe.rtrip("differs.map", 1e-6, 0.05), 0.0);
+        assertArrayEquals(new double[] {1e-7, 2e-7}, probe.equivTol("loose.map", EQUIV_RTOL, EQUIV_ATOL), 0.0);
+        assertArrayEquals(
+                new double[] {EQUIV_RTOL, EQUIV_ATOL}, probe.equivTol("differs.map", EQUIV_RTOL, EQUIV_ATOL), 0.0);
+        assertArrayEquals(new double[] {1e-6, 0.05}, probe.rtrip("loose.map", 1e-6, 0.05), 0.0);
+        assertTrue(probe.badLines.isEmpty());
+        // An equiv-tol line with a tolerance missing, or not positive, is reported and ignored
+        // rather than applied with a zero tolerance.
+        probe = parseOverrides("short.map equiv-tol 1e-7\nzero.map equiv-tol 0 0\nfine.map equiv-tol 1e-5 1e-6\n");
+        assertEquals(2, probe.badLines.size(), probe.badLines.toString());
+        assertArrayEquals(
+                new double[] {EQUIV_RTOL, EQUIV_ATOL}, probe.equivTol("short.map", EQUIV_RTOL, EQUIV_ATOL), 0.0);
+        assertArrayEquals(
+                new double[] {EQUIV_RTOL, EQUIV_ATOL}, probe.equivTol("zero.map", EQUIV_RTOL, EQUIV_ATOL), 0.0);
+        assertArrayEquals(new double[] {1e-5, 1e-6}, probe.equivTol("fine.map", EQUIV_RTOL, EQUIV_ATOL), 0.0);
     }
 
     @Test
@@ -1692,17 +2203,168 @@ class TransformOracleTest {
         assertEquals(0, misses.get(0).axis);
     }
 
+    /**
+     * The absolute tolerance is scaled per axis. Each axis here is out by 1e-9: a mismatch on the
+     * axis in metres, where it is 0.2% of the value, but not on the axis in radians (C's {@code
+     * selftest} of {@code compare_outputs}).
+     */
     @Test
-    void equivSkipsPointsWhereRecordedDisagree() {
-        // Row 0 disagrees in the record (outside the shared domain) and live: skipped. Row 1 agrees
-        // in the record but not live: flagged.
-        double[][] mapRef = {{10.0, 1.0}};
-        double[][] simpRef = {{20.0, 1.0}};
-        double[][] mapLive = {{10.0, 1.0}};
-        double[][] simpLive = {{20.0, 9.0}};
-        List<AxisMiss> misses = compareEquiv(mapLive, simpLive, mapRef, simpRef, new boolean[] {false}, 1e-9, 1e-9);
+    void goldenScalesTheAbsoluteToleranceToEachAxis() {
+        double[][] recorded = {{0.0, 1.5}, {5.0e-7, 5.05e-7}};
+        double[][] live = {{1e-9, 1.5}, {5.01e-7, 5.05e-7}};
+        List<AxisMiss> misses = compareGolden(
+                CheckKind.GOLDEN_FWD, live, recorded, new boolean[] {true, false}, 0L, GOLDEN_RTOL, GOLDEN_ATOL);
         assertEquals(1, misses.size());
-        assertEquals(1, misses.get(0).row);
+        assertEquals(0, misses.get(0).row);
+        assertEquals(1, misses.get(0).axis);
+    }
+
+    @Test
+    void axisToleranceIsScaledOnlyBelowOne() {
+        assertEquals(1e-7, axisAtol(1e-7, 0.0));
+        assertEquals(1e-7 * 0.5, axisAtol(1e-7, 0.5));
+        assertEquals(1e-7, axisAtol(1e-7, 1.0));
+        assertEquals(1e-7, axisAtol(1e-7, 300.0));
+        assertEquals(0.25, axisScale(new double[] {CValues.BAD, -0.25, Double.NaN, Double.NEGATIVE_INFINITY, 0.125}));
+        assertEquals(0.0, axisScale(new double[] {CValues.BAD, Double.POSITIVE_INFINITY}));
+    }
+
+    /** Live {@code .map} and {@code .simp} outputs that differ where the record agrees are a mismatch. */
+    @Test
+    void equivFlagsLiveDivergenceWhereTheRecordAgrees() {
+        double[][] inputs = {{0.0, 1.0}};
+        double[][] mapRef = {{10.0, 1.0}};
+        double[][] mapLive = {{10.0, 1.0}};
+        double[][] simpLive = {{10.0, 9.0}};
+        EquivResult r = compareEquiv(
+                inputs, mapLive, simpLive, mapRef, mapRef, new boolean[] {false}, EQUIV_RTOL, EQUIV_ATOL, 0L);
+        assertEquals(1, r.misses.size());
+        assertEquals(1, r.misses.get(0).row);
+        assertEquals(CheckKind.EQUIVALENCE, r.misses.get(0).check);
+        assertEquals(2, r.nagree);
+        assertEquals(0, r.nstale);
+    }
+
+    private static EquivResult equiv(
+            double[][] inputs,
+            double[][] mapLive,
+            double[][] simpLive,
+            double[][] mapRef,
+            double[][] simpRef,
+            long acc) {
+        return compareEquiv(
+                inputs, mapLive, simpLive, mapRef, simpRef, new boolean[] {false}, EQUIV_RTOL, EQUIV_ATOL, acc);
+    }
+
+    /**
+     * A row whose recorded {@code .map} and {@code .simp} outputs disagree fails unless the row is
+     * accepted, and the distinct inputs at which they agree with a value are counted: not rows that
+     * disagree, not rows that are BAD in both, and not a repeated input twice. An accepted row that
+     * agrees is stale.
+     */
+    @Test
+    void equivFailsRowsWhereRecordedDisagreeUnlessAccepted() {
+        double[][] inputs = {{0.0, 1.0, 2.0}};
+        double[][] r0 = {{1.0, 2.0, 3.0}};
+        double[][] r1 = {{1.0, 9.0, CValues.BAD}};
+        EquivResult r = equiv(inputs, r0, r0, r0, r1, 0L);
+        assertEquals(2, r.misses.size());
+        for (AxisMiss m : r.misses) {
+            assertEquals(CheckKind.EQUIV_RECORDED, m.check);
+        }
+        assertEquals(1, r.misses.get(0).row);
+        assertEquals(2, r.misses.get(1).row);
+        assertEquals(1, r.nagree);
+        assertEquals(0, r.nstale);
+
+        r = equiv(inputs, r0, r0, r0, r1, 0x6L);
+        assertTrue(r.misses.isEmpty());
+        assertEquals(1, r.nagree);
+        assertEquals(0, r.nstale);
+
+        double[][] none = {{5.0, 9.0, CValues.BAD}};
+        r = equiv(inputs, r0, r0, r0, none, 0x7L);
+        assertTrue(r.misses.isEmpty());
+        assertEquals(0, r.nagree);
+
+        double[][] bad2 = {{CValues.BAD, CValues.BAD, 3.0}};
+        r = equiv(inputs, bad2, bad2, bad2, bad2, 0L);
+        assertTrue(r.misses.isEmpty());
+        assertEquals(1, r.nagree);
+
+        r = equiv(inputs, bad2, bad2, bad2, bad2, 0x1L);
+        assertEquals(1, r.nstale);
+        assertEquals(1, r.misses.size());
+        assertEquals(CheckKind.EQUIV_STALE, r.misses.get(0).check);
+        assertEquals(0, r.misses.get(0).row);
+
+        double[][] repIn = {{0.0, 0.0, 1.0}};
+        r = equiv(repIn, r0, r0, r0, r0, 0L);
+        assertTrue(r.misses.isEmpty());
+        assertEquals(2, r.nagree);
+    }
+
+    /** A row counts as valued if any of its outputs is not BAD, and a repeated input once. */
+    @Test
+    void valuedInputsCountDistinctRowsWithAValue() {
+        OracleSection s = OracleFile.parseText(
+                        TOL_LINE + "[synthetic.map nin=1 nout=2 dir=forward]\n 0 BAD BAD\n 1 1 BAD\n 2 BAD 2\n 1 4 5\n",
+                        "test")
+                .get(0);
+        assertEquals(2, valuedInputs(s));
+    }
+
+    /**
+     * The {@code .simp} of a {@code .map} is found by its name, and a pair that cannot be compared is
+     * told apart from two sections that are not a pair, since the first is a failure and the
+     * second is not.
+     */
+    @Test
+    void pairStateTellsAnUncomparablePairFromNoPair() {
+        List<OracleSection> secs = OracleFile.parseText(
+                TOL_LINE
+                        + "[same.map  nin=1 nout=1 dir=forward]\n 1  3\n 2  4\n"
+                        + "[same.simp  nin=1 nout=1 dir=forward]\n 1  3\n 2  4\n"
+                        + "[nout.simp  nin=1 nout=2 dir=forward]\n 1  3 0\n 2  4 0\n"
+                        + "[same.simp  nin=1 nout=2 dir=forward]\n 1  3 0\n 2  4 0\n"
+                        + "[same.simp  nin=1 nout=1 dir=forward]\n 1  3\n"
+                        + "[same.simp  nin=1 nout=1 dir=forward]\n 1  3\n 5  4\n"
+                        + "[same.simp  nin=2 nout=1 dir=forward]\n 1 0  3\n 2 0  4\n",
+                "test");
+        OracleSection map = secs.get(0);
+        assertEquals(PairState.OK, pairState(map, secs.get(1)));
+        assertEquals(PairState.NONE, pairState(null, secs.get(1)));
+        assertEquals(PairState.NONE, pairState(map, secs.get(2)));
+        assertEquals(PairState.SHAPE, pairState(map, secs.get(3)));
+        assertEquals(PairState.INPUTS, pairState(map, secs.get(4)));
+        assertEquals(PairState.INPUTS, pairState(map, secs.get(5)));
+        assertEquals(PairState.INPUTS, pairState(map, secs.get(6)));
+    }
+
+    /**
+     * A pair, or a lone {@code .map}, with a value at fewer than {@link #MIN_CHECKED_INPUTS}
+     * distinct inputs fails unless its override accepts it, and an override for one with enough
+     * values is stale.
+     */
+    @Test
+    void fewerThanTwoValuedInputsNeedAnOverride() {
+        List<AxisMiss> m = checkedInputsMisses(CheckKind.EQUIV_NEVER, CheckKind.EQUIV_OVERRIDE, 1, false);
+        assertEquals(1, m.size());
+        assertEquals(CheckKind.EQUIV_NEVER, m.get(0).check);
+        assertEquals(-1, m.get(0).row, "a section's failure names no row");
+        assertTrue(checkedInputsMisses(CheckKind.EQUIV_NEVER, CheckKind.EQUIV_OVERRIDE, 1, true)
+                .isEmpty());
+        assertTrue(checkedInputsMisses(CheckKind.EQUIV_NEVER, CheckKind.EQUIV_OVERRIDE, 0, true)
+                .isEmpty());
+        assertTrue(checkedInputsMisses(CheckKind.EQUIV_NEVER, CheckKind.EQUIV_OVERRIDE, 2, false)
+                .isEmpty());
+        m = checkedInputsMisses(CheckKind.EQUIV_NEVER, CheckKind.EQUIV_OVERRIDE, 2, true);
+        assertEquals(1, m.size());
+        assertEquals(CheckKind.EQUIV_OVERRIDE, m.get(0).check);
+        m = checkedInputsMisses(CheckKind.VALUES_NEVER, CheckKind.VALUES_OVERRIDE, 0, false);
+        assertEquals(CheckKind.VALUES_NEVER, m.get(0).check);
+        // A failure of a whole section is not excused by a listed row.
+        assertEquals(1, excuseRows(m, new TreeSet<>(Arrays.asList(0, 1))).misses.size());
     }
 
     @Test
@@ -1729,7 +2391,7 @@ class TransformOracleTest {
     @Test
     void runsFramesetsOracleWithoutPanicking() {
         assertEquals(
-                353,
+                367,
                 runOracle("framesets", committedOverrides(), committedOracleRows())
                         .size());
     }
@@ -1753,29 +2415,28 @@ class TransformOracleTest {
     @Test
     void headSectionsMatchOracle() {
         List<String> problems =
-                gate(Collections.singletonList("headers"), TransformOracleTest::isHeadSection, 277, 137, 0);
+                gate(Collections.singletonList("headers"), TransformOracleTest::isHeadSection, 417, 205, 0);
         assertTrue(problems.isEmpty(), "head gate:\n" + String.join("\n", problems));
     }
 
     /**
      * Every other section: the rest of the simplify corpus and every native dump. Rust's gate
-     * leaves out the 24 sections of the 12 fixtures its port cannot transform (11 bare Frames, and
-     * a FrameSet with a Frame in a Mapping slot); here a Frame is a Mapping, as in C, so the gate
-     * covers 1852 sections, and the round trip pairs the 12 inverse sections of those fixtures
-     * besides Rust's 162.
+     * leaves out the sections of the fixtures its port cannot transform (bare Frames, and a
+     * FrameSet with a Frame in a Mapping slot); here a Frame is a Mapping, as in C, so the gate
+     * covers those sections too.
      */
     @Test
     void simplifySectionsMatchOracle() {
         List<String> problems = gate(
                 Arrays.asList("simplify_fixtures", "framesets"),
                 TransformOracleTest::isSimplifySection,
-                1852,
+                1951,
                 RTRIP_SIMPLIFY,
-                305);
+                324);
         assertTrue(problems.isEmpty(), "simplify gate:\n" + String.join("\n", problems));
     }
 
-    private static final int RTRIP_SIMPLIFY = 174;
+    private static final int RTRIP_SIMPLIFY = 181;
 
     @Test
     void everyOracleSectionIsGated() {
@@ -1790,7 +2451,135 @@ class TransformOracleTest {
             }
         }
         assertTrue(ungated.isEmpty(), "sections no gate covers: " + ungated);
-        assertEquals(2265, total);
+        assertEquals(2504, total);
+    }
+
+    /**
+     * Fixtures the generator scans that have no oracle section, each with its reason, as {@code
+     * fixtures/oracle/README.md} accounts for them: the simplify fixtures with no transform in
+     * either direction, the two headers that read as a bare CmpFrame carrying no Mapping, and the
+     * dumps that are not Mappings at all. An allowlist rather than a count, so that a fixture that
+     * gains or loses its section is named.
+     */
+    static final Map<String, String> NO_SECTION = noSection();
+
+    private static Map<String, String> noSection() {
+        Map<String, String> m = new TreeMap<>();
+        for (String f : Arrays.asList(
+                "cap_matrixmap_04.map",
+                "cap_specmap_02.map",
+                "cap_specmap_02.simp",
+                "neg_ratemap_different_inner.map",
+                "neg_ratemap_diff_indices.map",
+                "neg_ratemap_diff_inner.map",
+                "ratemap_inverse_cancel.map",
+                "selectormap_inverse_cancel.map",
+                "selectormap_inverse_cancel_tail.map")) {
+            m.put("simplify/" + f, "no transform in either direction");
+        }
+        for (String f : Arrays.asList("specflux", "timeplot")) {
+            m.put(
+                    "wcsconv/inputs/" + f + ".head",
+                    "reads as a bare CmpFrame, which C's loader takes from a header only as a FrameSet");
+        }
+        m.put("programs/teststcschan/stcschan-test1-doc3-props.ast", "a KeyMap");
+        m.put("programs/testmocchan/backcompat_json.ast", "a MocChan, not a Mapping");
+        m.put("programs/testmocchan/backcompat_string.ast", "a MocChan, not a Mapping");
+        return Collections.unmodifiableMap(m);
+    }
+
+    /**
+     * Whether a fixture the generator scans belongs to its scan: {@code simplify/} for {@code .map}
+     * and {@code .simp}, and the whole tree for {@code .head} and {@code .ast} (the {@code --corpus}
+     * options of the {@code transform_oracle_*} tests in {@code ast_tester/CMakeLists.txt}).
+     */
+    static boolean inOracleScan(String relpath) {
+        return (relpath.startsWith("simplify/") && (relpath.endsWith(".map") || relpath.endsWith(".simp")))
+                || relpath.endsWith(".head")
+                || relpath.endsWith(".ast");
+    }
+
+    /**
+     * C's test in {@code check_coverage}: the fixture loads as {@code oracle_load_mapping} loads
+     * it (a header only as a FrameSet) and has a forward or an inverse transformation.
+     */
+    static boolean hasTransform(String relpath) {
+        Loaded l = loadFixture(relpath);
+        return l.map != null && (l.map.getTranForward() || l.map.getTranInverse());
+    }
+
+    /**
+     * Every fixture the generator scans has a section unless {@link #NO_SECTION} accounts for it:
+     * the port of {@code check_transform_oracle.c}'s {@code --corpus} scan ({@code check_coverage}),
+     * which loads each uncovered fixture and fails with {@code NOSECTION} when it has a forward or
+     * inverse transformation, since {@code gen_transform_oracle} writes a section for every such
+     * fixture and one with none means the oracle predates it. C passes over a fixture that does
+     * not load or has no transformation; this also requires each such absence to be listed, as
+     * Rust's {@code every_transformable_fixture_has_a_section} does, so the README's accounting is
+     * checked.
+     */
+    @Test
+    void everyTransformableFixtureHasASection() throws IOException {
+        Set<String> covered = new HashSet<>();
+        for (String oracle : ORACLES) {
+            for (OracleSection s : parseOracle(oracle)) {
+                covered.add(s.path);
+            }
+        }
+        Path root = Fixtures.root();
+        List<String> files = new ArrayList<>();
+        try (Stream<Path> walk = Files.walk(root)) {
+            walk.filter(Files::isRegularFile)
+                    .forEach(p -> files.add(root.relativize(p).toString().replace(File.separatorChar, '/')));
+        }
+        Collections.sort(files);
+        int scanned = 0;
+        List<String> unaccounted = new ArrayList<>();
+        for (String rel : files) {
+            if (!inOracleScan(rel)) {
+                continue;
+            }
+            scanned++;
+            if (covered.contains(rel) || NO_SECTION.containsKey(rel)) {
+                continue;
+            }
+            unaccounted.add(
+                    hasTransform(rel)
+                            ? "NOSECTION " + rel + " (fixture has a transform but no section)"
+                            : rel + " has no section and is not accounted for in NO_SECTION");
+        }
+        assertTrue(unaccounted.isEmpty(), "fixtures outside the oracle:\n" + String.join("\n", unaccounted));
+        int coveredInScan = 0;
+        for (String rel : covered) {
+            coveredInScan += inOracleScan(rel) ? 1 : 0;
+        }
+        assertEquals(coveredInScan + NO_SECTION.size(), scanned, "fixtures scanned");
+
+        List<String> stale = new ArrayList<>();
+        for (Map.Entry<String, String> e : NO_SECTION.entrySet()) {
+            String rel = e.getKey();
+            if (resolveFixture(rel) == null) {
+                stale.add(rel + ": no such fixture (" + e.getValue() + ")");
+            } else if (covered.contains(rel)) {
+                stale.add(rel + ": now has a section (" + e.getValue() + ")");
+            } else if (hasTransform(rel)) {
+                stale.add(rel + ": has a transform here, so C should record a section (" + e.getValue() + ")");
+            }
+        }
+        assertTrue(stale.isEmpty(), "NO_SECTION entries to remove or revisit:\n" + String.join("\n", stale));
+    }
+
+    /** A fixture with a transformation and no section is what the scan reports. */
+    @Test
+    void aFixtureWithATransformIsOneTheScanReports() {
+        assertTrue(inOracleScan("simplify/matrix_diagonal_to_zoom.map"));
+        assertTrue(hasTransform("simplify/matrix_diagonal_to_zoom.map"));
+        assertTrue(hasTransform(CELESTIAL_HEAD));
+        assertFalse(inOracleScan("simplify/cases.txt"));
+        assertFalse(inOracleScan("wcsconv/inputs/a.map"), "a .map outside simplify/ is not scanned");
+        for (String rel : NO_SECTION.keySet()) {
+            assertTrue(inOracleScan(rel), rel);
+        }
     }
 
     /**
@@ -1857,6 +2646,6 @@ class TransformOracleTest {
                 }
             }
         }
-        assertEquals(RTRIP_REFERENCE_GAPS_LICENSED, found);
+        assertEquals(new TreeMap<>(RTRIP_REFERENCE_GAPS_LICENSED), found);
     }
 }

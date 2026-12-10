@@ -252,8 +252,8 @@ equal 0
 == zoommap_cleared_zoom
 equal 0
 equal 0
-equal 1
-equal 1
+equal 0
+equal 0
 == frameset_inverted
 equal 1
 == object_classes

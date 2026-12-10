@@ -788,16 +788,26 @@ class FitsChanTest {
     }
 
     /**
-     * A grism whose equation has no solution at the reference wavelength, or whose order is zero,
-     * cannot be read, with C's two messages; orders that work at the reference wavelength read.
+     * A grism whose equation has no solution at the reference wavelength, one that diffracts the
+     * reference ray along the grating (orders 2 and -2 put G*m*lambda at exactly +/-1, so the
+     * grism parameter has no rate there), or one whose order is zero, cannot be read, with C's two
+     * messages; orders that work at the reference wavelength read.
      */
     @Test
     void aGrismUnusableAtTheReferencePointIsRefused() {
-        String[][] good = {{"1", "5.0E-7"}, {"2", "5.0E-7"}, {"-2", "5.0E-7"}, {"1000", "1.0E-10"}};
+        String[][] good = {{"1", "5.0E-7"}, {"1000", "1.0E-10"}};
         for (String[] c : good) {
             assertNotNull(grism(c[0], c[1]).read(), "order " + c[0] + " at " + c[1]);
         }
-        String[][] bad = {{"3", "5.0E-7"}, {"-3", "5.0E-7"}, {"1000", "5.0E-7"}, {"2", "9.99E-7"}, {"0", "5.0E-7"}};
+        String[][] bad = {
+            {"2", "5.0E-7"},
+            {"-2", "5.0E-7"},
+            {"3", "5.0E-7"},
+            {"-3", "5.0E-7"},
+            {"1000", "5.0E-7"},
+            {"2", "9.99E-7"},
+            {"0", "5.0E-7"}
+        };
         for (String[] c : bad) {
             AstException e =
                     assertThrows(AstException.class, () -> grism(c[0], c[1]).read());

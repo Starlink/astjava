@@ -111,6 +111,7 @@ tests/test_show_tostring_oracle.rs::try_from_returns_the_class_and_rejects_anoth
 tests/test_show_tostring_oracle.rs::try_from_unboxes_boxed_variants | Rust-only API (AnyObject)
 tests/test_channel_dump_oracle.rs::a_clone_shares_the_sink | MocChan (not in jniast)
 tests/test_channel_dump_oracle.rs::a_channel_read_from_a_dump_has_no_source | MocChan (not in jniast)
+tests/test_channel_dump_oracle.rs::unreadable_dumps_match_c | StcsChan (not in jniast)
 tests/test_fixture_full_dump_oracle.rs::write_full_dumps | Rust-only API (ignored test writing the port's text for comparison by hand; the gate lists every difference)
 tests/test_serialisation.rs::any_object_as_mapping_returns_none_for_basic_frame | Rust-only API (AnyObject::as_mapping; in AST every Frame is a Mapping)
 tests/test_serialisation.rs::any_object_as_frame_returns_none_for_zoom_map | Rust-only API (AnyObject)

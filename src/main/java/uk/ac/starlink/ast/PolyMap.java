@@ -31,11 +31,11 @@ import uk.ac.starlink.ast.internal.pal.Pal;
  * PolyMap with unequal numbers of inputs and outputs, or one created without forward coefficients.
  *
  * <p>NiterInverse: the maximum number of iterations the iterative inverse makes for each
- * position. Default 4.
+ * position. Default 4. A negative value is refused.
  *
  * <p>TolInverse: the target relative error in the axis values of each position the iterative
  * inverse gives; iterations stop when it is reached or after NiterInverse iterations. Default
- * 1.0e-6.
+ * 1.0e-6. A value that is not positive and finite is refused.
  *
  * <p>IterInverse, NiterInverse and TolInverse cannot be changed once the PolyMap is shared with a
  * holder, such as a CmpMap, that took it without copying it.
@@ -80,7 +80,7 @@ public class PolyMap extends Mapping {
     private int[] mxpowI;
 
     /** The IterInverse attribute: 0, 1 or {@link #UNSET}. */
-    private int iterInverse = UNSET;
+    private int iterInverseValue = UNSET;
 
     /** The NiterInverse attribute, or {@link #UNSET}. */
     private int niterInverse = UNSET;
@@ -90,13 +90,15 @@ public class PolyMap extends Mapping {
 
     /**
      * C's {@code jacobian}: the PolyMaps whose forward transformations give the columns of the
-     * Jacobian of the original forward transformation, made when first needed; not copied.
+     * Jacobian of the original forward transformation ({@link #getJacobian}), made when first
+     * needed; not copied, and discarded when the coefficients are replaced.
      */
     private PolyMap[] jacobian;
 
     /**
-     * C's {@code lintrunc}: the linear truncation the iterative inverse takes its first guess
-     * from, made when first needed and copied with the PolyMap.
+     * C's {@code lintrunc}: the linear approximation ({@link #linearGuess}) the iterative inverse
+     * takes its first guess from, made when first needed, copied with the PolyMap and discarded
+     * when the coefficients are replaced.
      */
     private Mapping lintrunc;
 
@@ -161,7 +163,9 @@ public class PolyMap extends Mapping {
      * absent, from the older {@code CF<i>_<j>}, and is bad if neither is present; each power from
      * {@code PF<n>} or, if that is zero, {@code PF<i>_<j>_<k>}; likewise {@code CI} and {@code PI}
      * for the inverse. The iterative inverse attributes are read raw and, when set, applied again
-     * through their setters.
+     * through their setters; a recorded value the setters refuse, a non-zero {@code IterInv} with no
+     * forward coefficients, a negative {@code NiterInv} or a {@code TolInv} that is not positive and
+     * finite, is left unset, so that dumps written by earlier versions of AST still load.
      *
      * @throws AstException with status {@code AST__LDERR} if a maximum power or number of
      *     coefficients is negative or needs more values than a dump can name, or {@code
@@ -193,15 +197,28 @@ public class PolyMap extends Mapping {
             powerI = readPowers(part, "PI", nc, nout);
             checkLoadedPowers(name, nc, powerI, mx);
         }
-        iterInverse = part.readInt("IterInv", UNSET);
-        if (iterInverse != UNSET) {
-            storeIterInverse(iterInverse != 0);
+        // A recorded value the setter would now refuse is left unset, so that dumps written by
+        // earlier versions still load (polymap.c astLoadPolyMap, since 8dd310dd and 03c48a51): a
+        // non-zero IterInv with no forward coefficients, a negative NiterInv, and a TolInv that is
+        // not positive and finite.
+        iterInverseValue = part.readInt("IterInv", UNSET);
+        if (iterInverseValue != UNSET && iterInverseValue != 0 && ncoeffF == null) {
+            iterInverseValue = UNSET;
+        }
+        if (iterInverseValue != UNSET) {
+            storeIterInverse(iterInverseValue != 0);
         }
         niterInverse = part.readInt("NiterInv", UNSET);
+        if (niterInverse != UNSET && niterInverse < 0) {
+            niterInverse = UNSET;
+        }
         if (niterInverse != UNSET) {
             storeNiterInverse(niterInverse);
         }
         tolInverse = part.readDouble("TolInv", AST__BAD);
+        if (tolInverse != AST__BAD && !(Double.isFinite(tolInverse) && tolInverse > 0.0)) {
+            tolInverse = AST__BAD;
+        }
         if (tolInverse != AST__BAD) {
             storeTolInverse(tolInverse);
         }
@@ -352,7 +369,7 @@ public class PolyMap extends Mapping {
             dumpArrays(node, createdNout(), mxpowI, ncoeffI, coeffI, powerI, false);
         }
         // As C, the value held when set, and otherwise the default the class gives.
-        boolean iter = testIterInverse() ? iterInverse != 0 : getIterInverse();
+        boolean iter = testIterInverse() ? iterInverseValue != 0 : getIterInverse();
         node.writeInt(
                 "IterInv",
                 testIterInverse(),
@@ -419,7 +436,7 @@ public class PolyMap extends Mapping {
 
     /**
      * Completes a copy as C's {@code Copy} (polymap.c) does: the coefficient arrays and the linear
-     * truncation are copied, and the Jacobian is left to be made again.
+     * guess are copied, and the Jacobian is left to be made again.
      */
     @Override
     void deepCopy() {
@@ -470,8 +487,9 @@ public class PolyMap extends Mapping {
      * transformation of the PolyMap as it stands (the other original transformation if it is
      * inverted) with {@code ncoeff} coefficients in the form the constructor takes. A zero
      * coefficient is not kept (C's {@code AddCoeff}); if {@code ncoeff} is not positive the
-     * transformation is left without coefficients. The Jacobian and linear truncation, if made, are
-     * kept, as C keeps them.
+     * transformation is left without coefficients. The Jacobian and linear guess the iterative
+     * inverse caches are discarded, as C discards them since {@code 1ac4d2bf}: the guess can depend
+     * on either transformation.
      *
      * @throws AstException with status {@code AST__BADCI} or {@code AST__BADPW} for a coefficient
      *     naming an output that does not exist or with a negative power, or {@code AST__DIMIN} if
@@ -480,6 +498,8 @@ public class PolyMap extends Mapping {
     final void storeArrays(boolean forward, int ncoeff, double[] coeff) {
         boolean origForward = forward != getInvert();
         Coeffs c = Coeffs.of(astClass(), origForward, createdNin(), createdNout(), ncoeff, coeff);
+        jacobian = null;
+        lintrunc = null;
         if (origForward) {
             setForward(c);
         } else {
@@ -596,6 +616,53 @@ public class PolyMap extends Mapping {
      */
     final boolean hasCoeffs(boolean forward) {
         return (forward ? ncoeffF : ncoeffI) != null;
+    }
+
+    /**
+     * C's {@code ncoeff_f}, the number of forward coefficients of each original output, or null
+     * when there are none; not a copy, for a subclass's iterative inverse.
+     */
+    final int[] forwardCounts() {
+        return ncoeffF;
+    }
+
+    /** C's {@code coeff_f}, the forward coefficient values of each original output; not a copy. */
+    final double[][] forwardCoeffs() {
+        return coeffF;
+    }
+
+    /**
+     * C's {@code power_f}: per original output, per forward coefficient, the power of each original
+     * input; not a copy.
+     */
+    final int[][][] forwardPowers() {
+        return powerF;
+    }
+
+    /**
+     * C's {@code jacobian} as it stands, or null when it has not been made since the coefficients
+     * were last replaced; a subclass overriding {@link #getJacobian} keeps its own Jacobian here.
+     */
+    final PolyMap[] cachedJacobian() {
+        return jacobian;
+    }
+
+    /** Stores {@code jac} as C's {@code jacobian}, which {@link #storeArrays} discards. */
+    final void cacheJacobian(PolyMap[] jac) {
+        jacobian = jac;
+    }
+
+    /**
+     * C's {@code lintrunc} as it stands, or null when it has not been made since the coefficients
+     * were last replaced; a subclass overriding {@link #linearGuess} keeps its own guess here.
+     */
+    final Mapping cachedLinearGuess() {
+        return lintrunc;
+    }
+
+    /** Stores {@code guess} as C's {@code lintrunc}, which {@link #storeArrays} discards. */
+    final void cacheLinearGuess(Mapping guess) {
+        lintrunc = guess;
     }
 
     /**
@@ -861,10 +928,10 @@ public class PolyMap extends Mapping {
 
     /** The IterInverse attribute (see the class description). */
     boolean getIterInverse() {
-        if (iterInverse == UNSET) {
+        if (iterInverseValue == UNSET) {
             return ncoeffI == null && ncoeffF != null && createdNin() == createdNout();
         }
-        return iterInverse != 0;
+        return iterInverseValue != 0;
     }
 
     /**
@@ -885,10 +952,10 @@ public class PolyMap extends Mapping {
         checkSet1("IterInverse");
         if ((createdNin() == createdNout() && ncoeffF != null) || !value) {
             int v = value ? 1 : 0;
-            if (v != iterInverse) {
+            if (v != iterInverseValue) {
                 clearIsSimple();
             }
-            iterInverse = v;
+            iterInverseValue = v;
         } else {
             throw Ast.err(
                     AstException.AST__ATTIN,
@@ -901,7 +968,7 @@ public class PolyMap extends Mapping {
 
     /** Whether the IterInverse attribute is set. */
     boolean testIterInverse() {
-        return iterInverse != UNSET;
+        return iterInverseValue != UNSET;
     }
 
     /**
@@ -911,10 +978,13 @@ public class PolyMap extends Mapping {
     void clearIterInverse() {
         checkClear1("IterInverse");
         clearIsSimple();
-        iterInverse = UNSET;
+        iterInverseValue = UNSET;
     }
 
-    /** The NiterInverse attribute (see the class description). */
+    /**
+     * The NiterInverse attribute (see the class description); C's {@code GetNiterInverse}, which a
+     * subclass overrides to give its own default.
+     */
     int getNiterInverse() {
         return niterInverse == UNSET ? 4 : niterInverse;
     }
@@ -923,7 +993,8 @@ public class PolyMap extends Mapping {
      * Sets the NiterInverse attribute, an {@code astMAKE_SET1} attribute (polymap.c). A value
      * different from the one held discards the record that the PolyMap has been simplified.
      *
-     * @throws AstException with status {@code AST__IMMUT} if the PolyMap is shared
+     * @throws AstException with status {@code AST__IMMUT} if the PolyMap is shared, or {@code
+     *     AST__ATTIN} if {@code value} is negative, leaving the value unchanged
      */
     void setNiterInverse(int value) {
         storeNiterInverse(value);
@@ -932,6 +1003,13 @@ public class PolyMap extends Mapping {
     /** C's {@code SetNiterInverse}, an {@code astMAKE_SET1} attribute (polymap.c). */
     private void storeNiterInverse(int value) {
         checkSet1("NiterInverse");
+        // C: SetNiterInverse refuses a negative value (polymap.c, since 4aae11f8).
+        if (value < 0) {
+            throw Ast.err(
+                    AstException.AST__ATTIN,
+                    "astSetNiterInverse(" + astClass() + "): Invalid value " + value
+                            + " supplied for NiterInverse (must be zero or positive).");
+        }
         if (value != niterInverse) {
             clearIsSimple();
         }
@@ -952,15 +1030,16 @@ public class PolyMap extends Mapping {
 
     /** The TolInverse attribute (see the class description). */
     double getTolInverse() {
+        // C: polymap.c astMAKE_GET(PolyMap,TolInverse,...) returns 1.0E-6 when unset.
         return tolInverse == AST__BAD ? 1.0e-6 : tolInverse;
     }
 
     /**
-     * Sets the TolInverse attribute, an {@code astMAKE_SET1} attribute (polymap.c); {@link
-     * #AST__BAD} leaves it unset. A value different from the one held discards the record that the
-     * PolyMap has been simplified.
+     * Sets the TolInverse attribute, an {@code astMAKE_SET1} attribute (polymap.c). A value
+     * different from the one held discards the record that the PolyMap has been simplified.
      *
-     * @throws AstException with status {@code AST__IMMUT} if the PolyMap is shared
+     * @throws AstException with status {@code AST__IMMUT} if the PolyMap is shared, or {@code
+     *     AST__ATTIN} if {@code value} is not positive and finite, leaving the value unchanged
      */
     void setTolInverse(double value) {
         storeTolInverse(value);
@@ -969,6 +1048,14 @@ public class PolyMap extends Mapping {
     /** C's {@code SetTolInverse}, an {@code astMAKE_SET1} attribute (polymap.c). */
     private void storeTolInverse(double value) {
         checkSet1("TolInverse");
+        // C: SetTolInverse refuses a value that is not positive and finite (polymap.c, since
+        // 4aae11f8).
+        if (!(Double.isFinite(value) && value > 0.0)) {
+            throw Ast.err(
+                    AstException.AST__ATTIN,
+                    "astSetTolInverse(" + astClass() + "): Invalid value " + CFormat.format("%g", value)
+                            + " supplied for TolInverse (must be positive and finite).");
+        }
         if (value != tolInverse) {
             clearIsSimple();
         }
@@ -1339,7 +1426,7 @@ public class PolyMap extends Mapping {
     PolyMap polyTran(boolean forward, double acc, double maxacc, int maxorder, double[] lbnd, double[] ubnd) {
         PolyMap result = (PolyMap) copy();
         result.clearIsSimple();
-        if (!PolyTran.replaceTransformation(result, forward, acc, maxacc, maxorder, lbnd, ubnd)) {
+        if (!PolyTran.replaceTransformation(result, this, forward, acc, maxacc, maxorder, lbnd, ubnd)) {
             return null;
         }
         result.clearIterInverse();
@@ -1394,7 +1481,7 @@ public class PolyMap extends Mapping {
         validateTransformInto(in, npoint, forward, out);
         boolean fwd = effectiveForward(forward);
         if (!fwd && getIterInverse()) {
-            iterativeInverse(in, npoint, out);
+            iterInverse(in, npoint, out);
         } else {
             polyTransform(fwd, in, npoint, out, AST__BAD);
         }
@@ -1419,7 +1506,7 @@ public class PolyMap extends Mapping {
                     }
                 }
             }
-            iterativeInverse(bad, npoint, out);
+            iterInverse(bad, npoint, out);
             for (int c = 0; c < createdNin(); c++) {
                 for (int p = 0; p < npoint; p++) {
                     if (out[c][p] == AST__BAD) {
@@ -1662,10 +1749,23 @@ public class PolyMap extends Mapping {
     // ------------------------------------------------------------------
 
     /**
-     * C's {@code GetJacobian}: the PolyMaps, one per original input, whose forward transformations
-     * give the derivatives of every original output with respect to that input, made once.
+     * C's protected virtual {@code astGetJacobian} (polymap.c {@code GetJacobian}, since {@code
+     * 10c639df}), the Jacobian of the original forward transformation, ignoring the Invert
+     * attribute, which {@link #iterInverse} takes its derivatives from. A subclass may override it to
+     * give derivatives in its own basis.
+     *
+     * <p>The Jacobian has {@code nout} rows and {@code nin} columns, the original numbers of outputs
+     * and inputs; row {@code i}, column {@code j} is the rate of change of output {@code i} with
+     * respect to input {@code j}. Element {@code j} of the array is a PolyMap of {@code nin} inputs
+     * and {@code nout} outputs whose forward transformation gives column {@code j} at an original
+     * input position. A column with no terms is a zero derivative, a PolyMap whose forward
+     * transformation is a single zero coefficient, so that it is defined (since {@code c0603536}).
+     * The array is made on the first call and kept for later ones until the coefficients are
+     * replaced; it and its PolyMaps belong to this PolyMap and must not be modified.
+     *
+     * @return one PolyMap for each original input
      */
-    private PolyMap[] getJacobian() {
+    PolyMap[] getJacobian() {
         if (jacobian == null) {
             int nin = createdNin();
             int nout = createdNout();
@@ -1674,7 +1774,11 @@ public class PolyMap extends Mapping {
             for (int n : ncoeffF) {
                 ncof += n;
             }
-            double[] coeffs = new double[ncof * (2 + nin)];
+            // C allocates ncof groups, none when the forward transformation has no terms, and
+            // then writes the one zero coefficient of an empty column there (docs/c-library-bugs.md,
+            // "The Jacobian of a PolyMap whose forward transformation has no terms is written
+            // through a null pointer"); here there is always room for it.
+            double[] coeffs = new double[Math.max(ncof, 1) * (2 + nin)];
             for (int icol = 0; icol < nin; icol++) {
                 int total = 0;
                 int pc = 0;
@@ -1691,6 +1795,13 @@ public class PolyMap extends Mapping {
                         }
                     }
                 }
+                // C: a column with no terms is a zero derivative, one zero coefficient for the
+                // first output with every power zero (polymap.c GetJacobian, since c0603536).
+                if (total == 0) {
+                    Arrays.fill(coeffs, 0, 2 + nin, 0.0);
+                    coeffs[1] = 1;
+                    total = 1;
+                }
                 jac[icol] = new PolyMap(nin, nout, total, coeffs, 0, null);
             }
             jacobian = jac;
@@ -1699,14 +1810,25 @@ public class PolyMap extends Mapping {
     }
 
     /**
-     * C's {@code LinearGuess}: a linear approximation of the original forward transformation, made
-     * once. The constant and linear coefficients of the forward transformation, or of the inverse
-     * one (and then inverted) if there is no forward one, become a MatrixMap followed by a ShiftMap;
-     * a later coefficient for the same input replaces an earlier one, as C assigns them. A row with
-     * no linear coefficient gets 1 on the diagonal so that the matrix can be inverted, and a matrix
-     * that still cannot be inverted is replaced by a UnitMap.
+     * C's protected virtual {@code astLinearGuess} (polymap.c {@code LinearGuess}, since {@code
+     * 10c639df}): a linear approximation of the original forward transformation, whose inverse
+     * transformation gives {@link #iterInverse} its initial guess. A subclass may override it to
+     * give its own approximation.
+     *
+     * <p>The constant and linear coefficients of the forward transformation, or of the inverse one
+     * (and then inverted) if there is no forward one, become a MatrixMap followed by a ShiftMap; a
+     * later coefficient for the same input replaces an earlier one, as C assigns them. A row with no
+     * linear coefficient gets 1 on the diagonal so that the matrix can be inverted, and a matrix that
+     * still cannot be inverted is replaced by a UnitMap. The forward transformation of the result
+     * approximates the original forward transformation whatever the Invert attribute. It is made on
+     * the first call and kept for later ones until the coefficients are replaced; it belongs to this
+     * PolyMap, which shares it with the caller as C's {@code astClone} does, and must not be
+     * modified.
+     *
+     * @return the linear approximation, from {@code nin} original inputs to {@code nout} original
+     *     outputs
      */
-    private Mapping linearGuess() {
+    Mapping linearGuess() {
         if (lintrunc != null) {
             return lintrunc;
         }
@@ -1782,21 +1904,31 @@ public class PolyMap extends Mapping {
     }
 
     /**
-     * C's {@code IterInverse}: the original inverse transformation of {@code npoint} positions in
-     * {@code target} (original outputs) into {@code result} (original inputs), by Newton-Raphson
-     * iteration of the original forward transformation. The first guess is the inverse of the
-     * linear truncation ({@link #linearGuess}). Each iteration transforms the guesses with the
-     * forward transformation and with the Jacobian's PolyMaps, and solves the Jacobian equation for
-     * each position not yet converged with {@code palDmat}; a singular Jacobian makes the position
-     * bad. A position has converged when its step {@code dx} satisfies {@code |dx|^2 <= tol^2
-     * |x|^2}; one that has not converged after NiterInverse iterations keeps its last position. Bad
-     * values are carried through the arithmetic as C carries them, so a position bad on one axis
+     * C's protected virtual {@code astIterInverse} (polymap.c {@code IterInverse}, since {@code
+     * d5a3ea22}): the original inverse transformation of {@code npoint} positions in {@code target}
+     * (original outputs) into {@code result} (original inputs), by Newton-Raphson iteration of the
+     * original forward transformation, whatever the Invert attribute. {@link #transformInto} calls it
+     * for the original inverse transformation when IterInverse is set, and {@link #transformIntoNan}
+     * does so with its NaN values made bad on the way in and its bad values made NaN on the way out;
+     * a subclass may override it to supply its own algorithm.
+     *
+     * <p>{@code target} holds the original outputs, an array of at least {@code npoint} values per
+     * output, and is not modified; {@code result} receives the original inputs, at least {@code
+     * npoint} values per input. Bad values are AST__BAD on the way in and out.
+     *
+     * <p>The first guess is the inverse transformation of {@link #linearGuess}. Each iteration
+     * transforms the guesses with the forward transformation and with the PolyMaps of {@link
+     * #getJacobian}, and solves the Jacobian equation for each position not yet converged with
+     * {@code palDmat}; a singular Jacobian makes the position bad. A position has converged when its
+     * step {@code dx} satisfies {@code |dx|^2 <= tol^2 |x|^2}; one that has not converged after
+     * NiterInverse iterations keeps its last position. Bad values are carried through the
+     * arithmetic as C carries them, so a position bad on one axis
      * can keep a value on another. Each set of values C gets from {@code astTransform}, and the
      * result, has its values that are not finite replaced by bad ones here ({@link #replaceNaN}),
      * which C's {@code astTransform} does only when {@code AST_REPLACE_NAN} is set; by default C
      * carries an infinity or a NaN that arises in the iteration on through it.
      */
-    private void iterativeInverse(double[][] target, int npoint, double[][] result) {
+    void iterInverse(double[][] target, int npoint, double[][] result) {
         int ncoord = createdNin();
         if (ncoord != createdNout()) {
             throw Ast.err(

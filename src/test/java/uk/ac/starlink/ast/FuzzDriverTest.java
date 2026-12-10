@@ -5,14 +5,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -33,7 +36,9 @@ import uk.ac.starlink.ast.testsupport.Fixtures;
  * -Dast.fuzz.iterations=<n>} makes {@code n}, and {@code -Dast.fuzz.seed=<seed>} (decimal, or
  * hexadecimal after {@code 0x}) starts from another seed. An input still running at the limit
  * cannot be stopped, so a run stops early once {@value #MAX_RUNNING} are, and its summary gives the
- * seed of the next input, from which another run goes on.
+ * seed of the next input, from which another run goes on. An input that is one of the open
+ * findings of {@code fuzz/open/<target>/} ({@link OpenFindingsTest}) is made but not run, and the
+ * suite's run must make all its inputs.
  */
 class FuzzDriverTest {
 
@@ -57,6 +62,18 @@ class FuzzDriverTest {
 
     /** The most findings a run lists in its failure message; all are written to files. */
     private static final int MAX_LISTED = 20;
+
+    /**
+     * The inputs of {@code fuzz/open/<target>/}, which take longer than the limit as they do in C:
+     * a run skips an input it makes that is one of them, rather than leave it running.
+     */
+    static Set<ByteBuffer> openInputs(FuzzEntry.Target target) {
+        Set<ByteBuffer> open = new HashSet<>();
+        for (Path f : FuzzEntry.inputs("open", target)) {
+            open.add(ByteBuffer.wrap(FuzzEntry.bytes(f)));
+        }
+        return open;
+    }
 
     /**
      * The test fixtures a target starts from, as the Rust port's {@code fuzz/seed.sh} chooses them:
@@ -171,7 +188,9 @@ class FuzzDriverTest {
         long seed = seed();
         long iterations = Long.getLong(ITERATIONS_PROPERTY, DEFAULT_ITERATIONS);
         FuzzMutator mutator = mutator(target);
+        Set<ByteBuffer> open = openInputs(target);
         List<String> findings = new ArrayList<>();
+        long skipped = 0;
         List<Thread> running = new ArrayList<>();
         long slowest = 0;
         long slowestSeed = seed;
@@ -180,6 +199,11 @@ class FuzzDriverTest {
         while (made < iterations && running.size() < MAX_RUNNING) {
             long s = inputSeed(seed, made);
             byte[] data = mutator.input(s);
+            if (open.contains(ByteBuffer.wrap(data))) {
+                made++;
+                skipped++;
+                continue;
+            }
             FuzzEntry.Outcome o = FuzzEntry.run(target, data, FuzzEntry.LIMIT_MILLIS);
             made++;
             if (o.millis > slowest) {
@@ -198,10 +222,12 @@ class FuzzDriverTest {
         long seconds = (System.nanoTime() - start) / 1_000_000_000L;
         String summary = String.format(
                 Locale.ROOT,
-                "%s: %d inputs from seed %s in %d s; slowest %d ms (seed %s); %d findings",
+                "%s: %d inputs from seed %s (%d skipped as open findings) in %d s; slowest %d ms (seed %s);"
+                        + " %d findings",
                 target.dir,
                 made,
                 hex(seed),
+                skipped,
                 seconds,
                 slowest,
                 hex(slowestSeed),
@@ -216,6 +242,9 @@ class FuzzDriverTest {
         System.out.println(summary);
         List<String> listed = findings.subList(0, Math.min(findings.size(), MAX_LISTED));
         assertEquals(Collections.emptyList(), listed, summary);
+        if (seed == DEFAULT_SEED && iterations == DEFAULT_ITERATIONS) {
+            assertEquals(iterations, made, "the suite's run stopped early: " + summary);
+        }
     }
 
     @Test
@@ -236,10 +265,10 @@ class FuzzDriverTest {
      */
     @Test
     void corpusHoldsTheFixturesAndRegressionInputs() {
-        assertEquals(185, fixtures(FuzzEntry.Target.NATIVE_READ).size());
-        assertEquals(293, fixtures(FuzzEntry.Target.FITSCHAN_READ_WRITE).size());
-        assertEquals(185 + 9, corpus(FuzzEntry.Target.NATIVE_READ).size());
-        assertEquals(293 + 24, corpus(FuzzEntry.Target.FITSCHAN_READ_WRITE).size());
+        assertEquals(270, fixtures(FuzzEntry.Target.NATIVE_READ).size());
+        assertEquals(304, fixtures(FuzzEntry.Target.FITSCHAN_READ_WRITE).size());
+        assertEquals(270 + 9, corpus(FuzzEntry.Target.NATIVE_READ).size());
+        assertEquals(304 + 24, corpus(FuzzEntry.Target.FITSCHAN_READ_WRITE).size());
     }
 
     /** An input is made again from its seed alone, whatever run it is part of. */

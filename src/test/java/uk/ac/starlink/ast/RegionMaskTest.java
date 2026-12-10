@@ -43,8 +43,11 @@ class RegionMaskTest {
         Circle c = circle2(2.0, 2.0, 1.0);
         int[] data = new int[9];
         int count = c.maskI(new UnitMap(2), true, 2, new int[] {1, 1}, new int[] {3, 3}, data, -999);
-        assertEquals(1, count);
+        // The centre pixel and the four at distance 1, which lie on the boundary and are inside a
+        // closed Circle (the default).
+        assertEquals(5, count);
         assertEquals(-999, data[4]);
+        assertEquals(-999, data[3]);
         assertEquals(0, data[0]);
         check(
                 "mask_integer_circle",

@@ -41,13 +41,30 @@ class TranDefinednessTest {
     }
 
     /**
-     * A ChebyMap never uses an iterative inverse (chebymap.c {@code GetIterInverse} gives 0), so a
-     * forward-only ChebyMap has no inverse.
+     * As for a PolyMap, a forward-only ChebyMap with as many outputs as inputs iterates on its
+     * forward transformation, so it has an inverse (chebymap.c since {@code dad380be}).
      */
     @Test
-    void chebymapForwardOnlyHasNoInverse() {
+    void chebymapForwardOnlySquareHasAnIterativeInverse() {
         ChebyMap cm = new ChebyMap(
                 1, 1, 1, new double[] {1.0, 1.0, 1.0}, 0, null, new double[] {0.0}, new double[] {1.0}, null, null);
+        assertTrue(cm.getTranForward());
+        assertTrue(cm.getTranInverse());
+    }
+
+    @Test
+    void chebymapForwardOnlyRectangularHasNoInverse() {
+        ChebyMap cm = new ChebyMap(
+                2,
+                1,
+                1,
+                new double[] {1.0, 1.0, 1.0, 0.0},
+                0,
+                null,
+                new double[] {0.0, 0.0},
+                new double[] {1.0, 1.0},
+                null,
+                null);
         assertTrue(cm.getTranForward());
         assertFalse(cm.getTranInverse());
     }

@@ -197,13 +197,13 @@ class SerialisationCorpusTest {
 
     @Test
     void nativeByteExactRoundTripSimplifyFixtures() {
-        List<String> problems = sweep(simplifyFixtures(), 882);
+        List<String> problems = sweep(simplifyFixtures(), 884);
         assertTrue(problems.isEmpty(), "simplify_fixtures:\n" + String.join("\n", problems));
     }
 
     @Test
     void nativeByteExactRoundTripFramesetFixtures() {
-        List<String> problems = sweep(framesetFixtures(), 139);
+        List<String> problems = sweep(framesetFixtures(), 144);
         assertTrue(problems.isEmpty(), "frameset_fixtures:\n" + String.join("\n", problems));
     }
 

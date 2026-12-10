@@ -267,12 +267,10 @@ class FitsSipIntWorldTest {
 
     /**
      * A FrameSet whose pixel to sky Mapping holds a ChebyMap (u = 50 T1(x/50) + 5 T2(x/50), v = 50
-     * T1(y/50) + 3 T2(y/50) over [-50, 50]) is not described with SIP coefficients, as in the Rust
-     * port, so, holding no other PolyMap, it is not written, as C writes no FITS-WCS for the same FrameSet with a MathMap of
-     * the same transformation in place of the ChebyMap, which this test also writes. C takes the
-     * ChebyMap as a PolyMap and writes its Chebyshev coefficients as SIP's (A_1_0 = 49, A_2_0 = 5),
-     * which do not describe it (docs/c-library-bugs.md, "A ChebyMap is written as SIP coefficients
-     * of powers", whose reproducer chebymap_sip.c writes both FrameSets).
+     * T1(y/50) + 3 T2(y/50) over [-50, 50]) is not described with SIP coefficients, as in C (since
+     * {@code 6014bc3b}) and the Rust port, so, holding no other PolyMap, it is not written, as no
+     * FITS-WCS is written for the same FrameSet with a MathMap of the same transformation in place of
+     * the ChebyMap, which this test also writes.
      */
     @Test
     void aChebyMapIsNotWrittenAsSip() {
@@ -314,5 +312,33 @@ class FitsSipIntWorldTest {
             assertEquals(0, fch.write(fs), name);
             assertEquals(2, fch.getNcard(), name);
         }
+    }
+
+    /**
+     * C's {@code testsipcheby} (testfitschan.c, since {@code 6014bc3b}): a FrameSet whose pixel to
+     * projection Mapping holds a forward-only ChebyMap, which has an iterative inverse, is not
+     * written as FITS-WCS, since SIP cannot describe Chebyshev coefficients.
+     */
+    @Test
+    void aChebyMapWithAnIterativeInverseIsNotWrittenAsSip() {
+        double[] coeffs = {1, 1, 1, 0, .1, 1, 3, 0, 1, 2, 0, 1, .1, 2, 0, 3};
+        ChebyMap cm =
+                new ChebyMap(2, 2, 4, coeffs, 0, null, new double[] {-100, -100}, new double[] {100, 100}, null, null);
+        assertEquals(1, cm.getI("TranInverse"), "ChebyMap has no inverse");
+        WcsMap wm = new WcsMap(2, WcsMap.AST__TAN, 1, 2);
+        wm.invert();
+        Mapping c1 = new CmpMap(new ShiftMap(new double[] {-100, -100}), cm, true);
+        Mapping c2 = new CmpMap(c1, new MatrixMap(2, 2, new double[][] {{1e-4, 0}, {0, 1e-4}}), true);
+        Mapping c3 = new CmpMap(c2, wm, true);
+        Frame grid = new Frame(2);
+        grid.setDomain("GRID");
+        FrameSet fs = new FrameSet(grid);
+        fs.addFrame(FrameSet.AST__BASE, c3, new SkyFrame());
+        FitsChan fc = new FitsChan();
+        fc.setEncoding("FITS-WCS");
+        fc.putFits("NAXIS1  =                  200", false);
+        fc.putFits("NAXIS2  =                  200", false);
+        fc.clear("Card");
+        assertEquals(0, fc.write(fs), "FITS-WCS written for a ChebyMap");
     }
 }

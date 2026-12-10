@@ -14,9 +14,14 @@ import java.util.List;
  *
  * <p>Section headers look like {@code [<relpath>  nin=N nout=M dir=forward]}; data rows are
  * {@code nin} inputs then {@code nout} outputs, with {@code BAD} for C's bad value. A malformed row
- * is an error, so a truncated oracle cannot pass on reduced coverage.
+ * is an error, so a truncated oracle cannot pass on reduced coverage. A {@code # axes:} line straight
+ * after a section header gives the kind and unit of each of its output axes ({@link
+ * OracleSection#axisKinds}); C's checker reads it as a comment, and so does every comparison here.
  */
 public final class OracleFile {
+
+    /** The start of the line C writes after a section header to describe its output axes. */
+    private static final String AXES = "# axes:";
 
     private static final String[] TOL_KEYS = {"rtol", "atol", "equiv_rtol", "equiv_atol", "rtrip_rtol", "rtrip_atol"};
 
@@ -46,6 +51,9 @@ public final class OracleFile {
         int nout = 0;
         boolean forward = true;
         List<double[]> rows = new ArrayList<>();
+        List<String> kinds = new ArrayList<>();
+        List<String> units = new ArrayList<>();
+        boolean axesAllowed = false;
         int lineNo = 0;
         for (String line : CValues.lines(text)) {
             lineNo++;
@@ -53,12 +61,21 @@ public final class OracleFile {
                 tol = parseTol(line.substring("# tol:".length()), what, lineNo);
                 continue;
             }
+            if (line.startsWith(AXES)) {
+                if (!axesAllowed) {
+                    throw new IllegalArgumentException(
+                            what + ":" + lineNo + ": an axes line that does not follow a section header at once");
+                }
+                axesAllowed = false;
+                parseAxes(line.substring(AXES.length()), nout, kinds, units, what, lineNo);
+                continue;
+            }
             if (line.startsWith("#") || CValues.isBlank(line)) {
                 continue;
             }
             if (line.startsWith("[")) {
                 if (path != null) {
-                    out.add(new OracleSection(path, nin, nout, forward, rows.toArray(new double[0][]), tol));
+                    out.add(section(path, nin, nout, forward, rows, tol, kinds, units));
                 }
                 if (tol == null) {
                     throw new IllegalArgumentException(what + ":" + lineNo + ": section before the tolerance line");
@@ -87,11 +104,15 @@ public final class OracleFile {
                 nin = nn;
                 nout = no;
                 rows = new ArrayList<>();
+                kinds = new ArrayList<>();
+                units = new ArrayList<>();
+                axesAllowed = true;
                 continue;
             }
             if (path == null) {
                 throw new IllegalArgumentException(what + ":" + lineNo + ": data row before any section header");
             }
+            axesAllowed = false;
             String[] toks = CValues.splitWhitespace(line);
             if (toks.length != nin + nout) {
                 throw new IllegalArgumentException(what + ":" + lineNo + ": malformed data row in [" + path + "]: got "
@@ -104,9 +125,44 @@ public final class OracleFile {
             rows.add(row);
         }
         if (path != null) {
-            out.add(new OracleSection(path, nin, nout, forward, rows.toArray(new double[0][]), tol));
+            out.add(section(path, nin, nout, forward, rows, tol, kinds, units));
         }
         return out;
+    }
+
+    private static OracleSection section(
+            String path,
+            int nin,
+            int nout,
+            boolean forward,
+            List<double[]> rows,
+            double[] tol,
+            List<String> kinds,
+            List<String> units) {
+        return new OracleSection(path, nin, nout, forward, rows.toArray(new double[0][]), tol, kinds, units);
+    }
+
+    /**
+     * Reads the entries of an axes line, {@code <kind>|<unit>} for each of the section's {@code
+     * nout} output axes, as {@code oracle_axes_line} ({@code ast_tester/transform_oracle_util.c})
+     * writes them.
+     */
+    private static void parseAxes(
+            String spec, int nout, List<String> kinds, List<String> units, String what, int lineNo) {
+        String[] toks = CValues.splitWhitespace(spec);
+        if (toks.length != nout) {
+            throw new IllegalArgumentException(
+                    what + ":" + lineNo + ": axes line names " + toks.length + " axes, not the section's " + nout);
+        }
+        for (String tok : toks) {
+            int bar = tok.indexOf('|');
+            if (bar <= 0 || bar == tok.length() - 1 || tok.indexOf('|', bar + 1) >= 0) {
+                throw new IllegalArgumentException(
+                        what + ":" + lineNo + ": axes entry \"" + tok + "\" is not <kind>|<unit>");
+            }
+            kinds.add(tok.substring(0, bar));
+            units.add(tok.substring(bar + 1));
+        }
     }
 
     private static double parseDouble(String tok, String what, int lineNo) {

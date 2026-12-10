@@ -105,15 +105,27 @@ final class RegionMask {
     }
 
     /**
+     * The most pixels of the Region's bounding box that {@link #mask} classifies in one
+     * resampling, and so the size of each of the two byte arrays it uses as workspace.
+     */
+    // C: region.c MASK_CHUNK (262144).
+    private static final long MASK_CHUNK = 262144;
+
+    /**
      * C's {@code Mask<X>}: sets to the bad value of {@code in} every pixel of the grid whose centre
      * is inside {@code reg} (if {@code inside}) or not inside it, returning the number set.
      *
      * <p>Pixels outside the bounding box of the Region in grid coordinates, widened by two pixels,
-     * are all on one side of it, so they are set together when that is the side being masked.
-     * Within the box the data are resampled through the Region by nearest neighbour, with the
-     * value to set as the bad value: the Region leaves a point inside it alone and makes any other
-     * bad, so it is negated in place for the resampling when the inside is masked, as C does, which
-     * leaves its Negated attribute set; with no Mapping, that Region is {@code reg} itself.
+     * are all on one side of it (inside if the Region is negated, outside otherwise), so they are
+     * set row by row, without consulting the Region, when that is the side being masked. Within the
+     * box each pixel is classified by the Region as supplied, never by its negation, since Closed
+     * applies to the negated Region too: an array of zeros is resampled through the Region by
+     * nearest neighbour with a bad value of one, which flags each pixel as inside (zero) or outside
+     * (one). The box is classified a chunk of whole planes perpendicular to the last grid axis at a
+     * time, each of at most {@link #MASK_CHUNK} pixels where a plane is no larger, the planes shared
+     * as evenly as possible between the chunks. With more than one chunk the Region is simplified
+     * once, so that every chunk is classified by the same Region; the resampling finds it already
+     * simplified and uses it as it is.
      *
      * @param method C's name of the function, such as {@code astMaskD}, for error messages
      * @throws AstException with the statuses of {@link #gridRegion}, or {@code AST__DIMIN} if
@@ -156,8 +168,8 @@ final class RegionMask {
             }
         }
 
-        // The outside of the box is masked when it is outside the Region and the outside is
-        // masked, or (the Region being negated) inside it and the inside is masked.
+        // Every pixel outside the box is on one side of the Region: inside it if the Region is
+        // negated, and outside it otherwise. That side is masked when it is the side asked for.
         boolean fillOutside = inside == used.getNegated();
         if (npixg <= 0) {
             if (fillOutside) {
@@ -168,51 +180,160 @@ final class RegionMask {
             }
             return 0;
         }
-
-        // Resample into an array holding the value everywhere when the outside of the box is to
-        // be set too, and otherwise into the data array itself: within the box each pixel reads
-        // only itself.
-        PixelArray out;
-        long result;
+        int result = 0;
+        int[] pos = new int[ndim];
         if (fillOutside) {
-            out = in.filled(npix);
-            result = npix - npixg;
-        } else {
-            out = in;
-            result = 0;
+            result += maskOutsideBox(ndim, lbnd, ubnd, lbndg, ubndg, npix, in, pos);
         }
-        if (inside) {
-            used.negate();
+        return result + maskBox(used, inside, ndim, lbnd, ubnd, lbndg, ubndg, npixg, in, pos);
+    }
+
+    /**
+     * Sets every pixel of the grid outside the box from {@code lbndg} to {@code ubndg}, visiting
+     * each row of the grid (a run of pixels along the first grid axis) in turn: the whole row if it
+     * misses the box on another axis, and otherwise the pixels before and after the box on the
+     * first axis. Returns the number set.
+     */
+    private static int maskOutsideBox(
+            int ndim, int[] lbnd, int[] ubnd, int[] lbndg, int[] ubndg, int npix, PixelArray in, int[] pos) {
+        int result = 0;
+        int nx = ubnd[0] - lbnd[0] + 1;
+        int nrow = npix / nx;
+        System.arraycopy(lbnd, 1, pos, 1, ndim - 1);
+        int c = 0;
+        for (int irow = 0; irow < nrow; irow++) {
+            boolean inbox = true;
+            for (int idim = 1; idim < ndim; idim++) {
+                if (pos[idim] < lbndg[idim] || pos[idim] > ubndg[idim]) {
+                    inbox = false;
+                    break;
+                }
+            }
+            if (inbox) {
+                for (int ipix = 0; ipix < lbndg[0] - lbnd[0]; ipix++) {
+                    in.setBad(c + ipix);
+                }
+                for (int ipix = ubndg[0] - lbnd[0] + 1; ipix < nx; ipix++) {
+                    in.setBad(c + ipix);
+                }
+                result += nx - (ubndg[0] - lbndg[0] + 1);
+            } else {
+                for (int ipix = 0; ipix < nx; ipix++) {
+                    in.setBad(c + ipix);
+                }
+                result += nx;
+            }
+
+            // Move on to the next row, wrapping round to the start of the grid on each axis that
+            // has reached its end.
+            c += nx;
+            for (int idim = 1; idim < ndim; idim++) {
+                if (pos[idim] < ubnd[idim]) {
+                    pos[idim]++;
+                    break;
+                }
+                pos[idim] = lbnd[idim];
+            }
         }
-        try {
-            result += Resample.resample(
-                    used,
+        return result;
+    }
+
+    /**
+     * Sets each pixel of the box from {@code lbndg} to {@code ubndg}, holding {@code npixg} pixels,
+     * that the Region {@code used} puts on the side being masked, classifying the box a chunk at a
+     * time. Returns the number set.
+     */
+    private static int maskBox(
+            Region used,
+            boolean inside,
+            int ndim,
+            int[] lbnd,
+            int[] ubnd,
+            int[] lbndg,
+            int[] ubndg,
+            long npixg,
+            PixelArray in,
+            int[] pos) {
+        int last = ndim - 1;
+        long ntot = (long) ubndg[last] - lbndg[last] + 1;
+        long nplane = npixg / ntot;
+        long maxpl = Math.max(MASK_CHUNK / nplane, 1);
+        long nchunk = (ntot + maxpl - 1) / maxpl;
+        int npixc = (int) (nplane * ((ntot + nchunk - 1) / nchunk));
+
+        // The resampling simplifies the Region it is given when it resamples more than 1024
+        // pixels, so with more than one chunk the Region is simplified once here.
+        Mapping simple = nchunk > 1 ? used.simplify() : used;
+        byte[] zeros = new byte[npixc];
+        byte[] flags = new byte[npixc];
+        PixelArray zeroData = PixelArray.of(zeros, (byte) 1);
+        PixelArray flagData = PixelArray.of(flags, (byte) 1);
+
+        // The change in index within the grid for a step along each grid axis; the first grid
+        // axis varies fastest.
+        int[] stride = new int[ndim];
+        stride[0] = 1;
+        for (int idim = 1; idim < ndim; idim++) {
+            stride[idim] = stride[idim - 1] * (ubnd[idim - 1] - lbnd[idim - 1] + 1);
+        }
+
+        // Each chunk spans the whole box on all but the last axis.
+        int[] clbnd = lbndg.clone();
+        int[] cubnd = ubndg.clone();
+        int result = 0;
+        for (long ichunk = 0; ichunk < nchunk; ichunk++) {
+            clbnd[last] = (int) (lbndg[last] + (ichunk * ntot) / nchunk);
+            cubnd[last] = (int) (lbndg[last] + ((ichunk + 1) * ntot) / nchunk - 1);
+            int npixChunk = (int) (nplane * ((long) cubnd[last] - clbnd[last] + 1));
+
+            // Flag each pixel in the chunk as inside (zero) or outside (one) the Region.
+            Resample.resample(
+                    simple,
                     ndim,
-                    lbnd,
-                    ubnd,
-                    in,
+                    clbnd,
+                    cubnd,
+                    zeroData,
                     null,
                     Mapping.NEAREST_INTERPOLATOR,
                     new ResampleFlags(),
                     0.0,
                     100,
                     ndim,
-                    lbnd,
-                    ubnd,
-                    lbndg,
-                    ubndg,
-                    out,
+                    clbnd,
+                    cubnd,
+                    clbnd,
+                    cubnd,
+                    flagData,
                     null,
-                    "astResample" + method.substring("astMask".length()));
-        } finally {
-            if (inside) {
-                used.negate();
+                    "astResample8UB");
+
+            // The index within the grid of the first pixel in the chunk.
+            System.arraycopy(clbnd, 0, pos, 0, ndim);
+            int ipix = 0;
+            for (int idim = 0; idim < ndim; idim++) {
+                ipix += (clbnd[idim] - lbnd[idim]) * stride[idim];
+            }
+
+            // Visit each pixel in the chunk, setting those that are to be masked, then move on to
+            // the next, wrapping round to the start of the chunk on each axis that has reached its
+            // end.
+            for (int ipixc = 0; ipixc < npixChunk; ipixc++) {
+                if ((flags[ipixc] == 0) == inside) {
+                    in.setBad(ipix);
+                    result++;
+                }
+                for (int idim = 0; idim < ndim; idim++) {
+                    if (pos[idim] < cubnd[idim]) {
+                        pos[idim]++;
+                        ipix += stride[idim];
+                        break;
+                    }
+                    ipix -= (pos[idim] - clbnd[idim]) * stride[idim];
+                    pos[idim] = clbnd[idim];
+                }
             }
         }
-        if (fillOutside) {
-            System.arraycopy(out.array(), 0, in.array(), 0, npix);
-        }
-        return (int) result;
+        return result;
     }
 
     /**

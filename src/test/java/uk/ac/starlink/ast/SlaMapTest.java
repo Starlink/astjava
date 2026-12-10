@@ -513,25 +513,26 @@ class SlaMapTest {
 
     /**
      * A matrix conversion gives a longitude in [0, 2 pi): C applies palDranrm after the matrix
-     * product. PREC from J2000.0 to J2000.0 is not exactly the identity (the precession
-     * polynomials are evaluated at t = 0), and C gives 5.2831853953259547 for this point.
+     * product. PREC from J2000.0 to J2000.0 is the identity (palPrec forms PB(EP1) * transpose(PB(EP0))),
+     * and C gives palDranrm(-1.0) = 5.2831853071795862 for this point.
      */
     @Test
     void matrixOpLongitudeIsNormalizedTo02pi() {
         double got = fwd(sla("PREC", 2000.0, 2000.0), -1.0, 0.2)[0];
         assertTrue(got >= 0.0 && got < 2.0 * Math.PI, "lon in [0,2pi): " + got);
-        assertClose(got, 5.283185395325955, 1e-9, "PREC lon matches C golden");
+        assertClose(got, 5.283185307179586, 1e-9, "PREC lon matches C golden");
     }
 
     /**
      * EQECL away from J2000.0, against a C probe of the SlaMap at MJD 55197.0 for (83, 22)
-     * degrees: C's matrix is ecmat(date) . prec(2000, epj(date)).
+     * degrees (Rust {@code eqecl_matches_c_off_j2000}, from C at f1473813, whose PAL and ERFA are
+     * those of 8f08a9bd): C's matrix is ecmat(date) . prec(2000, epj(date)), with no frame bias.
      */
     @Test
     void eqeclMatchesCOffJ2000() {
         double[] out = fwd(sla("EQECL", 55197.0), deg2rad(83.0), deg2rad(22.0));
-        assertAngleClose(out[0], 1.459968862726898, 1e-9, "ecl lon");
-        assertClose(out[1], -0.022347584010998657, 1e-9, "ecl lat");
+        assertAngleClose(out[0], 1.459968827644389, 1e-9, "ecl lon");
+        assertClose(out[1], -0.022347539627053374, 1e-9, "ecl lat");
     }
 
     /** A conversion with a bad argument makes every point bad (slamap.c Transform). */
@@ -594,6 +595,43 @@ class SlaMapTest {
             assertClose(out[0], (Double) c[4], (Double) c[6], label + " ra");
             assertClose(out[1], (Double) c[5], (Double) c[6], label + " dec");
         }
+    }
+
+    /**
+     * Transforms (1.0, 0.5) radians forward through a one-step SlaMap and compares the result with
+     * the wanted values within 1e-14, as {@code check_cvt} of C's {@code testslamap.c} does.
+     */
+    private static void checkCvt(String cvt, double[] args, double raWant, double decWant) {
+        double[] out = fwd(sla(cvt, args), 1.0, 0.5);
+        String label = cvt + " " + Arrays.toString(args);
+        // C: testslamap.c check_cvt fails when fabs( out - want ) > 1.0E-14.
+        assertTrue(Math.abs(out[0] - raWant) <= 1.0e-14, label + " ra: expected " + raWant + ", got " + out[0]);
+        assertTrue(Math.abs(out[1] - decWant) <= 1.0e-14, label + " dec: expected " + decWant + ", got " + out[1]);
+    }
+
+    /**
+     * IAU 2006 precession, from C's {@code testslamap.c} {@code check_prec}, whose wanted values are
+     * formed from ERFA's precession-only matrices (the {@code rp} output of {@code eraBp06}): PREC
+     * from EP0 to EP1 is rp(EP1) rp(EP0)^T. A frame bias of up to 23 mas (1.1e-7 radians) or a
+     * reversed matrix product (6 mas between 1950 and 2050) would fail these by far more than the
+     * tolerance.
+     */
+    @Test
+    void precLeavesOutTheFrameBias() {
+        checkCvt("PREC", new double[] {2000.0, 2000.0}, 1.0000000000000002, 0.5000000000000001);
+        checkCvt("PREC", new double[] {2000.0, 2025.0}, 1.0067112795780082, 0.5013055113074502);
+        checkCvt("PREC", new double[] {2010.0, 2000.0}, 0.9973178941015486, 0.4994739358685401);
+        checkCvt("PREC", new double[] {1950.0, 2050.0}, 1.0268929459157925, 0.5051393318180102);
+    }
+
+    /**
+     * J2000 equatorial to the mean ecliptic of MJD 58849, whose matrix applies precession from J2000 to the epoch of
+     * the date, from the EQECL check of C's {@code testslamap.c}: Rx(eraObl06(date)) rp(epoch of
+     * date), with no frame bias.
+     */
+    @Test
+    void eqeclAtMjd58849() {
+        checkCvt("EQECL", new double[] {58849.0}, 1.0758075590444474, 0.14668872937582086);
     }
 
     // ------------------------------------------------------------------

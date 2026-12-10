@@ -325,6 +325,21 @@ class SpecFrameTest {
     }
 
     /**
+     * A conversion to a SpecFrame whose Unit is of another kind than its System fails with the
+     * System named in lower case, as C's {@code SystemLabel} names it in {@code astMatch}'s
+     * message.
+     */
+    @Test
+    void aMatchToUnitsOfAnotherKindNamesTheSystemInLowerCase() {
+        SpecFrame wave = frame("WAVE");
+        wave.setUnit(1, "km/s");
+        AstException e = assertThrows(AstException.class, () -> frame("FREQ").convert(wave, ""));
+        assertEquals(AstException.AST__BADUN, e.getStatus());
+        assertEquals(
+                "astMatch(SpecFrame): Inappropriate units (km/s) specified for a wavelength axis.", e.getMsgText());
+    }
+
+    /**
      * A SpecOrigin cannot be given or read in units that do not convert to the System's default
      * units: AST__BADUN from specframe.c {@code ToUnits} and {@code GetSpecOriginCur}.
      */

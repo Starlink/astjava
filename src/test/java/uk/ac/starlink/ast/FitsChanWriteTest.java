@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.CValues;
 import uk.ac.starlink.ast.testsupport.Deferred;
 import uk.ac.starlink.ast.testsupport.OracleSection;
+import uk.ac.starlink.ast.testsupport.ProbeOutput;
 
 /**
  * Writing FrameSets as FITS-WCS through {@link FitsChan#write}: what a failed write leaves, where
@@ -270,7 +271,16 @@ class FitsChanWriteTest {
      * celestial axes are rotated: C probe {@code write_probe} of Task 8; for FITS-CLASS, class-noproj,
      * class-spec and class-spec-hel: C probe {@code classrt.c} of Task 10), or C's cards read back give values where C's read
      * of the header gives BAD (the CAR headers whose longitude range the projection bounds, among
-     * them the FITS-AIPS header cmap_3years_GP_D2) or other values (scp, at a point 1.3E-6 radians
+     * them the FITS-AIPS header cmap_3years_GP_D2), or BAD where C's read of the header gives values
+     * (the CAR sweep headers car and car-oblique, 800 pixels at 0.45 degrees a pixel, at every
+     * sampled point), or other values (csc-oblique, whose written description C reads back with
+     * CSC's single-precision polynomials at a reference point of its own, giving positions up to
+     * 3e-4 radians from those of the header at 14 of the 24 sampled points; and hpx-chipass, whose
+     * PC matrix turns the axes through 45 degrees, so that each WCS axis is at nearly the same
+     * angle to both pixel axes and C's write, without multiply-add contraction, gives GLAT to
+     * pixel axis 1, and the cards read back give the two outputs swapped, where the build that
+     * contracts keeps the header's order: C probe {@code fitschan_header_roundtrip_probe}, checked by
+     * {@link #cRoundTripsTheProbeHeadersAsListed}; scp, at a point 1.3E-6 radians
      * from the pole, where longitude changes fast; the offset SkyFrames, whose offset
      * coordinates C describes without a projection, with the absolute coordinates as an alternate
      * description; and vopt-f2w, vopt-geo, vrad-v2f and vrad-wav, whose velocity axes, sampled
@@ -281,8 +291,12 @@ class FitsChanWriteTest {
      * spans so narrow a range (1 Hz at 1.42e9 Hz) that it is linear, and C's IsMapLinear rejects
      * the conversion from Hz to GHz over it, so that C writes the axis in GHz and the cards read
      * back give GHz where the header gives Hz: case {@code freq_log_head} of {@code
-     * probes/fitslog_probe.c}), or C's read of the cards written fails (skyref, whose alternate description,
-     * CTYPE1A {@code RA} and CTYPE2A {@code Dec}, C's read rejects as a longitude axis without a
+     * probes/fitslog_probe.c}; and ener-vel, an energy axis in joules sampled linearly in velocity,
+     * which C's IsMapLinear takes to be linear, its values being below the absolute floor of {@code
+     * astEQUAL}, so that C writes a linear ENER axis whose cards read back give energies up to ten
+     * pixels from those of the header: {@code docs/c-library-bugs.md}, "{@code IsMapLinear} takes an
+     * axis whose values are all below 1e-12 to be linear"), or C's read of the cards written fails (skyref, whose
+     * alternate description, CTYPE1A {@code RA} and CTYPE2A {@code Dec}, C's read rejects as a longitude axis without a
      * latitude axis).
      */
     private static final Map<String, String> NOT_ROUND_TRIPPED = notRoundTripped();
@@ -311,8 +325,13 @@ class FitsChanWriteTest {
                 "programs/joye_car_headers/car1.head",
                 "programs/joye_car_headers/car2.head",
                 "programs/joye_car_headers/cmap_3years_GP_D2.head",
+                "plot/proj/car-oblique.head",
+                "plot/proj/car.head",
+                "plot/proj/csc-oblique.head",
+                "wcsconv/inputs/hpx-chipass.head",
                 "wcsconv/inputs/car1.head",
                 "wcsconv/inputs/car2.head",
+                "wcsconv/inputs/ener-vel.head",
                 "wcsconv/inputs/freq-log.head",
                 "wcsconv/inputs/offset-sky-pole.head",
                 "wcsconv/inputs/offset-sky.head",
@@ -378,6 +397,92 @@ class FitsChanWriteTest {
         if (listed != null) {
             misses = TransformOracleTest.excuseRows(misses, listed.rows).misses;
         }
+        return misses.isEmpty() ? null : DIFFERS;
+    }
+
+    /**
+     * The values of one case of {@code probes/fitschan_header_roundtrip_probe.c}: C's read-back
+     * FrameSet's forward transformation of the inputs of {@code s}, as {@code [nout][npoint]}.
+     */
+    private static double[][] probeRoundTrip(String text, OracleSection s) {
+        String[] lines = text.split("\n", -1);
+        assertEquals("write " + FitsHeaders.fixture(s.path).getEncoding() + " 1", lines[0], s.path);
+        double[][] out = new double[s.nout][s.npoint()];
+        for (int p = 0; p < s.npoint(); p++) {
+            String[] toks = CValues.splitWhitespace(lines[p + 1]);
+            assertEquals(s.nout, toks.length, s.path + " row " + p);
+            for (int a = 0; a < s.nout; a++) {
+                if ("BAD".equals(toks[a])) {
+                    out[a][p] = CValues.BAD;
+                } else {
+                    Double v = CValues.parseRustFloat(toks[a]);
+                    assertNotNull(v, s.path + " row " + p);
+                    out[a][p] = v;
+                }
+            }
+        }
+        assertEquals("", lines[s.npoint() + 1], s.path + ": rows beyond the section");
+        return out;
+    }
+
+    /**
+     * C's own write and read-back of each header of {@code probes/fitschan_header_roundtrip_probe.c},
+     * compared with the outputs {@code headers.oracle} records by the golden rule, gives the
+     * outcome {@link #NOT_ROUND_TRIPPED} lists for it in the build without multiply-add contraction,
+     * which the round trip here reproduces value for value; in the build that contracts,
+     * hpx-chipass round-trips and the others do not.
+     */
+    @Test
+    void cRoundTripsTheProbeHeadersAsListed() {
+        Map<String, String> probe = ProbeOutput.load("fitschan_header_roundtrip_probe");
+        Map<String, String> contract = ProbeOutput.load("fitschan_header_roundtrip_probe_contract");
+        TransformOracleTest.Overrides overrides = TransformOracleTest.committedOverrides();
+        Map<String, String> contracted = new LinkedHashMap<>();
+        for (OracleSection s : TransformOracleTest.parseOracle("headers")) {
+            if (!s.forward || !probe.containsKey(s.path)) {
+                continue;
+            }
+            FitsChan in = FitsHeaders.fixture(s.path);
+            String encoding = in.getEncoding();
+            FrameSet fs = FitsHeaders.readFrameSet(in);
+            boolean[] angular = TransformOracleTest.angularFlags(fs, s);
+            double[][] c = probeRoundTrip(probe.get(s.path), s);
+            assertEquals(
+                    NOT_ROUND_TRIPPED.get(s.path),
+                    goldenOutcome(c, s, angular, overrides),
+                    s.path + ": C's round trip without contraction");
+            contracted.put(s.path, goldenOutcome(probeRoundTrip(contract.get(s.path), s), s, angular, overrides));
+            FitsChan out = new FitsChan();
+            out.setEncoding(encoding);
+            assertEquals(1, out.write(fs), s.path);
+            out.clear("Card");
+            double[][] live = FitsHeaders.readFrameSet(out).tranP(s.npoint(), s.nin, s.inputs(), true, s.nout);
+            List<TransformOracleTest.AxisMiss> misses = TransformOracleTest.compareGolden(
+                    TransformOracleTest.CheckKind.GOLDEN_FWD, live, c, angular, 0L, s.rtol, s.atol);
+            assertTrue(
+                    misses.isEmpty(),
+                    s.path + ": the round trip here differs from C's at " + misses.size() + " values");
+        }
+        Map<String, String> want = new LinkedHashMap<>();
+        want.put("plot/proj/car.head", DIFFERS);
+        want.put("plot/proj/car-oblique.head", DIFFERS);
+        want.put("plot/proj/csc-oblique.head", DIFFERS);
+        want.put("wcsconv/inputs/hpx-chipass.head", null);
+        assertEquals(want, contracted, "C's round trips with contraction");
+        assertEquals(probe.keySet(), contract.keySet());
+    }
+
+    /** {@link #DIFFERS} if {@code values} miss the outputs {@code s} records by the golden rule, else null. */
+    private static String goldenOutcome(
+            double[][] values, OracleSection s, boolean[] angular, TransformOracleTest.Overrides overrides) {
+        List<TransformOracleTest.AxisMiss> misses = TransformOracleTest.compareGolden(
+                TransformOracleTest.CheckKind.GOLDEN_FWD,
+                values,
+                s.outputs(),
+                angular,
+                overrides.goldenSkipRows(s.path, true),
+                s.rtol,
+                s.atol);
         return misses.isEmpty() ? null : DIFFERS;
     }
 

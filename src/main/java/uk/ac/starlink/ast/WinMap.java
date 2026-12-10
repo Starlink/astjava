@@ -10,11 +10,16 @@ import java.util.Arrays;
  *
  * <p>A WinMap is specified by the coordinates of two opposite corners, A and B, of the window in
  * both the input and output coordinate systems. An axis on which the two input corners coincide,
- * or on which any corner is bad, has no transformation: it gives bad values.
+ * or on which any corner is bad, has no transformation: it gives bad values. A shift found from the
+ * corners that is no larger than the rounding error of the values that formed it, as when the two
+ * windows differ only in scale, is zero.
  *
  * <p>Ported from Rust {@code mappings/winmap.rs} and C {@code winmap.c}.
  */
 public class WinMap extends Mapping {
+
+    /** C's {@code DBL_EPSILON}. */
+    private static final double DBL_EPSILON = Math.ulp(1.0);
 
     /** The shift of each axis (C's {@code a}), bad where the axis is undefined. */
     private double[] shifts;
@@ -45,8 +50,32 @@ public class WinMap extends Mapping {
             } else if (isGood(inb[axis]) && isGood(ina[axis]) && isGood(outb[axis]) && isGood(outa[axis])) {
                 double denom = inb[axis] - ina[axis];
                 if (denom != 0.0) {
-                    scales[axis] = (outb[axis] - outa[axis]) / denom;
-                    shifts[axis] = outa[axis] - scales[axis] * ina[axis];
+                    double diff = outb[axis] - outa[axis];
+                    double scale = diff / denom;
+                    double prod = scale * ina[axis];
+                    double shift = outa[axis] - prod;
+                    // C: astInitWinMap. The shift is the difference of two values that are equal
+                    // if the two windows differ only in scale, and is then zero but for rounding,
+                    // what is left depending on how each operation above was rounded and not on
+                    // the windows. So the uncertainty of the shift is found, each corner and the
+                    // result of each operation being taken as good to one unit in its last place,
+                    // and the shift is set to zero if it is no larger than that. Each uncertainty
+                    // is held as the absolute value of the value it refers to, the factor of one
+                    // unit in the last place being applied at the end. First that of the scale,
+                    // from the two differences and their ratio; then that of the shift, from the
+                    // corner of each window, the scale and the product.
+                    double unc = (Math.abs(outa[axis]) + Math.abs(outb[axis]) + Math.abs(diff)) / Math.abs(denom)
+                            + Math.abs(scale)
+                                    * (Math.abs(ina[axis]) + Math.abs(inb[axis]) + Math.abs(denom))
+                                    / Math.abs(denom)
+                            + Math.abs(scale);
+                    unc = Math.abs(outa[axis]) + 2.0 * Math.abs(prod) + unc * Math.abs(ina[axis]);
+                    // C: unc <= DBL_MAX && fabs( shift ) <= DBL_EPSILON*unc.
+                    if (unc <= Double.MAX_VALUE && Math.abs(shift) <= DBL_EPSILON * unc) {
+                        shift = 0.0;
+                    }
+                    scales[axis] = scale;
+                    shifts[axis] = shift;
                 } else {
                     scales[axis] = AST__BAD;
                     shifts[axis] = AST__BAD;
@@ -155,7 +184,8 @@ public class WinMap extends Mapping {
 
     /**
      * winmap.c {@code Equal}: {@code that} is a WinMap with the same number of inputs whose stored
-     * shift and scale terms equal this one's, to within {@code astEQUAL}, and whose Invert
+     * shift and scale terms equal this one's, to within {@code astEQUALREL} ({@link
+     * MappingHelpers#astEqualRel}), since the terms carry the units of the axes, and whose Invert
      * attribute is the same; or, failing that, whose Invert attribute differs and whose terms, each
      * WinMap's taken as it applies them ({@link #winTerms}), are equal.
      */
@@ -180,10 +210,11 @@ public class WinMap extends Mapping {
         return false;
     }
 
-    /** Whether the first {@code n} shift and scale terms of two WinMaps are equal to within {@code astEQUAL}. */
+    /** Whether the first {@code n} shift and scale terms of two WinMaps are equal to within {@code astEQUALREL}. */
     private static boolean sameTerms(double[] a1, double[] b1, double[] a2, double[] b2, int n) {
         for (int i = 0; i < n; i++) {
-            if (!MappingHelpers.astEqual(a1[i], a2[i]) || !MappingHelpers.astEqual(b1[i], b2[i])) {
+            // C: astEQUALREL on this->a[ i ], that->a[ i ] and this->b[ i ], that->b[ i ].
+            if (!MappingHelpers.astEqualRel(a1[i], a2[i]) || !MappingHelpers.astEqualRel(b1[i], b2[i])) {
                 return false;
             }
         }
@@ -199,6 +230,15 @@ public class WinMap extends Mapping {
     /** A copy of the shift terms as stored, for the WinMap as created (C's {@code this->a}). */
     double[] storedShifts() {
         return shifts.clone();
+    }
+
+    /**
+     * Sets a stored shift term (C's {@code this->a}) to zero, for a merge that finds it to be the
+     * rounding error of the terms added to form it (winmap.c {@code MergeSeries}). Only a WinMap
+     * that the merge made itself, and that nothing else refers to, is changed.
+     */
+    void zeroStoredShift(int axis) {
+        shifts[axis] = 0.0;
     }
 
     /** A copy of the scale terms as stored, for the WinMap as created (C's {@code this->b}). */

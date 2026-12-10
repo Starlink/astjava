@@ -3,6 +3,7 @@ package uk.ac.starlink.ast;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -372,9 +373,12 @@ class FitsChanWcsWriteTest {
     }
 
     /**
-     * A grism axis whose non-linearity over 10000 pixels is within the linearity tolerance is
-     * written as a linear {@code WAVE} axis, with the cards C writes (an oracle probe), and the
-     * header read back transforms as the original.
+     * A grism axis whose dispersion departs from linear by more than the linearity tolerance is
+     * written with the grism algorithm, with the cards C writes, and the header written gives the
+     * same wavelengths across the whole axis (C's errors 842 to 846, testfitschan.c). The header
+     * describes a 300 lines/mm grating whose 10000 pixels span 450 to 550 nm, over which the
+     * dispersion departs from linear by up to 6 pixels; at the reference pixel alone any linear
+     * approximation would agree, so five pixels are compared.
      */
     @Test
     void aNonLinearGrismAxisWritesAHeaderThatReadsBack() {
@@ -384,11 +388,11 @@ class FitsChanWcsWriteTest {
                 "CTYPE1  = 'WAVE-GRI'",
                 "CRVAL1  =            5.000E-07",
                 "CRPIX1  =               5000.0",
-                "CDELT1  =            1.000E-10",
+                "CDELT1  =            1.000E-11",
                 "CUNIT1  = 'm'",
                 "RESTFRQ =           5.996E+14",
                 "SPECSYS = 'BARYCENT'",
-                "PV1_0   =            3.000E-06",
+                "PV1_0   =            3.000E+05",
                 "PV1_1   =                    1",
                 "PV1_2   =                  0.0"));
         FitsChan fc = new FitsChan();
@@ -396,14 +400,18 @@ class FitsChanWcsWriteTest {
         fc.putFits("NAXIS   =                    1", false);
         fc.putFits("NAXIS1  =                10000", false);
         assertEquals(1, fc.write(obj), "a grism FrameSet should write one description");
+        fc.clear("Card");
+        assertEquals("WAVE-GRI", fc.getFitsS("CTYPE1"), "a grism axis too non-linear for a WAVE axis");
         List<String> want = FitsHeaders.padded(
                 "NAXIS   =                    1",
                 "NAXIS1  =                10000",
-                "CRPIX1  =               5001.0 / Reference pixel on axis 1",
-                "CRVAL1  =             5.001E-7 / Value at ref. pixel on axis 1",
-                "CTYPE1  = 'WAVE    '           / Type of co-ordinate on axis 1", // codespell:ignore
-                "CDELT1  =              1.0E-10 / Pixel size on axis 1",
+                "CRPIX1  =               5000.0 / Reference pixel on axis 1",
+                "CRVAL1  =               5.0E-7 / Value at ref. pixel on axis 1",
+                "CTYPE1  = 'WAVE-GRI'           / Type of co-ordinate on axis 1", // codespell:ignore
+                "CDELT1  =             10.0E-12 / Pixel size on axis 1",
                 "CUNIT1  = 'm       '           / Units for axis 1",
+                "PV1_0   =             300000.0 / Projection parameter",
+                "PV1_1   =                  1.0 / Projection parameter",
                 "SPECSYS = 'BARYCENT'           / Standard of rest for spectral axis",
                 "VELOSYS =   29327.576999871173 / [m/s] Topo. apparent velocity of rest frame",
                 "RESTWAV = 4.9998742161440962E-7 / [m] Rest wavelength");
@@ -411,9 +419,88 @@ class FitsChanWcsWriteTest {
         assertTrue(FitsHeaders.cardsMatchC(got, want), got.toString());
         fc.clear("Card");
         FrameSet obj2 = FitsHeaders.readFrameSet(fc);
-        double x1 = obj.tran1(1, new double[] {5000.0}, true)[0];
-        double x2 = obj2.tran1(1, new double[] {5000.0}, true)[0];
-        assertTrue(Math.abs(x1 - x2) <= 1.0e-6 * Math.abs(x1), x1 + " vs " + x2);
+        double[] pix = {1.0, 2500.0, 5000.0, 7500.0, 10000.0};
+        double[] w1 = obj.tran1(pix.length, pix, true);
+        double[] w2 = obj2.tran1(pix.length, pix, true);
+        for (int k = 0; k < pix.length; k++) {
+            assertTrue(
+                    Math.abs(w1[k] - w2[k]) <= 1.0e-9 * Math.abs(w1[k]),
+                    "grism round-trip mismatch at pixel " + pix[k] + ": " + w1[k] + " vs " + w2[k]);
+        }
+    }
+
+    /**
+     * A FrameSet from pixels to a WAVE SpecFrame in metres through a WinMap to the grism parameter
+     * and {@code grism}.
+     */
+    private static FrameSet grismFrameSet(GrismMap grism) {
+        Frame pixel = new Frame(1);
+        pixel.setDomain("GRID");
+        SpecFrame spec = new SpecFrame();
+        spec.set("System=WAVE,Unit=m");
+        WinMap toGrismParameter =
+                new WinMap(1, new double[] {1.0}, new double[] {1000.0}, new double[] {-0.5}, new double[] {0.5});
+        FrameSet fs = new FrameSet(pixel);
+        fs.addFrame(FrameSet.AST__BASE, new CmpMap(toGrismParameter, grism, true), spec);
+        return fs;
+    }
+
+    /** {@code fs} written FITS-WCS into a FitsChan holding a 1000-pixel NAXIS1: the count written. */
+    private static FitsChan writtenOver1000Pixels(FrameSet fs, int[] nwritten) {
+        FitsChan fc = new FitsChan();
+        fc.setEncoding("FITS-WCS");
+        fc.putFits("NAXIS   =                    1", false);
+        fc.putFits("NAXIS1  =                 1000", false);
+        nwritten[0] = fc.write(fs);
+        fc.clear("Card");
+        return fc;
+    }
+
+    /**
+     * A spectral axis described by a GrismMap that gives no wavelengths cannot be written: the
+     * reference wavelength of 10 microns is not diffracted by 450 lines/mm in first order, so the
+     * GrismMap has no rate at the reference point and gives a bad value for every pixel, and the
+     * write writes nothing, in particular no {@code WAVE-GRI} axis with a scale formed from the
+     * undefined rate (C's errors 847 and 848, testfitschan.c).
+     */
+    @Test
+    void anUndiffractedGrismWritesNoHeader() {
+        GrismMap grism = new GrismMap();
+        grism.set("GrismG=4.5E5,GrismM=1,GrismAlpha=0.47,GrismWaveR=1.0E-5");
+        FrameSet fs = grismFrameSet(grism);
+        assertEquals(AstObject.AST__BAD, fs.tran1(1, new double[] {500.0}, true)[0], "a wavelength");
+        int[] n = new int[1];
+        FitsChan fc = writtenOver1000Pixels(fs, n);
+        assertEquals(0, n[0], "an undiffracted grism must write no description");
+        assertNull(fc.getFitsS("CTYPE1"), "an undiffracted grism must write no CTYPE1");
+    }
+
+    /**
+     * A spectral axis described by a GrismMap whose reference ray leaves the grism at grazing
+     * diffraction cannot be written, although the GrismMap gives a wavelength for every pixel: a
+     * 1000 lines/mm grating in second order diffracts the reference wavelength of 500 nm at
+     * sin(beta_r) = 1 exactly, so the rate at the reference wavelength, from which the grism
+     * algorithm forms the axis scale, is undefined. The wavelengths are C's (Rust's test, whose
+     * values are those of the reference library at {@code f1473813}).
+     */
+    @Test
+    void aGrismAtGrazingDiffractionWritesNoHeader() {
+        GrismMap grism = new GrismMap();
+        grism.set("GrismNR=1.0,GrismNRP=0.0,GrismWaveR=5.0E-7,GrismAlpha=0.0,GrismG=1.0E6,GrismM=2");
+        grism.set("GrismEps=0.0,GrismTheta=0.1");
+        FrameSet fs = grismFrameSet(grism);
+        double[] pix = {1.0, 500.5, 1000.0};
+        double[] want = {4.67302820896257e-07, 4.975020826390128e-07, 4.226559596865836e-07};
+        double[] out = fs.tran1(pix.length, pix, true);
+        for (int k = 0; k < pix.length; k++) {
+            assertTrue(
+                    Math.abs(out[k] - want[k]) <= 1.0e-12 * want[k],
+                    "pixel " + pix[k] + " gives " + out[k] + ", C " + want[k]);
+        }
+        int[] n = new int[1];
+        FitsChan fc = writtenOver1000Pixels(fs, n);
+        assertEquals(0, n[0], "a grism at grazing diffraction must write no description");
+        assertNull(fc.getFitsS("CTYPE1"), "a grism at grazing diffraction must write no CTYPE1");
     }
 
     // ------------------------------------------------------------------
