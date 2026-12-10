@@ -35,3 +35,42 @@ Plot.<init>(Frame,float[],double[]) | C's astPlot, which takes the corners of th
 Plot.regionOutline(Region) | C's astRegionOutline, which draws the outline of a Region; jniast lacks it
 grf.DefaultGrf.setBackground(Color) | sets the colour the box under each text is blanked with, as PGPLOT and C's logging module draw text; with none set, and no component, DefaultGrf blanks nothing, as jniast draws
 grf.DefaultGrf.getBackground() | the colour set by setBackground
+KeyMap.mapPut0S(String,short,String) | C's astMapPut0S, which jniast's KeyMap lacks
+KeyMap.mapPut0K(String,long,String) | C's astMapPut0K, which jniast's KeyMap lacks
+KeyMap.mapPut0B(String,int,String) | C's astMapPut0B, which jniast's KeyMap lacks
+KeyMap.mapPut0F(String,float,String) | C's astMapPut0F, which jniast's KeyMap lacks
+KeyMap.mapPutU(String,String) | C's astMapPutU, which jniast's KeyMap lacks
+KeyMap.mapPut1S(String,short[],String) | C's astMapPut1S, which jniast's KeyMap lacks
+KeyMap.mapPut1K(String,long[],String) | C's astMapPut1K, which jniast's KeyMap lacks
+KeyMap.mapPut1B(String,int[],String) | C's astMapPut1B, which jniast's KeyMap lacks
+KeyMap.mapPut1F(String,float[],String) | C's astMapPut1F, which jniast's KeyMap lacks
+KeyMap.mapPutElemI(String,int,int) | C's astMapPutElemI, which jniast's KeyMap lacks
+KeyMap.mapPutElemS(String,int,short) | C's astMapPutElemS, which jniast's KeyMap lacks
+KeyMap.mapPutElemK(String,int,long) | C's astMapPutElemK, which jniast's KeyMap lacks
+KeyMap.mapPutElemB(String,int,int) | C's astMapPutElemB, which jniast's KeyMap lacks
+KeyMap.mapPutElemF(String,int,float) | C's astMapPutElemF, which jniast's KeyMap lacks
+KeyMap.mapPutElemD(String,int,double) | C's astMapPutElemD, which jniast's KeyMap lacks
+KeyMap.mapPutElemC(String,int,String) | C's astMapPutElemC, which jniast's KeyMap lacks
+KeyMap.mapPutElemA(String,int,AstObject) | C's astMapPutElemA, which jniast's KeyMap lacks
+KeyMap.mapGet0S(String) | C's astMapGet0S, which jniast's KeyMap lacks
+KeyMap.mapGet0K(String) | C's astMapGet0K, which jniast's KeyMap lacks
+KeyMap.mapGet0B(String) | C's astMapGet0B, which jniast's KeyMap lacks
+KeyMap.mapGet0F(String) | C's astMapGet0F, which jniast's KeyMap lacks
+KeyMap.mapGet1S(String) | C's astMapGet1S, which jniast's KeyMap lacks
+KeyMap.mapGet1K(String) | C's astMapGet1K, which jniast's KeyMap lacks
+KeyMap.mapGet1B(String) | C's astMapGet1B, which jniast's KeyMap lacks
+KeyMap.mapGet1F(String) | C's astMapGet1F, which jniast's KeyMap lacks
+KeyMap.mapGetElemI(String,int) | C's astMapGetElemI, which jniast's KeyMap lacks
+KeyMap.mapGetElemS(String,int) | C's astMapGetElemS, which jniast's KeyMap lacks
+KeyMap.mapGetElemK(String,int) | C's astMapGetElemK, which jniast's KeyMap lacks
+KeyMap.mapGetElemB(String,int) | C's astMapGetElemB, which jniast's KeyMap lacks
+KeyMap.mapGetElemF(String,int) | C's astMapGetElemF, which jniast's KeyMap lacks
+KeyMap.mapGetElemD(String,int) | C's astMapGetElemD, which jniast's KeyMap lacks
+KeyMap.mapGetElemC(String,int) | C's astMapGetElemC, which jniast's KeyMap lacks
+KeyMap.mapGetElemA(String,int) | C's astMapGetElemA, which jniast's KeyMap lacks
+KeyMap.mapLenC(String) | C's astMapLenC, which jniast's KeyMap lacks
+KeyMap.mapGetC(String) | C's astMapGetC, which jniast's KeyMap lacks
+KeyMap.mapDefined(String) | C's astMapDefined, which jniast's KeyMap lacks
+KeyMap.mapRename(String,String) | C's astMapRename, which jniast's KeyMap lacks
+KeyMap.mapCopy(KeyMap) | C's astMapCopy, which jniast's KeyMap lacks
+KeyMap.mapCopyEntry(String,KeyMap,boolean) | C's astMapCopyEntry, which jniast's KeyMap lacks

@@ -828,28 +828,63 @@ public class KeyMap extends AstObject {
         putScalar(key, AST__OBJECTTYPE, value, comment, "astMapPut0A");
     }
 
-    /** Stores a {@code short} scalar ({@code astMapPut0S}). */
-    void mapPut0S(String key, short value, String comment) {
+    /**
+     * Stores a {@code short} scalar under a key, replacing any value stored there before ({@code astMapPut0S}).
+     *
+     * @param key the key
+     * @param value the value
+     * @param comment a comment for the entry, or null
+     * @throws AstException as {@link #mapPut0D} does
+     */
+    public void mapPut0S(String key, short value, String comment) {
         putScalar(key, AST__SINTTYPE, value, comment, "astMapPut0S");
     }
 
-    /** Stores a {@code long} scalar ({@code astMapPut0K}). */
-    void mapPut0K(String key, long value, String comment) {
+    /**
+     * Stores a {@code long} scalar under a key, replacing any value stored there before ({@code astMapPut0K}).
+     *
+     * @param key the key
+     * @param value the value
+     * @param comment a comment for the entry, or null
+     * @throws AstException as {@link #mapPut0D} does
+     */
+    public void mapPut0K(String key, long value, String comment) {
         putScalar(key, AST__KINTTYPE, value, comment, "astMapPut0K");
     }
 
-    /** Stores an unsigned byte scalar, the low 8 bits of {@code value} ({@code astMapPut0B}). */
-    void mapPut0B(String key, int value, String comment) {
+    /**
+     * Stores an unsigned byte scalar under a key, replacing any value stored there before ({@code astMapPut0B}).
+     *
+     * @param key the key
+     * @param value the value, of which the low 8 bits are stored
+     * @param comment a comment for the entry, or null
+     * @throws AstException as {@link #mapPut0D} does
+     */
+    public void mapPut0B(String key, int value, String comment) {
         putScalar(key, AST__BYTETYPE, value & 0xff, comment, "astMapPut0B");
     }
 
-    /** Stores a {@code float} scalar ({@code astMapPut0F}). */
-    void mapPut0F(String key, float value, String comment) {
+    /**
+     * Stores a {@code float} scalar under a key, replacing any value stored there before ({@code astMapPut0F}).
+     *
+     * @param key the key
+     * @param value the value
+     * @param comment a comment for the entry, or null
+     * @throws AstException as {@link #mapPut0D} does
+     */
+    public void mapPut0F(String key, float value, String comment) {
         putScalar(key, AST__FLOATTYPE, value, comment, "astMapPut0F");
     }
 
-    /** Stores a key with no value ({@code astMapPutU}); a replaced entry keeps its key's age. */
-    void mapPutU(String key, String comment) {
+    /**
+     * Stores a key with no value ({@code astMapPutU}), replacing any value stored there before; a replaced entry
+     * keeps its key's age.
+     *
+     * @param key the key
+     * @param comment a comment for the entry, or null
+     * @throws AstException as {@link #mapPut0D} does
+     */
+    public void mapPutU(String key, String comment) {
         putUndefined(key, comment);
     }
 
@@ -921,8 +956,16 @@ public class KeyMap extends AstObject {
         putVector(key, AST__OBJECTTYPE, new ArrayList<>(Arrays.asList(value)), comment, "astMapPut1A");
     }
 
-    /** Stores a vector of {@code short} values ({@code astMapPut1S}). */
-    void mapPut1S(String key, short[] value, String comment) {
+    /**
+     * Stores a vector of {@code short} values under a key, replacing any value stored there before
+     * ({@code astMapPut1S}).
+     *
+     * @param key the key
+     * @param value the values, at least one
+     * @param comment a comment for the entry, or null
+     * @throws AstException as {@link #mapPut1D} does
+     */
+    public void mapPut1S(String key, short[] value, String comment) {
         List<Object> v = new ArrayList<>(value.length);
         for (short s : value) {
             v.add(s);
@@ -930,8 +973,16 @@ public class KeyMap extends AstObject {
         putVector(key, AST__SINTTYPE, v, comment, "astMapPut1S");
     }
 
-    /** Stores a vector of {@code long} values ({@code astMapPut1K}). */
-    void mapPut1K(String key, long[] value, String comment) {
+    /**
+     * Stores a vector of {@code long} values under a key, replacing any value stored there before
+     * ({@code astMapPut1K}).
+     *
+     * @param key the key
+     * @param value the values, at least one
+     * @param comment a comment for the entry, or null
+     * @throws AstException as {@link #mapPut1D} does
+     */
+    public void mapPut1K(String key, long[] value, String comment) {
         List<Object> v = new ArrayList<>(value.length);
         for (long l : value) {
             v.add(l);
@@ -939,8 +990,16 @@ public class KeyMap extends AstObject {
         putVector(key, AST__KINTTYPE, v, comment, "astMapPut1K");
     }
 
-    /** Stores a vector of unsigned bytes, the low 8 bits of each value ({@code astMapPut1B}). */
-    void mapPut1B(String key, int[] value, String comment) {
+    /**
+     * Stores a vector of unsigned byte values under a key, replacing any value stored there before
+     * ({@code astMapPut1B}).
+     *
+     * @param key the key
+     * @param value the values, of which the low 8 bits of each are stored, at least one
+     * @param comment a comment for the entry, or null
+     * @throws AstException as {@link #mapPut1D} does
+     */
+    public void mapPut1B(String key, int[] value, String comment) {
         List<Object> v = new ArrayList<>(value.length);
         for (int b : value) {
             v.add(b & 0xff);
@@ -948,8 +1007,16 @@ public class KeyMap extends AstObject {
         putVector(key, AST__BYTETYPE, v, comment, "astMapPut1B");
     }
 
-    /** Stores a vector of {@code float} values ({@code astMapPut1F}). */
-    void mapPut1F(String key, float[] value, String comment) {
+    /**
+     * Stores a vector of {@code float} values under a key, replacing any value stored there before
+     * ({@code astMapPut1F}).
+     *
+     * @param key the key
+     * @param value the values, at least one
+     * @param comment a comment for the entry, or null
+     * @throws AstException as {@link #mapPut1D} does
+     */
+    public void mapPut1F(String key, float[] value, String comment) {
         List<Object> v = new ArrayList<>(value.length);
         for (float f : value) {
             v.add(f);
@@ -1003,43 +1070,123 @@ public class KeyMap extends AstObject {
         }
     }
 
-    /** Stores element {@code elem} of an {@code int} vector ({@code astMapPutElemI}). */
-    void mapPutElemI(String key, int elem, int value) {
+    /**
+     * Stores one element of an {@code int} vector ({@code astMapPutElemI}). An absent or undefined entry is created
+     * as a vector of length 1; a scalar becomes a vector of length 1; an index outside the vector (negative, or at
+     * or beyond its end) appends.
+     *
+     * @param key the key
+     * @param elem the zero-based index of the element
+     * @param value the value
+     * @throws AstException as {@link #mapPut0D} does, or with status {@code AST__MPPER} if the value cannot be
+     *     converted to the data type of the entry
+     */
+    public void mapPutElemI(String key, int elem, int value) {
         putElem(key, elem, new KeyMapConvert.Raw(AST__INTTYPE, value), "I");
     }
 
-    /** Stores element {@code elem} of a {@code short} vector ({@code astMapPutElemS}). */
-    void mapPutElemS(String key, int elem, short value) {
+    /**
+     * Stores one element of a {@code short} vector ({@code astMapPutElemS}). An absent or undefined entry is created
+     * as a vector of length 1; a scalar becomes a vector of length 1; an index outside the vector (negative, or at
+     * or beyond its end) appends.
+     *
+     * @param key the key
+     * @param elem the zero-based index of the element
+     * @param value the value
+     * @throws AstException as {@link #mapPut0D} does, or with status {@code AST__MPPER} if the value cannot be
+     *     converted to the data type of the entry
+     */
+    public void mapPutElemS(String key, int elem, short value) {
         putElem(key, elem, new KeyMapConvert.Raw(AST__SINTTYPE, value), "S");
     }
 
-    /** Stores element {@code elem} of a {@code long} vector ({@code astMapPutElemK}). */
-    void mapPutElemK(String key, int elem, long value) {
+    /**
+     * Stores one element of a {@code long} vector ({@code astMapPutElemK}). An absent or undefined entry is created
+     * as a vector of length 1; a scalar becomes a vector of length 1; an index outside the vector (negative, or at
+     * or beyond its end) appends.
+     *
+     * @param key the key
+     * @param elem the zero-based index of the element
+     * @param value the value
+     * @throws AstException as {@link #mapPut0D} does, or with status {@code AST__MPPER} if the value cannot be
+     *     converted to the data type of the entry
+     */
+    public void mapPutElemK(String key, int elem, long value) {
         putElem(key, elem, new KeyMapConvert.Raw(AST__KINTTYPE, value), "K");
     }
 
-    /** Stores element {@code elem} of an unsigned byte vector ({@code astMapPutElemB}). */
-    void mapPutElemB(String key, int elem, int value) {
+    /**
+     * Stores one element of an unsigned byte vector ({@code astMapPutElemB}). An absent or undefined entry is created
+     * as a vector of length 1; a scalar becomes a vector of length 1; an index outside the vector (negative, or at
+     * or beyond its end) appends.
+     *
+     * @param key the key
+     * @param elem the zero-based index of the element
+     * @param value the value, of which the low 8 bits are stored
+     * @throws AstException as {@link #mapPut0D} does, or with status {@code AST__MPPER} if the value cannot be
+     *     converted to the data type of the entry
+     */
+    public void mapPutElemB(String key, int elem, int value) {
         putElem(key, elem, new KeyMapConvert.Raw(AST__BYTETYPE, value & 0xff), "B");
     }
 
-    /** Stores element {@code elem} of a {@code float} vector ({@code astMapPutElemF}). */
-    void mapPutElemF(String key, int elem, float value) {
+    /**
+     * Stores one element of a {@code float} vector ({@code astMapPutElemF}). An absent or undefined entry is created
+     * as a vector of length 1; a scalar becomes a vector of length 1; an index outside the vector (negative, or at
+     * or beyond its end) appends.
+     *
+     * @param key the key
+     * @param elem the zero-based index of the element
+     * @param value the value
+     * @throws AstException as {@link #mapPut0D} does, or with status {@code AST__MPPER} if the value cannot be
+     *     converted to the data type of the entry
+     */
+    public void mapPutElemF(String key, int elem, float value) {
         putElem(key, elem, new KeyMapConvert.Raw(AST__FLOATTYPE, value), "F");
     }
 
-    /** Stores element {@code elem} of a {@code double} vector ({@code astMapPutElemD}). */
-    void mapPutElemD(String key, int elem, double value) {
+    /**
+     * Stores one element of a {@code double} vector ({@code astMapPutElemD}). An absent or undefined entry is created
+     * as a vector of length 1; a scalar becomes a vector of length 1; an index outside the vector (negative, or at
+     * or beyond its end) appends.
+     *
+     * @param key the key
+     * @param elem the zero-based index of the element
+     * @param value the value
+     * @throws AstException as {@link #mapPut0D} does, or with status {@code AST__MPPER} if the value cannot be
+     *     converted to the data type of the entry
+     */
+    public void mapPutElemD(String key, int elem, double value) {
         putElem(key, elem, new KeyMapConvert.Raw(AST__DOUBLETYPE, value), "D");
     }
 
-    /** Stores element {@code elem} of a {@code String} vector ({@code astMapPutElemC}). */
-    void mapPutElemC(String key, int elem, String value) {
+    /**
+     * Stores one element of a {@code String} vector ({@code astMapPutElemC}). An absent or undefined entry is created
+     * as a vector of length 1; a scalar becomes a vector of length 1; an index outside the vector (negative, or at
+     * or beyond its end) appends.
+     *
+     * @param key the key
+     * @param elem the zero-based index of the element
+     * @param value the value
+     * @throws AstException as {@link #mapPut0D} does, or with status {@code AST__MPPER} if the value cannot be
+     *     converted to the data type of the entry
+     */
+    public void mapPutElemC(String key, int elem, String value) {
         putElem(key, elem, new KeyMapConvert.Raw(AST__STRINGTYPE, Objects.requireNonNull(value, "value")), "C");
     }
 
-    /** Stores element {@code elem} of an Object vector ({@code astMapPutElemA}). */
-    void mapPutElemA(String key, int elem, AstObject value) {
+    /**
+     * Stores one element of an Object vector ({@code astMapPutElemA}). An absent or undefined entry is created
+     * as a vector of length 1; a scalar becomes a vector of length 1; an index outside the vector (negative, or at
+     * or beyond its end) appends.
+     *
+     * @param key the key
+     * @param elem the zero-based index of the element
+     * @param value the value
+     * @throws AstException as {@link #mapPut0D} does, or with status {@code AST__MPPER} if the value cannot be
+     *     converted to the data type of the entry
+     */
+    public void mapPutElemA(String key, int elem, AstObject value) {
         putElem(key, elem, new KeyMapConvert.Raw(AST__OBJECTTYPE, value), "A");
     }
 
@@ -1128,26 +1275,50 @@ public class KeyMap extends AstObject {
         return v == null ? null : (AstObject) shared(v.value);
     }
 
-    /** A scalar as a {@code short} ({@code astMapGet0S}), or null. */
-    Short mapGet0S(String key) {
+    /**
+     * Gets a scalar value as a {@code short}; a vector gives its first element ({@code astMapGet0S}).
+     *
+     * @param key the key
+     * @return the value, or null if the key is not in the KeyMap or has no value
+     * @throws AstException as {@link #mapGet0D} does
+     */
+    public Short mapGet0S(String key) {
         KeyMapConvert.Raw v = getScalar(key, AST__SINTTYPE, "astMapGet0S");
         return v == null ? null : (Short) v.value;
     }
 
-    /** A scalar as a {@code long} ({@code astMapGet0K}), or null. */
-    Long mapGet0K(String key) {
+    /**
+     * Gets a scalar value as a {@code long}; a vector gives its first element ({@code astMapGet0K}).
+     *
+     * @param key the key
+     * @return the value, or null if the key is not in the KeyMap or has no value
+     * @throws AstException as {@link #mapGet0D} does
+     */
+    public Long mapGet0K(String key) {
         KeyMapConvert.Raw v = getScalar(key, AST__KINTTYPE, "astMapGet0K");
         return v == null ? null : (Long) v.value;
     }
 
-    /** A scalar as an unsigned byte, 0 to 255 ({@code astMapGet0B}), or null. */
-    Integer mapGet0B(String key) {
+    /**
+     * Gets a scalar value as an unsigned byte, 0 to 255; a vector gives its first element ({@code astMapGet0B}).
+     *
+     * @param key the key
+     * @return the value, or null if the key is not in the KeyMap or has no value
+     * @throws AstException as {@link #mapGet0D} does
+     */
+    public Integer mapGet0B(String key) {
         KeyMapConvert.Raw v = getScalar(key, AST__BYTETYPE, "astMapGet0B");
         return v == null ? null : (Integer) v.value;
     }
 
-    /** A scalar as a {@code float} ({@code astMapGet0F}), or null. */
-    Float mapGet0F(String key) {
+    /**
+     * Gets a scalar value as a {@code float}; a vector gives its first element ({@code astMapGet0F}).
+     *
+     * @param key the key
+     * @return the value, or null if the key is not in the KeyMap or has no value
+     * @throws AstException as {@link #mapGet0D} does
+     */
+    public Float mapGet0F(String key) {
         KeyMapConvert.Raw v = getScalar(key, AST__FLOATTYPE, "astMapGet0F");
         return v == null ? null : (Float) v.value;
     }
@@ -1282,8 +1453,14 @@ public class KeyMap extends AstObject {
         return v.toArray(new AstObject[0]);
     }
 
-    /** A vector as {@code short}s ({@code astMapGet1S}), or null. */
-    short[] mapGet1S(String key) {
+    /**
+     * Gets a vector of values as {@code short}s; a scalar gives a vector of length 1 ({@code astMapGet1S}).
+     *
+     * @param key the key
+     * @return the values, or null if the key is not in the KeyMap or has no value
+     * @throws AstException as {@link #mapGet0D} does, for any element
+     */
+    public short[] mapGet1S(String key) {
         List<Object> v = getVector(key, AST__SINTTYPE, "astMapGet1S");
         if (v == null) {
             return null;
@@ -1295,8 +1472,14 @@ public class KeyMap extends AstObject {
         return out;
     }
 
-    /** A vector as {@code long}s ({@code astMapGet1K}), or null. */
-    long[] mapGet1K(String key) {
+    /**
+     * Gets a vector of values as {@code long}s; a scalar gives a vector of length 1 ({@code astMapGet1K}).
+     *
+     * @param key the key
+     * @return the values, or null if the key is not in the KeyMap or has no value
+     * @throws AstException as {@link #mapGet0D} does, for any element
+     */
+    public long[] mapGet1K(String key) {
         List<Object> v = getVector(key, AST__KINTTYPE, "astMapGet1K");
         if (v == null) {
             return null;
@@ -1308,8 +1491,14 @@ public class KeyMap extends AstObject {
         return out;
     }
 
-    /** A vector as unsigned bytes, 0 to 255 ({@code astMapGet1B}), or null. */
-    int[] mapGet1B(String key) {
+    /**
+     * Gets a vector of values as unsigned bytes, 0 to 255; a scalar gives a vector of length 1 ({@code astMapGet1B}).
+     *
+     * @param key the key
+     * @return the values, or null if the key is not in the KeyMap or has no value
+     * @throws AstException as {@link #mapGet0D} does, for any element
+     */
+    public int[] mapGet1B(String key) {
         List<Object> v = getVector(key, AST__BYTETYPE, "astMapGet1B");
         if (v == null) {
             return null;
@@ -1321,8 +1510,14 @@ public class KeyMap extends AstObject {
         return out;
     }
 
-    /** A vector as {@code float}s ({@code astMapGet1F}), or null. */
-    float[] mapGet1F(String key) {
+    /**
+     * Gets a vector of values as {@code float}s; a scalar gives a vector of length 1 ({@code astMapGet1F}).
+     *
+     * @param key the key
+     * @return the values, or null if the key is not in the KeyMap or has no value
+     * @throws AstException as {@link #mapGet0D} does, for any element
+     */
+    public float[] mapGet1F(String key) {
         List<Object> v = getVector(key, AST__FLOATTYPE, "astMapGet1F");
         if (v == null) {
             return null;
@@ -1376,51 +1571,128 @@ public class KeyMap extends AstObject {
         return v;
     }
 
-    /** Element {@code elem} as an {@code int} ({@code astMapGetElemI}), or null. */
-    Integer mapGetElemI(String key, int elem) {
+    /**
+     * Gets one element of a key's value as an {@code int} ({@code astMapGetElemI}).
+     *
+     * @param key the key
+     * @param elem the zero-based index of the element; a scalar has one element
+     * @return the element, or null if the key is not in the KeyMap or has no value
+     * @throws AstException with status {@code AST__MPVIN} if {@code elem} is out of range, or as {@link #mapGet0D}
+     *     does
+     */
+    public Integer mapGetElemI(String key, int elem) {
         KeyMapConvert.Raw v = getElem(key, elem, AST__INTTYPE, "astMapGetElemI");
         return v == null ? null : (Integer) v.value;
     }
 
-    /** Element {@code elem} as a {@code short} ({@code astMapGetElemS}), or null. */
-    Short mapGetElemS(String key, int elem) {
+    /**
+     * Gets one element of a key's value as a {@code short} ({@code astMapGetElemS}).
+     *
+     * @param key the key
+     * @param elem the zero-based index of the element; a scalar has one element
+     * @return the element, or null if the key is not in the KeyMap or has no value
+     * @throws AstException with status {@code AST__MPVIN} if {@code elem} is out of range, or as {@link #mapGet0D}
+     *     does
+     */
+    public Short mapGetElemS(String key, int elem) {
         KeyMapConvert.Raw v = getElem(key, elem, AST__SINTTYPE, "astMapGetElemS");
         return v == null ? null : (Short) v.value;
     }
 
-    /** Element {@code elem} as a {@code long} ({@code astMapGetElemK}), or null. */
-    Long mapGetElemK(String key, int elem) {
+    /**
+     * Gets one element of a key's value as a {@code long} ({@code astMapGetElemK}).
+     *
+     * @param key the key
+     * @param elem the zero-based index of the element; a scalar has one element
+     * @return the element, or null if the key is not in the KeyMap or has no value
+     * @throws AstException with status {@code AST__MPVIN} if {@code elem} is out of range, or as {@link #mapGet0D}
+     *     does
+     */
+    public Long mapGetElemK(String key, int elem) {
         KeyMapConvert.Raw v = getElem(key, elem, AST__KINTTYPE, "astMapGetElemK");
         return v == null ? null : (Long) v.value;
     }
 
-    /** Element {@code elem} as an unsigned byte ({@code astMapGetElemB}), or null. */
-    Integer mapGetElemB(String key, int elem) {
+    /**
+     * Gets one element of a key's value as an unsigned byte, 0 to 255 ({@code astMapGetElemB}).
+     *
+     * @param key the key
+     * @param elem the zero-based index of the element; a scalar has one element
+     * @return the element, 0 to 255, or null if the key is not in the KeyMap or has no value
+     * @throws AstException with status {@code AST__MPVIN} if {@code elem} is out of range, or as {@link #mapGet0D}
+     *     does
+     */
+    public Integer mapGetElemB(String key, int elem) {
         KeyMapConvert.Raw v = getElem(key, elem, AST__BYTETYPE, "astMapGetElemB");
         return v == null ? null : (Integer) v.value;
     }
 
-    /** Element {@code elem} as a {@code float} ({@code astMapGetElemF}), or null. */
-    Float mapGetElemF(String key, int elem) {
+    /**
+     * Gets one element of a key's value as a {@code float} ({@code astMapGetElemF}).
+     *
+     * @param key the key
+     * @param elem the zero-based index of the element; a scalar has one element
+     * @return the element, or null if the key is not in the KeyMap or has no value
+     * @throws AstException with status {@code AST__MPVIN} if {@code elem} is out of range, or as {@link #mapGet0D}
+     *     does
+     */
+    public Float mapGetElemF(String key, int elem) {
         KeyMapConvert.Raw v = getElem(key, elem, AST__FLOATTYPE, "astMapGetElemF");
         return v == null ? null : (Float) v.value;
     }
 
-    /** Element {@code elem} as a {@code double} ({@code astMapGetElemD}), or null. */
-    Double mapGetElemD(String key, int elem) {
+    /**
+     * Gets one element of a key's value as a {@code double} ({@code astMapGetElemD}).
+     *
+     * @param key the key
+     * @param elem the zero-based index of the element; a scalar has one element
+     * @return the element, or null if the key is not in the KeyMap or has no value
+     * @throws AstException with status {@code AST__MPVIN} if {@code elem} is out of range, or as {@link #mapGet0D}
+     *     does
+     */
+    public Double mapGetElemD(String key, int elem) {
         KeyMapConvert.Raw v = getElem(key, elem, AST__DOUBLETYPE, "astMapGetElemD");
         return v == null ? null : (Double) v.value;
     }
 
-    /** Element {@code elem} as a {@code String} ({@code astMapGetElemC}), or null. */
-    String mapGetElemC(String key, int elem) {
+    /**
+     * Gets one element of a key's value as a {@code String} ({@code astMapGetElemC}).
+     *
+     * @param key the key
+     * @param elem the zero-based index of the element; a scalar has one element
+     * @return the element, or null if the key is not in the KeyMap or has no value
+     * @throws AstException with status {@code AST__MPVIN} if {@code elem} is out of range, or as {@link #mapGet0D}
+     *     does
+     */
+    public String mapGetElemC(String key, int elem) {
         KeyMapConvert.Raw v = getElem(key, elem, AST__STRINGTYPE, "astMapGetElemC");
         return v == null ? null : (String) v.value;
     }
 
     /**
-     * Whether element {@code elem} reads as an Object, and if so that Object (possibly null) in
-     * {@code out[0]} ({@code astMapGetElemA}).
+     * Gets one element of a key's value as an Object ({@code astMapGetElemA}). This is the Object stored, not a copy.
+     *
+     * @param key the key
+     * @param elem the zero-based index of the element; a scalar has one element
+     * @return the Object, or null if the key is not in the KeyMap, has no value, or the element holds null
+     * @throws AstException with status {@code AST__MPVIN} if {@code elem} is out of range, or as {@link #mapGet0D}
+     *     does
+     */
+    public AstObject mapGetElemA(String key, int elem) {
+        KeyMapConvert.Raw v = getElem(key, elem, AST__OBJECTTYPE, "astMapGetElemA");
+        return v == null ? null : (AstObject) shared(v.value);
+    }
+
+    /**
+     * Gets one element of a key's value as an Object ({@code astMapGetElemA}). This is the Object stored, not a copy.
+     *
+     * @param key the key
+     * @param elem the zero-based index of the element; a scalar has one element
+     * @param out an array of at least one element; if the element reads as an Object, that Object, which may be
+     *     null, is stored in {@code out[0]}
+     * @return whether the element has a value that reads as an Object
+     * @throws AstException with status {@code AST__MPVIN} if {@code elem} is out of range, or as {@link #mapGet0D}
+     *     does
      */
     boolean mapGetElemA(String key, int elem, AstObject[] out) {
         KeyMapConvert.Raw v = getElem(key, elem, AST__OBJECTTYPE, "astMapGetElemA");
@@ -1493,10 +1765,13 @@ public class KeyMap extends AstObject {
     }
 
     /**
-     * The length of the longest value of a key formatted as a string ({@code astMapLenC}), or 0
-     * if the key is missing or has no value.
+     * Returns the length in bytes of the longest value of a key formatted as a string ({@code astMapLenC}).
+     *
+     * @param key the key
+     * @return the length, or 0 if the key is missing or has no value
+     * @throws AstException with status {@code AST__MPKER} if the key is not in the KeyMap and KeyError is set
      */
-    int mapLenC(String key) {
+    public int mapLenC(String key) {
         String nkey = convertKey(key, "astMapLenC");
         KeyMapEntry entry = lookup(nkey);
         if (entry == null || !entry.defined()) {
@@ -1518,11 +1793,14 @@ public class KeyMap extends AstObject {
     }
 
     /**
-     * A key's value as one string ({@code astMapGetC}): a scalar formatted as a string, or a
-     * vector's elements so formatted, joined by commas within parentheses; null if the key is
-     * missing or has no value.
+     * Gets a key's value as one string ({@code astMapGetC}): a scalar formatted as a string, or a vector's elements
+     * so formatted, joined by commas within parentheses.
+     *
+     * @param key the key
+     * @return the string, or null if the key is not in the KeyMap or has no value
+     * @throws AstException as {@link #mapGet0D} does
      */
-    String mapGetC(String key) {
+    public String mapGetC(String key) {
         int nval = mapLength(key);
         if (nval == 0) {
             return null;
@@ -1538,10 +1816,13 @@ public class KeyMap extends AstObject {
     }
 
     /**
-     * Whether a key has a value ({@code astMapDefined}): false for a key stored with no value and
-     * for a missing key, which raises {@code AST__MPKER} when KeyError is set.
+     * Returns whether a key has a value ({@code astMapDefined}).
+     *
+     * @param key the key
+     * @return false for a key stored with no value and for a missing key
+     * @throws AstException with status {@code AST__MPKER} if the key is not in the KeyMap and KeyError is set
      */
-    boolean mapDefined(String key) {
+    public boolean mapDefined(String key) {
         String nkey = convertKey(key, "astMapDefined");
         KeyMapEntry entry = lookup(nkey);
         if (entry == null) {
@@ -1568,10 +1849,12 @@ public class KeyMap extends AstObject {
      * Renames a key ({@code astMapRename}). Nothing happens if the two keys are the same or the
      * old key is missing; the entry keeps the age of an entry it replaces.
      *
+     * @param oldKey the key to rename
+     * @param newKey the new key
      * @throws AstException with status {@code AST__BADKEY} if the new key is not in a locked
      *     KeyMap, which is then unchanged
      */
-    void mapRename(String oldKey, String newKey) {
+    public void mapRename(String oldKey, String newKey) {
         String oldConverted = convertKey(oldKey, "astMapRename");
         String newConverted = convertKey(newKey, "astMapRename");
         String old = KeyMapTable.trimSpaces(oldConverted);
@@ -1608,10 +1891,11 @@ public class KeyMap extends AstObject {
      * entries with the same keys; a KeyMap held as a single value under a key in both is merged
      * rather than replaced. The Objects copied are copies.
      *
+     * @param source the KeyMap to copy from
      * @throws AstException with status {@code AST__BADKEY} if a key is new and this KeyMap is
      *     locked
      */
-    void mapCopy(KeyMap source) {
+    public void mapCopy(KeyMap source) {
         for (String key : source.sortedKeys()) {
             String outKey = KeyMapTable.trimSpaces(convertKey(key, "astMapCopy"));
             copyOne(key, outKey, outKey, source, true, "astMapCopy");
@@ -1623,8 +1907,13 @@ public class KeyMap extends AstObject {
      * astMapCopyEntry}); a key missing from {@code source} is ignored. Each KeyMap's own KeyCase
      * converts the key. With {@code merge}, a KeyMap held as a single value under the key in both
      * is merged rather than replaced.
+     *
+     * @param key the key
+     * @param source the KeyMap to copy from
+     * @param merge whether to merge KeyMaps held under the key in both
+     * @throws AstException with status {@code AST__BADKEY} if the key is new and this KeyMap is locked
      */
-    void mapCopyEntry(String key, KeyMap source, boolean merge) {
+    public void mapCopyEntry(String key, KeyMap source, boolean merge) {
         String inKey = KeyMapTable.trimSpaces(KeyMapTable.convertKey(key, source.getKeyCase(), "astMapCopyEntry"));
         String outKey = convertKey(key, "astMapCopyEntry");
         if (!source.entries.containsKey(inKey)) {
