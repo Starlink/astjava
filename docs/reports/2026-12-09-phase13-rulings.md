@@ -121,6 +121,7 @@ The first four were made with the design ([`2026-12-09-pure-java-ast-phase13-fit
 - Ruling (re-review): a Table read refuses, with `AST__LDERR`, a column whose `Shape` has a length below 1 or a product an `int` cannot hold, or whose stored `Length` is not that product (1 with no `Shape`) — a limit C does not have, as for the column name; nothing `addColumn` makes is refused, and the overflow is the C bug above — cost if wrong: a corrupt dump refused rather than loaded.
 - Ruling (re-review): `docs/rust-c-differences.md` records that `putColumnData` refuses strings of width 0 where Rust clears the column.
 - Ruling: `docs/rust-c-differences.md` records the unpadded strings of `getColumnDataC`, the column length overflow and the `AST__BADTYP` type names; `mapPutElemB` and `mapGetElemB` give the byte range in their Javadoc as the other byte methods do.
+- After the review, at the user's request: the public `astMapGet0A`, `astMapGet1A` and `astMapGetElemA`, which `keymap.h` also maps to KeyMap's own `...Id_` functions, skip a Table's checks of the key, a new C bug (`docs/c-library-bugs.md`, reproducer `table_get_a_bypass`, checked at the pin); Java's getters check the key as Rust's do.
 
 ## Deferred minor findings
 

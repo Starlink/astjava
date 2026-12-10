@@ -117,6 +117,30 @@ class TableTest {
         assertFalse(t.mapHasKey("Fred(2)"));
     }
 
+    /**
+     * The Object getters check the key as the other getters do; C's public astMapGet0A, astMapGet1A and
+     * astMapGetElemA do not (docs/c-library-bugs/table_get_a_bypass.c, whose astMapGet0I lines give C's checks).
+     */
+    @Test
+    void theObjectGettersCheckTheKey() {
+        Table t = new Table();
+        t.set("KeyError=1");
+        t.addColumn("Obj", KeyMap.AST__OBJECTTYPE, new int[0], " ");
+        t.mapPut0A("Obj(1)", new UnitMap(1), null);
+        AstException e = assertThrows(AstException.class, () -> t.mapGet0A("Nocol(1)"));
+        assertEquals(AstException.AST__BADKEY, e.getStatus());
+        assertEquals(
+                "astMapGet0A(Table): Failed to store a value for cell \"Nocol(1)\": the table does not contain a"
+                        + " column called 'NOCOL'.",
+                e.getMsgText());
+        e = assertThrows(AstException.class, () -> t.mapGet1A("Obj"));
+        assertEquals(AstException.AST__BADKEY, e.getStatus());
+        assertEquals(
+                "astMapGet1A(Table): Failed to store a value for cell \"Obj\": the cell name is invalid.",
+                e.getMsgText());
+        assertNull(t.mapGetElemA("Obj(5)", 0));
+    }
+
     /** A shape whose number of elements an {@code int} cannot hold is refused; C's product wraps. */
     @Test
     void aColumnTooLargeToCountIsRefused() {

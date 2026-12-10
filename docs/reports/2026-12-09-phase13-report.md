@@ -8,7 +8,7 @@ The references are unchanged from phase 12: C at `8f08a9bd`, Rust at `dc75e748`.
 KeyMap's whole C interface is now public, so a single cell of a Table column of any type can be read and written.
 A FitsChan holds FitsTables (`putTable`, `putTables`, `getTables`, `removeTables`) and asks a `TableSource`, which can be a lambda, for a table a `-TAB` header names; a write with TabOK positive writes `-TAB` cards and stores the table, which `getTables` returns, where it used to throw "needs FitsTable".
 The two "needs Table" and five "needs FitsTable" entries of `deferred/rust-tests.txt` and the four `HardeningOracleTest` exclusions waiting for the classes now pass; no new deferral was added.
-The phase recorded four new C bugs, all candidates to send upstream, and one C limitation: C cannot read a `-TAB` axis whose coordinate array has two dimensions, and Java, like Rust, gives C's `AST__INTER`.
+The phase recorded five new C bugs, all candidates to send upstream, and one C limitation: C cannot read a `-TAB` axis whose coordinate array has two dimensions, and Java, like Rust, gives C's `AST__INTER`.
 Two oracle cases are compared within tolerances derived from the arithmetic, since `java.lang.Math.sin` differs from macOS AArch64's libm in the last bit; x86-64 CI must confirm them.
 Against `main` (`cfe6367`), with the final review's fixups, the branch adds 4,515 lines of main code and 4,259 of tests and test resources, and removes 352 and 176; `mvn verify` passes with 5,670 tests on JDK 21 (5,614 on `main`), and the tests passed on the JDK 27 runtime before the final review's fixups.
 The CI run on Java 8, 21 and 25 (x86-64 Linux) is the user's to make; see "For the user".
@@ -118,8 +118,11 @@ Each has an entry in `docs/c-library-bugs.md` and a reproducer under `docs/c-lib
 4. **The public `astMapPut1A` skips a Table's checks of the cell** (`keymap.h` 590 maps it to `astMapPut1AId_`, `keymap.c` 5278, KeyMap's own store, not the virtual `MapPut1A` `table.c` overrides); reproducer `table_put1a_bypass`.
    A C program can store a vector of Objects of any length in an int column, with no error, and a cell beyond the last row that Nrow does not count.
    Java and Rust check the cell as for the other types.
+5. **The public `astMapGet0A`, `astMapGet1A` and `astMapGetElemA` skip a Table's checks of the key** (`keymap.h` 588-591 map them to KeyMap's own `astMapGet0AId_`, `astMapGet1AId_` and `astMapGetElemAId_`, not the virtual getters `table.c` overrides); reproducer `table_get_a_bypass`.
+   With KeyError set, a key that is not a cell of a column is reported with `AST__MPKER` where the other getters give `AST__BADKEY`, a cell beyond Nrow gives `AST__MPKER` where the other getters give no value, and a cell beyond Nrow that `astMapPut1A` stored is read.
+   Java and Rust check the key as for the other types.
 
-`docs/c-library-bugs.md` has 51 open entries, where `main` has 47.
+`docs/c-library-bugs.md` has 52 open entries, where `main` has 47.
 
 ## Tolerances
 
@@ -155,7 +158,7 @@ Things that can differ:
 
 ### To send upstream
 
-The four C bugs above, and, as a question, whether C should read 2-D `-TAB` coordinate arrays.
+The five C bugs above, and, as a question, whether C should read 2-D `-TAB` coordinate arrays.
 
 ### Firefly: a FitsChan read with a table source
 

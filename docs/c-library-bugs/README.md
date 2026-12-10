@@ -52,6 +52,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `table_purge_row_zero` | none | `PurgeRows` counts a value of row 0 before the start of its array |
 | `table_column_length_overflow` | none | The length of a Table column whose element count an `int` cannot hold overflows |
 | `table_put1a_bypass` | none | The public `astMapPut1A` skips a Table's checks of the cell |
+| `table_get_a_bypass` | none | The public `astMapGet0A`, `astMapGet1A` and `astMapGetElemA` skip a Table's checks of the key |
 | `tab_wperm_past_end` | none | The FITS axis order of a `-TAB` axis is built from a FITS axis past the last |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.

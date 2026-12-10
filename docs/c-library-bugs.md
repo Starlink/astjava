@@ -59,6 +59,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [`PurgeRows` counts a value of row 0 before the start of its array](#purgerows-counts-a-value-of-row-0-before-the-start-of-its-array)
 - [The length of a Table column whose element count an `int` cannot hold overflows](#the-length-of-a-table-column-whose-element-count-an-int-cannot-hold-overflows)
 - [The public `astMapPut1A` skips a Table's checks of the cell](#the-public-astmapput1a-skips-a-tables-checks-of-the-cell)
+- [The public `astMapGet0A`, `astMapGet1A` and `astMapGetElemA` skip a Table's checks of the key](#the-public-astmapget0a-astmapget1a-and-astmapgetelema-skip-a-tables-checks-of-the-key)
 - [The FITS axis order of a `-TAB` axis is built from a FITS axis past the last](#the-fits-axis-order-of-a--tab-axis-is-built-from-a-fits-axis-past-the-last)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
@@ -621,6 +622,17 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: `Table.mapPut1A` overrides KeyMap's and makes the checks of the other `mapPut1<X>` methods (`TableTest`).
 - Rust: `Table::put_1a` (`table/mod.rs`, the `typed_access` macro) checks the cell as its other `put_1<x>` methods do; not in its quirks file.
 - Reproducer: `table_put1a_bypass` prints `astMapPut1A: status 0 Nrow 0 type 4 length 3`, then C's `astMapPut0A(Table): Failed to store a AstObject * value ...` error and `astMapPut0A: status 233934274` (`AST__BADTYP`), on the sanitiser build and the build with the default flags.
+
+### The public `astMapGet0A`, `astMapGet1A` and `astMapGetElemA` skip a Table's checks of the key
+
+- C location: at the pin, `8f08a9bd`, `keymap.h` 588, 589 and 591 define the public `astMapGet0A`, `astMapGet1A` and `astMapGetElemA` as `astMapGet0AId_` (`keymap.c` 5826), `astMapGet1AId_` (6522) and `astMapGetElemAId_` (7419), which read the entry themselves and convert the Objects to identifiers, rather than calling the virtual `MapGet0A`, `MapGet1A` and `MapGetElemA` that `table.c` overrides (`MapGet0<X>` 2431, `MapGet1<X>` 2576 and `MapGetElem<X>` 2797, expanded for `A`).
+- What happens: a C program's Object getters on a Table skip the Table's checks of the key, which the getters of the other types make.
+  With KeyError set, a key that is not a cell of a column of the Table is reported with `AST__MPKER` ("No value was found ...") where the other getters report `AST__BADKEY` ("... the table does not contain a column called ..." or "... the cell name is invalid"), and a cell beyond Nrow is reported with `AST__MPKER` where the other getters give no value and no error.
+  A cell beyond Nrow that the public `astMapPut1A` stored (the entry above) is read, where the other getters give no value.
+- Consequence: the Object getters of a Table report errors with another code than the getters of the other types, and read cells the Table does not count.
+- Java: `Table.mapGet0A`, `mapGet1A` and `mapGetElemA` override KeyMap's and make the checks of the other getters (`TableTest.theObjectGettersCheckTheKey`).
+- Rust: `Table::get_0a`, `get_1a` and `get_elem_a` (`table/mod.rs`, the `typed_access` macro) check the key through `gettable` as the other getters do; not in its quirks file.
+- Reproducer: `table_get_a_bypass` gives, for each case, status 233934250 (`AST__MPKER`) for the Object getter and 233934266 (`AST__BADKEY`) for `astMapGet0I`, status 0 for `astMapGet0I` of a cell beyond Nrow, and `found 1` for `astMapGet0A` of the cell beyond Nrow that `astMapPut1A` stored with Nrow left at 1, on the sanitiser build and the build with the default flags.
 
 ### The FITS axis order of a `-TAB` axis is built from a FITS axis past the last
 
