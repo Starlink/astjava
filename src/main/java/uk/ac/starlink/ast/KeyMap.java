@@ -74,19 +74,19 @@ public class KeyMap extends AstObject {
     public static final int AST__OBJECTTYPE = 4;
 
     /** The data type of a {@code float} value. */
-    static final int AST__FLOATTYPE = 5;
+    public static final int AST__FLOATTYPE = 5;
 
     /** The data type of a {@code short} value. */
-    static final int AST__SINTTYPE = 7;
+    public static final int AST__SINTTYPE = 7;
 
     /** The data type of an entry with no value. */
-    static final int AST__UNDEFTYPE = 8;
+    public static final int AST__UNDEFTYPE = 8;
 
     /** The data type of an unsigned byte value. */
-    static final int AST__BYTETYPE = 9;
+    public static final int AST__BYTETYPE = 9;
 
     /** The data type of a {@code long} value. */
-    static final int AST__KINTTYPE = 10;
+    public static final int AST__KINTTYPE = 10;
 
     /** The default SizeGuess: the entries the smallest table holds before C would double it. */
     private static final int DEFAULT_SIZE_GUESS = KeyMapTable.MIN_TABLE_SIZE * KeyMapTable.MAX_ENTRIES_PER_TABLE_ENTRY;

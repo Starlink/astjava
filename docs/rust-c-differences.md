@@ -2694,6 +2694,47 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Java does not record the positions of the tick marks a grid draws (C's `SaveTick`, which only a 3-D Plot reads), and does not write the minus signs of numerical labels as U+2212 where a Grf can draw any Unicode character, which Rust does and C cannot (the Java `Grf` has no such capability).
 - Numerical labels of equal index are sorted stably, as Rust sorts them; C's `qsort` breaks the ties as the platform does.
 
+## Tables
+
+### A purge of a Table holding a key of a row below 1
+
+- C: `PurgeRows` (table.c:3699) refuses a key whose row index is beyond the last row (3770) but not one below the first, and counts its value at `w1[ iold - 1 ]` (3778), before the start of its array.
+  `astMapPut<X>` refuses such a key, but `astMapRename`, which a Table inherits from KeyMap, does not, so `astMapRename( table, "Fred(1)", "Fred(0)" )` makes one; `astFree` then reports `AST__PTRIN`.
+  **C bug** (`docs/c-library-bugs.md`, "`PurgeRows` counts a value of row 0 before the start of its array").
+- Rust: `purge_rows` (`table/mod.rs:863`) refuses only a row beyond the last as C does, and indexes its counts with `(i - 1) as usize`, which for row 0 is out of bounds and panics.
+- Java: refuses a row below 1 as it refuses one beyond the last, with `AST__INTER` ("Illegal key ... found in a Table") (`Table.purgeRows`; `TableTest.aPurgeRefusesARowBelowTheFirst`).
+
+### An element put in an empty cell of a column of more than one element
+
+- C: `MapPutElem<X>` (table.c:3272) checks the key, the type and the element index, raises Nrow to the cell's row (3321), and then calls KeyMap's `MapPutElem<X>`, which for an absent or undefined entry calls the virtual `astMapPut1<X>` with a vector of one element (keymap.c:8550); the Table's `MapPut1<X>` refuses it with `AST__BADTYP` when the column has more than one element per cell, so Nrow is left raised.
+- Rust: the `put_elem` methods (`table/mod.rs:1256`) call `put_1<x>` for an empty cell before `extend_rows`, so the failed put leaves Nrow as it was.
+- Java: as C (`Table.mapPutElem<X>`; `TableTest.anElementOfAnEmptyCellIsAVectorOfOne`).
+
+### A cell key whose row index an `int` cannot hold
+
+- C: `ParseKey` reads the row index with `astSscanf( key, "%*[^(]%n(%d) %n", ... )` (table.c:3643), and a `%d` conversion of a number an `int` cannot hold is undefined.
+- Rust: `split_cell_key` (`table/mod.rs:231`) reads the row index as an `i64`, refusing only one an `i64` cannot hold, so a key such as `Fred(4294967297)` is a cell of row 4294967297.
+- Java: a row index an `int` cannot hold makes the cell name invalid (`AST__BADKEY`, "the cell name is invalid."), since Nrow is an `int` (`Table.parseKey`; `TableTest.cellKeysParseAsCScansThem`).
+
+### The column or parameter definitions read from a dump
+
+- C: `astLoadTable` (table.c:5186 and 5206) keeps the Object read for `Columns` or `Params` as it is, after `astCheckLoaded` has checked it is a KeyMap, so a Table read there holds its definitions in a Table, whose put checks then refuse the definition `astAddColumn` stores (`AST__BADKEY`); an absent item leaves the Table with no KeyMap of definitions, which `ColumnProps` (940) passes to `astClone`.
+- Rust: `read_keymap` (`table/serial.rs:93`) keeps only the KeyMap part of a Table read there, and gives an empty KeyMap for an absent item.
+- Java: keeps a Table read there, as C does, and gives an empty KeyMap for an absent item, as Rust does (`Table.loadDefinitions`).
+
+### A column whose element count an `int` cannot hold
+
+- C: `AddColumn` (table.c:410) accepts any axis lengths of at least 1, and `GetColumnLength` multiplies them in an `int` (1502), whose overflow is undefined and in practice wraps, so lengths of 65536 and 65536 give a column of 0 elements per cell (a **C bug**, `docs/c-library-bugs.md`, "The length of a Table column whose element count an `int` cannot hold overflows").
+- Rust: `add_column` (`table/mod.rs:318`) accepts them too, and `column_length` (612) multiplies them as an `i32` product, which panics in a debug build and wraps in a release build.
+- Java: `addColumn` refuses such a shape with `AST__DIMIN` ("The axis lengths for new column ... give more elements than a column can hold") (`Table.addColumn`; `TableTest.aColumnTooLargeToCountIsRefused`).
+  A Table read, where C's `astLoadTable` and Rust's `from_node` take the column definitions as they are, refuses with `AST__LDERR` a column whose `Shape` has a length below 1 or lengths whose product an `int` cannot hold, or whose stored `Length` is not that product (1 for a column with no `Shape`), so nothing `addColumn` makes is refused (`Table.checkLoadedShape`; `CorruptInputTest.tableColumnShapesAreCheckedWhenRead`).
+
+### The data type named by the error of a put of the wrong type
+
+- C: the `AST__BADTYP` messages of `MapPut0<X>`, `MapPut1<X>` and `MapPutElem<X>` (table.c:3032, 3164 and 3303) name the type of the value put with the C type the macro is expanded for (`#Xtype`), such as `unsigned char`, `const char *` and `AstObject *`, and `const unsigned char` and `const char *const` for `MapPut1<X>`, and the column's type with `TypeString`.
+- Rust: names both with `type_string` (`table/mod.rs:203`), C's `TypeString` names, such as `byte`, `string` and `Object`.
+- Java: as C (`Table.cScalarType` and `cVectorType`; `TableTest.aPutOfTheWrongTypeNamesItsCType`, whose texts are those C gives).
+
 ## Test harness
 
 ### Round trips where C's own recorded inverse fails

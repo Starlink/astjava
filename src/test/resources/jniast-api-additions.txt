@@ -74,3 +74,8 @@ KeyMap.mapDefined(String) | C's astMapDefined, which jniast's KeyMap lacks
 KeyMap.mapRename(String,String) | C's astMapRename, which jniast's KeyMap lacks
 KeyMap.mapCopy(KeyMap) | C's astMapCopy, which jniast's KeyMap lacks
 KeyMap.mapCopyEntry(String,KeyMap,boolean) | C's astMapCopyEntry, which jniast's KeyMap lacks
+KeyMap.AST__FLOATTYPE | C's AST__FLOATTYPE data type code (keymap.h), which jniast's KeyMap lacks; a Table column can be of this type
+KeyMap.AST__SINTTYPE | C's AST__SINTTYPE data type code (keymap.h), which jniast's KeyMap lacks; a Table column can be of this type
+KeyMap.AST__UNDEFTYPE | C's AST__UNDEFTYPE data type code (keymap.h), which jniast's KeyMap lacks; a Table column can be of this type
+KeyMap.AST__BYTETYPE | C's AST__BYTETYPE data type code (keymap.h), which jniast's KeyMap lacks; a Table column can be of this type
+KeyMap.AST__KINTTYPE | C's AST__KINTTYPE data type code (keymap.h), which jniast's KeyMap lacks; a Table column can be of this type

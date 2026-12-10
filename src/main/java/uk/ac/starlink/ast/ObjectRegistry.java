@@ -120,6 +120,8 @@ final class ObjectRegistry {
                 return StcSearchLocation::new;
             case "SwitchMap":
                 return SwitchMap::new;
+            case "Table":
+                return Table::new;
             case "TimeFrame":
                 return TimeFrame::new;
             case "TimeMap":
