@@ -19,8 +19,9 @@ Writing `-TAB` axes is included as well as reading: it makes round-trip tests po
 3. **FitsChan's table store and table source**: `putTable`, `putTables`, `getTables`, `removeTables`, and a table source the FitsChan asks for a table during a read (C's `astTableSource`, Rust's `set_table_source`/`clear_table_source`).
 4. **Reading `-TAB` axes**: the Rust `fitschan/wcs_tab.rs` read (LutMaps from the `PSi_m`/`PVi_m` cards, index vectors, the coordinate array of 1-D and 2-D tables), wherever C's read builds a `-TAB` Mapping, with the `AXREF` handling Rust records in `docs/issues/fitschan-c-port-gaps.md`.
 5. **Writing `-TAB` axes** when TabOK is positive: the paths in `FitsOtherAxes` and `FitsCelestialAxes` that now throw "needs FitsTable" write the `-TAB` cards and store the FitsTable, which `getTables` then returns, as C does.
-6. **KeyMap's typed methods for the types Table columns hold**: Java's KeyMap has jniast's `mapPut0/1` and `mapGet0/1` for `D`, `I`, `C` and `A` only, but a Table column can be byte, short, long or float.
-   The C counterparts (`astMapPut0B/S/K/F`, `astMapPut1B/S/K/F`, `astMapGet0B/S/K/F`, `astMapGet1B/S/K/F`) are added, so that single cells of every column type can be read and written.
+6. **KeyMap's full C interface**: Java's public KeyMap has jniast's `mapPut0/1` and `mapGet0/1` for `D`, `I`, `C` and `A` only, but a Table column can be byte, short, long or float.
+   Java already implements the rest of C's KeyMap interface as package-private methods; every one with a C counterpart is made public: `mapPut0/1` and `mapGet0/1` for `B`, `S`, `K` and `F`, `mapPutElem` and `mapGetElem` for every type, `mapPutU`, `mapDefined`, `mapCopy`, `mapCopyEntry`, `mapRename`, `mapGetC` and `mapLenC`.
+   Single cells of every column type can then be read and written.
 7. **The deferred checks**: every entry in `src/test/resources/deferred/rust-tests.txt` whose reason is "needs FitsTable" or "needs Table" becomes a passing test.
 
 ## Non-goals
@@ -65,7 +66,7 @@ Writing `-TAB` axes is included as well as reading: it makes round-trip tests po
 
 ## Stages
 
-1. KeyMap's typed methods for byte, short, long and float values.
+1. KeyMap's full C interface.
 2. Table.
 3. FitsTable.
 4. FitsChan's table store, the table source, and the `-TAB` read.
@@ -76,7 +77,7 @@ Writing `-TAB` axes is included as well as reading: it makes round-trip tests po
 
 - **The class hierarchy follows C**: `FitsTable extends Table extends KeyMap`, as jniast's classes follow C's, so a Table is usable wherever a KeyMap is.
   Rust holds a KeyMap inside a Table because Rust has no inheritance; the Java Table therefore enforces its rules on the KeyMap methods it inherits (a cell's type and shape, the `COLUMN(row)` key form), as C's Table overrides KeyMap's methods.
-- **KeyMap gains the C methods for byte, short, long and float values** (Goal 6), since they have C counterparts and Table needs them.
+- **KeyMap's whole C interface becomes public** (Goal 6), since every method has a C counterpart, Table needs the typed ones, and Java already implements them.
 - **The getters' names** follow jniast's KeyMap suffixes, one letter per type (`getColumnDataD`, `getColumnDataF`, `getColumnDataK`, `getColumnDataI`, `getColumnDataS`, `getColumnDataB`, `getColumnDataC`); the floating-point getters take C's null replacement value (`fnull`/`dnull`), and every getter takes C's limit on the rows returned as an optional argument, as Rust's `max_rows` does.
 
 ## Left to the builder
