@@ -1030,6 +1030,7 @@ public class PolyMap extends Mapping {
 
     /** The TolInverse attribute (see the class description). */
     double getTolInverse() {
+        // C: polymap.c astMAKE_GET(PolyMap,TolInverse,...) returns 1.0E-6 when unset.
         return tolInverse == AST__BAD ? 1.0e-6 : tolInverse;
     }
 
