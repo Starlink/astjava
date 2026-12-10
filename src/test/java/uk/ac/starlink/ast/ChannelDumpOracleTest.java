@@ -24,10 +24,11 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * which this library does not have. The dumps are compared line for line with C's.
  *
  * <p>{@code oracle/channel_dump.json} comes from {@code tools/oracle_fixtures/channel_dump_probe.c}.
- * Its MocChan cases are out of scope and are not run: the {@code mocchan} cases ({@link
- * #MOCCHAN_CASES}) need MocChan, and its loads are recognised by the class they hold. For the same
- * reason {@code a_clone_shares_the_sink} and {@code a_channel_read_from_a_dump_has_no_source} are
- * deferred.
+ * Its MocChan and StcsChan cases are out of scope and are not run: the {@code mocchan} and
+ * {@code stcschan} cases ({@link #MOCCHAN_CASES}, {@link #STCSCHAN_CASES}) need those classes, and
+ * their loads are recognised by the class they hold. For the same reason {@code
+ * a_clone_shares_the_sink}, {@code a_channel_read_from_a_dump_has_no_source} and {@code
+ * unreadable_dumps_match_c} (the {@code DUMPS_UNREADABLE} table, StcsChan only) are deferred.
  */
 class ChannelDumpOracleTest {
 
@@ -51,6 +52,10 @@ class ChannelDumpOracleTest {
     /** The cases of the probe made with a MocChan, which is out of scope. */
     private static final List<String> MOCCHAN_CASES =
             Arrays.asList("mocchan", "mocchan_string", "mocchan_json", "mocchan_ident");
+
+    /** The cases of the probe made with a StcsChan, which is out of scope. */
+    private static final List<String> STCSCHAN_CASES =
+            Arrays.asList("stcschan", "stcschan_indent", "stcschan_set", "stcschan_negative_len");
 
     /** The FitsChan a FitsChan case of the probe makes. */
     private static FitsChan fitschan(String name) {
@@ -172,7 +177,7 @@ class ChannelDumpOracleTest {
         if (CHANNEL_CASES.contains(name) || FITSCHAN_CASES.contains(name)) {
             return false;
         }
-        assertTrue(MOCCHAN_CASES.contains(name), "unknown case " + name);
+        assertTrue(MOCCHAN_CASES.contains(name) || STCSCHAN_CASES.contains(name), "unknown case " + name);
         return true;
     }
 
@@ -231,7 +236,7 @@ class ChannelDumpOracleTest {
             String name = c.get(0).asText();
             String text = String.join("\n", strings(c.get(1)));
             List<String> missing = NativeClasses.missing(text);
-            if (missing.contains("MocChan")) {
+            if (missing.contains("MocChan") || missing.contains("StcsChan")) {
                 continue;
             }
             run++;

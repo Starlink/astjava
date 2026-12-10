@@ -123,6 +123,19 @@ class SkyFrameTest {
         assertFalse(f.testProjection());
     }
 
+    /**
+     * The System of a SkyFrame whose System is unknown is given in mixed case, as C's {@code
+     * SystemString} gives it, for any case it was set with, and a dump writes it so.
+     */
+    @Test
+    void anUnknownSystemIsGivenInMixedCase() {
+        SkyFrame f = sky("FK5");
+        f.setSystem("UNKNOWN");
+        assertEquals("Unknown", f.getSystem());
+        assertEquals("Unknown", f.getC("System"));
+        assertTrue(ChannelText.dump(f).contains("System = \"Unknown\""), ChannelText.dump(f));
+    }
+
     @Test
     void constructionEachSystem() {
         String[] names = {

@@ -6,8 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -200,6 +202,24 @@ class RegionsTest {
     /** The 1-D Interval [-1, 1]. */
     private static Interval generalInterval1() {
         return interval(new Frame(1), new double[] {-1.0}, new double[] {1.0});
+    }
+
+    /**
+     * A Region over a Frame with ActiveUnit set writes {@code ActUnt} in its own Frame part, and
+     * reads back without a warning: C's {@code astLoadFrame} reads the item there (frame.c), though
+     * the Region's ActiveUnit is that of its encapsulated Frame.
+     */
+    @Test
+    void aRegionDumpWithActiveUnitReadsWithoutWarning() throws IOException {
+        Frame f = new Frame(2);
+        f.setActiveUnit(true);
+        Box box = new Box(f, 1, new double[] {0.0, 0.0}, new double[] {1.0, 1.0}, null);
+        String text = ChannelText.dump(box);
+        int frameParts = text.split("ActUnt", -1).length - 1;
+        assertEquals(2, frameParts, text);
+        Channel ch = ChannelText.reader(text);
+        assertInstanceOf(Box.class, ch.read());
+        assertNull(ch.warnings());
     }
 
     /** {@code generalChecks}, General 1 to 4. */

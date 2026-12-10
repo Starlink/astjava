@@ -3,8 +3,3 @@
 # Rewritten by FixtureReadWarningsOracleTest with -Dast.writeDeferred=true.
 ./programs/testmocchan/backcompat_json.ast | needs MocChan
 ./programs/testmocchan/backcompat_string.ast | needs MocChan
-./wcsconv/expected/awav-gra-coude.native | pin 8f08a9bd: Task 9 (fixture_read_warnings, converted at Rust c767069a, predates this fixture of 7111f2d8, row 4.2; Rust's table at dc75e748 gives C's AST__BADIN, as Java does)
-./wcsconv/expected/awav-gra-hydra.native | pin 8f08a9bd: Task 9 (fixture_read_warnings, converted at Rust c767069a, predates this fixture of 7111f2d8, row 4.2; Rust's table at dc75e748 gives C's AST__BADIN, as Java does)
-./wcsconv/expected/awav-gra-mars.native | pin 8f08a9bd: Task 9 (fixture_read_warnings, converted at Rust c767069a, predates this fixture of 7111f2d8, row 4.2; Rust's table at dc75e748 gives C's AST__BADIN, as Java does)
-./wcsconv/expected/awav-gri.native | pin 8f08a9bd: Task 9 (fixture_read_warnings, converted at Rust c767069a, predates this fixture of 7111f2d8, row 4.2; Rust's table at dc75e748 gives C's AST__BADIN, as Java does)
-./wcsconv/expected/wave-gra.native | pin 8f08a9bd: Task 9 (fixture_read_warnings, converted at Rust c767069a, predates this fixture of 7111f2d8, row 4.2; Rust's table at dc75e748 gives C's AST__BADIN, as Java does)
