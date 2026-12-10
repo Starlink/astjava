@@ -515,9 +515,9 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### PolyMap `StoreArrays` caches
 
-- C: since `1ac4d2bf` `StoreArrays` discards the `lintrunc` and Jacobian caches when the arrays are stored again; before, it kept them, so a fitted copy took its initial guess from the coefficients it had replaced.
-- Rust: clears them.
-- Java: as C (`PolyMap.storeArrays`; `PolyMapTest.aRefitDiscardsTheLinearGuess`).
+- C: `StoreArrays` discards the `lintrunc` and Jacobian caches when the arrays are stored again. **C bug**, fixed in `1ac4d2bf`: before, it kept them, so a fitted copy took its initial guess from the coefficients it had replaced.
+- Rust: cleared them before the fix as well (`PolyMap::store_terms` at `c767069a`), so Rust and C now agree and no difference remains; the entry records the fixed C bug.
+- Java: as C (`PolyMap.storeArrays`; `PolyMapTest.aRefitDiscardsTheLinearGuess`, `ChebyMapProbeTest.aRefittedCopyDropsTheCachedInverse`).
 
 ### PolyMap with no inputs or no outputs
 
@@ -943,9 +943,9 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### Multiply-adds contracted in a UnitNormMap's arithmetic
 
-- **C quirk**, the Rust repository's "`UnitNormMap`'s zero-norm guard is defeated by compiler multiply-add contraction": a compiler allowed to contract a multiply and an add into a fused multiply-add, as Apple clang is by default when it optimises, does so in `unitnormmap.c`'s inverse, `in*norm + centre`, and in `winmap.c`'s `x*b + a`.
+- **C quirk**, the Rust repository's "`UnitNormMap`'s zero-norm guard is defeated by compiler multiply-add contraction": a compiler allowed to contract a multiply and an add into a fused multiply-add, as Apple clang is by default at every optimisation level, does so in `unitnormmap.c`'s inverse, `in*norm + centre`, and in `winmap.c`'s `x*b + a`.
   The pinned library built for release on macOS AArch64 then gives values a few units in the last place away from the unfused ones, and, where an inverse reconstructs exactly the centre of the next UnitNormMap (fixture `neg_unitnormmap_inv_fwd_diffcentre` at its zero sample), a unit vector made of the rounding residue where the unfused arithmetic gives a bad unit vector and a zero norm (probe `src/test/resources/probes/normmap_probe.c`, built against both a default and a `-ffp-contract=off` library; the rows that differ are listed in `src/test/resources/deferred/oracle-rows.txt`).
-  The library built unoptimised (as the phase 8 C build is) does not contract them and gives the unfused values.
+  The library built unoptimised contracts them too (Apple clang's default `-ffp-contract=on` applies at `-O0`); only the library built with `-ffp-contract=off` gives the unfused values.
 - Rust: never contracts, so it gives the unfused values.
 - Java: never contracts, so it gives the unfused values; the listed probe rows are compared with the library built with `-ffp-contract=off`.
 

@@ -33,7 +33,7 @@
  * chebymap_probe_nocontract.json (-ffp-contract=off), since the dumps hold
  * C's item names, which the spelling check rejects.  The two differ only
  * in the lines deferred/oracle-rows.txt lists for this probe.  The library
- * built with CMake's default (unoptimised) flags gives the second output. */
+ * built unoptimised (build-ast) contracts too, and gives neither output. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

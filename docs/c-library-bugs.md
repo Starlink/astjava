@@ -1,7 +1,8 @@
 # Open bugs in the C library
 
 Bugs in the C AST library (`reference/starlink-ast`) found while porting it to Java, each a candidate for an upstream fix.
-Line numbers are those of `3d3f255f`, the previous pin, and of `1d0714fb`, the tip of the upstream pull request that hardens the library (Starlink/ast PR #104).
+Line numbers are at the commit an entry names, which for most entries is the pin, `8f08a9bd`.
+Where an entry names no commit, they are those of `3d3f255f`, an earlier pin, and, after a semicolon or in parentheses, of `1d0714fb`, the tip of the upstream pull request that hardens the library (Starlink/ast PR #104).
 Every reproducer here was rerun against the sanitiser build of the pin, `8f08a9bd`, except the timing entries, whose times are measured on the build with the default flags: each bug is still present there, except where an entry says the pin fixes it.
 Bugs that PR #104 fixes are not listed.
 
@@ -115,7 +116,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### The overlap of a PointList and a PointList holding some of its points fails
 
-- C location: `region.c` `OverlapX` (7165 at `51123135`), which at 7433 passes the mask `astRegPins` gives to `GetSubMesh` (3808), whose `astPointSet` at 3881 is asked for no points; `pointlist.c` `RegPins` (1902).
+- C location: `region.c` `OverlapX` (7306 at `8f08a9bd`), which at 7574 passes the mask `astRegPins` gives to `GetSubMesh` (3826), whose `astPointSet` at 3899 is asked for no points; `pointlist.c` `RegPins` (1902).
 - What happens: `OverlapX` meshes the second PointList (its points), finds with `astRegPins` which of them are on the boundary of the first, and makes a PointSet of those that are not.
   Since `59aaa1be` `RegPins` checks every point of the first PointList against the points given, so when every point of the second is a point of the first, but not the other way round, `RegPins` finds the boundaries different while its mask marks every mesh point as on the boundary, and `GetSubMesh` asks for a PointSet of no points: `astOverlap` fails with AST__NPTIN, "astInitPointSet(PointSet): Number of points (0) is not valid."
   Before `59aaa1be`, `RegPins` checked only as many points of the first PointList as it was given, and found the PointList (1, 2), (3, 4) the same as the PointList (1, 2).
@@ -126,7 +127,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A Polygon with vertices near 1e308 contains positions outside it
 
-- C location: `polygon.c` `Cache` (597 at `51123135`), which takes the point inside the Polygon from `Polywidth` (4087), whose start, half way along an edge (4159), is not a number when the edge's length is infinite; `frame.c` `LineDef` (6878) tests its points only for `AST__BAD`; `polygon.c` `Transform` draws its lines from that point (6445).
+- C location: `polygon.c` `Cache` (597 at `8f08a9bd`), which takes the point inside the Polygon from `Polywidth` (4087), whose start, half way along an edge (4159), is not a number when the edge's length is infinite; `frame.c` `LineDef` (6878) tests its points only for `AST__BAD`; `polygon.c` `Transform` draws its lines from that point (6445).
 - What happens: the length of an edge of the Polygon (0, 0), (1e308, 0), (0, 1e308) overflows to infinity, so the middle of that edge, and with it the point `Cache` keeps as inside the Polygon, is NaN.
   `LineDef` makes the line from that point to each point tested, which crosses no edge, so every point is taken to be inside.
 - Consequence: such a Polygon contains every position: (1, 2), (50, 50), (0, 0), (-1, -1) and (0.1, 0.1) are all kept, though (-1, -1) is outside the triangle.
@@ -136,7 +137,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### The boundary mesh of a Polygon with a vertex at infinity converts NaN to `int`
 
-- C location: `polygon.c` `RegBaseMesh` (4384 at `51123135`, the newest upstream commit checked), which shares MeshSize among the edges in proportion to their lengths: the points per unit length, `mp`, are MeshSize over the total length (4501), and each edge has `1 + (int)( lens[ iv ]*mp )` points (4506, 4536, 4571).
+- C location: `polygon.c` `RegBaseMesh` (4384 at `8f08a9bd`, the newest upstream commit checked), which shares MeshSize among the edges in proportion to their lengths: the points per unit length, `mp`, are MeshSize over the total length (4501), and each edge has `1 + (int)( lens[ iv ]*mp )` points (4506, 4536, 4571).
 - What happens: `astInitPolygon` accepts a vertex at infinity, as it refuses only `AST__BAD`; for the Polygon (0, 0), (inf, 0), (0, 1) two edges have an infinite length, so the total is infinite, `mp` is 0, and `inf*0` is a NaN, which is converted to `int`, which is undefined (UBSan: `polygon.c:4506:55: runtime error: nan is outside the range of representable values of type 'int'`, and again at 4536).
 - Consequence: the number of mesh points depends on the platform: on AArch64 the conversion gives 0, so each edge has one point and the mesh is the three vertices; on x86-64 it gives `INT_MIN` (inferred, not run), which makes the count of points negative.
 - Java: `(int)` of a NaN is 0 in Java, so the mesh is the vertices, C's on AArch64, on every platform (`Polygon.regBaseMesh`; `PolygonTest.infiniteVertexMatchesC`); `docs/rust-c-differences.md`, "Bad and non-finite vertices of a Polygon".
@@ -157,7 +158,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A Channel writes an infinite value that it refuses to read
 
-- C location: `channel.c` `WriteDouble` (4451 at `51123135`), which writes any value with `%.*g` (4575), and `ReadDouble` (2977), which refuses a value that is not finite (`astISFINITE`, 3072).
+- C location: `channel.c` `WriteDouble` (4451 at `8f08a9bd`), which writes any value with `%.*g` (4575), and `ReadDouble` (2977), which refuses a value that is not finite (`astISFINITE`, 3072).
 - What happens: an Object holding an infinite value, such as the Polygon (0, 0), (inf, 0), (0, 1), is written with the value `inf`; reading the dump back fails with AST__BADIN, "astRead(Channel): Illegal double precision floating point value "inf" read for "x3"", then "Failed to read the "points" Object value." and "Error while reading a Polygon from a Channel.".
 - Consequence: a dump of such an Object, written without error, cannot be read back.
 - Java: as C: the writer writes `inf` and the reader refuses it with C's messages (`PolygonTest.infiniteVertexMatchesC`, the `_dump` and `_reload` cases).
@@ -166,19 +167,19 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### The overlap of a Region with no boundary mesh and a Region about the origin recurses without end
 
-- C location: `region.c` `OverlapX` (7165 at `51123135`, the newest upstream commit checked), which, when no boundary mesh of the first Region can be made (`astRegBaseMesh`, 7487), asks `astBndBaseMesh` (7522) for the part of its boundary inside a box of twice the bounds of the second Region's mesh; `BndBaseMesh` (1758), which tests the Region against that box with `astOverlap` (1850).
+- C location: `region.c` `OverlapX` (7306 at `8f08a9bd`, the newest upstream commit checked), which, when no boundary mesh of the first Region can be made (`astRegBaseMesh`, 7628), asks `astBndBaseMesh` (7663) for the part of its boundary inside a box of twice the bounds of the second Region's mesh; `BndBaseMesh` (1776), which tests the Region against that box with `astOverlap` (1868).
 - What happens: since `93432265` `BndBaseMesh` refuses a Region that neither it nor its negation bounds, but a bounded Region can still have no boundary mesh: a Polygon of one vertex, or of coincident vertices, whose `RegBaseMesh` reports "The boundary of the supplied Polygon has an undefined length".
   `astOverlap` of such a Region and the box goes to `OverlapX` again, which finds no mesh of the Region again and asks `BndBaseMesh` again, for a box of twice the bounds of the first box's mesh, and so on.
   A visit can succeed only through the boundary mesh of the AND of the Region and the box, which needs the Region's own mesh, so each visit ends by failing: when the bounds grow they become infinite after about 1000 visits, and the overlap fails with "The current implementation of astOverlap cannot determine the overlap between the supplied Regions"; when every bound is zero, a box about the origin, they never grow, and the recursion has no end.
 - Consequence: `astOverlap` of a Polygon of one vertex and a PointList holding only the origin (or a Region whose mesh points are all at the origin) overflows the stack; with any other second Region it fails as above, after recursing more than 1000 deep (6134 frames of the unoptimised build for a Circle of radius 1 about the vertex).
 - Java: refuses the second visit to `BndBaseMesh` for the same Region, so the first visit fails at once and `astOverlap` reports C's error (`RegionOverlap.bndBaseMesh`, `Region.isInBndBaseMesh`; `PolygonTest.overlapAskingForABoxThatCannotGrowEnds`, and `PolygonTest.coincidentVerticesMatchC` for C's error); `docs/rust-c-differences.md`, "A second visit to `BndBaseMesh` for the same Region".
 - Rust: recurses as C does: the overlap of a Polygon of one vertex and a PointList of the origin overflows the stack of the main thread; not in its quirks file.
-- Reproducer: `polygon_box_overlap`: against the build with the default flags, a SIGSEGV (exit status 139) after 0.7 s, with a peak of 400 MB; against the sanitiser build, AddressSanitizer reports a stack-overflow, the stack repeating `BndBaseMesh` at `region.c:1850`, `Overlap` at `region.c:7162` and `OverlapX` at `region.c:7522`.
+- Reproducer: `polygon_box_overlap`: against the build with the default flags, a SIGSEGV (exit status 139) after 0.7 s, with a peak of 400 MB; against the sanitiser build, AddressSanitizer reports a stack-overflow, the stack repeating `BndBaseMesh` at `region.c:1868`, `Overlap` at `region.c:7303` and `OverlapX` at `region.c:7663`.
   `polygon_box_overlap circle` gives the error, then `overlap 0 status 233933410`, in 0.05 s.
 
 ### The grid of a PointList grows to about the cube of its MeshSize
 
-- C location: `region.c` `RegBaseGrid` (8147 at `51123135`, the newest upstream commit checked), which grids the Region's bounding box with a Box (`astRegBaseGrid`, 8248), transforms the whole grid with the Region (`astBTransform`, 8254), copies the points inside into a PointSet as large as the grid (8263), and, unless the count is within 5% of MeshSize, scales the Box's MeshSize by MeshSize over the count, `np *= (double)meshsize/(double)ipr` (8310), up to three grids; `prism.c` `RegBaseMesh` (2085), which asks for a grid of each component (`astRegGrid`, 2243), of a quarter of the Prism's MeshSize for a component of two axes extruded along one (2215).
+- C location: `region.c` `RegBaseGrid` (8288 at `8f08a9bd`, the newest upstream commit checked), which grids the Region's bounding box with a Box (`astRegBaseGrid`, 8389), transforms the whole grid with the Region (`astBTransform`, 8395), copies the points inside into a PointSet as large as the grid (8404), and, unless the count is within 5% of MeshSize, scales the Box's MeshSize by MeshSize over the count, `np *= (double)meshsize/(double)ipr` (8451), up to three grids; `prism.c` `RegBaseMesh` (2085), which asks for a grid of each component (`astRegGrid`, 2243), of a quarter of the Prism's MeshSize for a component of two axes extruded along one (2215).
 - What happens: a PointList holds only the grid points that fall on its points, so the count stays at a few points whatever the size of the grid, and the grid grows twice by MeshSize over that count, to about MeshSize³/4 points for a PointList of two points on the corners of its bounding box.
   For the Prism of the PointList (1, 1), (2, 2) and the Interval 0 to 1, whose default MeshSize is 2000, the PointList's grid is 31 million points; at a MeshSize of 2500 it is 61 million, at 3000 105 million.
   At a MeshSize of 10000 the third size, 3.9e9, is beyond the range of `int`, and converting it is undefined (UBSan: `region.c:8310:19: runtime error: 3.90625e+09 is outside the range of representable values of type 'int'`); on AArch64 it becomes `INT_MAX`, whose grid C then tries to allocate (34 GB for its first array).
@@ -243,7 +244,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 - C location: `splinemap.c` `MapMerge` (1620; 1786), which sets the nominated SplineMap's Invert attribute to the value the merge list applies it with at 1783 (1949), annuls its pointer when the SplineMap cancels with its neighbour at 1829 (1995), and sets the attribute back only when it did not, at 1851 (2017); `dssmap.c` `MapMerge` (845; 863), which does the same to the WinMap it absorbs: it sets the WinMap's attribute at 1021 (1039), annuls its pointer when the two merge at 1110 (1130), and sets the attribute back only when they did not, at 1138 (1158).
   The list is built by `cmpmap.c` `MapList` (1208; 1239) from the clones of the components that `mapping.c` `MapList` (7541; 7662) gives, so the Mapping in it is the CmpMap's own.
-  Both cases are still present at `51123135`: `merge_invert` gives the output below.
+  Both cases are still present at `8f08a9bd`: `merge_invert` gives the output below.
 - What happens: the merge list of an inverted CmpMap applies each component with the opposite of its own Invert value; when such a SplineMap cancels with its inverse, or such a WinMap is absorbed into a DssMap, the component is left with the list's value.
   Each Invert attribute that is set back is set back with `astSetInvert`, so one that was unset is left set to the value it had.
 - Consequence: simplifying the inverse of a series CmpMap of a SplineMap and the inverse of an equal SplineMap b gives a UnitMap, as it should, but leaves b, which the caller may hold and use elsewhere, with Invert 0 where it was 1, so that it then transforms in the other direction; simplifying the inverse of a series CmpMap of an inverted DssMap and an inverted WinMap w does the same to w.
@@ -266,7 +267,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### An IsA or End item whose value is an Object crashes the reader
 
-- C location: `channel.c` `ReadClassData`, the `isa` test at 2848 and its `strcmp( val, class )` at 2850, and the `end` test with its `strcmp( val, object_class[ nest ] )` at 2875 (at `51123135`, the newest upstream commit checked).
+- C location: `channel.c` `ReadClassData`, the `isa` test at 2848 and its `strcmp( val, class )` at 2850, and the `end` test with its `strcmp( val, object_class[ nest ] )` at 2875 (at `8f08a9bd`, the newest upstream commit checked).
 - What happens: a line `IsA =` or `End =` in a dump is an item named `isa` or `end` whose value is an Object, read from the lines that follow, so `GetNextData` gives it no value string.
   `ReadClassData` tests the name before the value, takes the item for the keyword, and passes the null value to `strcmp`.
 - Consequence: reading such a dump crashes (SEGV in `strcmp`).
@@ -276,7 +277,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A FitsDigits of `INT_MIN` overflows `int`
 
-- C location: `fitschan.c` `EncodeFloat` (10209 at `51123135`, the newest upstream commit checked), which takes the number of digits as `-digits` for a negative FitsDigits at 10287, and uses `ldigits - 1` as the precision of a value between -0.001 and -0.0001 at 10307.
+- C location: `fitschan.c` `EncodeFloat` (10209 at `8f08a9bd`, the newest upstream commit checked), which takes the number of digits as `-digits` for a negative FitsDigits at 10287, and uses `ldigits - 1` as the precision of a value between -0.001 and -0.0001 at 10307.
 - What happens: the FitsDigits attribute accepts any `int`, and for `INT_MIN` the negation overflows, as does the subtraction after it.
 - Consequence: the card a FitsChan formats depends on how the library was compiled: the unoptimised build cannot encode the real part -5.1E-4 of a complex value (`AST__BDFTS`), and the build with the default flags writes it.
 - Java: takes the size of FitsDigits as a `long`, so `INT_MIN` asks for as many digits as the field holds, and the value is written, as the build with the default flags and the Rust port write it (`FitsFormat.encodeFloatIn`; `FitsChanTest.fitsDigitsOfAnySizeWritesTheCard`).
@@ -285,7 +286,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A Top, Bottom or Direction that is not a number set on a SpecFrame or TimeFrame recurses without end
 
-- C location: `specframe.c` `SetAttrib` (3708 at `51123135`, the newest upstream commit checked) and `timeframe.c` `SetAttrib` (4692), which take `Top`, `Bottom`, `Direction` and other axis names without an index by adding `(1)` and calling the Frame class's `SetAttrib`; `frame.c` `SetAttrib` (10712), whose generic axis path, after the Axis object refuses the setting, passes it without its index to the primary Frame of the axis through `astSetAttrib` (`object.c` 6158).
+- C location: `specframe.c` `SetAttrib` (3708 at `8f08a9bd`, the newest upstream commit checked) and `timeframe.c` `SetAttrib` (4692), which take `Top`, `Bottom`, `Direction` and other axis names without an index by adding `(1)` and calling the Frame class's `SetAttrib`; `frame.c` `SetAttrib` (10712), whose generic axis path, after the Axis object refuses the setting, passes it without its index to the primary Frame of the axis through `astSetAttrib` (`object.c` 6158).
 - What happens: the Frame class's `top(%d)= %lg` arm does not match a value that is not a number, so the setting goes to the Axis, which refuses it, and then to the primary Frame of the axis, which is the SpecFrame itself, whose `SetAttrib` adds `(1)` again.
 - Consequence: `astSet( specframe, "Top=high" )` (or `Bottom`, `Direction`, and the same on a DSBSpecFrame or TimeFrame) calls itself until the stack overflows.
 - Java: stops at the second visit and reports the Axis object's error, "astSet: The attribute setting "top=high" is invalid for a Axis.", as both libraries do for a plain Frame of one axis (`Frame.setOneAxisAttrib`; `AttrStringsOracleTest.anUnreadableAxisValueWithoutAnIndexIsAnError`); `docs/rust-c-differences.md`, "A Top, Bottom or Direction a SpecFrame or TimeFrame cannot read".
@@ -294,7 +295,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### Writing a FITS header takes about eight times as long for each axis WCSAXES adds
 
-- C location: `fitschan.c` `IsMapLinear` (19964 at `51123135`, the newest upstream commit checked), called from `LogAxis` (21445) and `OtherAxes` (25200) as `Write` describes each axis, through `cmpmap.c` `MapSplit` (3096).
+- C location: `fitschan.c` `IsMapLinear` (20077 at `8f08a9bd`, the newest upstream commit checked), called from `LogAxis` (21558) and `OtherAxes` (25313) as `Write` describes each axis, through `cmpmap.c` `MapSplit` (3096).
 - What happens: five cards describe a 2-dimensional image with nine WCS axes:
 
   ```text
@@ -337,7 +338,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### Writing a FITS header with a spectral axis takes minutes for some tens of WCS axes
 
-- C location: `fitschan.c` `MakeFitsFrameSet` (21927 at `51123135`, the newest upstream commit checked), which sets the SpecFrame's reference position (RefRA and RefDec, 22341 and 22342), and `SpectralAxes` (31232), which clears the spectral axis's Unit (31501, 31573) and sets its System (31572), each through the FrameSet; `frameset.c` `RestoreIntegrity` (9398), which then converts the old current Frame to the new; `cmpframe.c` `Match` (5254) and `PartMatch` (6825), which match the CmpFrame of the WCS axes against itself.
+- C location: `fitschan.c` `MakeFitsFrameSet` (22040 at `8f08a9bd`, the newest upstream commit checked), which sets the SpecFrame's reference position (RefRA and RefDec, 22454 and 22455), and `SpectralAxes` (31348), which clears the spectral axis's Unit (31617, 31689) and sets its System (31688), each through the FrameSet; `frameset.c` `RestoreIntegrity` (9398), which then converts the old current Frame to the new; `cmpframe.c` `Match` (5254) and `PartMatch` (6825), which match the CmpFrame of the WCS axes against itself.
 - What happens: six cards describe a FrameSet of 40 WCS axes, one of them spectral:
 
   ```text
@@ -360,7 +361,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### The last index of one CD keyword sets the size of the CD matrix a FITS read translates
 
-- C location: `fitschan.c` `SpecTrans`, whose translation of a CD matrix (32457 at `51123135`, the newest upstream commit checked) takes its size from `astKeyFields( this, "CD%d_%d", 1, &naxis, lbnd )` and reads and writes every element of a matrix of that size; `KeyFields` (14992) through `Match` (23369), which gives the first `maxfld` integer fields it decodes, and decodes the last field of the template first.
+- C location: `fitschan.c` `SpecTrans`, whose translation of a CD matrix (32587 at `8f08a9bd`, the newest upstream commit checked) takes its size from `astKeyFields( this, "CD%d_%d", 1, &naxis, lbnd )` and reads and writes every element of a matrix of that size; `KeyFields` (15105) through `Match` (23482), which gives the first `maxfld` integer fields it decodes, and decodes the last field of the template first.
 - What happens: asked for one field of `CD%d_%d`, `KeyFields` gives the largest second index of the CD keywords, not the first, so four cards, the last a commentary card whose keyword is `CD2_300`, make a read translate a CD matrix of 300 by 300 elements, setting a PC keyword for each:
 
   ```text
@@ -378,7 +379,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A Begin item whose value is an Object crashes the reader
 
-- C location: `channel.c` `Read`, which passes the class name of the `Begin` item it reads to `astGetLoader` (2629 at `51123135`, the newest upstream commit checked); `loader.c` `astGetLoader`, which compares it with each class name with `strcmp` (131).
+- C location: `channel.c` `Read`, which passes the class name of the `Begin` item it reads to `astGetLoader` (2629 at `8f08a9bd`, the newest upstream commit checked); `loader.c` `astGetLoader`, which compares it with each class name with `strcmp` (131).
 - What happens: a line `Begin =` reads as an item named `begin` whose value is an Object, so `GetNextData` gives it no class name; `Read` checks only the name, and passes the missing class name to `astGetLoader`.
 - Consequence: reading such a dump crashes (SEGV in `strcmp`).
 - Java: takes the class name to be empty, as the Rust port does, so the read fails with AST__OCLUK, "astGetLoader: Object of unknown class "" cannot be loaded." (`NativeStream.read`; `CorruptInputTest.aBeginItemGivenAnObjectNamesNoClass`); `docs/rust-c-differences.md`, "A Begin item whose value is an Object".
@@ -387,7 +388,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A WcsMap with no projection whose latitude axis lies outside it reads past its parameters
 
-- C location: `wcsmap.c` `InitPrjPrm`, which takes the number of parameters of the latitude axis, `(this->np)[ latax ]` (2429 at `51123135`, the newest upstream commit checked), called by `SetPV` (4112) as `astLoadWcsMap` reads a parameter (6284).
+- C location: `wcsmap.c` `InitPrjPrm`, which takes the number of parameters of the latitude axis, `(this->np)[ latax ]` (2429 at `8f08a9bd`, the newest upstream commit checked), called by `SetPV` (4112) as `astLoadWcsMap` reads a parameter (6284).
 - What happens: a WcsMap with no projection keeps the axes its dump gives without checking them (since `639232d1`), so the dump of a WcsMap of one axis gives it a latitude axis, the second by default, outside it; a parameter read for its first axis, `PV1_3`, makes `InitPrjPrm` read the number of parameters of the latitude axis from beyond the array of numbers.
 - Consequence: the read is undefined: the number read is whatever lies beyond the array, and that many parameters are copied from wherever the pointer beyond the array of parameters points.
 - Java: an axis outside the WcsMap has no parameters, as in the Rust port (`WcsMap.axisPV`; `WcsMapTest.aWcsMapWithNoProjectionAndItsLatitudeAxisOutsideIt`); `docs/rust-c-differences.md`, "Projection parameters of a WcsMap axis outside it".
@@ -396,7 +397,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A QV card with a string value crashes `SpecTrans`
 
-- C location: `fitschan.c` `SpecTrans`, which renames each `QVi_m` card `PVi_m` and stores its value with `SetValue( ret, keyname, CardData( this, &size, status ), CardType( this, status ), ... )` (33037 at `51123135`, the newest upstream commit checked); `SetValue` (29183) passes the value to `SetFits`, which for `AST__STRING` takes the pointer it is given as the address of a `char *` (`cval = *( (char **) value)`, 16309).
+- C location: `fitschan.c` `SpecTrans`, which renames each `QVi_m` card `PVi_m` and stores its value with `SetValue( ret, keyname, CardData( this, &size, status ), CardType( this, status ), ... )` (33167 at `8f08a9bd`, the newest upstream commit checked); `SetValue` (29296) passes the value to `SetFits`, which for `AST__STRING` takes the pointer it is given as the address of a `char *` (`cval = *( (char **) value)`, 16422).
 - What happens: for a string card `CardData` gives the characters themselves, so `SetFits` reads eight characters of the value as a pointer to the string to store.
 - Consequence: reading such a header crashes; a TAN header with `QV1_1   = 'abcdefghijklmnop'` makes `NewCard` call `strlen` on the address `0x6867666564636261`, and a value shorter than eight characters is read beyond.
 - Java: stores the card's value as it is, as the Rust port does, and reads the header (`FitsSpecTrans`; `FuzzRegressionTest`, input `fitschan_read_write/qv-card-with-a-string-value`).
@@ -405,7 +406,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A FrameSet whose nodes form a long chain overflows the stack
 
-- C location: `frameset.c` `Span` (10316 at `51123135`, the newest upstream commit checked), which finds the path between two nodes by calling itself once for each node on it (10499); `GetMapping` (5342), which joins the Mappings of the path in series one at a time (`astCmpMap`, 5511), so that the Mapping it gives nests one CmpMap for each node; and `cmpmap.c` `Transform` (4066), which transforms a CmpMap by transforming each of its two Mappings (4214 to 4218), and `ManageLock` (1145), which calls itself for each (1231, 1232).
+- C location: `frameset.c` `Span` (10316 at `8f08a9bd`, the newest upstream commit checked), which finds the path between two nodes by calling itself once for each node on it (10499); `GetMapping` (5342), which joins the Mappings of the path in series one at a time (`astCmpMap`, 5511), so that the Mapping it gives nests one CmpMap for each node; and `cmpmap.c` `Transform` (4066), which transforms a CmpMap by transforming each of its two Mappings (4214 to 4218), and `ManageLock` (1145), which calls itself for each (1231, 1232).
 - What happens: `astLoadFrameSet` takes any number of nodes, each with its `Lnk` and `Map` items, and checks that they form a tree; a dump of two 1-axis Frames whose 50000 nodes form a chain, each derived from the one before by a UnitMap, about 4 MB, loads, and transforming it recurses once for each node, first in `Span` and then in the transformation of the nested CmpMap.
 - Consequence: a dump of a few megabytes crashes a program that transforms it or asks for its Mapping.
   The build of the pin with the default flags overflows an 8 MB stack at 50000 nodes (not at 40000), and a 1 MB stack at 10000 (not at 5000); a CmpMap of 49999 UnitMaps joined one at a time, as `GetMapping` joins them, overflows an 8 MB stack when it is transformed (not one of 39999).
@@ -429,7 +430,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A dump of a few kilobytes of large LutMaps needs gigabytes of memory
 
-- C location: `lutmap.c` `astLoadLutMap`, which reads `Nlut` (2598 at `51123135`, the newest upstream commit checked), allocates that many elements (2629), and reads each one by name (2636), taking a missing one to be bad.
+- C location: `lutmap.c` `astLoadLutMap`, which reads `Nlut` (2598 at `8f08a9bd`, the newest upstream commit checked), allocates that many elements (2629), and reads each one by name (2636), taking a missing one to be bad.
 - What happens: a dump names only the elements it gives, so a LutMap of a few lines with `Nlut = 9999999` and two elements allocates 80 MB and looks up ten million names; a CmpMap tree five levels deep whose 32 leaves are such LutMaps is a dump of 4544 bytes.
   The build of the pin with the default flags reads it in 20.3 s, with the largest resident set of the process 2564 MB; the fuzz target's use of it, which simplifies and copies it, peaks at 5126 MB.
   C bounds no single LutMap but by `int`, and nothing bounds the total over the Objects of a dump.
@@ -441,7 +442,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### An Ellipse whose primary axis has a length that is not a number reads uninitialised values
 
-- C location: `ellipse.c` `CalcPars` (728 at `51123135`, the newest upstream commit checked), which sets the secondary half-length `b` and the angle only when the primary half-length `a`, the distance from the centre to the end of the primary axis, is greater than zero; `Cache` (610), whose `b` and `angle` are uninitialised locals, then checks `a <= 0.0 || a == AST__BAD || b <= 0.0 || b == AST__BAD` (683) and keeps all three.
+- C location: `ellipse.c` `CalcPars` (728 at `8f08a9bd`, the newest upstream commit checked), which sets the secondary half-length `b` and the angle only when the primary half-length `a`, the distance from the centre to the end of the primary axis, is greater than zero; `Cache` (610), whose `b` and `angle` are uninitialised locals, then checks `a <= 0.0 || a == AST__BAD || b <= 0.0 || b == AST__BAD` (683) and keeps all three.
 - What happens: `astInitEllipse` refuses only `AST__BAD`, so an Ellipse centred at infinity, or with an axis of infinite length, is made; the distance to the end of its primary axis is then `inf - inf`, a NaN, which is not greater than zero, so `b` and `angle` are never set, and the check, which a NaN `a` passes, reads `b` uninitialised.
 - Consequence: undefined behaviour, which depends on the value read: every use of `b` and `angle` is combined with the NaN `a`, so when the value read is positive the bounds, mesh and membership come out the same whatever it is, as in the reproducer, but when it is zero or negative the Ellipse is refused with `AST__BADIN` "The supplied points do not determine an ellipse"; the sanitiser build does that for the mesh and membership of Ellipses with an infinite axis or centre in the review's sweep.
 - Java: `Ellipse.calcPars` gives NaN for `b` and the angle when `a` is not a number, which gives what C gives when the value read is positive (`RegionInfiniteTest`, cases `ellipse_axis` and `ellipse_centre`); `docs/rust-c-differences.md`, "Bad and non-finite coordinates of a Circle or an Ellipse".
@@ -450,7 +451,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A Region with a coordinate at infinity reaches `AST__INTER`
 
-- C location: `box.c` `RegBaseMesh` (2256 at `51123135`, the newest upstream commit checked), which shares MeshSize among the edges in proportion to their lengths only when the total length is greater than zero (2504) and otherwise reports `AST__INTER` "Distance around box perimeter is zero (internal AST programming error)" (2521); `region.c` `Overlap` (7081), whose `OverlapX` (7165) reports `AST__INTER` "The current implementation of astOverlap cannot determine the overlap between the supplied Regions" when `astBndBaseMesh` finds no mesh (7529), and "Neither of the two supplied Regions ... has a finite boundary" when neither Region gives a usable mesh (7348).
+- C location: `box.c` `RegBaseMesh` (2256 at `8f08a9bd`, the newest upstream commit checked), which shares MeshSize among the edges in proportion to their lengths only when the total length is greater than zero (2504) and otherwise reports `AST__INTER` "Distance around box perimeter is zero (internal AST programming error)" (2521); `region.c` `Overlap` (7222), whose `OverlapX` (7306) reports `AST__INTER` "The current implementation of astOverlap cannot determine the overlap between the supplied Regions" when `astBndBaseMesh` finds no mesh (7670), and "Neither of the two supplied Regions ... has a finite boundary" when neither Region gives a usable mesh (7489).
 - What happens: `astInitBox`, `astInitCircle` and `astInitEllipse` refuse only `AST__BAD`, so a Region with an infinite coordinate is made; the length round a Box with an infinite side is infinite or NaN, not greater than zero, so its mesh is reported as an internal error, and so is every overlap, mask or CmpRegion that needs it; and overlaps of such Regions with each other or with finite ones that `OverlapX` cannot settle end at its two `AST__INTER`s.
 - Consequence: public input reaches the status AST keeps for its own programming errors, with a message that blames AST (and that calls an infinite length zero); in the review's sweep of 336 calls on twelve such Regions, C gives `AST__INTER` in 47.
 - Java: as C for these 47, except 6 where its Mappings make the infinite values bad first and it gives `AST__NODEF`; it reaches `AST__INTER` in 52 more calls, overlaps of two such Regions where C answers 1 (`docs/rust-c-differences.md`, "Regions with a coordinate at infinity").
@@ -459,7 +460,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### CmpFrame `Centre` lends the Format of the wrong axis
 
-- C location: `cmpframe.c` `Centre` (1445 at `51123135`), which replaces `axis` by the axis's number in its component Frame and then calls `astGetFormat( this, axis )` on the CmpFrame to find the Format to lend to a component axis that has none.
+- C location: `cmpframe.c` `Centre` (1445 at `8f08a9bd`), which replaces `axis` by the axis's number in its component Frame and then calls `astGetFormat( this, axis )` on the CmpFrame to find the Format to lend to a component axis that has none.
 - What happens: the CmpFrame's `GetFormat` takes the number as an axis of the CmpFrame, so for an axis of the second component it returns the Format of the axis of the CmpFrame that has the same number as the axis has in its component, which is in the first component for an unpermuted CmpFrame.
 - Consequence: a TimeFrame that is the second component of a CmpFrame is centred as a date if the first component's axis has a date Format, as a plain axis if it has none, whatever its own Format is: `astCentre` of 56000.37 with a gap of 1 on a plain TimeFrame gives 55986 where 56000 is meant.
   Only Plot calls `astCentre`.
@@ -468,7 +469,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### The PLplot and logging graphics modules draw a Colour index in colours other than PGPLOT's
 
-- C location: `grf_plplot.c` `astGAttr` (459-465 at `51123135`, the newest upstream commit checked), which passes the rounded index to `c_plcol0` unchanged, and `grf_log.c` `cmap0` (77-84) and `SvgColour` (154), which copy PLplot's colour map 0 and look the index up in it.
+- C location: `grf_plplot.c` `astGAttr` (459-465 at `8f08a9bd`, the newest upstream commit checked), which passes the rounded index to `c_plcol0` unchanged, and `grf_log.c` `cmap0` (77-84) and `SvgColour` (154), which copy PLplot's colour map 0 and look the index up in it.
   The same file, `grf_plplot.c` `astGAttr` (428-475), also never sets `old_value` (`(void)old_value`, 473), so a caller cannot read back the value it replaced.
 - What happens: AST's `Colour` attribute is an index into PGPLOT's default table (`grf_pgplot.c` passes it to `cpgsci`): 1 white, 2 red, 3 green, 4 blue, 5 cyan, 6 magenta, 7 yellow, 8 orange and so on to 15 light grey, with 0 the background.
   PLplot's map 0 is different (1 red, 2 yellow, 3 green, 4 aquamarine, 5 pink, ...), so the same attribute value is a different colour.
@@ -483,7 +484,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### The logging module's SVG draws every circle as an ellipse
 
-- C location: `grf_log.c` `SvgX` and `SvgY` (146-152 at `51123135`): `SvgX = round( wx * svg_w )` and `SvgY = round( svg_h - wy * svg_h )`.
+- C location: `grf_log.c` `SvgX` and `SvgY` (146-152 at `8f08a9bd`): `SvgX = round( wx * svg_w )` and `SvgY = round( svg_h - wy * svg_h )`.
 - What happens: the square graphics world 0 to 1 is mapped onto the page of `astGrfLogSetSvg` with a different scale on each axis, so on its usual 720 by 540 page a figure is stretched by 4/3 in x.
   Characters keep a size fixed in pixels (`SvgFontSize`) while the geometry is stretched, so text and drawing do not keep their proportions either.
 - Consequence: every circle a Plot draws, and every grid of a projection with round latitude circles, is an ellipse in the committed reference SVGs (`ast_tester/fixtures/plot/expected`), and a picture drawn at one image size is a different shape at another.
@@ -491,11 +492,11 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
   The Rust port's `SvgOptions.equal_aspect` does this, and so does the Java `SvgGrf` by default.
 - Java: `SvgGrf` draws with equal aspect by default and as C does when constructed with `equalAspect` false, which every test that compares with C's SVG uses (`docs/rust-c-differences.md`, "`SvgGrf` draws on a centred square by default").
 - Rust: `SvgOptions.equal_aspect`, off by default.
-- Reproducer: `grf_svg_aspect` (a circle of radius 0.4 drawn as a polyline through `grf_log` on a 720 by 540 page): it prints `circle drawn 576 pixels wide and 432 high`, where a circle has them equal (the output of both the sanitiser and the `-O3` builds of `51123135`).
+- Reproducer: `grf_svg_aspect` (a circle of radius 0.4 drawn as a polyline through `grf_log` on a 720 by 540 page): it prints `circle drawn 576 pixels wide and 432 high`, where a circle has them equal (the output of both the sanitiser and the `-O3` builds of `51123135`, and of the sanitiser build of `8f08a9bd`).
 
 ### The logging module's SVG blanks the curve beside a numerical label
 
-- C location: `grf_log.c` `TextBox` (263-264 at `51123135`): the box `astGTxExt` returns, and the SVG blanks under each text (`svg_erase`), reaches `phys_hd`, a fifth of the character height of 4 mm, below the text's reference point; `plot.c` puts a numerical label justified at its bottom `NumLabGap` (0.01 by default) times the smaller side of the plotting area from the curve it labels.
+- C location: `grf_log.c` `TextBox` (263-264 at `8f08a9bd`): the box `astGTxExt` returns, and the SVG blanks under each text (`svg_erase`), reaches `phys_hd`, a fifth of the character height of 4 mm, below the text's reference point; `plot.c` puts a numerical label justified at its bottom `NumLabGap` (0.01 by default) times the smaller side of the plotting area from the curve it labels.
 - What happens: on `grf_log`'s 200 mm page the box reaches 0.8 mm below the reference and the gap is 0.8 mm only for a plotting area 80 mm (0.4 of the page) high; any smaller and the box covers the curve, any near that and its edge runs along the curve's middle.
   The `hpx` grid of `ast_tester/fixtures/plot/expected/hpx.svg` is near that: the box under its label `-60` ends within a quarter of a pixel of the labelled curve, so half the curve's width is blanked beside each of `-90`, `-60` and `-30`.
 - Consequence: a numerical label drawn inside the plotting area (`Labelling=interior`) on a small plot erases part or all of the curve it labels in the SVG; whether it does depends on the plot's size, not on anything the caller sets on purpose.
@@ -503,11 +504,11 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
   The Java `DefaultGrf` blanks the glyphs' own box with a margin of a tenth of the font's height for this reason (`docs/rust-c-differences.md`, "`DefaultGrf` blanks the box under each text").
 - Java: `SvgGrf` blanks the box of `astGTxExt` as C does, in both its modes; in its default equal-aspect mode, where characters are 1/40 of the shorter side high, the box reaches 1/200 of that side below the reference and the `hpx` grid's gap is about the same, so its curve is shaved beside the labels as in C.
 - Rust: the same: `SvgGrf` with `erase_under_text` blanks the box of `GrfPage::text_box` (`grf/page.rs`, `phys_hd` -0.2 times the character height).
-- Reproducer: `grf_svg_label_gap` (the axes of a Plot of a plain Frame on a plotting area 0.25 of the page high, labelled inside along the line where axis 2 is 0.5, written on a 7200 by 5400 page so that rounding does not hide the overlap): it prints `the line labelled is on row 2565` and, for each label, `the box blanked under "0.5" reaches row 2573`, 0.3 mm past the line (the output of both the sanitiser and the `-O3` builds of `51123135`).
+- Reproducer: `grf_svg_label_gap` (the axes of a Plot of a plain Frame on a plotting area 0.25 of the page high, labelled inside along the line where axis 2 is 0.5, written on a 7200 by 5400 page so that rounding does not hide the overlap): it prints `the line labelled is on row 2565` and, for each label, `the box blanked under "0.5" reaches row 2573`, 0.3 mm past the line (the output of both the sanitiser and the `-O3` builds of `51123135`, and of the sanitiser build of `8f08a9bd`).
 
 ### The border of a Plot with an invalid-coordinate boundary takes a time that grows as 1/Tol
 
-- C location: `plot.c` `Boundary` (4909 at `51123135`, the newest upstream commit checked), which sets the cell size of its sampling grid from `Tol` and calls `TraceBorder` (27863), which refines every cell that holds the boundary between valid and invalid coordinates, recursively, until the cells are smaller than `Tol` times the larger extent of the plotting area; `astMAKE_SET( Plot, Tol, ... )` (2447) clamps `Tol` to 1e-7 to 1 and nothing else bounds the work.
+- C location: `plot.c` `Boundary` (4909 at `8f08a9bd`, the newest upstream commit checked), which sets the cell size of its sampling grid from `Tol` and calls `TraceBorder` (27863), which refines every cell that holds the boundary between valid and invalid coordinates, recursively, until the cells are smaller than `Tol` times the larger extent of the plotting area; `astMAKE_SET( Plot, Tol, ... )` (2447) clamps `Tol` to 1e-7 to 1 and nothing else bounds the work.
 - What happens: the number of cells refined is the length of the boundary divided by `Tol`; a Plot of an all-sky (Aitoff) header drawn through the logging graphics module takes 0.09 s at `Tol=1e-3`, 5.9 s at `1e-5` and 92 s at `1e-6`, about sixteen times longer for each factor of ten, so `Tol=1e-7`, the least the attribute takes (and what `Tol=1e-30` is clamped to), takes tens of minutes (extrapolated, about sixteen times the 92 s at 1e-6).
 - Consequence: a program that lets a user set `Tol` can be made to run for hours by one attribute setting; no limit on the work or the time exists.
 - Java: as C, with no bound of its own: the same Plot takes 0.13 s, 3.0 s and 44 s at the three tolerances (`PlotBorder.traceBorder`; `OpenFindingsTest.aTinyTolBorderIsStillSlow`, run with `-Dast.fuzz.open=true`).
@@ -525,7 +526,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A grid whose MajTickLen or MinTickLen is not a finite number never ends
 
-- C location: `plot.c` `Fpoly` (13437 at `51123135`), which sets `drawn[ 0 ] = 1` (13579) where it means the polyline it has just chosen, `drawn[ ipoly ]`, reached from `DrawTicks` (10312) through `Ticker`.
+- C location: `plot.c` `Fpoly` (13437 at `8f08a9bd`), which sets `drawn[ 0 ] = 1` (13579) where it means the polyline it has just chosen, `drawn[ ipoly ]`, reached from `DrawTicks` (10312) through `Ticker`.
 - What happens: `Fpoly` starts each joined line from the first polyline not yet drawn and marks polyline 0 as drawn, not that one.
   A polyline other than the first is marked only when the search for a polyline that continues the line finds it by the coordinates of its end, and an end that is NaN is equal to nothing, so the same polyline is chosen and drawn again for ever.
   A MajTickLen or MinTickLen that is NaN or infinite gives tick marks with NaN ends.
@@ -539,7 +540,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### `AxisGap` converts a NaN to an `int` and reads its table before the start
 
-- C location: `axis.c` `AxisGap` (1026 at `51123135`): `index = (int) round( absgap / b ) - 1;`, then `table1[ index ]` (1027) and `table2[ index ]` (1033).
+- C location: `axis.c` `AxisGap` (1026 at `8f08a9bd`): `index = (int) round( absgap / b ) - 1;`, then `table1[ index ]` (1027) and `table2[ index ]` (1033).
 - What happens: for a gap that is NaN or infinite, or so small that its power of ten underflows to zero, `absgap / b` is NaN or infinite and the conversion is undefined; on AArch64 a NaN gives 0, so that the index is -1, and an infinity saturates, so that the index is far out of range, and the tables, of ten entries, are read out of bounds.
   `astGrid` of a Plot whose base box is `{1e308, 0, -1e308, 1}` reaches this.
 - Consequence: a read outside a global table (a value that depends on the platform picks the gap), reachable from the public API with `astPlot` on a very wide base box and `astGrid`.
@@ -549,7 +550,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### `Overlap` reads the bounding box of an empty label that `DrawText` never set
 
-- C location: `plot.c` `Overlap` (23432 at `51123135`), which calls `DrawText( this, 0, esc, text, ..., xbn, ybn, NULL, ... )` (23583) and then compares `xbn` and `ybn` (23594-23622) with the boxes of the labels already placed; `DrawText` (9907) returns at once for empty text (10046), before it sets the box.
+- C location: `plot.c` `Overlap` (23432 at `8f08a9bd`), which calls `DrawText( this, 0, esc, text, ..., xbn, ybn, NULL, ... )` (23583) and then compares `xbn` and `ybn` (23594-23622) with the boxes of the labels already placed; `DrawText` (9907) returns at once for empty text (10046), before it sets the box.
 - What happens: an axis whose formatted values are empty (a Plot of a plain Frame with `Format(1)=`) gives an empty numerical label for each tick, and `Overlap` reads two arrays of four uninitialised `float`s as that label's box.
   Neither AddressSanitizer nor UndefinedBehaviorSanitizer reports a read of uninitialised memory; MemorySanitizer, not available on macOS, would.
 - Consequence: undefined behaviour in ordinary use; the pinned library draws the grid with status 0 and no text call for the empty labels, but the garbage box extends the grid's bounding box, from which the axis labels and the title are placed: the title's y is 0.95 on the sanitiser build and 4e26 and the like, different on each run, on the default builds (`plot_empty_label`).
@@ -559,7 +560,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### CmpRegion `RegTrace` tests its first component twice
 
-- C location: `cmpregion.c` `RegTrace` (2815 at `51123135`, the newest upstream commit checked) decides whether the CmpRegion can be traced with `!astRegTrace( this->region1, 0, NULL, NULL ) || !astRegTrace( this->region1, 0, NULL, NULL )`, testing the first component twice where it means both.
+- C location: `cmpregion.c` `RegTrace` (2815 at `8f08a9bd`, the newest upstream commit checked) decides whether the CmpRegion can be traced with `!astRegTrace( this->region1, 0, NULL, NULL ) || !astRegTrace( this->region1, 0, NULL, NULL )`, testing the first component twice where it means both.
 - What happens: a CmpRegion whose second component cannot be traced (a PointList, a Prism, an Stc) claims it can; `SetBreakInfo` leaves that component's length at `AST__BAD`, so every distance falls on the second component, and the positions are read from arrays its `RegTrace` never fills.
 - Consequence: a Plot whose current Frame is such a CmpRegion draws its border from undefined values instead of taking the generic path for a Region it cannot trace.
   The fix is to test `this->region2` in the second call.
