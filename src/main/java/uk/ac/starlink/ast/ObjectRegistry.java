@@ -48,6 +48,8 @@ final class ObjectRegistry {
                 return Ellipse::new;
             case "FitsChan":
                 return FitsChan::new;
+            case "FitsTable":
+                return FitsTable::new;
             case "FluxFrame":
                 return FluxFrame::new;
             case "Frame":

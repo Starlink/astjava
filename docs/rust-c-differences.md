@@ -2735,6 +2735,50 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: names both with `type_string` (`table/mod.rs:203`), C's `TypeString` names, such as `byte`, `string` and `Object`.
 - Java: as C (`Table.cScalarType` and `cVectorType`; `TableTest.aPutOfTheWrongTypeNamesItsCType`, whose texts are those C gives).
 
+## FitsTables
+
+### The null values given to astGetColumnData
+
+- C: `GetColumnData` (fitstable.c:1500) passes `fnull` and `dnull` through `astCheckNaNF` and `astCheckNaN`, which turn the finite sentinels `AST__NANF` and `AST__NAN` (`-0.95*FLT_MAX` and `-0.95*DBL_MAX`, pointset.h:289 and 319) into NaN; `testfitstable.c:303` asks for NaN that way.
+- Rust: `get_column_data` (`fitstable/mod.rs:734`) uses `fnull` and `dnull` as given, so a NaN is given as NaN, and the sentinel value is a finite value that fills empty cells and replaces infinite and NaN values.
+- Java: as Rust (`FitsTable.getColumnDataF` and `getColumnDataD`); `FitsTableCTest` gives `Float.NaN` where the C test gives `AST__NANF`.
+
+### TFORM repeat counts and TDIM dimensions beyond the range of an `int`
+
+- C: `GenerateColumns` reads the repeat count and each dimension with `sscanf( ..., "%d%n", ... )` (fitstable.c:1151 and 1233), which is undefined for a number an `int` cannot hold, and multiplies the dimensions in an `int` (1234), whose overflow is undefined and in practice wraps, so a `TDIMn` such as `(65537,65537)` matches a `TFORMn` of `131073J`.
+- Rust: `scan_int` (`fitstable/mod.rs:148`) reads an `i64`, and the product saturates (425), so such a `TDIMn` is reported as inconsistent with its `TFORMn` (`AST__BDFTS`), and a repeat count beyond the `int` range makes a column of that length.
+- Java: reads and multiplies as Rust does; a repeat count, a dimension or a product of dimensions an `int` cannot hold, which a Table column cannot have, is refused with `AST__BDFTS` ("Keyword ... has unsupported value ...", naming `TDIMn`, or `TFORMn` when there is no `TDIMn`) (`FitsTable(FitsChan)`; `FitsTableTest.aDimensionBeyondTheIntRangeIsRefused`, `aProductOfDimensionsBeyondTheIntRangeIsRefused`, `tdimDimensionsTooLargeToMultiplyDoNotMatchTform`).
+
+### Long values in the FitsTable error messages
+
+- C: the message for inconsistent `TFORMn` and `TDIMn` keywords copies the `TFORMn` value into a 50-character buffer (fitstable.c:1272), cutting it to 49 characters, and the `AST__BADSIZ` message of `PutColumnData` gives both sizes as `(int)` casts of `size_t` values (2219), which wrap beyond the `int` range.
+- Rust: gives the whole `TFORMn` value and the sizes as `usize` values (`fitstable/mod.rs:447` and 895).
+- Java: as Rust, the sizes as `long` values (`FitsTable.putRows`).
+
+### Cells holding fewer values than the column length
+
+- C: `GetColumnData` reads each cell with `astMapGet1<X>` into the caller's array (fitstable.c:1521 to 1559), which fills only the values the cell holds, so for a cell holding fewer than the column length, such as one of a Table read from a dump, whose cells are not checked, the rest of the cell's part of the array keeps whatever the caller left there.
+- Rust: `get_column_data` pads each cell with zeros, or with null bytes for strings (`fitstable/mod.rs:760`).
+- Java: pads with zeros, or with empty strings (`FitsTable.getColumnData<X>`).
+
+### Strings of width 0 to store
+
+- C: `astPutColumnData` is given the size of its buffer in bytes, 0 for strings of width 0, so it cannot be given such strings to store.
+- Rust: `put_column_data` (`fitstable/mod.rs:870`) clears the column, without an error, for a `ColumnData::String` of `len` 0 holding values.
+- Java: `putColumnData(String, 0, String[])` with a non-empty array throws `IllegalArgumentException` (`FitsTableTest.stringsOfLengthZeroAreRefused`).
+
+### The type of the column data stored
+
+- C: `astPutColumnData` takes the data as untyped memory, so data of another type than the column's are stored as the column's type, byte for byte.
+- Rust: `put_column_data` (`fitstable/mod.rs:870`) takes a `ColumnData` of one type, and refuses one that is not the column's type with `AST__BADTYP`.
+- Java: as Rust, with one `putColumnData` method per type, and one `getColumnData<X>` method per type, which refuses a column of another type with `AST__BADTYP` (`FitsTableTest.aColumnArrayOfTheWrongTypeIsRefused`).
+
+### The strings given by astGetColumnData
+
+- C: `GetColumnData` (fitstable.c:1559) copies each string into a fixed-length field of `astGetColumnLenC` characters, the length of the longest string in the column, padded with nulls.
+- Rust: `get_column_data` (`fitstable/mod.rs:734`) gives each string as the bytes of such a field, padded with nulls.
+- Java: gives each string without the padding, cut to `getColumnLenC` characters as C's field cuts it, since a Java `String` carries its own length (`FitsTable.getColumnDataC`).
+
 ## Test harness
 
 ### Round trips where C's own recorded inverse fails

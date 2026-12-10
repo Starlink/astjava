@@ -930,7 +930,7 @@ public class Table extends KeyMap {
     }
 
     /** {@link #typeString}, or "bad type" for a code that is not a data type. */
-    private static String typeName(int type) {
+    static String typeName(int type) {
         String s = typeString(type);
         return s == null ? "bad type" : s;
     }
