@@ -971,9 +971,6 @@ public class FitsChan extends Channel {
      * writer ({@link #fitsFromStore}). {@link #write} removes the cards a write that gives false
      * wrote, as C's {@code FixNew} does, putting back each card one of them replaced,
      * and leaves end-of-file current after one that gives true.
-     *
-     * @throws UnsupportedOperationException where describing the FrameSet needs a class this
-     *     library lacks
      */
     boolean writeForeign(FrameSet fs, Encoding enc) {
         // The image dimensions, where known.
@@ -987,7 +984,21 @@ public class FitsChan extends Channel {
         // C's Write passes FsetToStore its method and class names in the wrong order, so the
         // method its warnings name is the class (C-library quirk, kept).
         FitsPlaneStores store = FitsFsetToStore.fsetToStore(this, fs, naxis, dim, enc, astClass(), "astWrite");
-        return store != null && fitsFromStore(store, enc, dim, fs, "astWrite", astClass());
+        if (store == null) {
+            return false;
+        }
+        boolean ret = fitsFromStore(store, enc, dim, fs, "astWrite", astClass());
+
+        // C's FitsFromStore: the look-up table of any -TAB axes goes to the FitsChan, where
+        // getTables finds it, whether or not the header could be written.
+        FitsTable table = store.tables.table;
+        if (table != null) {
+            if (tables == null) {
+                tables = new KeyMap();
+            }
+            tables.mapPut0A(FitsMapTab.TABEXTNAME, table, null);
+        }
+        return ret;
     }
 
     /**
@@ -1361,7 +1372,10 @@ public class FitsChan extends Channel {
      * extension it belongs in.
      *
      * <p>Tables are stored by {@link #putTable}, {@link #putTables} and a {@linkplain #setTableSource
-     * table source}. A {@link #read} removes the tables it uses.
+     * table source}, and by a {@link #write} that describes axes with the {@code -TAB} algorithm (when
+     * the TabOK attribute is positive), which stores their look-up tables under the name {@code
+     * WCS-TAB}, with the TabOK value as {@code EXTVER} in the table's header, whether or not the header
+     * could be written. A {@link #read} removes the tables it uses.
      *
      * @return a KeyMap holding a copy of each table, or null if the FitsChan holds none
      */

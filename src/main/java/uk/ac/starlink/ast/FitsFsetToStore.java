@@ -55,7 +55,6 @@ final class FitsFsetToStore {
      * @param method the calling method, for messages
      * @param cls the class of the object written, for messages
      * @return the descriptions, or null if the primary description cannot be made
-     * @throws UnsupportedOperationException where a description needs a class this library lacks
      */
     static FitsPlaneStores fsetToStore(
             FitsChan fc, FrameSet fset, int naxis, double[] dim, FitsChan.Encoding enc, String method, String cls) {
@@ -183,10 +182,12 @@ final class FitsFsetToStore {
 
         FitsStore store = stores.version(s, Math.max(fset.getNin(), nwcs));
 
-        Mapping iwcmap = FitsCelestialAxes.celestialAxes(fc, fset, dim, wperm, s, store, axisDone, jsoff, method, cls);
-        Mapping tmap = FitsSpectralAxes.spectralAxes(fc, fset, dim, wperm, s, store, crvals, axisDone, method, cls);
+        Mapping iwcmap = FitsCelestialAxes.celestialAxes(
+                fc, fset, dim, wperm, s, store, stores.tables, axisDone, jsoff, method, cls);
+        Mapping tmap = FitsSpectralAxes.spectralAxes(
+                fc, fset, dim, wperm, s, store, stores.tables, crvals, axisDone, method, cls);
         iwcmap = new CmpMap(iwcmap, tmap, true);
-        tmap = FitsOtherAxes.otherAxes(fc, fset, dim, wperm, s, store, crvals, axisDone, method, cls);
+        tmap = FitsOtherAxes.otherAxes(fc, fset, dim, wperm, s, store, stores.tables, crvals, axisDone, method, cls);
         iwcmap = new CmpMap(iwcmap, tmap, true);
 
         // The pixel to world Mapping is taken again, as C takes it again in case SpectralAxes
@@ -619,8 +620,6 @@ final class FitsFsetToStore {
      * of {@code wcsfrm}. An error in reading the FrameSet gives null, as C clears it.
      *
      * @return the reference point, with an element for each axis of {@code wcsfrm}, or null
-     * @throws UnsupportedOperationException if reading the FrameSet needs a class or encoding this
-     *     library lacks
      */
     static double[] readCrval(FitsChan fc0, Frame wcsfrm, char s, String method, String cls) {
         FitsChan fc = (FitsChan) fc0.copy();

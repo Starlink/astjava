@@ -52,6 +52,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `table_purge_row_zero` | none | `PurgeRows` counts a value of row 0 before the start of its array |
 | `table_column_length_overflow` | none | The length of a Table column whose element count an `int` cannot hold overflows |
 | `table_put1a_bypass` | none | The public `astMapPut1A` skips a Table's checks of the cell |
+| `tab_wperm_past_end` | none | The FITS axis order of a `-TAB` axis is built from a FITS axis past the last |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 `fuzz_entry` does with an input what the fuzz targets of the Java tests (`FuzzEntry`) do, and prints the time of each step; it is the way to see what C does with an input the fuzz driver finds.

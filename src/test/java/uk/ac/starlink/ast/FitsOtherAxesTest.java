@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -51,7 +50,8 @@ class FitsOtherAxesTest {
         for (int i = 0; i < nwcs; i++) {
             wperm[i] = i;
         }
-        return FitsOtherAxes.otherAxes(fc, fs, dim, wperm, ' ', store, crvals, axisDone, "FitsChan", "astWrite");
+        return FitsOtherAxes.otherAxes(
+                fc, fs, dim, wperm, ' ', store, new FitsMapTab.TableStore(), crvals, axisDone, "FitsChan", "astWrite");
     }
 
     @Test
@@ -202,8 +202,9 @@ class FitsOtherAxesTest {
 
     @Test
     void slightlyNonLinearAxisIsDescribedAsLinear() {
-        // C probe loglin.c: the logarithm of 10 + p + 1e-6 p^2 is not linear, so LogAxis returns
-        // NULL, and OtherAxes describes the axis as linear (C writes it, CRVAL1 = 60.0025).
+        // The logarithm of 10 + p + 1e-6 p^2 is not linear, so LogAxis returns NULL, and OtherAxes
+        // describes the axis as linear (probes/fitschan_tabok_probe.json, case
+        // "quadratic 10 1 1e-06 -": C writes it, CRVAL1 = 60.0025).
         FitsStore store = new FitsStore(1);
         boolean[] axisDone = new boolean[1];
         Mapping map = otherAxes(new FitsChan(), quadratic(10, 1, 1e-6), new double[] {100}, store, null, axisDone);
@@ -269,8 +270,9 @@ class FitsOtherAxesTest {
 
     @Test
     void nonLinearAxisWithZeroCrvalIsDescribedAsLinear() {
-        // C probe: a quadratic axis that is zero at the centre pixel is written by nothing (the
-        // write returns 0); OtherAxes gives it the linear description that MakeIntWorld rejects.
+        // A quadratic axis that is zero at the centre pixel is written by nothing (the write returns
+        // 0: probes/fitschan_tabok_probe.json, case "quadratic -25 0 0.01 -"); OtherAxes gives it
+        // the linear description that MakeIntWorld rejects.
         FitsStore store = new FitsStore(1);
         boolean[] axisDone = new boolean[1];
         Mapping map = otherAxes(new FitsChan(), quadratic(-25, 0, 0.01), new double[] {100}, store, null, axisDone);
@@ -280,28 +282,59 @@ class FitsOtherAxesTest {
         assertArrayEquals(new double[] {3}, map.tran1(1, new double[] {3}, true), 0);
     }
 
-    @Test
-    void forceTabWithTabOkNeedsFitsTable() {
-        // C probe: TabOK=1 and ForceTab=1 write a linear axis as WORL-TAB.
-        FitsChan fc = new FitsChan();
-        fc.set("TabOK=1,ForceTab=1");
-        FrameSet fs = frameSet(new ShiftMap(new double[] {5}), new Frame(1));
-        UnsupportedOperationException e = assertThrows(
-                UnsupportedOperationException.class,
-                () -> otherAxes(fc, fs, new double[] {100}, new FitsStore(1), null, new boolean[1]));
-        assertTrue(e.getMessage().endsWith("needs FitsTable"), e.getMessage());
+    /**
+     * The {@code -TAB} description of axis 1 as C's {@code OtherAxes} stores it, as {@code
+     * probes/fitschan_tabok_probe.json} shows it written: CRVAL zero, CTYPE {@code ctype}, the
+     * extension, coordinate and index columns, the table version and the linear interpolation, the
+     * columns going in the table of {@code tables}.
+     */
+    private static void assertTabulated(FitsStore store, FitsMapTab.TableStore tables, String ctype) {
+        assertEquals(0.0, store.crval[0]);
+        assertEquals(ctype, store.ctype[0]);
+        assertEquals("WCS-TAB", store.ps[0][0]);
+        assertEquals("COORDS1", store.ps[0][1]);
+        assertEquals("INDEX1", store.ps[0][2]);
+        assertEquals(1.0, store.pv[0][1]);
+        assertEquals(0.0, store.pv[0][4]);
+        assertNotNull(tables.table);
+        assertEquals(2, tables.table.getNcolumn());
+        assertEquals("COORDS1", tables.table.columnName(1));
+        assertEquals("INDEX1", tables.table.columnName(2));
     }
 
     @Test
-    void zeroCrvalNonLinearAxisWithTabOkNeedsFitsTable() {
-        // C probe: with TabOK=1 the quadratic axis that is zero at the centre is written as WORL-TAB.
+    void forceTabWithTabOkIsTabulated() {
+        // probes/fitschan_tabok_probe.json, case "shift - TabOK=1,ForceTab=1".
+        FitsChan fc = new FitsChan();
+        fc.set("TabOK=1,ForceTab=1");
+        FrameSet fs = frameSet(new ShiftMap(new double[] {5}), new Frame(1));
+        FitsStore store = new FitsStore(1);
+        FitsMapTab.TableStore tables = new FitsMapTab.TableStore();
+        FitsOtherAxes.otherAxes(
+                fc, fs, new double[] {100}, new int[] {0}, ' ', store, tables, null, new boolean[1], "FitsChan", "a");
+        assertTabulated(store, tables, "x1---TAB");
+    }
+
+    @Test
+    void zeroCrvalNonLinearAxisWithTabOkIsTabulated() {
+        // probes/fitschan_tabok_probe.json, case "quadratic -25 0 0.01 TabOK=1".
         FitsChan fc = new FitsChan();
         fc.set("TabOK=1");
-        UnsupportedOperationException e = assertThrows(
-                UnsupportedOperationException.class,
-                () -> otherAxes(
-                        fc, quadratic(-25, 0, 0.01), new double[] {100}, new FitsStore(1), null, new boolean[1]));
-        assertTrue(e.getMessage().endsWith("needs FitsTable"), e.getMessage());
+        FitsStore store = new FitsStore(1);
+        FitsMapTab.TableStore tables = new FitsMapTab.TableStore();
+        FitsOtherAxes.otherAxes(
+                fc,
+                quadratic(-25, 0, 0.01),
+                new double[] {100},
+                new int[] {0},
+                ' ',
+                store,
+                tables,
+                null,
+                new boolean[1],
+                "FitsChan",
+                "a");
+        assertTabulated(store, tables, "WORL-TAB");
     }
 
     @Test

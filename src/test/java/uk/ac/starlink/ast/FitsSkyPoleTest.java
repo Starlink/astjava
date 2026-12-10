@@ -165,6 +165,7 @@ class FitsSkyPoleTest {
                     new int[] {0, 1},
                     ' ',
                     store,
+                    new FitsMapTab.TableStore(),
                     new boolean[2],
                     0,
                     "astWrite",

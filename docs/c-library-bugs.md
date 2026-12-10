@@ -59,6 +59,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [`PurgeRows` counts a value of row 0 before the start of its array](#purgerows-counts-a-value-of-row-0-before-the-start-of-its-array)
 - [The length of a Table column whose element count an `int` cannot hold overflows](#the-length-of-a-table-column-whose-element-count-an-int-cannot-hold-overflows)
 - [The public `astMapPut1A` skips a Table's checks of the cell](#the-public-astmapput1a-skips-a-tables-checks-of-the-cell)
+- [The FITS axis order of a `-TAB` axis is built from a FITS axis past the last](#the-fits-axis-order-of-a--tab-axis-is-built-from-a-fits-axis-past-the-last)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -620,6 +621,17 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: `Table.mapPut1A` overrides KeyMap's and makes the checks of the other `mapPut1<X>` methods (`TableTest`).
 - Rust: `Table::put_1a` (`table/mod.rs`, the `typed_access` macro) checks the cell as its other `put_1<x>` methods do; not in its quirks file.
 - Reproducer: `table_put1a_bypass` prints `astMapPut1A: status 0 Nrow 0 type 4 length 3`, then C's `astMapPut0A(Table): Failed to store a AstObject * value ...` error and `astMapPut0A: status 233934274` (`AST__BADTYP`), on the sanitiser build and the build with the default flags.
+
+### The FITS axis order of a `-TAB` axis is built from a FITS axis past the last
+
+- C location: `fitschan.c` at the pin, `8f08a9bd`: `OtherAxes` (25104) at 25386-25395, `SpectralAxes` (31348) at 32000-32009 and `CelestialAxes` (5272) at 5903-5946, each building the PermMap into FITS axis order with `inperm[ i ] = wperm[ i ]; outperm[ wperm[ i ] ] = i;`.
+- What happens: when two world axes depend on one pixel axis, `WorldAxes` (41113) gives a world axis a FITS axis past the last, so `wperm` holds an index equal to the number of world axes.
+  The loop then writes `outperm` one element past its last, and leaves the element no world axis names uninitialised; the PermMap takes the index in `inperm` as giving a bad value, and the uninitialised element as whatever it holds.
+  The two arrays are allocated with `sizeof( double )` for each `int` element, so the write lands inside the allocation and the sanitisers do not see it.
+- Consequence: the PermMap of the `-TAB` axis depends on uninitialised memory; for the FrameSet of the reproducer the write goes on to return 0.
+- Java: an index past the last gives a bad value, as C's PermMap takes it, and so does an output no world axis feeds (`FitsMapTab.fitsOrderPerm`); `docs/rust-c-differences.md`, "The FITS axis order of a `-TAB` axis".
+- Rust: `fits_order_perm` in `fitschan/fset_to_store/map_tab.rs` does the same, its comment noting C's write past the array; not in its quirks file.
+- Reproducer: `tab_wperm_past_end` prints `written 0` and `status 0`; under a debugger, with a breakpoint at `fitschan.c:25383`, `wperm` holds {2, 0} with `nwcs` 2, so `outperm[ 2 ]` is written and `outperm[ 1 ]` is not.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

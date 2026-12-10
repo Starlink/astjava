@@ -1255,6 +1255,14 @@ public class FitsTable extends Table {
     }
 
     /**
+     * The FitsTable's own header, not a copy, as C's {@code table->header}, in which a FITS-WCS
+     * write stores the table version ({@code EXTVER}).
+     */
+    FitsChan ownHeader() {
+        return header;
+    }
+
+    /**
      * Replaces the FITS header with a copy of {@code header}, less the cards set by the FITS
      * standard or by the columns and rows of the table ({@code astPutTableHeader}). The cards removed
      * are {@code XTENSION}, {@code BITPIX}, {@code NAXIS}, {@code NAXIS1}, {@code NAXIS2}, {@code

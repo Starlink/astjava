@@ -21,6 +21,12 @@ final class FitsPlaneStores {
     /** C's {@code store->naxis}: the number of pixel axes, the base Frame's. */
     final int naxis;
 
+    /**
+     * C's {@code store->tables}: the look-up table the {@code -TAB} axes of every version share,
+     * which the write hands to the FitsChan.
+     */
+    final FitsMapTab.TableStore tables = new FitsMapTab.TableStore();
+
     /** The store of each version, indexed by {@link #index}; null for a version with none. */
     private final FitsStore[] versions = new FitsStore[27];
 

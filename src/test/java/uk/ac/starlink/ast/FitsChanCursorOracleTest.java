@@ -38,7 +38,7 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * <p>Cases whose scripts read from the FitsChan ({@code R}, {@code RN}, {@code PW}, and {@code
  * RW}, {@code RCIW} and {@code RSW}, which write what they read back into it) run when their reads
  * and writes need only the classes of this library. A read or write that stops at an out-of-scope
- * class (such as {@code needs FitsTable}) must be in {@link #EXCLUDED} with that reason, measured
+ * class (such as {@code needs Plot3D}) must be in {@link #EXCLUDED} with that reason, measured
  * from the exception. Cases whose scripts write an Object they make ({@code W},
  * {@code WF}, {@code WFT}, {@code WC} and {@code WCF}) run; {@code native_full_1}, whose Object
  * parts C writes with counts this library does not keep, is excluded and compared without them.

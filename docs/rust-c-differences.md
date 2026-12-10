@@ -2234,7 +2234,7 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: when `IsMapTab1D` returns a Mapping for an axis, `OtherAxes` stores the table version in the header of the FitsTable made with it (`fitschan.c` `OtherAxes`); since `afc179b0` a Mapping is returned only with a table.
   Before, a Mapping returned with no table columns made it dereference a null FitsTable.
 - Rust: `other_axes` in `fitschan/fset_to_store/other_axes.rs` gets `None` from `is_map_tab_1d` for an axis with no table.
-- Java: throws `UnsupportedOperationException` for any Mapping `IsMapTab1D` returns there (this library has no FitsTable); `FitsWriteCTest.twoAxesThatDependOnOnePixelAxis` is such a case, which C writes into a FitsTable before it finds that the FrameSet cannot be written.
+- Java: as C (`FitsOtherAxes.otherAxes`); `FitsWriteCTest.twoAxesThatDependOnOnePixelAxis` is a case that C, and Java, describe with a FitsTable before finding that the FrameSet cannot be written.
 
 ### Two SkyFrames or two SpecFrames in `MakeFitsFrameSet`
 
@@ -2806,6 +2806,14 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: `GetNamedTable` takes whatever Object the entry of the tables KeyMap holds (`astMapGet0A`, fitschan.c:14431), so a Table that is not a FitsTable is read as one, an Object of another class fails in `astHasColumn` (`astCheckTable`), and an entry that is not an Object fails with `AST__MPGER`; only a FitsChan read from a dump can hold such an entry, since `astPutTables` stores only FitsTables.
 - Rust: reports `AST__NOTAB` for any entry that is not a FitsTable (`TabReader::named_table`).
 - Java: as Rust (`FitsWcsTab.namedTable`).
+
+## FitsChan -TAB writes
+
+### The FITS axis order of a `-TAB` axis
+
+- C: `OtherAxes`, `SpectralAxes` and `CelestialAxes` build the PermMap into FITS axis order with `outperm[ wperm[ i ] ] = i`, so when two world axes depend on one pixel axis and `WorldAxes` gives one a FITS axis past the last, they write past the end of `outperm` and leave an element of it uninitialised, which the PermMap uses (a **C bug**, `docs/c-library-bugs.md`, "The FITS axis order of a `-TAB` axis is built from a FITS axis past the last").
+- Rust: `fits_order_perm` in `fitschan/fset_to_store/map_tab.rs` gives a bad value for the index past the last, as C's PermMap does, and for the output no world axis feeds.
+- Java: as Rust, since C's element is undefined (`FitsMapTab.fitsOrderPerm`; `FitsWriteCTest.twoAxesThatDependOnOnePixelAxis`, which returns 0 as C does).
 
 ## Test harness
 

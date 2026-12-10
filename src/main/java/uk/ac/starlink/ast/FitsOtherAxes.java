@@ -9,8 +9,7 @@ package uk.ac.starlink.ast;
  * algorithm, or, when TabOK is positive, with the {@code -TAB} algorithm; ForceTab passes over the
  * first two. An axis none of them describes is given the linear description, which makes the
  * pixel to intermediate world Mapping non-linear, so that {@link FitsMakeIntWorld#makeIntWorld}
- * rejects it. The {@code -TAB} description needs a FitsTable, which this library does not have,
- * so where C would make one an {@link UnsupportedOperationException} is thrown.
+ * rejects it. A {@code -TAB} axis has its look-up table added to the write's FitsTable.
  *
  * <p>Ported from Rust {@code fitschan/fset_to_store/other_axes.rs} and {@code log_axis.rs},
  * following fitschan.c.
@@ -31,9 +30,10 @@ final class FitsOtherAxes {
      * the world value at the centre pixel ({@code floor(dim/2)} on each pixel axis, 1 where the
      * dimension is unknown); at an axis with neither, the axes from there on are left undescribed.
      * The CTYPE is the axis Symbol ({@code AXIS<n>} if it is blank), with {@code -LOG} or {@code
-     * -TAB} for those algorithms; its comment and CNAME are the Label when that is set and differs
-     * from the Symbol, the comment otherwise being C's default naming the axis number; and
-     * CUNIT is the Unit when that is set.
+     * -TAB} for those algorithms (a {@code -TAB} axis has a CRVAL of zero, its intermediate world
+     * coordinates being the grid coordinates of the look-up); its comment and CNAME are the Label
+     * when that is set and differs from the Symbol, the comment otherwise being C's default naming
+     * the axis number; and CUNIT is the Unit when that is set.
      *
      * @param fc the FitsChan, whose TabOK and ForceTab attributes are used
      * @param fs the FrameSet, whose base Frame is pixel coordinates and current Frame world
@@ -42,14 +42,13 @@ final class FitsOtherAxes {
      * @param wperm the zero-based FITS axis describing each current Frame axis
      * @param s the coordinate version character
      * @param store the store
+     * @param tables the look-up table of the write, which a {@code -TAB} axis adds its columns to
      * @param crvals the reference value of each current Frame axis, {@code AST__BAD} where there
      *     is none, or null for none at all
      * @param axisDone a flag for each current Frame axis, set for each axis described
      * @param method the calling method, for messages
      * @param cls the class of the object written, for messages
      * @return the Mapping from the current Frame to intermediate world coordinates
-     * @throws UnsupportedOperationException where C would describe an axis with the {@code -TAB}
-     *     algorithm, which needs FitsTable
      */
     static Mapping otherAxes(
             FitsChan fc,
@@ -58,6 +57,7 @@ final class FitsOtherAxes {
             int[] wperm,
             char s,
             FitsStore store,
+            FitsMapTab.TableStore tables,
             double[] crvals,
             boolean[] axisDone,
             String method,
@@ -108,6 +108,7 @@ final class FitsOtherAxes {
                 store.crval[fitsI] = crval;
 
                 boolean logAxis = false;
+                boolean tabAxis = false;
                 int extver = fc.getTabOK();
                 boolean forceTab = fc.getForceTab() != 0;
 
@@ -120,15 +121,32 @@ final class FitsOtherAxes {
                         logAxis = axmap != null;
                     }
                     if (axmap == null && extver > 0) {
-                        // The -TAB algorithm: where IsMapTab1D gives a Mapping, C stores the table
-                        // version in the header of the FitsTable holding the table, and the column
-                        // names, so the description needs FitsTable.
+                        // The -TAB algorithm, its columns added to any table an earlier axis made.
+                        FitsTable[] table = {tables.table};
+                        int[] icolmain = new int[1];
+                        int[] icolindex = new int[1];
+                        int[] interp = new int[1];
                         Mapping tmap0 = FitsMapTab.isMapTab1D(
-                                map, 1.0, null, wcsfrm, dim, iax, fitsI, new int[1], new int[1], new int[1]);
+                                map, 1.0, null, wcsfrm, dim, iax, fitsI, table, icolmain, icolindex, interp);
                         if (tmap0 != null) {
-                            throw new UnsupportedOperationException(
-                                    "OtherAxes(FitsChan): the -TAB description of FITS-WCS axis " + (fitsI + 1)
-                                            + " needs FitsTable");
+                            tabAxis = true;
+
+                            // The intermediate world coordinates are the grid coordinates of the
+                            // look-up, so CRVAL is zero.
+                            store.crval[fitsI] = 0.0;
+                            axmap = FitsMapTab.storeTabAxis(
+                                    store,
+                                    table[0],
+                                    extver,
+                                    tmap0,
+                                    icolmain[0],
+                                    icolindex[0],
+                                    interp[0],
+                                    iax,
+                                    fitsI,
+                                    nwcs,
+                                    wperm);
+                            tables.table = table[0];
                         }
                     }
                 }
@@ -146,6 +164,8 @@ final class FitsOtherAxes {
                 String buf = !sym.isEmpty() ? sym : "AXIS" + (iax + 1);
                 if (logAxis) {
                     buf = setAlgCode(buf, "-LOG");
+                } else if (tabAxis) {
+                    buf = setAlgCode(buf, "-TAB");
                 }
                 store.ctype[fitsI] = buf;
 

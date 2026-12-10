@@ -166,8 +166,8 @@ class DeferredTest {
                 "needs SpecFrame",
                 Deferred.unavailableReason("FitsChan: the spectral axis 3 (CTYPE 'FREQ') needs SpecFrame"));
         assertEquals(
-                "needs FitsTable",
-                Deferred.unavailableReason("FitsChan: the -TAB table in extension 'WCS-TAB' needs FitsTable"));
+                "needs Plot3D",
+                Deferred.unavailableReason("FitsChan: the BEGAST block of class 'Plot3D' needs Plot3D"));
         assertEquals(
                 "encoding FITS-IRAF",
                 Deferred.unavailableReason("FitsChan: reading the FITS-IRAF encoding is not available"));

@@ -1,7 +1,6 @@
 package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -235,8 +234,7 @@ class FitsWriteCTest {
 
     /**
      * C describes the first world axis with the table of its LutMap, in a FitsTable, before it
-     * finds that the FrameSet cannot be written and returns 0. This library has no FitsTable, so
-     * the write stops where C makes one.
+     * finds that the FrameSet cannot be written and returns 0.
      */
     @Test
     void twoAxesThatDependOnOnePixelAxis() {
@@ -244,8 +242,7 @@ class FitsWriteCTest {
         Mapping lm = new CmpMap(new LutMap(LUT3, 1.0, 1.0), new UnitMap(1), false);
         FrameSet fs = twoFrames(frame(3, "Domain=GRID"), new CmpMap(pm, lm, true), frame(2, "Domain=WORLD"));
         FitsChan fc = fitsChan("Encoding=FITS-WCS,TabOK=1");
-        UnsupportedOperationException e = assertThrows(UnsupportedOperationException.class, () -> fc.write(fs));
-        assertTrue(e.getMessage().endsWith("needs FitsTable"), e.getMessage());
+        checkWrite(fc, fs, 0);
         assertTrue(FitsHeaders.foundCards(fc).isEmpty());
     }
 
