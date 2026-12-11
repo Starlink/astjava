@@ -625,9 +625,9 @@ class IntraMapTest {
     // ------------------------------------------------------------------
 
     /**
-     * jniast's AstTest {@code testMapping} (AstTest.java:595-626), less the XmlChan part, a class
-     * this library lacks: an IntraMap written to a Channel and to a FitsChan reads back and
-     * transforms as before, and so does the original.
+     * jniast's AstTest {@code testMapping} (AstTest.java:595-626): an IntraMap written to a Channel,
+     * to a FitsChan and to an XmlChan reads back and transforms as before, and so does the
+     * original.
      */
     @Test
     void jniastRoundTrip() throws IOException {
@@ -652,6 +652,13 @@ class IntraMapTest {
         double[][] resultc = kmap.tran2(3, xina, yina, true);
         assertArrayEquals(resulta[0], resultc[0]);
         assertArrayEquals(resulta[1], resultc[1]);
+
+        XmlChan xc = new MemoryXmlChan();
+        assertEquals(1, xc.write(kmap));
+        Mapping lmap = (Mapping) xc.read();
+        double[][] resultd = lmap.tran2(3, xina, yina, true);
+        assertArrayEquals(resulta[0], resultd[0]);
+        assertArrayEquals(resulta[1], resultd[1]);
 
         double[][] resulte = imap.tran2(3, xina, yina, true);
         assertArrayEquals(resulta[0], resulte[0]);

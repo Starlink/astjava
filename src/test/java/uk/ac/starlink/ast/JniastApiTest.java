@@ -46,11 +46,12 @@ class JniastApiTest {
     private static final String PACKAGE = "uk.ac.starlink.ast";
 
     /** The subpackages of {@link #PACKAGE} whose public classes are API, besides the package itself (the empty name). */
-    private static final List<String> SUBPACKAGES = Arrays.asList("", "grf");
+    private static final List<String> SUBPACKAGES = Arrays.asList("", "grf", "xml");
 
     /** The jniast classes this library provides. */
     static final List<String> IN_SCOPE = Arrays.asList(
             "AstException",
+            "AstPackage",
             "AstObject",
             "AstroCoords",
             "Axis",
@@ -121,7 +122,9 @@ class JniastApiTest {
             "grf.DefaultGrfFontManager",
             "grf.DefaultGrfMarker",
             "grf.DefaultGrfState",
-            "grf.GrfEscape");
+            "grf.GrfEscape",
+            "xml.XAstReader",
+            "xml.XAstWriter");
 
     /** One line of {@code jniast-api.txt} or {@code astjava-api.txt}. */
     static final class Member {
