@@ -30,13 +30,6 @@
 # default.  JAVA_HOME must name a JDK that builds astjava (21 to 26, see
 # CLAUDE.md); starjava's Ant and the tests run on the same JDK.
 #
-# jniast's tests use jniast's getAstConstantI, getAstConstantD and
-# getAstConstantC, which read constants from the C library and which astjava
-# lacks (src/test/resources/jniast-api-exclusions.txt).  The tests are
-# compiled from a copy in which each call becomes a call of
-# tools/starjava-check/JniastConstants.java, which reads astjava's constant of
-# that name.
-#
 # SPLAT needs starjava's jsky, which needs Java Advanced Imaging (JAI,
 # javax.media.jai), as starjava's README says, and SPLAT itself needs JAXB
 # (javax.xml.bind) and javax.activation, which JDKs after 10 lack.  On Java 9
@@ -254,10 +247,6 @@ echo "Running jniast's tests against astjava"
 src=$tmp/testcases
 out=$tmp/classes
 cp -R "$starjava/jniast/src/testcases" "$src"
-cp "$here/starjava-check/JniastConstants.java" "$src/uk/ac/starlink/ast/"
-find "$src" -name '*.java' -exec sed -E -i.orig \
-    's/(AstObject|Stc)\.getAstConstant([ICD])\(/JniastConstants.get\2(/g' {} +
-find "$src" -name '*.java.orig' -delete
 mkdir -p "$out"
 testcp=$astjar:$starjava/util/build/classes:$starjava/junit/lib/junit/junit.jar
 find "$src" -name '*.java' >"$tmp/sources"
