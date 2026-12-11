@@ -50,6 +50,15 @@ class SerialisationCorpusTest {
 
     private static final String DEFERRED = "serialisation";
 
+    /** The number of fixtures {@link #simplifyFixtures} gives. */
+    static final int SIMPLIFY_FIXTURES = 884;
+
+    /** The number of fixtures {@link #framesetFixtures} gives. */
+    static final int FRAMESET_FIXTURES = 144;
+
+    /** The number of fixtures {@link #serialisationFixtures} gives. */
+    static final int SERIALISATION_FIXTURES = 34;
+
     /** The fixtures of one sweep, relative to the fixture root, sorted. */
     private static List<String> fixtures(Path dir, boolean recurse, String... exts) {
         Path root = Fixtures.root();
@@ -197,19 +206,19 @@ class SerialisationCorpusTest {
 
     @Test
     void nativeByteExactRoundTripSimplifyFixtures() {
-        List<String> problems = sweep(simplifyFixtures(), 884);
+        List<String> problems = sweep(simplifyFixtures(), SIMPLIFY_FIXTURES);
         assertTrue(problems.isEmpty(), "simplify_fixtures:\n" + String.join("\n", problems));
     }
 
     @Test
     void nativeByteExactRoundTripFramesetFixtures() {
-        List<String> problems = sweep(framesetFixtures(), 144);
+        List<String> problems = sweep(framesetFixtures(), FRAMESET_FIXTURES);
         assertTrue(problems.isEmpty(), "frameset_fixtures:\n" + String.join("\n", problems));
     }
 
     @Test
     void nativeByteExactRoundTripSerialisationFixtures() {
-        List<String> problems = sweep(serialisationFixtures(), 34);
+        List<String> problems = sweep(serialisationFixtures(), SERIALISATION_FIXTURES);
         assertTrue(problems.isEmpty(), "serialisation + programs:\n" + String.join("\n", problems));
     }
 

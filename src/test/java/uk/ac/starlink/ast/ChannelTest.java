@@ -16,6 +16,9 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -434,6 +437,96 @@ class ChannelTest {
         assertEquals(3, ninOf(ch.read()));
         assertEquals(4, ninOf(ch.read()));
         assertNull(ch.read());
+    }
+
+    /** The lines a Channel reads from {@code bytes}, through the input stream or a SourceFile. */
+    private static List<String> linesOf(byte[] bytes, Path file) throws IOException {
+        Channel ch = new Channel(new ByteArrayInputStream(bytes), null);
+        if (file != null) {
+            Files.write(file, bytes);
+            ch.setSourceFile(file.toString());
+        }
+        List<String> lines = new ArrayList<>();
+        for (String line = ch.readLine(); line != null; line = ch.readLine()) {
+            lines.add(line);
+        }
+        return lines;
+    }
+
+    /** {@code text} as bytes, each character below U+0100 one byte of that value. */
+    private static byte[] bytes(String text) {
+        return text.getBytes(StandardCharsets.ISO_8859_1);
+    }
+
+    /**
+     * The input stream's lines end in a line feed, a carriage return or both, and a SourceFile's in
+     * a line feed alone, as C's {@code ReadData} reads them; a line cut inside a character leaves
+     * the start of it to the next line, through either, whatever line end follows the cut. Bytes
+     * that end a line and could not start a character are read where they are, and a character the
+     * text ends in is read as U+FFFD, on a line of its own when a line end cuts it.
+     */
+    @Test
+    void linesAreSplitAtTheirEndsAndJoinedInsideACharacter(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve("lines.txt");
+        byte[] ends = bytes("a\r\nb\rc\n\nd");
+        assertEquals(Arrays.asList("a", "b", "c", "", "d"), linesOf(ends, null));
+        assertEquals(Arrays.asList("a\r", "b\rc", "", "d"), linesOf(ends, file));
+
+        // U+00E9 is C3 A9, U+65E5 E6 97 A5 and U+1D538 F0 9D 94 B8 in UTF-8.
+        byte[] cut = bytes("x\u00c3\n\u00a9y\u00e6\n\u0097\n\u00a5\u00f0\u009d\u0094\n\u00b8z\n");
+        List<String> joined = Arrays.asList("x", "\u00e9y", "", "\u65e5", "\ud835\udd38z");
+        assertEquals(joined, linesOf(cut, null));
+        assertEquals(joined, linesOf(cut, file));
+
+        // A carriage return and a line feed end a line inside the character: the stream's line
+        // ends at the carriage return, and a SourceFile's keeps it after its whole characters.
+        byte[] crlf = bytes("\u00e6\u0097\u00a5\u00f0\u009d\u0094\r\n\u00b8z\r\n\u00c3\r\n\u00a9\n");
+        assertEquals(Arrays.asList("\u65e5", "\ud835\udd38z", "", "\u00e9"), linesOf(crlf, null));
+        assertEquals(Arrays.asList("\u65e5\r", "\ud835\udd38z\r", "\r", "\u00e9"), linesOf(crlf, file));
+
+        // A carriage return alone ends the stream's line inside the character.
+        byte[] cr = bytes("\u00e6\u0097\u00a5\u00f0\u009d\u0094\r\u00b8z\r\u00c3\r\u00a9\n");
+        assertEquals(Arrays.asList("\u65e5", "\ud835\udd38z", "", "\u00e9"), linesOf(cr, null));
+
+        // C0 starts no character, and ED A0 starts a surrogate, which UTF-8 does not encode.
+        for (String notStart : new String[] {"\u00c0", "\u00ed\u00a0", "\u00e0\u0080", "\u00f4\u0090"}) {
+            List<String> lines = linesOf(bytes("x" + notStart + "\nz\n"), null);
+            assertEquals(2, lines.size(), notStart);
+            assertTrue(lines.get(0).startsWith("x\ufffd"), lines.get(0));
+            assertEquals("z", lines.get(1), notStart);
+        }
+
+        for (Path f : new Path[] {null, file}) {
+            assertEquals(Arrays.asList("x", "", "\ufffd"), linesOf(bytes("x\n\u00e6\u0097\n"), f));
+            List<String> last = linesOf(bytes("x\u00e6\u0097"), f);
+            assertEquals(1, last.size());
+            assertTrue(last.get(0).startsWith("x\ufffd"), last.get(0));
+        }
+    }
+
+    /** A Native dump holding text outside ASCII reads back through the input stream and through a SourceFile. */
+    @Test
+    void aNativeDumpOutsideAsciiReadsBack(@TempDir Path dir) throws IOException {
+        Frame frame = new Frame(2);
+        frame.setTitle("\u00e9\u65e5\u672c\ud835\udd38 \u00e9");
+        frame.setLabel(1, "\u00e9\u00e9");
+        String dump = ChannelText.dump(frame);
+        byte[] text = dump.getBytes(StandardCharsets.UTF_8);
+
+        Channel fromStream = new Channel(new ByteArrayInputStream(text), null);
+        assertEquals(dump, ChannelText.dump(fromStream.read()));
+        assertNull(fromStream.read());
+
+        Path file = dir.resolve("frame.ast");
+        Files.write(file, text);
+        Channel fromFile = new Channel(null, null);
+        fromFile.setSourceFile(file.toString());
+        assertEquals(dump, ChannelText.dump(fromFile.read()));
+        assertNull(fromFile.read());
+
+        String crlf = dump.replace("\n", "\r\n");
+        Channel fromCrlf = new Channel(new ByteArrayInputStream(crlf.getBytes(StandardCharsets.UTF_8)), null);
+        assertEquals(dump, ChannelText.dump(fromCrlf.read()));
     }
 
     /** SinkFile is written in place of the sink; clearing it restores the sink, and setting it again creates the file anew. */

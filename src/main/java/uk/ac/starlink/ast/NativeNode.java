@@ -233,6 +233,23 @@ final class NativeNode {
     String channelClass = "Channel";
 
     /**
+     * Whether values and Objects are looked up apart, as C's XmlChan looks for a value among the
+     * {@code _attribute} elements and for an Object among the others (xmlchan.c {@code
+     * FindAttribute} and {@code FindObject}): a lookup for a value never finds an Object item, nor
+     * one for an Object a value item, so an item of the other kind with the name is left unread. A
+     * description read from Native text has one set of names for both, as C's Channel does.
+     */
+    boolean valuesApartFromObjects;
+
+    /**
+     * The checks C makes of this description when the Object is read, before its class's loader
+     * reads anything, each throwing its error; null if there are none. For an Object nested in
+     * another that an XmlChan reads, C's {@code MakeAstFromXml} finds the loader of its class and
+     * {@code ReadClassData} checks its {@code _isa} elements only when a loader asks for it.
+     */
+    Runnable loadCheck;
+
+    /**
      * For a description read from a stream, the reader's mark after the part of each class, where
      * C's {@code ReadClassData} has read to when that class's loader starts; null otherwise.
      */
@@ -339,7 +356,7 @@ final class NativeNode {
      * comment, is not one C's reader reads.
      */
     Value get(String key) {
-        Item item = setItem(key);
+        Item item = setItem(key, false);
         return item == null ? null : item.value;
     }
 
@@ -428,17 +445,23 @@ final class NativeNode {
 
     /**
      * The first item called {@code key} whose value is set, ignoring ASCII case, or null if there is
-     * none. Records the read.
+     * none. Records the read. With {@link #valuesApartFromObjects} only an Object item is found if
+     * {@code object} is true, and only a value item otherwise.
      */
-    private Item setItem(String key) {
+    private Item setItem(String key, boolean object) {
         accessed.set();
         for (Item item : candidates(key)) {
-            if (item.set && keyMatches(item.key, key)) {
+            if (item.set && keyMatches(item.key, key) && isLookedFor(item, object)) {
                 item.read.set();
                 return item;
             }
         }
         return null;
+    }
+
+    /** Whether a lookup for an Object if {@code object} is true, or for a value otherwise, can find {@code item}. */
+    private boolean isLookedFor(Item item, boolean object) {
+        return !valuesApartFromObjects || (item.value.kind == Kind.OBJECT) == object;
     }
 
     /** The text C's reader holds for {@code item}'s value. */
@@ -584,7 +607,7 @@ final class NativeNode {
      * @throws AstException with status AST__BADIN if the value cannot be read as an integer
      */
     Long getIntIfSet(String key) {
-        Item item = setItem(key);
+        Item item = setItem(key, false);
         return item == null ? null : (long) cInt(item);
     }
 
@@ -595,7 +618,7 @@ final class NativeNode {
      * @throws AstException with status AST__BADIN if the value cannot be read as such an integer
      */
     long readLong(String key, long dflt) {
-        Item item = setItem(key);
+        Item item = setItem(key, false);
         return item == null ? dflt : cInt64(item);
     }
 
@@ -605,7 +628,7 @@ final class NativeNode {
      * @throws AstException with status AST__BADIN if the value cannot be read as an integer
      */
     int readInt(String key, int dflt) {
-        Item item = setItem(key);
+        Item item = setItem(key, false);
         return item == null ? dflt : cInt(item);
     }
 
@@ -615,7 +638,7 @@ final class NativeNode {
      * @throws AstException with status AST__BADIN if the value cannot be read as a finite double
      */
     double readDouble(String key, double dflt) {
-        Item item = setItem(key);
+        Item item = setItem(key, false);
         return item == null ? dflt : cDouble(item);
     }
 
@@ -626,7 +649,7 @@ final class NativeNode {
      * @throws AstException with status AST__BADIN if the value cannot be read as a finite double
      */
     Double getDoubleIfSet(String key) {
-        Item item = setItem(key);
+        Item item = setItem(key, false);
         return item == null ? null : cDouble(item);
     }
 
@@ -643,7 +666,7 @@ final class NativeNode {
      * @throws AstException with status AST__BADIN if the item holds an Object
      */
     String getStringIfSet(String key) {
-        Item item = setItem(key);
+        Item item = setItem(key, false);
         if (item == null) {
             return null;
         }
@@ -660,7 +683,7 @@ final class NativeNode {
      * @throws AstException with status AST__BADIN if the item holds a value that is not an Object
      */
     NativeNode readObject(String key) {
-        Item item = setItem(key);
+        Item item = setItem(key, true);
         if (item == null) {
             return null;
         }
@@ -704,7 +727,7 @@ final class NativeNode {
     void markRead(String key) {
         accessed.set();
         for (Item item : candidates(key)) {
-            if (keyMatches(item.key, key)) {
+            if (keyMatches(item.key, key) && isLookedFor(item, false)) {
                 item.read.set();
             }
         }
@@ -723,6 +746,7 @@ final class NativeNode {
         NativeNode node = new NativeNode(className, classComment);
         node.accessed = accessed;
         node.channelClass = channelClass;
+        node.valuesApartFromObjects = valuesApartFromObjects;
         node.progress = progress;
         if (progress != null && partEnds != null && partEnds.containsKey(cls)) {
             progress.mark = partEnds.get(cls);

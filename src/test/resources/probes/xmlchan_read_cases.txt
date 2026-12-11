@@ -1,0 +1,546 @@
+# The documents xmlchan_read_probe reads through a C XmlChan, and
+# XmlTokenizerTest and XmlTokenizerErrorsTest through Java's tokenizer.
+#
+# Each case is a line "== <name> [skip=<s>[,<s>...]] [format=<f>]" and the
+# lines the XmlChan's source gives, in turn: "skip" is the Skip of each read
+# in turn, the last repeated (0 when not given), and "format" the XmlFormat
+# (unset when not given).  A line starting with "#" is a comment.  In a source
+# line "\t", "\r", "\\" and "\xHH" stand for a tab, a carriage return, a
+# backslash and the byte HH, the lines being UTF-8.
+#
+# A case "c-<site>" reaches one refusal site of xml.c, named in the probe's
+# header; one "std-<case>" is a place where C departs from XML 1.0 (fifth
+# edition) or Namespaces in XML 1.0 (third edition); one "obj-<case>" is a
+# well-formed document whose Object, or the error in making it, comes from
+# xmlchan.c rather than xml.c.  A comment, PI or DOCTYPE never comes first
+# in a document, as C then reads through a null prologue.
+
+# ReadContent :6259 and :6253, the end of the input inside markup.
+== c-eof-in-markup
+<Frame
+== c-eof-in-markup-within
+<Frame><_attribute name="Naxes" value="1
+# :6253 inside an element's name, before C adds the element to the one
+# enclosing it.
+== c-eof-in-name-within
+<Frame><a
+# :6253 after an element's name, once C has added the element to the one
+# enclosing it.
+== c-eof-after-name-within
+<Frame><a\x20
+# :6253 between items, which the reader reports.
+== c-eof-in-element
+<Frame><_attribute name="Naxes" value="1"/>
+# :6253 in an element C does not want, whose tag the message quotes: C keeps
+# namespace URIs as written, and quotes attribute values with the five
+# predefined entities replaced and then escaped again.
+== c-eof-in-element-quoted-values skip=1
+<w xmlns="a'b&amp;c&#38;d&lt;e" xmlns:p="f&quot;g&#x26;h" x="&#65;\ti&apos;j&amp;k&#38;l">
+# The same, its tag holding an attribute, a prefix's declaration and the
+# default namespace's in that order: C's FormatTag quotes the default
+# namespace's declaration, then the prefixes', then the attributes.
+== c-eof-in-element-declarations-reordered skip=1
+<w a="1" xmlns:p="urn:p" xmlns="urn:d">
+
+# :6355 and :6352, "<>".
+== c-empty-tag
+<>
+== c-empty-tag-within
+<Frame><>
+
+# :6410 and :6406, "<!" and a character that starts nothing.
+== c-bang
+<!x>
+== c-bang-within
+<Frame><!x>
+
+# :6455 and :6451, "<!-" and a character not "-".
+== c-bang-dash
+<!-x>
+== c-bang-dash-within
+<Frame><!-x>
+
+# :6473 and :6469, "<![" and a name other than CDATA.
+== c-bang-bracket
+<![CDAT[x]]>
+== c-bang-bracket-within
+<Frame><![cdata[x]]>
+
+# :6489 and :6485, "<![" and eight bytes with no "[".
+== c-bang-bracket-long
+<![CDATAXYZ
+== c-bang-bracket-long-within
+<Frame><![CDATA-XYZ
+# :6489 with two-byte characters: C counts bytes, and its ten bytes of
+# "<![" and what follows end with the first byte of the fourth character,
+# whose second byte the message adds.
+== c-bang-bracket-bytes
+<![\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9[
+
+# :6530 and :6526, an attribute with no "=" (the corpus's
+# unterminated-quote shows :6526 too).
+== c-attribute-no-value
+<Frame naxes>
+== c-attribute-no-value-within
+<Frame><_attribute name="Naxes" value>
+== c-attribute-no-value-short-within
+<Frame><a x>
+
+# :6556, no quote between "=" and ">".
+== c-value-no-quote
+<Frame><_attribute name="Naxes" value=1/></Frame>
+
+# :6568 and :6583, ">" in a value whose quote is never closed.
+== c-value-gt-double
+<Frame><_attribute name="Naxes" value="1/></Frame>
+== c-value-gt-single
+<Frame><_attribute name="Naxes" value='1/></Frame>
+
+# :6603 and :6599, "<!D" not followed by OCTYPE and white space.
+== c-doctype-keyword
+<!DOCTYPX Frame>
+== c-doctype-keyword-within
+<Frame><!Doctype Frame>
+
+# :6619 and :6615, "<!D" and thirteen bytes with no white space.
+== c-doctype-long
+<!DOCTYPEFRAMEXYZ>
+== c-doctype-long-within
+<Frame><!DOCTYPE[Frame]XYZ>
+# :6619 with two-byte characters: C's fifteen bytes of "<!D" and what
+# follows end with the first byte of the sixth character, whose second byte
+# the message adds.
+== c-doctype-long-bytes
+<!DX\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9>
+
+# :6697, text after a DOCTYPE's internal subset.
+== c-doctype-extra
+<!DOCTYPE Frame [ <!ELEMENT Frame ANY> ] x>
+
+# :6766, a PI with no target, white space following the "<?".
+== c-pi-no-target
+<? x?>
+== c-pi-no-target-within
+<Frame><? x?></Frame>
+
+# :6802, "</>".
+== c-end-tag-empty
+<Frame></>
+
+# :6963, a value with no attribute name.
+== c-attribute-no-name
+<Frame ="1"/>
+
+# CheckName through InitXmlElement: an element name empty after its
+# prefix, starting with a character not a letter, holding one not a name
+# character, and a prefix that is not a name.  Each name is followed by
+# white space: C goes on to use the element it failed to make, and crashes,
+# after one ending in "/>", and after one ending in ">" outside every
+# element.
+== c-element-name-empty
+<Frame><Axis: label="Ax1"/></Frame>
+== c-element-name-first
+<1Frame >
+== c-element-name-later
+<Frame><Ax"is label="Ax1"/></Frame>
+== c-element-name-prefix
+<Frame><1p:Axis label="Ax1"/></Frame>
+
+# CheckName through InitXmlAttribute (astXmlAddAttr).
+== c-attribute-name-empty
+<Frame><_attribute p:="Naxes"/></Frame>
+== c-attribute-name-first
+<Frame><_attribute .name="Naxes" value="1"/></Frame>
+== c-attribute-name-later
+<Frame><_attribute na'me="Naxes" value="1"/></Frame>
+== c-attribute-name-prefix
+<Frame><_attribute 1p:name="Naxes" value="1"/></Frame>
+
+# CheckName through InitXmlElement and InitXmlAttribute: a name with two
+# colons, the part after the first of which C checks as a name.
+== c-element-name-colons
+<Frame><a:b:c label="Ax1"/></Frame>
+== c-attribute-name-colons
+<Frame><_attribute a:b:c="Naxes" value="1"/></Frame>
+
+# CheckName through InitXmlNamespace.
+== c-namespace-prefix
+<Frame xmlns:1p="http://www.starlink.ac.uk/ast/xml/"/>
+
+# CheckName through CheckPrefName, for an end tag inside an element and
+# outside every element; the name after the prefix of the last holds a
+# colon.
+== c-end-tag-name-first
+<Frame></1Frame>
+== c-end-tag-name-later
+<Frame></Fr=ame>
+== c-end-tag-name-prefix
+<Frame></-p:Frame>
+== c-end-tag-prefix-empty
+<Frame></:Frame>
+== c-end-tag-name-empty
+<Frame></p:>
+== c-end-tag-name-outside
+</1Frame>
+== c-end-tag-name-colons
+<Frame></a:b:c>
+
+# InitXmlCom, "--" in a comment, in the prologue and in a wanted element.
+== c-comment-double-dash
+ <!-- a -- b --><Frame/>
+== c-comment-double-dash-within
+<Frame><!--a--b--></Frame>
+
+# InitXmlPI, a PI target "xml" in another case.
+== c-pi-target-xml
+ <?XML version="1.0"?><Frame/>
+
+# The sites the reader reaches, with input the tokenizer reads.
+# :6313, :6740, :6880, :6919 and :7045, in a wrapper left open by a read at
+# Skip 1, read at Skip 0.
+== c-text-in-open-element skip=1,0
+<w><UnitMap><_attribute name="Nin" value="1"/><_isa class="Mapping"/></UnitMap> x <a/></w>
+== c-pi-in-open-element skip=1,0
+<w><UnitMap><_attribute name="Nin" value="1"/><_isa class="Mapping"/></UnitMap><?p x?></w>
+== c-comment-in-open-element skip=1,0
+<w><UnitMap><_attribute name="Nin" value="1"/><_isa class="Mapping"/></UnitMap><!--x--></w>
+== c-cdata-in-open-element skip=1,0
+<w><UnitMap><_attribute name="Nin" value="1"/><_isa class="Mapping"/></UnitMap><![CDATA[x]]></w>
+== c-element-in-open-element skip=1,0
+<w><UnitMap><_attribute name="Nin" value="1"/><_isa class="Mapping"/></UnitMap><b/></w>
+# :6923 and :7049, outside every element at Skip 0.
+== c-cdata-outside
+<![CDATA[x]]><Frame/>
+== c-element-outside
+<foo/>
+# :6724, an XML declaration in the body.
+== c-xml-declaration-in-body
+<Frame><?xml version="1.0"?></Frame>
+# :6788, an end tag naming another element.
+== c-end-tag-mismatched
+<Frame></Axis>
+# :6795, an end tag with no element open.
+== c-end-tag-unmatched
+</Frame>
+# :6985, a DOCTYPE in the body.
+== c-doctype-in-body
+<Frame><!DOCTYPE Frame></Frame>
+# :6991, a second DOCTYPE.
+== c-doctype-repeated
+ <!DOCTYPE Frame><!DOCTYPE Frame><Frame/>
+# :6985 and :6991 for a DOCTYPE with an internal subset, which C reads
+# through before it checks where the DOCTYPE is.
+== c-doctype-subset-in-body
+<Frame><!DOCTYPE Frame [<!ENTITY t "T">]></Frame>
+== c-doctype-subset-repeated
+ <!DOCTYPE Frame><!DOCTYPE Frame [<!ENTITY t "T">]><Frame/>
+# :6985 and :6991 for a DOCTYPE whose name is not a name, whose external
+# identifier is not one, and with a subset after a system literal holding
+# ">", at which C ends it.
+== c-doctype-name-in-body
+<Frame><!DOCTYPE 1Frame></Frame>
+== c-doctype-name-repeated
+ <!DOCTYPE Frame><!DOCTYPE 1Frame><Frame/>
+== c-doctype-external-id-in-body
+<Frame><!DOCTYPE Frame junk></Frame>
+== c-doctype-external-id-repeated
+ <!DOCTYPE Frame><!DOCTYPE Frame junk><Frame/>
+== c-doctype-literal-gt-in-body
+<Frame><!DOCTYPE Frame SYSTEM "a>b" [<!ENTITY t "T">]></Frame>
+== c-doctype-literal-gt-repeated
+ <!DOCTYPE Frame><!DOCTYPE Frame SYSTEM "a>b" [<!ENTITY t "T">]><Frame/>
+# :7022, a second root element.
+== c-root-repeated skip=1
+<w><UnitMap><_attribute name="Nin" value="1"/><_isa class="Mapping"/></UnitMap></w><UnitMap><_attribute name="Nin" value="1"/><_isa class="Mapping"/></UnitMap>
+# astXmlAddCharData :986, character data outside every element.  C replaces
+# the five predefined entities in it and keeps a character reference as
+# written, so that a reference to a space is not white space.
+== c-text-outside
+&#65; &amp; b<Frame/>
+== c-text-outside-space-reference
+&#32;<Frame/>
+
+# The departures from the standard.  Each document is one a conforming
+# parser reads otherwise than C: accepted where C refuses, refused where C
+# accepts, or read with other values.
+
+# Accepted where C refuses: ">" in an attribute value, white space around
+# "=", white space before the ">" of an end tag, and a name with a letter
+# outside ASCII.
+== std-gt-in-value
+<Frame><_attribute name="Title" value="a>b"/><_attribute name="Naxes" value="1"/></Frame>
+== std-space-around-equals
+<Frame><_attribute name = "Naxes" value="1"/></Frame>
+== std-end-tag-space
+<Frame><_attribute name="Naxes" value="1"/></Frame >
+== std-non-ascii-name
+<Frame><_attribute name="Naxes" value="1"/><Axé></Axé></Frame>
+
+# Refused where C accepts: attributes not separated by white space, a "/"
+# in an attribute name, text between "=" and the quote, "<" in a value, an
+# attribute given twice, characters XML 1.0 forbids, entity references other
+# than the five predefined ones, and a "&" that starts no reference.
+== std-no-space-between-attributes
+<Frame><_attribute name="Naxes"value="1"/></Frame>
+== std-slash-in-attribute-name
+<Frame><_attribute na/me="Naxes" value="1"/></Frame>
+== std-text-before-quote
+<Frame><_attribute name=junk"Naxes" value="1"/></Frame>
+== std-lt-in-value
+<Frame><_attribute name="Title" value="a<b"/><_attribute name="Naxes" value="1"/></Frame>
+== std-repeated-attribute
+<Frame><_attribute name="Title" value="a" value="b"/><_attribute name="Naxes" value="1"/></Frame>
+== std-forbidden-character-in-value
+<Frame><_attribute name="Title" value="a\x01b"/><_attribute name="Naxes" value="1"/></Frame>
+== std-forbidden-character-in-comment
+ <!--a\xEF\xBF\xBFb--><Frame><_attribute name="Naxes" value="1"/></Frame>
+== std-reference-to-forbidden-character
+<Frame><_attribute name="Title" value="a&#1;b"/><_attribute name="Naxes" value="1"/></Frame>
+== std-unknown-entity
+<Frame><_attribute name="Title" value="&nbsp;"/><_attribute name="Naxes" value="1"/></Frame>
+== std-bare-ampersand
+<Frame><_attribute name="Title" value="a & b"/><_attribute name="Naxes" value="1"/></Frame>
+
+# Read with other values: numeric character references are decoded, line
+# ends are normalised (as C's CleanText already does for character data),
+# and white space in an attribute value becomes a space unless written as a
+# reference.
+== std-numeric-reference
+<Frame><_attribute name="Title" value="&#65;&#x42;"/><_attribute name="Naxes" value="1"/></Frame>
+== std-line-ends
+<Frame><_attribute name="Naxes" value="1"/>a\rb\r\x0Ac\r
+d</Frame>
+== std-attribute-value-white-space
+<Frame><_attribute name="Title" value="a\tb&#9;c"/><_attribute name="Naxes" value="1"/></Frame>
+
+# A DOCTYPE without an internal subset is accepted and passed over, its
+# external DTD never read; one with an internal subset is refused as
+# unsupported, where C keeps it and applies none of its declarations.
+== std-doctype-without-subset
+ <!DOCTYPE Frame SYSTEM "frame.dtd"><Frame><_attribute name="Naxes" value="1"/></Frame>
+== std-doctype-with-subset
+ <!DOCTYPE Frame [<!ENTITY t "T">]><Frame><_attribute name="Title" value="&t;"/><_attribute name="Naxes" value="1"/></Frame>
+
+# Refused by the reader where C accepts: a prefix with no namespace bound
+# to it, which C reads as no namespace, a prefix bound to an empty URI,
+# which C reads as a namespace (so the wrapper here is foreign to C and
+# passed over at Skip 1), and a CDATA section outside every element at
+# Skip 1.
+== std-unbound-prefix
+<p:Frame><p:_attribute name="Naxes" value="1"/></p:Frame>
+== std-empty-prefixed-uri skip=1
+<p:w xmlns:p=""><Frame><_attribute name="Naxes" value="1"/></Frame></p:w>
+== std-cdata-outside-skip1 skip=1
+<![CDATA[x]]><Frame><_attribute name="Naxes" value="1"/></Frame>
+
+# Departures beyond the design's list.
+# "]]>" in character data, which C passes over in an element it skips.
+== std-cdata-end-in-text skip=1
+<w>]]><Frame><_attribute name="Naxes" value="1"/></Frame></w>
+# A PI target that is not a name, holds a colon, or is empty.
+== std-pi-target-not-name
+ <?1x y?><Frame><_attribute name="Naxes" value="1"/></Frame>
+== std-pi-target-colon
+ <?a:b y?><Frame><_attribute name="Naxes" value="1"/></Frame>
+== std-pi-target-empty
+ <??><Frame><_attribute name="Naxes" value="1"/></Frame>
+# An XML declaration without the version the XMLDecl production requires.
+== std-xml-declaration-without-version
+<?xml encoding="UTF-8"?><Frame><_attribute name="Naxes" value="1"/></Frame>
+# A comment ending "--->", which C reads as a comment ending "-".
+== std-comment-ending-in-dash
+ <!--a---><Frame><_attribute name="Naxes" value="1"/></Frame>
+# "<!--->" and "<!-->", whose dashes C counts twice: the first, a comment
+# "->", C ends at its first ">"; the second, a comment ">", C crashes on.
+== std-comment-dash-arrow
+ <!--->--><Frame><_attribute name="Naxes" value="1"/></Frame>
+== std-comment-arrow
+ <!-->--><Frame><_attribute name="Naxes" value="1"/></Frame>
+# "--" in a comment and a PI target "XML", which C checks only when it
+# keeps the item, so not in an element it skips.
+== std-comment-double-dash-skipped skip=1
+<w><!--a--b--><Frame><_attribute name="Naxes" value="1"/></Frame></w>
+== std-pi-target-xml-skipped skip=1
+<w><?XML x?><Frame><_attribute name="Naxes" value="1"/></Frame></w>
+# A "/" in an element name, which C drops, and white space between the "/"
+# and ">" of an empty-element tag, which C reads as a start tag.
+== std-slash-in-element-name
+<Frame><_attribute name="Naxes" value="1"/><Ax/is label="Ax1"/></Frame>
+== std-space-before-empty-end
+<Frame><_attribute name="Naxes" value="1"/ ></_attribute></Frame>
+# A name starting with a colon, which C reads without a prefix, and a
+# declaration "xmlns:", which C reads as one of the default namespace.
+== std-leading-colon
+<Frame><_attribute :name="Naxes" value="1"/></Frame>
+== std-empty-declared-prefix
+<Frame xmlns:="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Naxes" value="1"/></Frame>
+# A reference in a namespace declaration's value, which C does not decode.
+== std-reference-in-namespace
+<Frame xmlns="http://www.starlink.ac.uk/ast/xml&#47;"><_attribute name="Naxes" value="1"/></Frame>
+# A DOCTYPE whose system literal holds ">", which C ends at it, and one
+# whose name is not a name.
+== std-doctype-literal-gt
+ <!DOCTYPE Frame SYSTEM "a>b"><Frame><_attribute name="Naxes" value="1"/></Frame>
+== std-doctype-name
+ <!DOCTYPE 1Frame><Frame><_attribute name="Naxes" value="1"/></Frame>
+# A DOCTYPE whose name is a name but not a qualified name (Namespaces in XML
+# 1.0 §5 [16]): two colons, a leading colon and a trailing colon.
+== std-doctype-qname-colons
+ <!DOCTYPE a:b:c><Frame><_attribute name="Naxes" value="1"/></Frame>
+== std-doctype-qname-leading-colon
+ <!DOCTYPE :a><Frame><_attribute name="Naxes" value="1"/></Frame>
+== std-doctype-qname-trailing-colon
+ <!DOCTYPE a:><Frame><_attribute name="Naxes" value="1"/></Frame>
+# A DOCTYPE whose external identifier is not one: text other than SYSTEM or
+# PUBLIC, no white space after the keyword, a PUBLIC identifier without its
+# system literal, and a public identifier holding a character it may not;
+# the keyword in lower case, and no white space after PUBLIC.  C stores what
+# follows the name unchecked.
+== std-doctype-external-id
+ <!DOCTYPE Frame junk><Frame><_attribute name="Naxes" value="1"/></Frame>
+== std-doctype-system-without-space
+ <!DOCTYPE Frame SYSTEM"frame.dtd"><Frame><_attribute name="Naxes" value="1"/></Frame>
+== std-doctype-public-without-system
+ <!DOCTYPE Frame PUBLIC "-//a//b"><Frame><_attribute name="Naxes" value="1"/></Frame>
+== std-doctype-pubid-char
+ <!DOCTYPE Frame PUBLIC "a{b" "frame.dtd"><Frame><_attribute name="Naxes" value="1"/></Frame>
+== std-doctype-system-lower-case
+ <!DOCTYPE Frame system "frame.dtd"><Frame><_attribute name="Naxes" value="1"/></Frame>
+== std-doctype-public-without-space
+ <!DOCTYPE Frame PUBLIC"-//a//b" "frame.dtd"><Frame><_attribute name="Naxes" value="1"/></Frame>
+# A carriage return inside markup both refuse: C quotes it as it was read,
+# Java after line ends are normalised, as XML 1.0 §2.11 has them read.
+== std-cr-in-refused-markup
+<Frame\rnaxes>
+# Namespace rules the reader applies: two attributes with one namespace and
+# local name, a declaration of the prefix xmlns, and the prefix xml bound to
+# another namespace.
+== std-attribute-repeated-by-namespace
+<Frame xmlns:a="urn:x" xmlns:b="urn:x"><_attribute name="Naxes" value="1" a:v="1" b:v="2"/></Frame>
+== std-xmlns-prefix-declared
+<Frame xmlns:xmlns="urn:x"><_attribute name="Naxes" value="1"/></Frame>
+== std-xml-prefix-rebound
+<Frame xmlns:xml="urn:x"><_attribute name="Naxes" value="1"/></Frame>
+# Further namespace rules the reader applies, where C reads the document
+# otherwise: a prefix declared nowhere on an attribute; the prefix xml,
+# bound to its namespace without a declaration, which C gives no namespace;
+# the prefix xmlns on an element; either reserved namespace bound to another
+# prefix or made the default (inside a wrapper read at Skip 1, which C
+# passes over as foreign); the prefix xml bound to an empty URI; a default
+# namespace of white space, which C takes as none; a prefix outside ASCII,
+# whose declaration C takes as the default namespace's, so that C refuses
+# the Frame as foreign; and a PI target with a colon inside an element,
+# which C passes over in a wrapper it skips and refuses in the Frame as an
+# item no loader reads.
+== std-unbound-attribute-prefix
+<Frame><_attribute name="Naxes" value="1" p:x="1"/></Frame>
+== std-xml-prefix-undeclared
+<xml:Frame><xml:_attribute name="Naxes" value="1"/></xml:Frame>
+== std-xmlns-element-prefix
+<xmlns:Frame><xmlns:_attribute name="Naxes" value="1"/></xmlns:Frame>
+== std-xml-namespace-bound
+<Frame xmlns:p="http://www.w3.org/XML/1998/namespace"><_attribute name="Naxes" value="1"/></Frame>
+== std-xmlns-namespace-bound
+<Frame xmlns:p="http://www.w3.org/2000/xmlns/"><_attribute name="Naxes" value="1"/></Frame>
+== std-xml-namespace-default skip=1
+<w xmlns="http://www.w3.org/XML/1998/namespace"><Frame xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Naxes" value="1"/></Frame></w>
+== std-xmlns-namespace-default skip=1
+<w xmlns="http://www.w3.org/2000/xmlns/"><Frame xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Naxes" value="1"/></Frame></w>
+== std-xml-prefix-empty-uri
+<Frame xmlns:xml=""><_attribute name="Naxes" value="1"/></Frame>
+== std-default-namespace-white-space
+<Frame xmlns=" "><_attribute name="Naxes" value="1"/></Frame>
+== std-non-ascii-prefix-declared
+<Frame xmlns:é="urn:x"><_attribute name="Naxes" value="1"/></Frame>
+== std-pi-target-colon-in-wrapper skip=1
+<w><?a:b?><Frame><_attribute name="Naxes" value="1"/></Frame></w>
+== std-pi-target-colon-within
+<Frame><_attribute name="Naxes" value="1"/><?a:b?></Frame>
+# Text the source ends in, which C drops, never acting on character data
+# but at the "<" after it, and a UTF-8 byte order mark starting the source,
+# which C refuses as character data outside every element.
+== std-text-at-end
+<Frame><_attribute name="Naxes" value="1"/></Frame>junk
+== std-bom
+\xEF\xBB\xBF<Frame><_attribute name="Naxes" value="1"/></Frame>
+# A source line ending in a carriage return, as each line of a SourceFile
+# with CRLF line ends does, cut inside a Title and inside the namespace URI:
+# C reads the carriage return as the text's next character, a line feed
+# once CleanText has normalised it; Java's XmlChan takes it as part of the
+# line end.
+== std-cr-line-end-in-value
+<Frame><_attribute name="Title" value="ab\r
+cd"/><_attribute name="Naxes" value="1"/></Frame>
+== std-cr-line-end-in-namespace
+<Frame xmlns="http://www.starlink.ac.uk/ast/\r
+xml/"><_attribute name="Naxes" value="1"/></Frame>
+# Objects made from well-formed documents (xmlchan.c MakeAstFromXml,
+# ReadClassData, FindAttribute, FindObject, ReadObject and Remove).
+# An Axis, a SkyAxis and a PointSet read at the top level, as their loaders
+# read them inside another Object.  Each element has content, as a read
+# after a top-level element written as an empty tag fails in C.
+== obj-axis-top
+<Axis><_attribute name="Label" value="x"/></Axis>
+== obj-skyaxis-top
+<SkyAxis><_attribute name="Label" value="x"/><_isa class="Axis"/></SkyAxis>
+== obj-pointset-top
+<PointSet><_attribute name="Npoint" value="1"/><_attribute name="Ncoord" value="1"/><_attribute name="X1" value="0.5"/></PointSet>
+# Markup split across source lines, which are joined with nothing between
+# them: a start tag, an entity reference, an attribute and an end tag.
+== obj-split-markup
+<Frame
+ xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Title" value="a &a
+
+mp; b"/><_attribute name="Naxes" value=
+"1"/></Fra
+me>
+# What a nested Object's class does not read is reported when that Object
+# is read, before what the outer Object's class does not read.
+== obj-leftover-in-nested
+<FrameSet xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Nframe" value="2"/><_attribute name="Currnt" value="2"/><_attribute name="Lnk2" value="1"/><Frame label="Frm1"><_attribute name="Title" value="A new title"/><_attribute name="Naxes" value="2"/><Foo/><Axis label="Ax1"/><Axis label="Ax2"/></Frame><SkyFrame label="Frm2"><_attribute name="Naxes" value="2"/><SkyAxis label="Ax1"/><SkyAxis label="Ax2"/><_isa class="Frame"/></SkyFrame><UnitMap label="Map2"><_attribute name="Nin" value="2"/><_isa class="Mapping"/></UnitMap></FrameSet>
+== obj-leftover-in-nested-and-outer
+<FrameSet xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Nframe" value="2"/><_attribute name="Currnt" value="2"/><Bar/><_attribute name="Lnk2" value="1"/><Frame label="Frm1"><_attribute name="Title" value="A new title"/><_attribute name="Naxes" value="2"/><Foo/><Axis label="Ax1"/><Axis label="Ax2"/></Frame><SkyFrame label="Frm2"><_attribute name="Naxes" value="2"/><SkyAxis label="Ax1"/><SkyAxis label="Ax2"/><_isa class="Frame"/></SkyFrame><UnitMap label="Map2"><_attribute name="Nin" value="2"/><_isa class="Mapping"/></UnitMap></FrameSet>
+== obj-leftover-in-outer
+<FrameSet xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Nframe" value="2"/><_attribute name="Currnt" value="2"/><Bar/><_attribute name="Lnk2" value="1"/><Frame label="Frm1"><_attribute name="Title" value="A new title"/><_attribute name="Naxes" value="2"/><Axis label="Ax1"/><Axis label="Ax2"/></Frame><SkyFrame label="Frm2"><_attribute name="Naxes" value="2"/><SkyAxis label="Ax1"/><SkyAxis label="Ax2"/><_isa class="Frame"/></SkyFrame><UnitMap label="Map2"><_attribute name="Nin" value="2"/><_isa class="Mapping"/></UnitMap></FrameSet>
+== obj-leftover-text-in-nested
+<FrameSet xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Nframe" value="2"/><_attribute name="Currnt" value="2"/><_attribute name="Lnk2" value="1"/><Frame label="Frm1"><_attribute name="Title" value="A new title"/><_attribute name="Naxes" value="2"/><Axis label="Ax1"/><Axis label="Ax2"/></Frame><SkyFrame label="Frm2"><_attribute name="Naxes" value="2"/><SkyAxis label="Ax1"/><SkyAxis label="Ax2">x</SkyAxis><_isa class="Frame"/></SkyFrame><UnitMap label="Map2"><_attribute name="Nin" value="2"/><_isa class="Mapping"/></UnitMap></FrameSet>
+# An error in a nested Object's value.
+== obj-bad-value-in-nested
+<FrameSet xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Nframe" value="1"/><Frame label="Frm1"><_attribute name="Naxes" value="x"/></Frame></FrameSet>
+# An "_isa" element without a class is refused when the Object holding it is
+# read, before any of its values: so not in an element no loader reads, nor
+# in a default, but before a value element without a value.
+== obj-isa-without-class-unread
+<Frame xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Naxes" value="1"/><Foo><_isa/></Foo></Frame>
+== obj-isa-without-class-in-default
+<Frame xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Naxes" value="1"/><Frame label="x" default="true"><_isa/></Frame></Frame>
+== obj-isa-without-class-before-value
+<SkyFrame xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Naxes"/><_isa/></SkyFrame>
+# The same in a nested Object.
+== obj-isa-without-class-before-value-in-nested
+<FrameSet xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Nframe" value="1"/><SkyFrame label="Frm1"><_attribute name="Naxes"/><_isa/></SkyFrame></FrameSet>
+# Values are looked for among the "_attribute" elements and Objects among the
+# others, so an element of the other kind with the name is left unread.
+== obj-object-named-as-value
+<Frame xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Naxes" value="1"/><Frame label="Title"><_attribute name="Naxes" value="1"/></Frame></Frame>
+== obj-value-named-as-object
+<Frame xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Naxes" value="1"/><_attribute name="Ax1" value="3"/></Frame>
+== obj-value-given-twice
+<Frame xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Naxes" value="1"/><_attribute name="Title" value="a"/><_attribute name="Title" value="b"/></Frame>
+# A nested Object of a class C has no loader for.
+== obj-object-of-unknown-class
+<Frame xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Naxes" value="1"/><Foo label="Ax1"/></Frame>
+# A value read by the loader of a class with no "_isa" element after it,
+# which reads its own part only.
+== obj-value-outside-its-class
+<SkyAxis><_attribute name="Label" value="x"/></SkyAxis>
+# A quoted number, read as a number.
+== obj-quoted-number
+<ZoomMap xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Nin" value="2"/><_isa class="Mapping"/><_attribute name="Zoom" quoted="true" value="2"/></ZoomMap>
+# An IntraMap whose transformation function is not registered.
+== obj-intramap-unregistered
+<IntraMap xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Nin" value="1"/><_isa class="Mapping"/><_attribute name="Fname" value="unregistered"/><_attribute name="Iflag" value="x"/><_attribute name="Purp" value="An identity"/><_attribute name="Auth" value="AST test suite"/><_attribute name="Cntact" value="starlink-ast"/></IntraMap>
+# A read that fails, then the read of the next document on the line.
+== obj-failed-read-then-new-document
+<ZoomMap xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Nin" value="2"/><_isa class="Mapping"/><_attribute name="Zoom" quoted="true" value="2"/></ZoomMap>
+<?xml version="1.0"?><Nonesuch/><?xml version="1.0"?><ZoomMap xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Nin" value="2"/><_isa class="Mapping"/><_attribute name="Zoom" value="3"/></ZoomMap>

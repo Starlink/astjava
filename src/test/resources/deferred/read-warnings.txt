@@ -3,3 +3,4 @@
 # Rewritten by FixtureReadWarningsOracleTest with -Dast.writeDeferred=true.
 ./programs/testmocchan/backcompat_json.ast | needs MocChan
 ./programs/testmocchan/backcompat_string.ast | needs MocChan
+./xml/stcschan.native | needs StcsChan

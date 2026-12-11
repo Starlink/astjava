@@ -1,5 +1,7 @@
 # Build output
 target/
+# tools/xmlchan-rust/run.sh builds the Rust port here, outside what mvn clean removes.
+/tools/xmlchan-rust/target/
 
 # IDEs
 .idea/

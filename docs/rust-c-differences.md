@@ -1,6 +1,6 @@
 # Differences between the C library and the Rust port
 
-The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `8f08a9bd`, the commit the Rust port pins at `dc75e748`).
+The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `bd21b6d2`, the commit the Rust port pins at `f3d1870c`).
 Porting class by class, with the C source as the final reference, turns up places where the Rust port does not behave as C does.
 This document records each one, so that the Rust port can be brought into line with C, and so that the Java and Rust ports stay in agreement.
 
@@ -138,6 +138,12 @@ The entries are grouped by area, in the order the Java classes were ported.
 - C: reads each line of a Channel's source as a C string, which ends at its first NUL.
 - Rust: kept the NULs until `29bac25a`; as C now.
 - Java: as C (`Channel.readLine`), so an item whose name is all NULs is a blank line.
+
+### A line cut inside a UTF-8 character
+
+- C: reads a line as bytes, from a SourceFile or standard input up to a line feed (`channel.c` `GetNextText`, 1379, the `getc` loop at 1521), and an XmlChan joins its lines with nothing between them (`xmlchan.c` `GetNextChar`, 4939), so the bytes of a character that C's own XmlChan cut at XmlLength (`OutputText`, 6031) meet again: C reads the Title of `frame-utf8-len10` back from its lines (`src/test/resources/probes/xmlchan_write_probe.json`).
+- Rust: decodes each line of a SourceFile or standard input on its own, reading the bytes of a cut character on either side of the line end as U+FFFD (`read_text_line`, `channel/base.rs:113-124`, through `String::from_utf8_lossy`), and its `FileSource` ends the text at the first line that is not UTF-8 (`channel/source_sink.rs:105-121`, `Err(_) => None`); Rust's own writer never cuts inside a character.
+- Java: the input stream's and the SourceFile's line readers decode UTF-8 across line ends, a line whose last bytes start a character it does not finish leaving them to the next line whatever line end follows them, for a SourceFile line ending in a carriage return the bytes before it, and each keeps its line ends, a line feed, a carriage return or both for the input stream, as `BufferedReader.readLine` has them, and a line feed alone for the SourceFile, as C (`Channel.Utf8Lines`): C's lines of `frame-utf8-len10` read back to the Title from either, with line feeds, carriage returns and line feeds, or, from the input stream, carriage returns between them (`XmlChanWriteTest.cLinesCutInsideACharacterReadBack`), and a Native dump reads as before (`ChannelTest.linesAreSplitAtTheirEndsAndJoinedInsideACharacter`, `aNativeDumpOutsideAsciiReadsBack`).
 
 ### An Object read without its End
 
@@ -2814,6 +2820,193 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: `OtherAxes`, `SpectralAxes` and `CelestialAxes` build the PermMap into FITS axis order with `outperm[ wperm[ i ] ] = i`, so when two world axes depend on one pixel axis and `WorldAxes` gives one a FITS axis past the last, they write past the end of `outperm` and leave an element of it uninitialised, which the PermMap uses (a **C bug**, `docs/c-library-bugs.md`, "The FITS axis order of a `-TAB` axis is built from a FITS axis past the last").
 - Rust: `fits_order_perm` in `fitschan/fset_to_store/map_tab.rs` gives a bad value for the index past the last, as C's PermMap does, and for the output no world axis feeds.
 - Java: as Rust, since C's element is undefined (`FitsMapTab.fitsOrderPerm`; `FitsWriteCTest.twoAxesThatDependOnOnePixelAxis`, which returns 0 as C does).
+
+## XmlChan
+
+Java reads and writes XML by XML 1.0 (Fifth Edition) and Namespaces in XML 1.0 (Third Edition) where C and Rust depart from them, and follows C elsewhere, but for the Rust departures listed at the end of this section.
+`docs/c-library-bugs.md`, "XmlChan reads and writes XML that breaks XML 1.0 and Namespaces in XML", gives every case where C departs from the standard, with the rule that decides it; the entries here are those where Java and Rust differ.
+C's behaviour is from `src/test/resources/probes/xmlchan_read_probe.json`, the probe's output for the cases of `xmlchan_read_cases.txt`, which each entry names, and from the bug report's reproducers.
+Rust's is from its code at `f3d1870c`, with the file and line, or from running it over the same cases with `tools/xmlchan-rust/run.sh reads src/test/resources/probes/xmlchan_read_cases.txt` (called `reads` below) and over the bug report's writing cases with `tools/xmlchan-rust/run.sh writes` (`writes`).
+The Rust files are under `crates/starlink-ast/src/channel/xmlchan/`.
+
+### An unbound prefix
+
+- C: an element whose prefix no declaration binds has no namespace (`xml.c` `ResolvePrefix`, 5663, gives NULL, which `xmlchan.c` `IsUsable`, 5286, takes as none), so `<p:Frame>` reads as a Frame (`std-unbound-prefix`); an attribute's prefix is never resolved, so `p:x="1"` with `p` declared nowhere is read (`std-unbound-attribute-prefix`).
+- Rust: as C: `Scope::resolve` (`tree.rs:308`) gives `None` for a prefix that is not bound (`an_unbound_prefix_keeps_no_namespace`, `tree.rs:1386`), and `start_element` (`tree.rs:465`) does not resolve an attribute's prefix; `reads` reads the Frame of both cases.
+- Java: Namespaces in XML 1.0 §5, NSC Prefix Declared, makes both documents not namespace-well-formed, and Java refuses them with AST__XMLNM, `The undeclared XML element prefix name "p" was encountered.` and the same for an attribute prefix (`XmlReaderTest.anUnboundPrefixIsRefused`, `anUnboundAttributePrefixIsRefused`).
+
+### A prefix bound to an empty value
+
+- C: keeps the empty value as the prefix's namespace (`astXmlAddURI`, `xml.c:1218`), which `IsUsable` (`xmlchan.c:5217`) takes as a namespace other than AST's: `<p:Frame xmlns:p="">` is AST__BADIN, `Cannot interpret the input data`, and a wrapper `<p:w xmlns:p="">` is passed over at Skip 1 (`std-empty-prefixed-uri`).
+- Rust: as C: `Scope::resolve` keeps a blank value bound to a prefix (`tree.rs:323-329`; `a_prefix_bound_to_a_blank_uri_is_a_namespace`, `tree.rs:1369`), and `reads` reads the Frame of `std-empty-prefixed-uri`.
+- Java: Namespaces in XML 1.0 §5, NSC No Prefix Undeclaring, forbids the declaration, and Java refuses it with AST__XMLNM, `An empty string was supplied instead of an XML namespace URI for the prefix "p".` (`XmlReaderTest.aPrefixBoundToABlankUriIsRefused`).
+
+### The other namespace rules
+
+- C: applies none of the rules of Namespaces in XML 1.0 §3 for the reserved prefixes and namespace names, takes the prefix `xml` as bound to nothing, takes `xmlns:=` and a prefix outside ASCII as a declaration of the default namespace (`astXmlAddURI`, `xml.c:1274-1278`, through `memory.c` `astChrLen`), takes a default namespace of white space as none (`DefaultURI`, `xml.c:3596`), passes over a PI target holding a colon in an element it passes over, and reads two attributes with the same namespace and local name; the bug report's table gives each case and its C lines.
+- Rust: reads every one of these documents as C does but `std-non-ascii-prefix-declared`, which it reads as the standard says: `Scope::resolve` (`tree.rs:308`) knows no reserved prefix or namespace name and takes a blank default namespace as none (`tree.rs:326`); `reads` reads the Frame of `std-leading-colon`, `std-empty-declared-prefix`, `std-attribute-repeated-by-namespace`, `std-xmlns-prefix-declared`, `std-xml-prefix-rebound`, `std-xml-prefix-undeclared`, `std-xmlns-element-prefix`, `std-xml-namespace-bound`, `std-xmlns-namespace-bound`, `std-xml-namespace-default`, `std-xmlns-namespace-default`, `std-xml-prefix-empty-uri`, `std-default-namespace-white-space`, `std-pi-target-colon` and `std-pi-target-colon-in-wrapper`.
+- Java: refuses each as the standard says, with AST__XMLNM for a name or declaration, AST__XMLWF for the repeated attribute and AST__XMLPT for the PI target, binds `xml` to its namespace name without a declaration, so `<xml:Frame>` is no Frame (AST__BADIN), and takes `xmlns=" "` as a namespace, so the Frame in it is foreign (AST__BADIN); the tests are `XmlReaderTest.aNameStartingWithAColonIsRefused`, `aDeclarationOfAnEmptyPrefixIsRefused`, `attributesWithOneNamespaceAndLocalNameAreRefused`, `aDeclarationOfThePrefixXmlnsIsRefused`, `thePrefixXmlBoundToAnotherNamespaceIsRefused`, `thePrefixXmlIsBoundWithoutADeclaration`, `reservedPrefixesAndNamespacesAreRefused`, `aDefaultNamespaceOfWhiteSpaceIsANamespace`, `aPrefixOutsideAsciiIsDeclared` and `aPiTargetWithAColonIsRefusedAnywhere`.
+
+### References in a namespace declaration
+
+- C: keeps the value of a namespace declaration as written, so `xmlns="http://www.starlink.ac.uk/ast/xml&#47;"` is not AST's namespace and the Frame is AST__BADIN, `Cannot interpret the input data` (`std-reference-in-namespace`).
+- Rust: as C: `start_element` keeps a declaration's value as written (`tree.rs:474-479`; `namespace_uris_are_kept_as_written`, `tree.rs:1347`), and `reads` gives C's error.
+- Java: a namespace declaration is an attribute (Namespaces in XML 1.0 §3), whose value XML 1.0 §3.3.3 decodes, so the Frame is in AST's namespace and is read (`XmlTokenizerTest.referencesInANamespaceDeclarationAreDecoded`); a message quotes the declaration as written, as C does (`XmlReaderTest.namespaceUrisAreQuotedAsWritten`).
+
+### References and white space in an attribute value
+
+- C: keeps a numeric character reference as written, and a tab, line feed or carriage return as itself (`RemoveEscapes`, `xml.c:5493`): `value="a\tb&#9;c"` gives the Title `a`, tab, `b&#9;c` (`std-attribute-value-white-space`), and `value="a&#1;b"` the Title `a&#1;b` (`std-reference-to-forbidden-character`).
+- Rust: decodes references with quick-xml's `unescape` (`decode_text`, `tree.rs:433`, called at `tree.rs:482`), which does not normalise white space, so `reads` gives the Title `a`, tab, `b`, tab, `c` for `std-attribute-value-white-space`, and reads `&#1;` as U+0001, a character XML 1.0 §2.2 `[2] Char` excludes, for `std-reference-to-forbidden-character`.
+- Java: normalises as XML 1.0 §3.3.3 says, a tab, line feed or carriage return written as itself becoming a space and one written as a reference keeping its character, so the Title is `a b`, tab, `c` (`XmlTokenizerTest.attributeValueWhiteSpaceIsNormalisedButReferencesKept`, `numericReferencesAreDecoded`), and refuses `&#1;` by §4.1, WFC Legal Character, with AST__XMLWF (`XmlTokenizerTest.aForbiddenCharacterIsRefused`).
+
+### How a message quotes attribute values and character data
+
+- C: quotes a start tag as `FormatTag` rebuilds it, each attribute value as `RemoveEscapes` left it and then escaped by `AddEscapes`, so `x="&#65;"` is quoted `x="&amp;#65;"`, and each namespace declaration as written (`c-eof-in-element-quoted-values`); it quotes character data outside every element as `RemoveEscapes` left it, `"&#65; & b"` (`c-text-outside`).
+- Rust: quotes each attribute value decoded and then escaped (`tag_text`, `tree.rs:216`, escaping at `tree.rs:233`), `x="A"`, and character data decoded, `"A & b"` (`reads`); it quotes namespace declarations as written, as C does.
+- Java: as C (`XmlReaderTest.namespaceUrisAreQuotedAsWritten`, `textOutsideEveryElementIsQuotedAsCQuotesIt`, and both cases in `XmlChanReadErrorsTest.everyProbeCaseReadsAsCOrAsTheStandardSays`).
+
+### A reference to white space outside every element
+
+- C: refuses `&#32;<Frame/>` with AST__XMLCM, the reference not being white space as written (`c-text-outside-space-reference`).
+- Rust: decodes character data before testing it for white space, and `reads` reads the Frame.
+- Java: as C, which is what XML 1.0 `[1] document` says: outside the root element only `[27] Misc` may stand, and its `[3] S` is white space, not a reference (`XmlChanReadErrorsTest.everyProbeCaseReadsAsCOrAsTheStandardSays`).
+
+### A carriage return
+
+- C: `CleanText` (`xml.c:3312`) turns each carriage return and line feed pair in character data, and each other carriage return, into a line feed, so the character data of `std-line-ends`, `a` CR `b` CR LF `c` CR on one source line and `d` on the next, is quoted `a`, LF, `b`, LF, `c`, LF, `d`; a carriage return inside markup C refuses is quoted as it was read (`std-cr-in-refused-markup`).
+  A carriage return that ends a source line, as each line of a SourceFile with CRLF line ends does (`channel.c` `ReadData` reads up to the line feed), is read as the text's next character, so a value that XmlLength cut there gains a line feed, and a namespace URI cut there is no longer AST's (AST__BADIN): `std-cr-line-end-in-value` reads the Title `ab`, LF, `cd`, and `std-cr-line-end-in-namespace` is refused, quoting the start tag with the carriage return in the URI.
+- Rust: does not do what `CleanText` does (`tree.rs:29` and `tree.rs:42-44`; `mod.rs:164-165`, which speak of a carriage return before a line feed), and `reads` quotes the data of `std-line-ends` with every carriage return kept, `a`, CR, `b`, CR, LF, `c`, CR, `d`.
+  Its SourceFile read keeps the carriage return that ends a line (`read_text_line`, `channel/base.rs:113-124`), and `reads`, which gives each line as it is, reads `std-cr-line-end-in-value` as the Title `ab`, CR, `cd`, and refuses `std-cr-line-end-in-namespace` (AST__BADIN).
+  Its `FileSource` (`channel/source_sink.rs:105-123`), which `XmlChan::from_file` reads (`mod.rs:341-343`), drops a carriage return before the line feed that ends a line (`source_sink.rs:111-117`), so a file with CRLF line ends reads through it as Java reads it.
+- Java: an XmlChan's line source drops one carriage return that ends a line, whatever the source, as part of the line end it belongs to, since a read joins the lines with nothing between them (`XmlChan.xmlLine`): `std-line-ends` is then quoted `a`, LF, `b`, LF, `cd` (`XmlChanReadErrorsTest.aCarriageReturnEndingALineIsPartOfTheLineEnd`), `std-cr-line-end-in-value` reads the Title `abcd` and `std-cr-line-end-in-namespace` the Frame (`XmlChanReadErrorsTest.aCarriageReturnEndingALineInsideAValueIsPartOfTheLineEnd`), and C's lines of `frame-words-len20`, cut inside the namespace URI and the Title, read back to the Frame with CRLF line ends (`XmlChanWriteTest.lineCutsWithCrlfLineEndsReadBack`, `XmlChanReadTest.aCrlfSourceFileReadsAsTheLfFile`).
+  Within the text the lines give, it turns every carriage return and line feed pair, and every other carriage return, into a line feed before it reads the markup, as XML 1.0 §2.11 says (`XmlTokenizerTest.carriageReturnsBecomeLineFeeds`, `lineEndsAreNormalised`), so a message quoting markup that held a carriage return quotes a line feed where C quotes the carriage return (`XmlTokenizerTest.aCarriageReturnInRefusedMarkupIsQuotedAsALineFeed`).
+
+### Text the source ends in
+
+- C: acts on character data only at the `<` after it (`xml.c:6291`), and at the end of the text reports an error only inside an element or in markup (6251-6267), so character data after the last element that the source ends in is dropped: `std-text-at-end` reads the Frame and then nothing, and a Native dump given to an XmlChan is read as no Object.
+- Rust: as C (`tree.rs:593-597`; `text_at_the_end_of_the_source_is_dropped`, `tree.rs:1005`), and `reads` reads the Frame of `std-text-at-end` and then nothing.
+- Java: XML 1.0 §2.1 `[1] document` allows only `[27] Misc` after the root element, so the read that reaches the text refuses it with C's AST__XMLCM message for character data outside every element (`XmlReaderTest.textAtTheEndOfTheSourceIsRefused`, Rust's test with the standard's outcome; `XmlChanReadErrorsTest.textTheSourceEndsInIsRefused`; `XmlChanReadTest.aNativeDumpIsRefused`).
+
+### A byte order mark
+
+- C: reads the three bytes of a UTF-8 byte order mark that starts the source as character data outside every element, and refuses them with AST__XMLCM (`std-bom`).
+- Rust: quick-xml passes over a UTF-8 byte order mark at the start of the text a reader reads (`remove_utf8_bom`, quick-xml 0.41.0 `src/reader/buffered_reader.rs:19-32`, called in the reader's first state, `src/reader/mod.rs:278`), and Rust makes a new reader for each read (`tree.rs:572`), so it passes over one wherever a read starts: `reads` reads the Frame of `std-bom`, and, run over cases of its own, both Frames of a source holding a byte order mark before each, on one line or on two.
+- Java: XML 1.0 §4.3.3 and Appendix F allow the mark only at the start of the document's text, so an XmlChan's line source passes over a U+FEFF that is the first character of its source or SourceFile, and refuses one anywhere else as C does (`XmlChanReadErrorsTest.aByteOrderMarkStartingTheSourceIsPassedOver`, `XmlChanReadTest.aByteOrderMarkStartingTheSourceIsPassedOver`, `aByteOrderMarkIsPassedOverAtTheStartOfEachSource`; `XmlReaderTest.aByteOrderMarkIsCharacterDataToTheReader`).
+
+### Messages for badly formed XML
+
+- C: refuses the documents of the `c-` cases below and of `std-cr-in-refused-markup` with messages of its own, mostly AST__XMLWF, and reads those of `std-text-before-quote`, `std-repeated-attribute`, `std-unknown-entity`, `std-bare-ampersand`, `std-doctype-with-subset` and `std-space-before-empty-end`, which the standard refuses.
+- Rust: gives quick-xml's message, after `astRead(XmlChan): ` (`not_well_formed`, `tree.rs:334`), for the faults quick-xml finds, in 25 cases where C refuses too and in the six where C reads the document: `reads` gives `syntax error: tag not closed: ...` for `c-eof-in-markup`, `c-eof-in-name-within` and `c-eof-after-name-within`, `attribute value not closed` for `c-eof-in-markup-within`, `c-value-gt-double`, `c-value-gt-single`, `c-element-name-later` and `c-attribute-name-later`, `unknown or missed symbol in markup` for `c-bang` and `c-bang-within`, `comment not closed` for both `c-bang-dash` cases, `CDATA not closed` for the five `c-bang-bracket` cases, `DOCTYPE not closed` for `c-doctype-keyword` and `c-doctype-long-bytes`, `attribute key must be directly followed by` `=` `or space` for the three `c-attribute-no-value` cases, `c-attribute-no-name`, `std-space-before-empty-end` and `std-cr-in-refused-markup`, `attribute value must be enclosed in` quotes for `c-value-no-quote` and `std-text-before-quote`, `duplicated attribute` for `std-repeated-attribute`, `unrecognized entity` for `std-unknown-entity` and `std-doctype-with-subset`, and `Cannot find ';' after '&'` for `std-bare-ampersand`.
+  Where C refuses a name quick-xml does not check, Rust reads the name and refuses the document later with AST__BADIN, as holding an element no loader reads (`c-element-name-empty`, `-first`, `-prefix` and `-colons`, `c-attribute-name-first` and `-colons`) or a value element without a value (`c-attribute-name-empty`).
+  It gives its own messages, not C's, for `c-empty-tag` (AST__BADIN `Cannot interpret the input data: "<>".`), `c-empty-tag-within` (the end of input inside `</>`), `c-pi-no-target-within` (AST__BADIN, a PI no loader reads), `c-doctype-keyword-within` and `c-doctype-long-within` (a DOCTYPE in the body, where C refuses the markup), and `c-doctype-literal-gt-in-body` (the whole DOCTYPE quoted, where C quotes it up to the `>` in the literal).
+- Java: C's status and message where C refuses too, as the phase 14 design requires (`XmlTokenizerErrorsTest.eachCRefusalHasCsStatusAndText`, and every `c-` case in `XmlChanReadErrorsTest.everyProbeCaseReadsAsCOrAsTheStandardSays`), but for the start tag where C's message has `(null)` ("An end tag whose name is not a name"), the line feed where C quotes a carriage return (`std-cr-in-refused-markup`, "A carriage return"), `std-non-ascii-name`, where C refuses the name `Axé` (AST__XMLNM) and Java, for which it is a name, refuses the element as one no loader reads (AST__BADIN, `XmlChanReadErrorsTest`), and `std-pi-target-colon-within`, where Java refuses the PI target (AST__XMLPT) and C the PI as one no loader reads (AST__BADIN, `XmlReaderTest.aPiTargetWithAColonIsRefusedAnywhere`); where C reads the document and Java refuses it, Java's message is in C's form, as "Messages of errors only Java raises" says.
+
+### Where quick-xml's grammar and the standard's differ
+
+- C: refuses the documents of the `c-` cases below, as the standard does, and reads those of the `std-` cases, which the standard refuses, but for the three valid documents named last, which C refuses.
+- Rust: quick-xml checks no name, no comment, no PI target and no DOCTYPE content, and `reads` reads these documents, where XML 1.0 refuses them:
+  names that are not `[5] Name`s, `c-attribute-name-prefix` (`1p:name`), `c-namespace-prefix` (`xmlns:1p`), `std-slash-in-attribute-name` and `std-slash-in-element-name` (read as names, the document then refused only as no loader reads `na/me` or `Ax/is`), and the DOCTYPE names of `std-doctype-name` and the three `std-doctype-qname-` cases;
+  `std-no-space-between-attributes` (`[40] STag`), `std-lt-in-value` (`[10] AttValue`), `std-forbidden-character-in-value` and `-in-comment` (`[2] Char`), and `std-cdata-end-in-text` (`[14] CharData`);
+  `--` in a comment, `c-comment-double-dash`, `c-comment-double-dash-within` and `std-comment-double-dash-skipped`, and a comment ending `--->`, `std-comment-ending-in-dash` (`[15] Comment`);
+  PI targets that are no `[17] PITarget`, `c-pi-target-xml`, `c-pi-no-target`, `std-pi-target-not-name`, `std-pi-target-empty` and `std-pi-target-xml-skipped`, and `std-xml-declaration-without-version` (`[23] XMLDecl`);
+  and DOCTYPEs that are no `[28] doctypedecl`, `c-doctype-long` (`<!DOCTYPEFRAMEXYZ>`) and `c-doctype-extra` (text after the subset), both of which C refuses, and the six `std-doctype-` cases of the external identifier.
+  quick-xml accepts the valid comments `<!--->-->` and `<!-->-->` (`std-comment-dash-arrow`, `std-comment-arrow`), which C refuses and crashes on, and a `>` in a system literal (`std-doctype-literal-gt`), which ends C's DOCTYPE.
+- Java: follows the grammar of XML 1.0 in every case, with a test for each in `XmlTokenizerTest` (`eachStdCaseHasItsOwnTest` makes one for each `std-` case of the probe, which fails unless it reads both Java's outcome and C's), giving C's message where C refuses too.
+
+### A CDATA section outside every element at Skip 1
+
+- C: passes over a CDATA section before the root element at Skip 1 and refuses it at Skip 0 (AST__BADIN, `xml.c:6919`), so `std-cdata-outside-skip1` reads the Frame.
+- Rust: as C (`tree.rs:664-668`; `cdata_before_an_element_is_badin_at_skip_zero_and_passes_at_skip_one`, `tree.rs:1011`).
+- Java: refuses it at either Skip with C's Skip 0 message, `Cannot interpret the input data: "<![CDATA[x]]>".`, since XML 1.0 `[18] CDSect` is only `[43] content`, inside an element (`XmlReaderTest.cdataBeforeAnElementIsBadinAtBothSkips`).
+
+### A DOCTYPE with an internal subset
+
+- C: reads past the subset without reading its declarations, and keeps a reference to an entity it declares as written: `std-doctype-with-subset`, `<!DOCTYPE Frame [<!ENTITY t "T">]>` and then `value="&t;"`, gives the Title `&t;`.
+- Rust: quick-xml reads past the subset in the same way, and the reference is then to an entity not declared: `reads` gives AST__XMLWF `at 1..2: unrecognized entity` `t`.
+- Java: XML 1.0 §5.1 has even a non-validating processor read the internal subset's entity declarations, which neither C nor Rust does, so the Title should be `T`; Java refuses an internal subset with AST__XMLWF `Unsupported internal subset found in XML DOCTYPE tag "<!DOCTYPE Frame [<!ENTITY t "T">]>".`, rather than read the document otherwise than the standard says (`XmlReaderTest.aDoctypeWithASubsetInThePrologueIsRefused`).
+
+### An end tag whose name is not a name
+
+- C: gives two messages, the name's fault and then `Start tag "(null)" closed by end tag ...`, the `(null)` a C bug (`docs/c-library-bugs.md`), for `c-end-tag-name-first`, `-later`, `-prefix` and `-colons`, `c-end-tag-prefix-empty` and `c-end-tag-name-empty`; outside every element the second message is `Unmatched end tag` (`c-end-tag-name-outside`).
+- Rust: gives only the second message, with the start tag (`mismatched_end`, `tree.rs:738`, and `unmatched_end`, `tree.rs:408`; `reads`), and gives that message for `c-end-tag-empty`, `</>`, too, which C refuses with `Illegal XML tag "</>" encountered.`
+- Java: C's messages, with the start tag where C gives `(null)` (`XmlTokenizerErrorsTest.anIllegalEndTagNameIsAlsoReportedAsNotClosingTheElement`, `XmlReaderTest.anEndTagNameWithTwoColonsIsRefusedWithCsText`; the `NULL_TAG` cases of `XmlChanReadErrorsTest`).
+
+### The tag of a wrapper left open, quoted at Skip 0
+
+- C: after a read at Skip 1 returns an element from inside a wrapper, an element in the wrapper at Skip 0 is refused quoting the wrapper's start tag as `<w xmlns="http://www.starlink.ac.uk/ast/xml/">`, ending `>` since C has already added the refused element to the wrapper, where it ends the tag of an element with nothing in it `/>` (`c-element-in-open-element`).
+- Rust: ends it `/>` (`markup_inside_an_open_wrapper_with_skip_cleared_is_badin`, `tree.rs:874-875`; `reads`).
+- Java: as C (`XmlReaderTest.markupInsideAnOpenWrapperWithSkipClearedIsBadin`).
+
+### A top-level Axis, SkyAxis or PointSet
+
+- C: reads each, `loader.c` having a loader for each (131, 172, 164; `obj-axis-top`, `obj-skyaxis-top`, `obj-pointset-top`), and refuses a SkyAxis holding the Axis's values with no `_isa` element as holding a value its loader does not read (`obj-value-outside-its-class`).
+- Rust: refuses each with AST__LDERR `unknown AST class: Axis` and the like (`serial/mod.rs:3155-3170`; `a_top_level_axis_is_refused_as_the_native_reader_refuses_it`, `tests/test_xmlchan.rs:454`), `AnyObject` having no variant for them.
+- Java: as C (`XmlChanReadTest.aTopLevelAxisReadsAsCReadsIt`).
+
+### Value and Object elements a loader does not read as C does
+
+- C: looks for a value only among the `_attribute` elements and for an Object only among the others, checks a nested Object's `_isa` elements only when a loader reads the Object, and reports the class of a nested Object it cannot load with AST__OCLUK.
+- Rust: `node_from_element` (`read.rs:93`) checks every `_isa` element and every value as it converts the element, and keeps values and Objects under one key: `reads` gives the `_isa` error for `obj-isa-without-class-unread` and `obj-isa-without-class-in-default` (C: the unread `<Foo>` element, AST__BADIN, and the Frame read), `cannot be read as a string` and `cannot be read as an Object` for `obj-object-named-as-value` and `obj-value-named-as-object` (C: the element no loader read), AST__LDERR `unknown AST class: Foo` for `obj-object-of-unknown-class` (C: AST__OCLUK `astGetLoader: Object of unknown class "Foo" cannot be loaded.`), and for `obj-intramap-unregistered` its message on one line naming `astLoadIntraMap(IntraMap)`, where C's names `astLoadIntraMap(XmlChan)` over several lines.
+- Java: as C (each case in `XmlChanReadErrorsTest.everyProbeCaseReadsAsCOrAsTheStandardSays`).
+
+### A value without a value before an `_isa` without a class
+
+- C: reports the `_isa` element without a class first, at the top level and in a nested Object (`obj-isa-without-class-before-value`, `obj-isa-without-class-before-value-in-nested`).
+- Rust: reports the `_attribute` element without a `value` first in both, its departure that such an element is an error wherever it is (`read.rs:107`; `reads`).
+- Java: C's order at the top level, and Rust's in a nested Object, which Java converts as Rust does under that departure (`XmlChanReadErrorsTest.aValueWithoutAValueInANestedObjectIsReportedBeforeAnIsaWithoutAClass`, and the top-level case in `everyProbeCaseReadsAsCOrAsTheStandardSays`).
+
+### The writer: tab, line feed and carriage return in a value
+
+- C: writes each as itself, a carriage return becoming a line feed, and `WriteEnd` then cuts the line at each line feed, so C reads `a`, tab, `bcd` back from the value `a\tb\nc\rd` (`docs/c-library-bugs.md`, `write-white-space`).
+- Rust: writes each as itself, carriage return included, quick-xml escaping only the five characters of `AddEscapes` (`write.rs:277`): `writes` writes a line ending `value="a` tab `b` and one starting `c` CR `d"`, and reads back `a`, tab, `bc`, CR, `d`.
+- Java: writes them `&#9;`, `&#10;` and `&#13;`, since by XML 1.0 §3.3.3 a conforming parser reads each written as itself as a space (`XmlChanWriteTest.tabLineFeedAndCarriageReturnInAValueAreWrittenAsReferences`, `specialCharactersReadBackExactly`).
+
+### The writer: characters XML forbids
+
+- C: writes U+0001 in a Title as it is and reads it back (`write-forbidden-character`).
+- Rust: the same (`writes`).
+- Java: no document holds a character XML 1.0 §2.2 `[2] Char` excludes, so the write fails with AST__XMLWF, `astWrite(XmlChan): Illegal character U+0001 encountered in ...`, before any line is written (`XmlChanWriteTest.aForbiddenCharacterFailsTheWriteBeforeAnyLine`, `everyCharacterXmlForbidsFailsTheWrite`, `aForbiddenCharacterCreatesNoSinkFile`).
+
+### The writer: where XmlLength cuts a line
+
+- C: `OutputText` (`xmlchan.c:6031`) cuts a line where its byte count reaches XmlLength less 2 (6139), at the later of the piece's last space and the byte after its last closing quote, then after its last `>`, then at the current byte (6140-6161), so it cuts inside quoted values (`frame-words-len20`, the namespace URI and the Title), inside names (`frameset-indent-len12`, `<_attribu` and then the end of that name) and inside characters (`frame-utf8-len10`), all in `src/test/resources/probes/xmlchan_write_probe.json`.
+  C's reader joins the lines with nothing between them and reads them back, but a conforming parser given them as a file reads a line break in a value as a space, and refuses one in a name or inside a character (`docs/c-library-bugs.md`, `write-cut-inside-value`, `write-cut-inside-name` and `write-cut-inside-character`).
+- Rust: cuts as C does (`output_text`, `write.rs:303`, with C's choice of cut at 354-385), inside values and names too (its tests pin `<FrameS` at XmlLength 10, `write.rs:449`, and a cut inside the namespace URI at XmlLength 21, `tests/test_xmlchan.rs:541`), but moves a cut that falls inside a character to after it (`write.rs:387-389`), so that a piece may be up to three bytes longer than XmlLength (`write.rs:285-287`); `writes` gives C's lines for `write-cut-inside-value` and `write-cut-inside-name`, and for `write-cut-inside-character` lines that are UTF-8 but cut inside the value.
+- Java: cuts a line only where a line break is white space XML ignores, before a white-space character outside every quoted value, after a value's closing quote or after a `>`, never inside a value, a name or a character (`XmlWriter.outputText`).
+  Where C's cut falls at such a place Java cuts there, so every file of C's corpus is written byte for byte (`XmlChanCorpusTest.everyObjectWritesAsItsXmlFiles`); elsewhere it takes, in C's order of preference, the best such place on the piece, or, with none, the first after it, so that a line holding a stretch of markup longer than XmlLength with no place where XML ignores a line break, such as an attribute or a name, is longer than XmlLength (`XmlWriterTest.aCutInsideAValueFallsBeforeIt`, `aLineWithNoPlaceToCutIsWhole`, `aCutNeverFallsInsideACharacter`, and `XmlChanWriteTest.aTitleWithSpacesSurvivesXmlLengthSplitting`, `aShortXmlLengthTerminatesAndRejoins` and `xmlLengthCountsUtf8BytesAndNeverCutsACharacter`, which compare Java's lines with C's up to C's first cut at no such place).
+  `XmlLengthCutsTest` cuts the lines of the native corpus at every XmlLength from 1 to 80 as an XmlChan writes them, at Indent 0 and 1 with comments, and checks that the lines, given as a file, parse to the same elements, attribute names and values, and that at XmlLength 1, 2, 3, 40 and 80 an XmlChan writes the same lines and reads them back to the same Object.
+
+### The XmlPrefix check
+
+- C: `WriteBegin` (`xmlchan.c:12156`) makes the root element with the XmlPrefix through `InitXmlElement` (`xml.c:4825`), whose `CheckName` accepts ASCII names only: it refuses `1ast`, `a:b`, a value of white space and `é` with AST__XMLNM, and writes `xml` and `xmlns` (`src/test/resources/probes/xmlchan_attrib_probe.c`; `write-prefix-xml`, `-xmlns` and `-non-ascii` in the bug report).
+- Rust: makes no check (`set_xml_prefix`, `mod.rs:561`): `writes` writes all six, and of those C refuses reads back the `1ast` and `é` documents, and refuses `a:b` (AST__BADIN) and the white space (quick-xml's AST__XMLWF).
+- Java: refuses a prefix that is not an `[4] NCName` of Namespaces in XML 1.0 with AST__XMLNM and C's message where C refuses it (`XmlChanWriteTest.aPrefixThatIsNotANameIsXmlnm`), refuses `xml` and `xmlns`, which §3 reserves (`aReservedPrefixIsRefused`), and writes `é`, an `NCName` (`aPrefixOutsideAsciiIsWritten`).
+
+### Messages of errors only Java raises
+
+- C and Rust: raise none of these errors.
+- Java: gives each the status and wording of C's nearest message, after the name of the routine where C would make the check: in reading, `astRead(XmlChan): `, which C's reader gives (`InitXmlCom(xml): ` and `InitXmlPI(xml): ` for a comment or PI target C checks only when it keeps the item, as C names them there); in writing, `InitXmlElement: ` for an XmlPrefix, which C checks there, the reserved prefixes included, and `astWrite(XmlChan): ` for a forbidden character, which no C routine checks.
+  The statuses are AST__XMLNM for a name or namespace declaration, AST__XMLWF for well-formedness, AST__XMLPT for a PI target and AST__XMLCM for a comment.
+  The tests that hold the messages: in reading, `XmlReaderTest.anUnboundPrefixIsRefused`, `aDeclarationOfThePrefixXmlnsIsRefused`, `reservedPrefixesAndNamespacesAreRefused` and `aPiTargetWithAColonIsRefusedAnywhere`, and `XmlTokenizerTest.aDoubleDashInACommentIsRefusedWhereCSkipsIt` and `aPiTargetXmlIsRefusedWhereCSkipsIt`; in writing, `XmlChanWriteTest.aReservedPrefixIsRefused`, `aForbiddenCharacterFailsTheWriteBeforeAnyLine` and `everyCharacterXmlForbidsFailsTheWrite`.
+
+### The rest of a source line, per XmlChan (**C quirk**)
+
+- C: `GetNextChar` (`xmlchan.c:4939`) keeps the rest of the line a read stopped in per thread, shared by every XmlChan, so reading two XmlChans in turn mixes their sources (the Rust quirks file, "XmlChan keeps the unread rest of a source line per thread, shared by every XmlChan").
+- Rust: keeps it in each XmlChan's read context (`ReadContext`, `tree.rs:110`; `the_second_object_starts_mid_line`, `tests/test_xmlchan.rs:310`).
+- Java: as Rust (`XmlChan.readContext`; `XmlChanReadTest.theSecondObjectStartsMidLine`).
+
+### A copied XmlChan's read
+
+- C: `Copy` gives the copy no read context and a fresh line (`xmlchan.c:13524`, `13527`), so a copy made after a read stopped inside a wrapper starts outside every element.
+- Rust: as C: a clone of the read context is empty (`a_clone_of_the_context_is_empty`, `tree.rs:1411`; `a_clone_starts_on_a_fresh_line_outside_the_wrapper`, `tests/test_xmlchan.rs:321`).
+- Java: as C (`XmlChan.deepCopy`; `XmlChanReadTest.aCopyStartsOnAFreshLineOutsideTheWrapper`).
+
+### Rust's departures from C that Java follows
+
+- C: as Rust's module documentation (`mod.rs:146-178`, "Differences from the C library") describes.
+- Rust: lists eight departures there.
+- Java: follows six: a set `<bad>` double reads as AST__BAD (`XmlChanReadTest.aSetBadDoubleReadsAsBad`; C's is in Rust's quirks file, "A set `<bad>` double cannot be read back through an XmlChan"); an `_attribute` without `value` is an error wherever it is (the corpus's `rejected/attribute-no-value`, `XmlChanCorpusTest.everyRejectedDocumentFailsAsCFails`, and the entry above); a line is never cut inside a character of several bytes, which Java's cut only where XML ignores a line break includes ("The writer: where XmlLength cuts a line" above); the first leftover reported is the first in the text, nested Objects first (`XmlChanReadTest.aLeftoverInANestedObjectIsReportedFirst` holds four cases in which C's order is the same, and no probe case has leftovers that C reports in another order); a `quoted` mark on any value not itself a default makes the document QUOTED (`XmlChanReadTest.aQuotedMarkOnANumberMakesTheDocumentQuoted`, where it is on the number Zoom); and the nesting limit (`XmlReaderTest.elementsNestedDeeperThanTheLimitAreRefused`).
+  Of the other two, the write that ends where C wrote empty lines without end is C's since `f5a2a1cb`, whose `OutputText` Java ports; and Java decodes references as Rust does but turns carriage returns into line feeds, as the entries above say.
 
 ## Test harness
 

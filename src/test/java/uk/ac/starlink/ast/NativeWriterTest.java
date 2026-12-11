@@ -1,6 +1,7 @@
 package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,32 @@ class NativeWriterTest {
 
     private static String render(NativeNode node) {
         return NativeWriter.render(node, ChannelOptions.defaults());
+    }
+
+    /** channel.c {@code Use}: a set value always, an unset helpful one from Full 0, any from Full 1. */
+    @Test
+    void useDecidesByFull() {
+        for (int full = -1; full <= 1; full++) {
+            assertTrue(NativeWriter.use(true, true, full), "set helpful " + full);
+            assertTrue(NativeWriter.use(true, false, full), "set " + full);
+        }
+        assertFalse(NativeWriter.use(false, true, -1));
+        assertTrue(NativeWriter.use(false, true, 0));
+        assertTrue(NativeWriter.use(false, true, 1));
+        assertFalse(NativeWriter.use(false, false, -1));
+        assertFalse(NativeWriter.use(false, false, 0));
+        assertTrue(NativeWriter.use(false, false, 1));
+    }
+
+    /** channel.c {@code WriteIsA}: after an item written, or at Full 1. */
+    @Test
+    void writesIsADecidesByItemsAndFull() {
+        for (int full = -1; full <= 1; full++) {
+            assertTrue(NativeWriter.writesIsA(true, full), "items " + full);
+        }
+        assertFalse(NativeWriter.writesIsA(false, -1));
+        assertFalse(NativeWriter.writesIsA(false, 0));
+        assertTrue(NativeWriter.writesIsA(false, 1));
     }
 
     @Test

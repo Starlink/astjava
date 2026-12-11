@@ -86,6 +86,14 @@ final class NativeStream {
     }
 
     /**
+     * Whether C has a loader for {@code cls}: {@code Object} or a class {@link #parentOf} knows
+     * (loader.c {@code astGetLoader}).
+     */
+    static boolean hasLoader(String cls) {
+        return "Object".equals(cls) || parentOf(cls) != null;
+    }
+
+    /**
      * The parent of each class C can load, whose loader each class's loader calls first ({@code
      * astLoad<Parent>} in each {@code astLoad<Class>}), or null for {@code Object} and for a class
      * C cannot load (loader.c {@code astGetLoader}). This is the parent {@code astMAKE_ISA} names,

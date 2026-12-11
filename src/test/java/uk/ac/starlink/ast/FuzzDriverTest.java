@@ -265,9 +265,9 @@ class FuzzDriverTest {
      */
     @Test
     void corpusHoldsTheFixturesAndRegressionInputs() {
-        assertEquals(270, fixtures(FuzzEntry.Target.NATIVE_READ).size());
+        assertEquals(290, fixtures(FuzzEntry.Target.NATIVE_READ).size());
         assertEquals(304, fixtures(FuzzEntry.Target.FITSCHAN_READ_WRITE).size());
-        assertEquals(270 + 9, corpus(FuzzEntry.Target.NATIVE_READ).size());
+        assertEquals(290 + 9, corpus(FuzzEntry.Target.NATIVE_READ).size());
         assertEquals(304 + 24, corpus(FuzzEntry.Target.FITSCHAN_READ_WRITE).size());
     }
 

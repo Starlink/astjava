@@ -84,20 +84,6 @@ class FitsCorruptInputTest {
         return obj == null ? "read none\n" : "read " + obj.astClass() + "\n";
     }
 
-    /** A probe case's text without the line C's error report starts with. */
-    private static String probeCase(Map<String, String> probe, String name) {
-        String text = probe.get(name);
-        assertNotNull(text, "no probe case " + name);
-        StringBuilder sb = new StringBuilder();
-        for (String line : text.split("\n", -1)) {
-            if (line.isEmpty() || line.contains("AST: Error in routine")) {
-                continue;
-            }
-            sb.append(line.startsWith("!! ") ? "!  " + line.substring(3) : line).append('\n');
-        }
-        return sb.toString();
-    }
-
     /** Fails unless {@code e} has {@code status} and C's whole ordered list of {@code messages}. */
     private static void assertC(AstException e, int status, String... messages) {
         assertEquals(status, e.getStatus(), e.getMsgText());
@@ -238,7 +224,7 @@ class FitsCorruptInputTest {
         for (String value :
                 new String[] {"2147483647", "1000", "1.0E300", "0", "-3", "999.6", "0.4", "100", "2", "1.6", "99"}) {
             String name = "wcsaxes " + value;
-            assertEquals(probeCase(probe, name), probeText(" ", with(SKY, "WCSAXES = " + value)), name);
+            assertEquals(ProbeOutput.errorCase(probe, name), probeText(" ", with(SKY, "WCSAXES = " + value)), name);
         }
     }
 
@@ -476,11 +462,11 @@ class FitsCorruptInputTest {
         }) {
             String[] cards = with(lone, "CTYPE3  = '" + ctype + "'");
             assertNotNull(readHeader(cards), ctype);
-            assertEquals(probeCase(probe, "lone " + ctype), probeText(" ", cards), ctype);
+            assertEquals(ProbeOutput.errorCase(probe, "lone " + ctype), probeText(" ", cards), ctype);
             String[] full = with(cards, rest);
             AstException e = assertThrows(AstException.class, () -> readHeader(full), ctype);
             assertEquals(AstException.AST__BDFTS, e.getStatus(), ctype);
-            assertEquals(probeCase(probe, "lone " + ctype + " full"), probeText(" ", full), ctype);
+            assertEquals(ProbeOutput.errorCase(probe, "lone " + ctype + " full"), probeText(" ", full), ctype);
         }
     }
 
@@ -714,9 +700,9 @@ class FitsCorruptInputTest {
         String[] names = {"default", "FITS-WCS", "FITS-PC", "FITS-IRAF", "FITS-AIPS", "FITS-AIPS++", "FITS-CLASS"};
         for (int i = 0; i < settings.length; i++) {
             String primary = "cd primary " + names[i];
-            assertEquals(probeCase(probe, primary), probeText(settings[i], CD_PRIMARY), primary);
+            assertEquals(ProbeOutput.errorCase(probe, primary), probeText(settings[i], CD_PRIMARY), primary);
             String alternate = "cd alternate " + names[i];
-            assertEquals(probeCase(probe, alternate), probeText(settings[i], CD_ALTERNATE), alternate);
+            assertEquals(ProbeOutput.errorCase(probe, alternate), probeText(settings[i], CD_ALTERNATE), alternate);
         }
     }
 
@@ -746,6 +732,6 @@ class FitsCorruptInputTest {
             "CDELT1A =               -0.001",
             "CDELT2A =                0.001"
         };
-        assertEquals(probeCase(probe, "wcsaxesA"), probeText(" ", cards));
+        assertEquals(ProbeOutput.errorCase(probe, "wcsaxesA"), probeText(" ", cards));
     }
 }

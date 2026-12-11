@@ -7,16 +7,17 @@ import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
 import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 
 /**
  * Reads Objects from text and writes them as text, in AST's native format.
@@ -82,7 +83,7 @@ public class Channel extends AstObject {
     private String sinkFile;
 
     /** The SourceFile, once a read has opened it. */
-    private InputStream fdIn;
+    private Utf8Lines fdIn;
 
     /** The SinkFile, once a write has opened it. */
     private OutputStream fdOut;
@@ -95,11 +96,14 @@ public class Channel extends AstObject {
         /** The stream {@link #source} reads, or null for standard input. */
         final InputStream stream;
 
-        /** The reader over {@link #stream}, made by the first read. */
-        BufferedReader reader;
+        /** The lines of {@link #stream}, made by the first read. */
+        Utf8Lines reader;
 
         /** Lines a read handed back to the source, to be read again first. */
         final Deque<String> returned = new ArrayDeque<>();
+
+        /** Whether the source has given a line, to this Channel or a copy. */
+        boolean started;
 
         Input(InputStream stream) {
             this.stream = stream;
@@ -261,16 +265,17 @@ public class Channel extends AstObject {
 
     /**
      * Reads one line of the text a {@link #read} reads. By default this reads the input stream
-     * given to the constructor, or standard input. A subclass may override it to read from
-     * anywhere else.
+     * given to the constructor, or standard input, as UTF-8 text whose lines end in a line feed, a
+     * carriage return or both; a line cut inside a character leaves the start of the character to
+     * the next line. A subclass may override it to read from anywhere else.
      *
      * @return the line, without its line terminator, or null when there is no more text
      * @throws IOException if the line cannot be read
      */
     protected String source() throws IOException {
         if (input.reader == null) {
-            input.reader = new BufferedReader(
-                    new InputStreamReader(input.stream == null ? System.in : input.stream, StandardCharsets.UTF_8));
+            input.reader =
+                    new Utf8Lines(new BufferedInputStream(input.stream == null ? System.in : input.stream), true);
         }
         return input.reader.readLine();
     }
@@ -292,25 +297,120 @@ public class Channel extends AstObject {
         out.flush();
     }
 
-    /** C's line read from a file in {@code ReadData}: up to a newline, which is dropped. */
-    private static String readFileLine(InputStream in) throws IOException {
-        ByteArrayOutputStream buf = new ByteArrayOutputStream();
-        int c = in.read();
-        if (c < 0) {
-            return null;
+    /**
+     * The lines of UTF-8 text in a stream, each without its line end. A line feed ends a line, and,
+     * if {@code crEnds} is set, so does a carriage return, alone or before a line feed, as {@link
+     * BufferedReader#readLine} has it.
+     *
+     * <p>A line cut inside a character, whose last bytes start a character it does not finish,
+     * leaves them to the next line, which starts with the character, so that text written in lines
+     * cut at a count of bytes, as C's XmlChan writes it with XmlLength set, reads back whole. C reads
+     * bytes, and an XmlChan joins its lines with nothing between them (xmlchan.c {@code
+     * GetNextChar}, :4939), so the bytes of the character meet again there. A line that keeps a
+     * carriage return before its line feed, as each line of text with CRLF line ends does when
+     * {@code crEnds} is clear, is cut before the carriage return: the start of a character before
+     * it is left to the next line, and the line is its whole characters and the carriage return.
+     * Bytes that cannot be decoded are read as U+FFFD, as is the start of a character the text ends
+     * in, on a line of its own when a line end cuts it.
+     */
+    private static final class Utf8Lines implements Closeable {
+        private static final byte[] NONE = new byte[0];
+
+        private final InputStream in;
+
+        /** Whether a carriage return ends a line. */
+        private final boolean crEnds;
+
+        /** The bytes that started a character the last line did not finish. */
+        private byte[] carry = NONE;
+
+        /** Whether the last line ended in a carriage return, so that a line feed after it ends nothing. */
+        private boolean afterCr;
+
+        Utf8Lines(InputStream in, boolean crEnds) {
+            this.in = in;
+            this.crEnds = crEnds;
         }
-        while (c >= 0 && c != '\n') {
-            buf.write(c);
-            c = in.read();
+
+        /** The next line, or null at the end of the text. */
+        String readLine() throws IOException {
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            buf.write(carry, 0, carry.length);
+            carry = NONE;
+            int c = in.read();
+            if (afterCr && c == '\n') {
+                c = in.read();
+            }
+            afterCr = false;
+            if (c < 0 && buf.size() == 0) {
+                return null;
+            }
+            while (c >= 0 && c != '\n' && !(crEnds && c == '\r')) {
+                buf.write(c);
+                c = in.read();
+            }
+            afterCr = c == '\r';
+            byte[] bytes = buf.toByteArray();
+            if (c < 0) {
+                return new String(bytes, StandardCharsets.UTF_8);
+            }
+            int end = bytes.length > 0 && bytes[bytes.length - 1] == '\r' ? bytes.length - 1 : bytes.length;
+            int keep = wholeLength(bytes, end);
+            carry = Arrays.copyOfRange(bytes, keep, end);
+            String line = new String(bytes, 0, keep, StandardCharsets.UTF_8);
+            return end < bytes.length ? line + '\r' : line;
         }
-        return new String(buf.toByteArray(), StandardCharsets.UTF_8);
+
+        /**
+         * The length of the first {@code n} bytes of {@code bytes} without the start of a character
+         * they end in: the lead byte of a UTF-8 sequence and fewer of its continuation bytes than it
+         * needs, each in the range that the Unicode Standard's Table 3-7 allows, so that what is cut
+         * off can be completed.
+         */
+        private static int wholeLength(byte[] bytes, int n) {
+            int lead = n - 1;
+            while (lead >= 0 && lead > n - 4 && (bytes[lead] & 0xC0) == 0x80) {
+                lead--;
+            }
+            if (lead < 0) {
+                return n;
+            }
+            int b = bytes[lead] & 0xFF;
+            int need;
+            if (b >= 0xC2 && b <= 0xDF) {
+                need = 2;
+            } else if (b >= 0xE0 && b <= 0xEF) {
+                need = 3;
+            } else if (b >= 0xF0 && b <= 0xF4) {
+                need = 4;
+            } else {
+                return n;
+            }
+            if (n - lead >= need) {
+                return n;
+            }
+            if (n - lead > 1) {
+                int second = bytes[lead + 1] & 0xFF;
+                int low = b == 0xE0 ? 0xA0 : b == 0xF0 ? 0x90 : 0x80;
+                int high = b == 0xED ? 0x9F : b == 0xF4 ? 0x8F : 0xBF;
+                if (second < low || second > high) {
+                    return n;
+                }
+            }
+            return lead;
+        }
+
+        @Override
+        public void close() throws IOException {
+            in.close();
+        }
     }
 
     /**
      * The next line from the SourceFile, if set, or else the source (channel.c {@code ReadData}).
      * The SourceFile is opened by the first read that needs it.
      */
-    private String readLine() throws IOException {
+    String readLine() throws IOException {
         if (sourceFile != null && fdIn == null) {
             if (fdOut != null && sourceFile.equals(sinkFile)) {
                 throw Ast.err(
@@ -319,7 +419,7 @@ public class Channel extends AstObject {
                                 + "' - the file is currently being used as the output SinkFile.");
             }
             try {
-                fdIn = new BufferedInputStream(Files.newInputStream(Paths.get(sourceFile)));
+                fdIn = new Utf8Lines(new BufferedInputStream(Files.newInputStream(Paths.get(sourceFile))), false);
             } catch (IOException e) {
                 AstException err = Ast.err(
                         AstException.AST__RDERR,
@@ -331,10 +431,24 @@ public class Channel extends AstObject {
         }
         if (fdIn != null) {
             String line = fileReturned.pollFirst();
-            return line != null ? line : endAtNul(readFileLine(fdIn));
+            // C's line read from a file in ReadData: up to a newline, which is dropped.
+            return line != null ? line : endAtNul(fdIn.readLine());
         }
         String line = input.returned.pollFirst();
-        return line != null ? line : endAtNul(source());
+        if (line != null) {
+            return line;
+        }
+        line = source();
+        input.started |= line != null;
+        return endAtNul(line);
+    }
+
+    /**
+     * Whether the next line {@link #readLine} gives is the first of its text: the first line of the
+     * SourceFile, if one is set, or else the first line the source gives this Channel or a copy.
+     */
+    boolean atSourceStart() {
+        return sourceFile != null ? fdIn == null : !input.started;
     }
 
     /** {@code line} up to its first NUL, or null if it is null: C reads each line as a C string, which ends there. */
@@ -358,7 +472,7 @@ public class Channel extends AstObject {
      * Writes {@code line} to the SinkFile, if set, or else the sink (channel.c {@code
      * WriteData}). The SinkFile is created by the first write that needs it.
      */
-    private void writeLine(String line) throws IOException {
+    void writeLine(String line) throws IOException {
         if (sinkFile != null && fdOut == null) {
             try {
                 fdOut = new BufferedOutputStream(Files.newOutputStream(Paths.get(sinkFile)));
@@ -442,10 +556,25 @@ public class Channel extends AstObject {
         if (object == null) {
             return null;
         }
-        // The IntraMap loader finds the functions registered with this Channel while it reads.
+        return withIntraRegistry(() -> load(object, reader, rewind, cls));
+    }
+
+    /**
+     * The Object {@code node} describes, loaded by the loader of its class while the IntraMap
+     * loader can find the functions registered with this Channel.
+     */
+    AstObject loadDescription(NativeNode node) {
+        return withIntraRegistry(() -> ObjectRegistry.load(node));
+    }
+
+    /**
+     * The Object {@code loading} gives, made while the IntraMap loader can find the functions
+     * registered with this Channel.
+     */
+    private AstObject withIntraRegistry(Supplier<AstObject> loading) {
         IntraRegistry previous = IntraRegistry.enter(intraRegistry);
         try {
-            return load(object, reader, rewind, cls);
+            return loading.get();
         } finally {
             IntraRegistry.restore(previous);
         }
@@ -501,11 +630,16 @@ public class Channel extends AstObject {
         for (String line : NativeReader.lines(text)) {
             writeLine(line);
         }
+        flushSinkFile();
+        unChannelize(obj);
+        return 1;
+    }
+
+    /** Flushes the SinkFile if a write has opened it. */
+    void flushSinkFile() throws IOException {
         if (fdOut != null) {
             fdOut.flush();
         }
-        unChannelize(obj);
-        return 1;
     }
 
     /**

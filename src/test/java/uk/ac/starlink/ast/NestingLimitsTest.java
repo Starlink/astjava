@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -457,6 +459,72 @@ class NestingLimitsTest {
                 "astRead(FitsChan): " + TOO_DEEP_NATIVE,
                 "Failed to read the \"mapa\" Object value.",
                 "Error while reading a CmpMap from a FitsChan.");
+    }
+
+    private static final String TOO_DEEP_XML = "astRead(XmlChan): Elements nested more than 131 deep cannot be read.";
+
+    /**
+     * The XML document an XmlChan writes for the CmpMaps of {@link #nestedCmpMaps}, nested {@code
+     * depth} deep, in the form of the corpus's {@code cmpmap-deep.plain.xml}.
+     */
+    private static String nestedCmpMapXml(int depth) {
+        String head = "<_attribute name=\"Nin\" value=\"1\"/><_isa class=\"Mapping\"/>";
+        StringBuilder xml = new StringBuilder();
+        for (int i = 1; i < depth; i++) {
+            xml.append(i == 1 ? "<CmpMap xmlns=\"" + XmlChan.AST__XMLNS + "\">" : "<CmpMap label=\"MapA\">")
+                    .append(head);
+        }
+        xml.append(depth == 1 ? "<UnitMap xmlns=\"" + XmlChan.AST__XMLNS + "\">" : "<UnitMap label=\"MapA\">")
+                .append(head)
+                .append("</UnitMap>");
+        for (int i = 1; i < depth; i++) {
+            xml.append("<UnitMap label=\"MapB\">").append(head).append("</UnitMap></CmpMap>");
+        }
+        return xml.toString();
+    }
+
+    /** The first Object read from an XML document through an XmlChan with Skip as given, on a small stack. */
+    private static AstObject readXml(String text, boolean skip) {
+        return onSmallStack(() -> {
+            XmlChan chan = XmlChanReadTest.reading(text);
+            chan.setSkip(skip);
+            try {
+                return chan.read();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+    }
+
+    @Test
+    void anXmlDocumentNestedBeyondTheLimitIsRefused() {
+        // Elements no Object is made from, inside an Object's element.
+        String inFrame = "<Frame xmlns=\"" + XmlChan.AST__XMLNS + "\"><_attribute name=\"Naxes\" value=\"1\"/>"
+                + repeat("<Foo label=\"x\">", DEEP) + repeat("</Foo>", DEEP) + "</Frame>";
+        AstException e = assertThrows(AstException.class, () -> readXml(inFrame, false));
+        assertRefused(e, AstException.AST__LDERR, TOO_DEEP_XML);
+
+        // Wrappers searched for an Object with Skip set.
+        String wrapped = repeat("<w>", DEEP) + repeat("</w>", DEEP);
+        e = assertThrows(AstException.class, () -> readXml(wrapped, true));
+        assertRefused(e, AstException.AST__LDERR, TOO_DEEP_XML);
+
+        // Objects one level beyond those a Native dump may hold, whose attributes are one deeper still.
+        String cmpMaps = nestedCmpMapXml(MAX_NATIVE_NESTING + 1);
+        e = assertThrows(AstException.class, () -> readXml(cmpMaps, false));
+        assertRefused(e, AstException.AST__LDERR, TOO_DEEP_XML);
+    }
+
+    /**
+     * Objects nested as deep as a Native dump may hold them read through XML, which recurses once
+     * a level in turning the elements into a description as well as in the loaders.
+     */
+    @Test
+    void anXmlDocumentNestedToTheLimitReads() {
+        String xml = nestedCmpMapXml(MAX_NATIVE_NESTING);
+        AstObject obj = readXml(xml, false);
+        assertEquals("CmpMap", obj.astClass());
+        assertEquals(ChannelText.dump(ChannelText.read(nestedCmpMaps(MAX_NATIVE_NESTING))), ChannelText.dump(obj));
     }
 
     /**

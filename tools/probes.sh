@@ -79,8 +79,9 @@
 # src/test/resources/probes/<probe>.c from the repository root for "path"
 # (the name C's error reports give as the file), and run from the
 # repository root, standard error merged into standard output or dropped.
-# Trailing white space is removed from every line of the output; a .out
-# file ends with one newline, and a .json file is
+# Trailing white space is removed from every line of the output, lines
+# being split at line feeds alone (a carriage return within a line is kept);
+# a .out file ends with one newline, and a .json file is
 #   {"source": "probes/<probe>.c", "output": "<the output>"}
 # written as Python's json.dump writes it, with the indentation of the
 # committed file (one space if there is none), and a final newline.
@@ -149,7 +150,7 @@ clean() {
     "$python" -I - "$@" <<'EOF'
 import json, os, sys
 raw, out, committed, name = sys.argv[1:5]
-with open(raw, encoding="utf-8", errors="surrogateescape") as f:
+with open(raw, encoding="utf-8", errors="surrogateescape", newline="") as f:
     lines = f.read().split("\n")
 if lines[-1] == "":
     lines.pop()
@@ -318,7 +319,7 @@ compare() {
 import json, os, sys
 probes, out = sys.argv[1:3]
 def content(path):
-    with open(path, encoding="utf-8", errors="surrogateescape") as f:
+    with open(path, encoding="utf-8", errors="surrogateescape", newline="") as f:
         text = f.read()
     return json.loads(text)["output"] if path.endswith(".json") else text
 for name in sorted(os.listdir(out)):

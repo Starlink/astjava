@@ -24,7 +24,8 @@ public final class ProbeOutput {
      * The cases of {@code probes/<name>.out}, in order, each mapped to its text, every line ending
      * with a newline. Where there is no such file the output is the string {@code output} of
      * {@code probes/<name>.json}, the form an output takes when it holds words of C's, such as
-     * attribute names, that the spelling check of text files would reject.
+     * attribute names, that the spelling check of text files would reject, or characters, such as
+     * a carriage return within a line, that the hooks fixing line ends would change.
      *
      * @throws IllegalStateException if there is neither file or both, or a case name appears twice
      */
@@ -102,6 +103,29 @@ public final class ProbeOutput {
         if (cases.put(name, body) != null) {
             throw new IllegalStateException("Probe case " + name + " appears twice");
         }
+    }
+
+    /**
+     * The text of case {@code name} of {@code probe} as a Java test writes a failure: without the
+     * empty lines and the line that starts C's report of an error ({@code !! AST: Error in routine
+     * ...}, which says where the probe called the library), and with the {@code !!} that starts the
+     * first of C's messages made the {@code !} that starts the rest.
+     *
+     * @throws IllegalArgumentException if {@code probe} has no case {@code name}
+     */
+    public static String errorCase(Map<String, String> probe, String name) {
+        String text = probe.get(name);
+        if (text == null) {
+            throw new IllegalArgumentException("no probe case " + name);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String line : text.split("\n", -1)) {
+            if (line.isEmpty() || line.contains("AST: Error in routine")) {
+                continue;
+            }
+            sb.append(line.startsWith("!! ") ? "!  " + line.substring(3) : line).append('\n');
+        }
+        return sb.toString();
     }
 
     /** {@code text} with the trailing white space of every line removed. */

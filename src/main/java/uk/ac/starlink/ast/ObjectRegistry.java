@@ -140,6 +140,8 @@ final class ObjectRegistry {
                 return WinMap::new;
             case "XphMap":
                 return XphMap::new;
+            case "XmlChan":
+                return XmlChan::new;
             case "ZoomMap":
                 return ZoomMap::new;
             default:
@@ -153,12 +155,16 @@ final class ObjectRegistry {
     }
 
     /**
-     * The Object {@code node} describes.
+     * The Object {@code node} describes, once the checks it carries ({@link NativeNode#loadCheck})
+     * have passed.
      *
      * @throws AstException with status {@code AST__LDERR} if the class cannot be loaded here, or
-     *     the error of loading it
+     *     the error of a check or of loading it
      */
     static AstObject load(NativeNode node) {
+        if (node.loadCheck != null) {
+            node.loadCheck.run();
+        }
         Loader loader = loader(node.className);
         if (loader == null) {
             if ("Stc".equals(node.className)) {
