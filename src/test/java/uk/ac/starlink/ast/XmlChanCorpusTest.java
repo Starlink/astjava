@@ -28,7 +28,8 @@ import uk.ac.starlink.ast.testsupport.NativeClasses;
 /**
  * The XML corpus, {@code ast_tester/fixtures/xml/} indexed by its {@code corpus.txt}, whose layout
  * the directory's {@code README.md} describes: each document read through an XmlChan and compared
- * with its expectation files (Rust {@code tests/test_xmlchan_corpus.rs}, the read rows).
+ * with its expectation files, and each Object written through an XmlChan and compared with its
+ * {@code .xml} files (Rust {@code tests/test_xmlchan_corpus.rs}).
  *
  * <ul>
  *   <li>Every row has its files and every file its row.
@@ -39,11 +40,19 @@ import uk.ac.starlink.ast.testsupport.NativeClasses;
  *       compared exactly.
  *   <li>Each wrapped document gives its {@code n} Objects in turn, each dumped as its {@code
  *       .<k>.native} file, and then no Object.
+ *   <li>The Object of each object row's {@code .native} file, written through an XmlChan in each
+ *       setting of the README, gives the row's {@code .<setting>.xml} file, every byte equal but
+ *       numbers, which may differ by 4 units in the last place (in XML a number is inside a token
+ *       such as {@code value="0.5"/>}, so in effect every byte is compared); and what is written
+ *       reads back to the Object. C writes the unset {@code RefCnt} and {@code Nobj} of the Object
+ *       part at Full 1, the counts of the C process that wrote the file, which Java never writes,
+ *       so their lines are dropped from each {@code .full1.xml} file before it is compared, as
+ *       {@code FixtureFullDumpOracleTest} drops them from C's Native dumps.
  * </ul>
  *
  * <p>An object row whose Object needs a class the library does not have is listed in {@code
  * deferred/xml-corpus.txt}, and {@link #theDeferredRowsStillFail} checks that it still fails for
- * that reason.
+ * that reason; its Object cannot be read from its {@code .native} file to be written either.
  *
  * <p>C ancestor: {@code ast_tester/check_xml_corpus.c}, which checks the C library against the
  * same files.
@@ -56,6 +65,10 @@ class XmlChanCorpusTest {
     /** The settings each Object is written in: the names its {@code .xml} files carry. */
     private static final List<String> SETTINGS =
             Arrays.asList("plain", "indent", "quoted", "full0", "full1", "len60", "len60-indent", "prefix");
+
+    /** The starts of the lines of the live process counts C writes at Full 1. */
+    private static final List<String> LIVE_COUNTS =
+            Arrays.asList("<_attribute name=\"RefCnt\" ", "<_attribute name=\"Nobj\" ");
 
     /** The rows that cannot be read yet, each with the reason. */
     private static final Map<String, String> DEFERRED = Deferred.load("xml-corpus");
@@ -176,6 +189,77 @@ class XmlChanCorpusTest {
         return CValues.nativeStringsEquivalent(got, want, MAX_ULPS);
     }
 
+    /** Sets the attributes the README gives {@code setting} on {@code chan}. */
+    private static void configure(XmlChan chan, String setting) {
+        switch (setting) {
+            case "plain":
+                break;
+            case "indent":
+                chan.set("Indent=1,Comment=1");
+                break;
+            case "quoted":
+                chan.set("XmlFormat=quoted,Indent=1,Comment=1");
+                break;
+            case "full0":
+                chan.set("Indent=1,Comment=1,Full=0");
+                break;
+            case "full1":
+                chan.set("Indent=1,Comment=1,Full=1");
+                break;
+            case "len60":
+                chan.set("XmlLength=60");
+                break;
+            case "len60-indent":
+                chan.set("Indent=1,XmlLength=60");
+                break;
+            case "prefix":
+                chan.set("XmlPrefix=ast,Indent=1");
+                break;
+            default:
+                throw new IllegalStateException("no setting " + setting);
+        }
+    }
+
+    /** Whether a line of a {@code .full1.xml} file is one of C's live process counts. */
+    private static boolean isLiveCount(String line) {
+        String t = line.trim();
+        for (String start : LIVE_COUNTS) {
+            if (t.startsWith(start)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The text of {@code <name>.<setting>.xml} that what Java writes is compared with: the file
+     * itself, without the lines of the live counts for {@code full1}.
+     */
+    private static String expectedXml(String name, String setting) {
+        String text = read(name + "." + setting + ".xml");
+        if (!"full1".equals(setting)) {
+            return text;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String line : CValues.lines(text)) {
+            if (!isLiveCount(line)) {
+                sb.append(line).append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
+    /** The object rows that are not deferred. */
+    private static List<Row> writableRows() {
+        List<Row> out = new ArrayList<>();
+        for (Row row : rowsOf(Kind.OBJECT)) {
+            if (!DEFERRED.containsKey(row.name)) {
+                out.add(row);
+            }
+        }
+        return out;
+    }
+
     @Test
     void everyRowHasItsFilesAndEveryFileItsRow() {
         Set<String> top = new TreeSet<>(Arrays.asList("corpus.txt", "README.md"));
@@ -271,6 +355,59 @@ class XmlChanCorpusTest {
                 assertTrue(sameDump(got, want), file + ":\n" + got + "expected\n" + want);
             }
             assertNull(chan.read(), row.name + ": an Object past the last");
+        }
+    }
+
+    @Test
+    void everyObjectWritesAsItsXmlFiles() throws IOException {
+        List<String> failures = new ArrayList<>();
+        int checked = 0;
+        for (Row row : writableRows()) {
+            AstObject obj = XmlChanWriteTest.nativeObject(row.name);
+            for (String setting : SETTINGS) {
+                String file = row.name + "." + setting + ".xml";
+                String got = XmlChanWriteTest.writeXml(obj, c -> configure(c, setting));
+                String want = expectedXml(row.name, setting);
+                if (!sameDump(got, want)) {
+                    failures.add(file + ":\n" + got + "expected\n" + want);
+                }
+                checked++;
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+        assertEquals(14 * SETTINGS.size(), checked);
+    }
+
+    @Test
+    void full1FilesHoldTheLiveCountsTheComparisonDrops() {
+        for (Row row : rowsOf(Kind.OBJECT)) {
+            for (String setting : SETTINGS) {
+                String file = row.name + "." + setting + ".xml";
+                List<String> lines = CValues.lines(read(file));
+                for (String start : LIVE_COUNTS) {
+                    boolean held = false;
+                    for (String line : lines) {
+                        held |= line.trim().startsWith(start);
+                    }
+                    assertEquals("full1".equals(setting), held, file + ": " + start);
+                }
+            }
+        }
+    }
+
+    @Test
+    void everyWrittenXmlReadsBackToTheObject() throws IOException {
+        for (Row row : writableRows()) {
+            String want = read(row.name + ".native");
+            AstObject obj = XmlChanWriteTest.nativeObject(row.name);
+            for (String setting : SETTINGS) {
+                String what = row.name + "." + setting + ": Java's text";
+                String xml = XmlChanWriteTest.writeXml(obj, c -> configure(c, setting));
+                AstObject back = XmlChanReadTest.reading(xml).read();
+                assertNotNull(back, what);
+                String got = ChannelText.dump(back);
+                assertTrue(sameDump(got, want), what + ":\n" + got + "expected\n" + want);
+            }
         }
     }
 

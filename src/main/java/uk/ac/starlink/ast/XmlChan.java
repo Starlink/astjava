@@ -172,9 +172,14 @@ public class XmlChan extends Channel {
     }
 
     /**
-     * Gets the XmlLength attribute: the most characters in a line of text a write passes to the
-     * sink. A longer line is split where it can be, and a value of zero (the default) means that
-     * there is no limit.
+     * Gets the XmlLength attribute: the most bytes, in UTF-8, in a line of text a write passes to
+     * the sink, where the text allows; a value of zero (the default) means that there is no limit.
+     * A longer line is cut into pieces, each passed to the sink as a line, only where a line break
+     * is white space XML ignores, so that the lines are XML a parser reads as it reads the text
+     * uncut: never inside a quoted value, a name or a character. A piece holding a stretch of markup
+     * longer than the limit with no place where XML ignores a line break, such as an attribute with
+     * its value or an element's name, is longer than XmlLength; C's XmlChan cuts it, as it cuts
+     * wherever the count runs out.
      *
      * @return the XmlLength attribute
      */
@@ -183,9 +188,10 @@ public class XmlChan extends Channel {
     }
 
     /**
-     * Sets the XmlLength attribute. A negative value is stored as zero.
+     * Sets the XmlLength attribute. A negative value is stored as zero. A line is cut only where a
+     * line break is white space XML ignores, so a line can be longer ({@link #getXmlLength}).
      *
-     * @param xmlLength the most characters in a line
+     * @param xmlLength the most bytes in a line, where the text allows
      */
     public void setXmlLength(int xmlLength) {
         setI("XmlLength", xmlLength);
@@ -260,6 +266,57 @@ public class XmlChan extends Channel {
         }
         unChannelize(obj);
         return obj;
+    }
+
+    /**
+     * Writes an Object to this XmlChan as XML, after any written before. The warnings of the
+     * previous read or write are discarded.
+     *
+     * <p>The Object is an element named after its class, in the namespace {@link #AST__XMLNS},
+     * declared as the default namespace or, with XmlPrefix set, for that prefix, which names every
+     * element. With XmlFormat QUOTED each string value carries {@code quoted="true"}; IVOA writes as
+     * NATIVE does. The whole description is on one line unless Indent is not zero, when each element
+     * starts a line indented by its depth. A line longer than XmlLength bytes of UTF-8 is cut into
+     * pieces, each passed to the sink as a line, only where a line break is white space XML ignores
+     * ({@link #getXmlLength}).
+     *
+     * <p>A tab, line feed or carriage return in a value is written as a character reference, so that
+     * an XML parser reads it back; the description is made in full before any line is written, so a
+     * write that fails writes nothing.
+     *
+     * <p>An Object that implements {@link NeedsChannelizing} has its {@code channelize} method
+     * called before it is written, and its {@code unChannelize} method after, as for a Channel.
+     *
+     * @param obj the Object to write
+     * @return the number of Objects written: 1
+     * @throws IOException if {@link #sink} throws it
+     * @throws AstException with status {@code AST__XMLNM} if XmlPrefix is not an XML name with no
+     *     colon, or is {@code xml} or {@code xmlns}; {@code AST__XMLWF} if a value or comment holds a
+     *     character XML 1.0 forbids; or {@code AST__WRERR} if the SinkFile cannot be opened
+     */
+    // C: xmlchan.c Write is channel.c's; WriteEnd (:12427-12545) shows the text and passes each of
+    // its lines to OutputText (:6031), the last only if it is not empty.
+    @Override
+    public int write(AstObject obj) throws IOException {
+        channelize(obj);
+        clearWarnings();
+        // C tests astGetIndent for zero (xmlchan.c:12498), so a negative Indent lays the text out
+        // too; ChannelOptions holds a negative Indent as zero.
+        ChannelOptions options = new ChannelOptions(getComment(), getFull(), getIndent() != 0 ? 1 : 0);
+        // C: xmlchan.c WriteString (:13203) tests for QUOTED alone, so IVOA writes as NATIVE.
+        String text = XmlWriter.render(NativeNode.of(obj), options, format() == Format.QUOTED, getXmlPrefix());
+        int mxlen = getXmlLength();
+        int start = 0;
+        for (int nl = text.indexOf('\n'); nl >= 0; nl = text.indexOf('\n', start)) {
+            XmlWriter.outputText(text.substring(start, nl), mxlen, this::writeLine);
+            start = nl + 1;
+        }
+        if (start < text.length()) {
+            XmlWriter.outputText(text.substring(start), mxlen, this::writeLine);
+        }
+        flushSinkFile();
+        unChannelize(obj);
+        return 1;
     }
 
     /** The next Object from the source, or null if there is none; the document is ended if it cannot be made. */

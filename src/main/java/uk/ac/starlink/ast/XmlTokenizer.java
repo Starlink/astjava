@@ -756,7 +756,7 @@ final class XmlTokenizer {
     // ------------------------------------------------------------------
 
     /** Whether {@code c} is a character XML 1.0 [2] allows. */
-    private static boolean isChar(int c) {
+    static boolean isChar(int c) {
         return c == 0x9
                 || c == 0xa
                 || c == 0xd
@@ -791,7 +791,7 @@ final class XmlTokenizer {
     }
 
     /** Whether {@code c} may follow the first character of a name, XML 1.0 [4a]. */
-    private static boolean isNameChar(int c) {
+    static boolean isNameChar(int c) {
         return isNameStartChar(c)
                 || c == '-'
                 || c == '.'

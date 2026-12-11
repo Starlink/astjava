@@ -148,3 +148,25 @@ get XmlLength: [7]
 test XmlLength: 1
 get XmlPrefix: [x]
 test XmlPrefix: 1
+== write XmlPrefix=ast
+<ast:ZoomMap xmlns:ast="http://www.starlink.ac.uk/ast/xml/"><ast:_attribute name="Nin" value="1"/><ast:_isa class="Mapping"/><ast:_attribute name="Zoom" value="2"/></ast:ZoomMap>
+== write XmlPrefix=1ast
+!! AST: Error in routine main at line 145 in file xmlchan_attrib_probe.c.
+!  InitXmlElement: The illegal XML element name "1ast" was encountered.
+status 233934034
+== write XmlPrefix=a:b
+!! AST: Error in routine main at line 145 in file xmlchan_attrib_probe.c.
+!  InitXmlElement: The illegal XML element name "a:b" was encountered.
+status 233934034
+== write XmlPrefix=
+!! AST: Error in routine main at line 145 in file xmlchan_attrib_probe.c.
+!  InitXmlElement: The illegal XML element name " " was encountered.
+status 233934034
+== write XmlPrefix=xml
+<xml:ZoomMap xmlns:xml="http://www.starlink.ac.uk/ast/xml/"><xml:_attribute name="Nin" value="1"/><xml:_isa class="Mapping"/><xml:_attribute name="Zoom" value="2"/></xml:ZoomMap>
+== write XmlPrefix=xmlns
+<xmlns:ZoomMap xmlns:xmlns="http://www.starlink.ac.uk/ast/xml/"><xmlns:_attribute name="Nin" value="1"/><xmlns:_isa class="Mapping"/><xmlns:_attribute name="Zoom" value="2"/></xmlns:ZoomMap>
+== write XmlPrefix=é
+!! AST: Error in routine main at line 145 in file xmlchan_attrib_probe.c.
+!  InitXmlElement: The illegal XML element name "é" was encountered.
+status 233934034

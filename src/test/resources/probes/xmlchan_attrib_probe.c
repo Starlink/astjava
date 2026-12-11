@@ -126,6 +126,30 @@ int main( void ) {
    copy = astCopy( chan );
    for( i = 0; i < 3; i++ ) report( copy, attrs[ i ] );
    astEnd;
+
+/* write <setting>: astWrite of a ZoomMap through an XmlChan with XmlPrefix
+   set by the setting and no sink, so that the lines go to standard output,
+   then the status if the write fails.  The last setting's value is U+00E9
+   in UTF-8.  (This case comes after the others so that the line numbers
+   their messages give stay as they are.) */
+   {
+      const char *prefixes[] = { "XmlPrefix=ast", "XmlPrefix=1ast", "XmlPrefix=a:b",
+                                 "XmlPrefix=", "XmlPrefix=xml", "XmlPrefix=xmlns",
+                                 "XmlPrefix=\xC3\xA9" };
+
+      for( i = 0; i < (int) ( sizeof( prefixes )/sizeof( prefixes[ 0 ] ) ); i++ ) {
+         astBegin;
+         printf( "== write %s\n", prefixes[ i ] );
+         chan = astXmlChan( NULL, NULL, " " );
+         astSet( chan, "%s", prefixes[ i ] );
+         astWrite( chan, astZoomMap( 1, 2.0, " " ) );
+         if( !astOK ) {
+            printf( "status %d\n", astStatus );
+            astClearStatus;
+         }
+         astEnd;
+      }
+   }
    return 0;
 }
 
