@@ -226,9 +226,16 @@ public class XmlChan extends Channel {
      * dropped with it, and a byte order mark that starts the SourceFile or source is passed over.
      *
      * <p>The Object is made from the first element in no namespace or the namespace {@link
-     * #AST__XMLNS} whose name is an AST class. With Skip set, other elements are searched for one,
-     * and text and markup outside them are passed over; with Skip clear they are an error. The
-     * warnings of the previous read or write are discarded, and a read gives none.
+     * #AST__XMLNS} whose name is an AST class, or in an IVOA namespace, one whose URI holds {@code
+     * STC}, {@code stc}, {@code IVOA} or {@code ivoa}, whose name makes an Object in the V1.20 draft
+     * of STC-X: {@code STCResourceProfile}, {@code SearchLocation}, {@code CatalogEntryLocation},
+     * {@code ObservationLocation}, {@code ObsDataLocation}, {@code AstroCoordSystem}, {@code
+     * TimeFrame}, {@code SpaceFrame}, {@code SpectralFrame} or {@code RedshiftFrame}. With Skip set,
+     * other elements are searched for one, and text and markup outside them are passed over; with
+     * Skip clear they are an error. The warnings of the previous read or write are discarded.
+     *
+     * <p>An element in the namespace of STC-X 1.30, whose URI holds {@code stc-v1.30}, is refused
+     * when the format is IVOA, whether set or taken from the document, with Skip set or clear.
      *
      * <p>An unset XmlFormat takes the format of the document read: IVOA if an element in an IVOA
      * namespace was met, QUOTED if a value of the Object carried a {@code quoted} attribute, and
@@ -245,9 +252,10 @@ public class XmlChan extends Channel {
      *     _isa} element no {@code class}, a value is not of the type its class reads, or an
      *     Object's element holds anything its class does not read; {@code AST__XMLWF}, {@code
      *     AST__XMLNM}, {@code AST__XMLCM} or {@code AST__XMLPT} if the text is not well-formed XML;
-     *     {@code AST__LDERR} if elements are nested more than 131 deep; {@code AST__INTER} if the
-     *     XmlFormat is IVOA, in which no Object is read; {@code AST__RDERR} if the SourceFile cannot
-     *     be opened; or the error of making the Object from its description
+     *     {@code AST__LDERR} if elements are nested more than 131 deep; {@code AST__BADIN} for an
+     *     element in the namespace of STC-X 1.30 when the format is IVOA; {@code AST__INTER} if the
+     *     format is IVOA and no IVOA reader makes an Object from the element; {@code AST__RDERR} if
+     *     the SourceFile cannot be opened; or the error of making the Object from its description
      */
     // C: xmlchan.c Read (:7048-7135).
     @Override
@@ -370,33 +378,44 @@ public class XmlChan extends Channel {
     }
 
     /**
-     * Whether an Object can be made from the element with local name {@code name} in namespace
-     * {@code namespace}, or in none if it is null: its namespace is none or {@link #AST__XMLNS} and
-     * its name is a class C has a loader for. An element in an IVOA namespace is never usable, and
-     * sets the format default to IVOA.
+     * Whether an Object can be made from {@code elem}: it is an IVOA element whose name has a reader
+     * ({@link IvoaReader#findIvoaClass}), or its namespace is none or {@link #AST__XMLNS} and its
+     * name is a class C has a loader for. An element in an IVOA namespace sets the format default to
+     * IVOA, whether or not it is usable.
      */
-    // C: xmlchan.c IsUsable (:5217-5314) and FindIVOAClass (:4300-4330).
-    private boolean isUsable(String name, String namespace) {
-        if (namespace == null) {
-            return NativeStream.hasLoader(name);
-        } else if (XmlObjectReader.isIvoaNamespace(namespace)) {
+    // C: xmlchan.c IsUsable (:5217-5317).
+    private boolean isUsable(XmlElement elem) {
+        boolean result = false;
+        IvoaReader.IvoaClass cls = IvoaReader.findIvoaClass(elem);
+        if (cls.ivoa) {
+            if (cls.reader != null) {
+                result = true;
+            }
             formatDefault = Format.IVOA;
-            return false;
-        } else {
-            return AST__XMLNS.equals(namespace) && NativeStream.hasLoader(name);
         }
+        String uri = elem.namespace;
+        if (!result && (uri == null || AST__XMLNS.equals(uri))) {
+            result = NativeStream.hasLoader(elem.name);
+        }
+        return result;
     }
 
     /** The Object made from {@code elem}, once it is checked that its class used everything in it. */
     // C: xmlchan.c MakeAstFromXml (:5319-5442) and Remove (:8900).
     private AstObject makeObject(XmlElement elem) {
         if (format() == Format.IVOA) {
-            // C: xmlchan.c:5392-5396; no IVOA reader is ported, so every element read in the IVOA
-            // format is one there is no reader for.
-            throw Ast.err(
-                    AstException.AST__INTER,
-                    "astRead(XmlChan): MakeAstFromIVOA does not support IVOA class \"" + elem.name
-                            + "\" (internal AST programming error).");
+            // C: xmlchan.c:5380-5396. C reads an element of any IVOA namespace with its V1.20
+            // readers; refusing STC-X 1.30 is the port's own. The readers use the element without
+            // taking items out of it, so there is no leftover report, which C prevents by deleting
+            // every item after the reader returns.
+            IvoaReader.IvoaClass cls = IvoaReader.findIvoaClass(elem);
+            if (cls.version == IvoaReader.StcxVersion.V1_30) {
+                throw IvoaReader.v130Refusal(elem.namespace);
+            }
+            if (cls.ivoa && cls.reader != null) {
+                return cls.reader.read(this, elem);
+            }
+            throw IvoaReader.noReader(elem);
         }
         boolean[] sawQuoted = {false};
         NativeNode node = XmlObjectReader.nodeFromElement(elem, sawQuoted);
@@ -407,6 +426,55 @@ public class XmlChan extends Channel {
         AstObject obj = loadDescription(node);
         XmlObjectReader.reportLeftovers(elem, node);
         return obj;
+    }
+
+    /**
+     * Reports the condition {@code msg} met in reading {@code elem}.
+     *
+     * <p>A {@link IvoaReader.Severity#WARNING}, with Strict clear, adds the warning {@code
+     * astRead(XmlChan): Warning whilst reading a <name> element: <msg>} ({@code an} before a vowel)
+     * at level 1, so only when the ReportLevel is at least 1. With Strict set, and for a {@link
+     * IvoaReader.Severity#FAILURE}, the condition is the error {@link #fail}, whatever the
+     * ReportLevel.
+     *
+     * @param elem the element being read
+     * @param severity how serious the condition is
+     * @param msg the condition
+     * @throws AstException with status {@code AST__BADIN} when the condition is an error
+     */
+    // C: xmlchan.c Report (:9017-9075). Its RESET severity has no caller; the warnings are cleared
+    // at the start of every read. The article is C's ANA macro (:223), for which an empty name,
+    // whose first byte is the terminating NUL that strchr finds, takes "an".
+    void report(XmlElement elem, IvoaReader.Severity severity, String msg) {
+        if (severity == IvoaReader.Severity.WARNING && !getStrict()) {
+            String name = elem.name;
+            String article = name.isEmpty() || "AaEeIiOoUu".indexOf(name.charAt(0)) >= 0 ? "an" : "a";
+            addWarning(
+                    "XmlChan",
+                    1,
+                    "astRead(XmlChan): Warning whilst reading " + article + " " + name + " element: " + msg,
+                    "astRead");
+        } else {
+            throw fail(elem, msg);
+        }
+    }
+
+    /**
+     * The error of a condition {@code msg} met in reading {@code elem} that stops the read: {@code
+     * AST__BADIN} {@code astRead(XmlChan): Failed to read <tag> element: <msg>}, {@code <tag>} the
+     * element's opening tag as {@link IvoaReader#getTag} gives it, as {@link #report} gives it for a
+     * {@link IvoaReader.Severity#FAILURE}.
+     *
+     * @param elem the element being read
+     * @param msg the condition
+     * @return the error
+     */
+    // C: xmlchan.c Report (:9017-9075), its FAILURE severity, which always ends in astError; a reader
+    // throws this error at once, where C goes on with the status set.
+    AstException fail(XmlElement elem, String msg) {
+        return Ast.err(
+                AstException.AST__BADIN,
+                "astRead(XmlChan): Failed to read " + IvoaReader.getTag(elem) + " element: " + msg);
     }
 
     /** A copy starts reading on a fresh line outside every element. */

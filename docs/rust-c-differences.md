@@ -3001,6 +3001,13 @@ The Rust files are under `crates/starlink-ast/src/channel/xmlchan/`.
 - Rust: as C: a clone of the read context is empty (`a_clone_of_the_context_is_empty`, `tree.rs:1411`; `a_clone_starts_on_a_fresh_line_outside_the_wrapper`, `tests/test_xmlchan.rs:321`).
 - Java: as C (`XmlChan.deepCopy`; `XmlChanReadTest.aCopyStartsOnAFreshLineOutsideTheWrapper`).
 
+### STC-X: characters at the end of a list of numbers
+
+- C: `ElemListD` (`xmlchan.c:3525`) reads numbers from an element's character data up to `astChrLen` of it (`memory.c:4469`), which leaves off every trailing character that is white space or not printable ASCII, so `1 2 é` reads two numbers with no report.
+- Rust: leaves off only trailing white space (`elem_list_d`, `ivoa/mod.rs:571`), so the same text fails with `contains a non-numerical value`.
+- Java: as C (`IvoaReader.elemListD`, through `FitsCard.chrLen`).
+  The two differ only for text ending in a character outside ASCII or in DEL, which XML allows.
+
 ### Rust's departures from C that Java follows
 
 - C: as Rust's module documentation (`mod.rs:146-178`, "Differences from the C library") describes.

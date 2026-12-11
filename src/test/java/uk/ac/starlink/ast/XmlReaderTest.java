@@ -37,11 +37,11 @@ class XmlReaderTest {
 
     /** The test XmlChan makes: an element in no namespace or AST's, of a class C has a loader for. */
     private static final XmlReader.Usable AST_USABLE =
-            (name, ns) -> (ns == null || AST.equals(ns)) && NativeStream.hasLoader(name);
+            e -> (e.namespace == null || AST.equals(e.namespace)) && NativeStream.hasLoader(e.name);
 
     /** The test of Rust's tests: a Frame in no namespace or AST's. */
     private static final XmlReader.Usable FRAME_USABLE =
-            (name, ns) -> "Frame".equals(name) && (ns == null || AST.equals(ns));
+            e -> "Frame".equals(e.name) && (e.namespace == null || AST.equals(e.namespace));
 
     // ------------------------------------------------------------------
     // Helpers
@@ -106,7 +106,7 @@ class XmlReaderTest {
 
     /** The failure that ends the reads of {@code text}, with only {@code usableName} usable. */
     private static AstException firstError(String text, boolean skip, String usableName) throws IOException {
-        Reads r = readAll(text, skip, (n, ns) -> n.equals(usableName));
+        Reads r = readAll(text, skip, e -> e.name.equals(usableName));
         assertNotNull(r.error, text);
         return r.error;
     }
@@ -186,7 +186,7 @@ class XmlReaderTest {
      */
     @Test
     void markupInsideAnOpenWrapperWithSkipClearedIsBadin() throws IOException {
-        XmlReader.Usable a = (n, ns) -> "a".equals(n);
+        XmlReader.Usable a = e -> "a".equals(e.name);
         // C quotes the wrapper as holding the element it refuses, which it adds to the wrapper
         // first, as c-element-in-open-element shows.
         String[][] cases = {
@@ -225,7 +225,7 @@ class XmlReaderTest {
             return it.hasNext() ? it.next() : null;
         };
         XmlReadContext ctx = new XmlReadContext();
-        XmlReader.Usable ab = (n, ns) -> "a".equals(n) || "b".equals(n);
+        XmlReader.Usable ab = e -> "a".equals(e.name) || "b".equals(e.name);
         assertEquals("a", XmlReader.readUsableElement(ctx, src, false, ab).name);
         assertEquals(1, reads[0]);
         assertEquals("b", XmlReader.readUsableElement(ctx, src, false, ab).name);
@@ -235,7 +235,7 @@ class XmlReaderTest {
 
     @Test
     void linesJoinWithNothingBetween() throws IOException {
-        XmlElement a = readOne("<a v=\"x\ny\"/>", false, (n, ns) -> "a".equals(n));
+        XmlElement a = readOne("<a v=\"x\ny\"/>", false, e -> "a".equals(e.name));
         assertEquals(1, a.attrs.size());
         assertEquals(Arrays.asList("v", "xy", "xy"), Arrays.asList(a.attrs.get(0)));
     }
@@ -251,12 +251,13 @@ class XmlReaderTest {
     void emptyLinesAreSkipped() throws IOException {
         assertEquals(
                 Arrays.asList("a", "None"),
-                readAll("\n\n<a\n\n/>\n\n", false, (n, ns) -> "a".equals(n)).names());
+                readAll("\n\n<a\n\n/>\n\n", false, e -> "a".equals(e.name)).names());
     }
 
     @Test
     void aWrapperOpenedInOneReadClosesInTheNext() throws IOException {
-        Reads r = readAll("<w xmlns:p=\"u\"><p:a/><p:a/></w>", true, (n, ns) -> "a".equals(n) && "u".equals(ns));
+        Reads r =
+                readAll("<w xmlns:p=\"u\"><p:a/><p:a/></w>", true, e -> "a".equals(e.name) && "u".equals(e.namespace));
         assertEquals(Arrays.asList("a", "a", "None"), r.names());
         for (XmlElement a : r.elements) {
             assertEquals("u", a.namespace);
@@ -303,7 +304,7 @@ class XmlReaderTest {
      */
     @Test
     void textAtTheEndOfTheSourceIsRefused() throws IOException {
-        Reads r = readAll("<a/>junk", false, (n, ns) -> "a".equals(n));
+        Reads r = readAll("<a/>junk", false, e -> "a".equals(e.name));
         assertEquals(Arrays.asList("a", "Err(AST__XMLCM)"), r.names());
         assertEquals(
                 Arrays.asList("astXmlAddCharData(xml): Illegal attempt to add non-white character data to the "
@@ -312,7 +313,7 @@ class XmlReaderTest {
         // White space the source ends in is read past.
         assertEquals(
                 Arrays.asList("a", "None"),
-                readAll("<a/> \t\n", false, (n, ns) -> "a".equals(n)).names());
+                readAll("<a/> \t\n", false, e -> "a".equals(e.name)).names());
 
         Reads c = readCase("std-text-at-end");
         assertEquals(Arrays.asList("Frame", "Err(AST__XMLCM)"), c.names());
@@ -373,7 +374,7 @@ class XmlReaderTest {
     void aDeclarationAndDoctypeBeforeTheElementPassAtSkipZero() throws IOException {
         assertEquals(
                 Arrays.asList("a", "None"),
-                readAll("<?xml version=\"1.0\"?><!DOCTYPE a><!--c--><?pi x?><a/>", false, (n, ns) -> "a".equals(n))
+                readAll("<?xml version=\"1.0\"?><!DOCTYPE a><!--c--><?pi x?><a/>", false, e -> "a".equals(e.name))
                         .names());
     }
 
@@ -392,7 +393,7 @@ class XmlReaderTest {
 
     @Test
     void textSplitAtReferencesIsOneDecodedItem() throws IOException {
-        XmlElement a = readOne("<a> x &amp;\n&#65;&lt; </a>", false, (n, ns) -> "a".equals(n));
+        XmlElement a = readOne("<a> x &amp;\n&#65;&lt; </a>", false, e -> "a".equals(e.name));
         assertEquals(1, a.items.size());
         assertEquals(XmlElement.Item.Kind.TEXT, a.items.get(0).kind);
         assertEquals(" x &A< ", a.items.get(0).text);
@@ -403,7 +404,7 @@ class XmlReaderTest {
         String expected = "astRead(XmlChan): End of XML input text reached whilst reading the content of element "
                 + WRAPPER + ".";
         // Left open by the read that returned a.
-        Reads r = readAll("<w><a/>", true, (n, ns) -> "a".equals(n));
+        Reads r = readAll("<w><a/>", true, e -> "a".equals(e.name));
         assertEquals(Arrays.asList("a", "Err(AST__XMLWF)"), r.names());
         assertEquals(expected, r.error.getMsgText());
         // Being searched by the read that meets the end.
@@ -447,7 +448,7 @@ class XmlReaderTest {
      * failure that ends them last, if any.
      */
     private static List<String> readObjects(String text, boolean skip) throws IOException {
-        Reads r = readAll(text, skip, (n, ns) -> "Frame".equals(n) || "UnitMap".equals(n));
+        Reads r = readAll(text, skip, e -> "Frame".equals(e.name) || "UnitMap".equals(e.name));
         // A read that gives no element ends the document.
         assertTrue(r.ctx.open.isEmpty(), text);
         List<String> out = new ArrayList<>(r.names());
@@ -665,13 +666,13 @@ class XmlReaderTest {
         // A failed read discards the document; the next read goes on along the line.
         XmlReadContext ctx = new XmlReadContext();
         XmlInput.LineSource src = source("<a/><b/>");
-        XmlReader.Usable b = (n, ns) -> "b".equals(n);
+        XmlReader.Usable b = e -> "b".equals(e.name);
         assertThrows(AstException.class, () -> XmlReader.readUsableElement(ctx, src, false, b));
         assertEquals("b", XmlReader.readUsableElement(ctx, src, false, b).name);
         // So does an explicit discard after a read that leaves elements open.
         XmlReadContext ctx2 = new XmlReadContext();
         XmlInput.LineSource src2 = source("<w><a/><b/></w>");
-        XmlReader.Usable ab = (n, ns) -> "a".equals(n) || "b".equals(n);
+        XmlReader.Usable ab = e -> "a".equals(e.name) || "b".equals(e.name);
         assertEquals("a", XmlReader.readUsableElement(ctx2, src2, true, ab).name);
         ctx2.discardDocument();
         assertTrue(ctx2.open.isEmpty());
@@ -746,9 +747,9 @@ class XmlReaderTest {
     void anUnboundPrefixIsRefused() throws IOException {
         String message = "astRead(XmlChan): The undeclared XML element prefix name \"p\" was encountered.";
         List<String> seen = new ArrayList<>();
-        Reads r = readAll("<p:Frame></p:Frame>", false, (n, ns) -> {
-            seen.add(n);
-            return FRAME_USABLE.test(n, ns);
+        Reads r = readAll("<p:Frame></p:Frame>", false, e -> {
+            seen.add(e.name);
+            return FRAME_USABLE.test(e);
         });
         assertRefusal("AST__XMLNM", message, r.error);
         assertTrue(seen.isEmpty());
@@ -761,7 +762,7 @@ class XmlReaderTest {
     void aFreshContextIsEmpty() throws IOException {
         XmlReadContext ctx = new XmlReadContext();
         XmlInput.LineSource src = source("<w><a/><a/></w>\n<c/>");
-        XmlReader.Usable usable = (n, ns) -> "a".equals(n) || "c".equals(n);
+        XmlReader.Usable usable = e -> "a".equals(e.name) || "c".equals(e.name);
         assertNotNull(XmlReader.readUsableElement(ctx, src, true, usable));
         assertEquals(1, ctx.open.size());
         assertTrue(ctx.rootKept);
@@ -971,9 +972,9 @@ class XmlReaderTest {
         XmlElement f = readOne("<Frame xml:lang=\"en\"/>", false, FRAME_USABLE);
         assertEquals(Arrays.asList("xml:lang", "en", "en"), Arrays.asList(f.attrs.get(0)));
         List<String> seen = new ArrayList<>();
-        Reads r = readAll("<xml:Frame/>", false, (n, ns) -> {
-            seen.add(ns);
-            return FRAME_USABLE.test(n, ns);
+        Reads r = readAll("<xml:Frame/>", false, e -> {
+            seen.add(e.namespace);
+            return FRAME_USABLE.test(e);
         });
         assertEquals(Collections.singletonList("http://www.w3.org/XML/1998/namespace"), seen);
         assertEquals("AST__BADIN", r.error.getStatusName());
@@ -1044,9 +1045,9 @@ class XmlReaderTest {
     @Test
     void aDefaultNamespaceOfWhiteSpaceIsANamespace() throws IOException {
         List<String> seen = new ArrayList<>();
-        Reads r = readAll("<Frame xmlns=\" \"/>", false, (n, ns) -> {
-            seen.add(ns);
-            return FRAME_USABLE.test(n, ns);
+        Reads r = readAll("<Frame xmlns=\" \"/>", false, e -> {
+            seen.add(e.namespace);
+            return FRAME_USABLE.test(e);
         });
         assertEquals(Collections.singletonList(" "), seen);
         assertRefusal(

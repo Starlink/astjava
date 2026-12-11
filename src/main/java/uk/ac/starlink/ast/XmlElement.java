@@ -83,6 +83,51 @@ final class XmlElement {
             }
             return new Item(kind, null, text);
         }
+
+        /**
+         * The item as XML text, with no indentation: an element's opening tag, every item of its
+         * content, white space included, and its end tag; character data escaped; a CDATA section,
+         * comment or processing instruction as its markup.
+         */
+        // C: xml.c Format (:3924) with ind -1, and FormatTag (:4164) for the tags and markup.
+        String format() {
+            switch (kind) {
+                case ELEMENT:
+                    StringBuilder out = new StringBuilder(element.tag());
+                    if (!element.items.isEmpty()) {
+                        for (Item item : element.items) {
+                            out.append(item.format());
+                        }
+                        out.append("</").append(element.qualifiedName()).append('>');
+                    }
+                    return out.toString();
+                case TEXT:
+                    return addEscapes(text);
+                case CDATA:
+                    return "<![CDATA[" + text + "]]>";
+                case COMMENT:
+                    return "<!--" + text + "-->";
+                case PI:
+                    return "<?" + text + "?>";
+                default:
+                    throw Ast.err(
+                            AstException.AST__INTER,
+                            "XmlElement: unknown XML item kind " + kind + " (AST internal programming error).");
+            }
+        }
+
+        /** Whether the item is character data that is all white space. */
+        // C: xml.c astXmlCheckType( item, AST__XMLWHITE ); astXmlAddCharData (:924) makes character
+        // data an AST__XMLWHITE item when isspace holds for every character.
+        boolean isWhite() {
+            return kind == Kind.TEXT && FitsCard.isBlank(text);
+        }
+
+        /** Whether the item is character data that is not all white space. */
+        // C: xml.c astXmlCheckType( item, AST__XMLBLACK ).
+        boolean isBlack() {
+            return kind == Kind.TEXT && !FitsCard.isBlank(text);
+        }
     }
 
     XmlElement(String name, String prefix, String namespace, List<String[]> declarations, List<String[]> attrs) {
@@ -101,6 +146,62 @@ final class XmlElement {
     /** The start tag, as an error message quotes it: {@code <name .../>} if {@code empty}, else {@code <name ...>}. */
     String tag(boolean empty) {
         return tagText(prefix, name, declarations, attrs, empty);
+    }
+
+    /** The opening tag: {@code <name .../>} when the element has no content and {@code <name ...>} otherwise. */
+    // C: xml.c FormatTag (:4164) with opening set.
+    String tag() {
+        return tag(items.isEmpty());
+    }
+
+    /**
+     * The value of the attribute {@code name}, matched on the local part of each attribute's name,
+     * case-sensitively, or null if there is none.
+     */
+    // C: xml.c astXmlGetAttributeValue (:1691) through FindAttribute (:3818), which, given a name
+    // without a prefix, compares the local name with strcmp and accepts any prefix.
+    String attribute(String attrName) {
+        for (String[] a : attrs) {
+            String qname = a[0];
+            if (qname.substring(qname.lastIndexOf(':') + 1).equals(attrName)) {
+                return a[1];
+            }
+        }
+        return null;
+    }
+
+    /** The elements of the content, in order. */
+    List<XmlElement> childElements() {
+        List<XmlElement> out = new ArrayList<>();
+        for (Item item : items) {
+            if (item.kind == Item.Kind.ELEMENT) {
+                out.add(item.element);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The text of the element when its content is one item of character data, white space or not;
+     * null for any other content, a CDATA section or an empty element included.
+     */
+    // C: xml.c astXmlGetValue (:2341) with report zero, for an element: the value of its one item
+    // when that is AST__XMLCHAR, which CheckType (:3139) gives for AST__XMLWHITE and AST__XMLBLACK
+    // only.
+    String text() {
+        return items.size() == 1 && items.get(0).kind == Item.Kind.TEXT ? items.get(0).text : null;
+    }
+
+    /** The number of items of content. */
+    // C: xml.c astXmlGetNitem.
+    int nitem() {
+        return items.size();
+    }
+
+    /** The item of content at index {@code i}, counted from zero. */
+    // C: xml.c astXmlGetItem (:1753).
+    Item item(int i) {
+        return items.get(i);
     }
 
     /**
