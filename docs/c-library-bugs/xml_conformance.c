@@ -11,13 +11,18 @@
    Objects read (for a Frame its Naxes and Title, for a KeyMap its entry
    Text), or the error status, after AST's messages on standard error.
 
-   Each writing case writes an Object holding a string that an attribute
-   value cannot carry as it is, through an XmlChan whose sink keeps the
-   lines, prints the lines, and reads them back through an XmlChan whose
-   source gives those lines in turn.  A string holding a tab, a line feed
-   and a carriage return is a KeyMap entry, since astSetC cannot give a
-   Title a line feed (astSet splits settings at line feeds) or a carriage
-   return (astSetC turns it into a comma); one holding U+0001 is a Title.
+   Each writing case writes an Object through an XmlChan whose sink keeps
+   the lines, prints the lines, and reads them back through an XmlChan
+   whose source gives those lines in turn.  The Object holds a string that
+   an attribute value cannot carry as it is, or the XmlChan has an
+   XmlPrefix that a namespace declaration may or may not bind, or an
+   XmlLength that cuts the text into lines.  A string holding a tab, a line
+   feed and a carriage return is a KeyMap entry, since astSetC cannot give
+   a Title a line feed (astSet splits settings at line feeds) or a carriage
+   return (astSetC turns it into a comma); any other is a Title.  The
+   XmlPrefix cases write a Frame with no Title set.  For a case with an
+   XmlLength the program also prints whether the lines, each ended by a
+   line feed as in a file, are UTF-8.
 
    Each case runs in a child process, so that one C crashes on does not
    stop the others, and so that the line an XmlChan keeps between reads
@@ -36,7 +41,7 @@
 #include "ast.h"
 
 #define MAXREADS 8
-#define MAXLINES 16
+#define MAXLINES 64
 
 /* A reading case: its name, the Skip of each read, the document, and
    what the standard requires of it. */
@@ -48,11 +53,15 @@ typedef struct {
 } ReadCase;
 
 /* A writing case: its name, whether the string is a KeyMap entry or a
-   Frame's Title, the string, and what the standard requires of it. */
+   Frame's Title, the string (NULL for a Frame with no Title set), the
+   XmlChan's XmlPrefix (NULL to leave it unset), its XmlLength (0 to leave
+   it unset), and what the standard requires of it. */
 typedef struct {
    const char *name;
    int keymap;
    const char *text;
+   const char *prefix;
+   int xmllength;
    const char *standard;
 } WriteCase;
 
@@ -249,6 +258,29 @@ static const ReadCase READS[] = {
      " <!DOCTYPE Frame PUBLIC \"a{b\" \"frame.dtd\"><Frame><_attribute name=\"Naxes\" value=\"1\"/></Frame>",
      "not well-formed: XML 1.0 section 2.3, [13] PubidChar, excludes \"{\" "
      "from a [12] PubidLiteral" },
+   { "std-doctype-system-lower-case", 0,
+     " <!DOCTYPE Frame system \"frame.dtd\"><Frame><_attribute name=\"Naxes\" value=\"1\"/></Frame>",
+     "not well-formed: XML 1.0 section 4.2.2, [75] ExternalID, starts with "
+     "the literal SYSTEM or PUBLIC, which matches only as written (section "
+     "6, Notation), and section 2.8, [28] doctypedecl, allows nothing else "
+     "after the name" },
+   { "std-doctype-public-without-space", 0,
+     " <!DOCTYPE Frame PUBLIC\"-//a//b\" \"frame.dtd\"><Frame><_attribute name=\"Naxes\" value=\"1\"/></Frame>",
+     "not well-formed: XML 1.0 section 4.2.2, [75] ExternalID, requires "
+     "white space after PUBLIC" },
+   { "std-doctype-qname-colons", 0,
+     " <!DOCTYPE a:b:c><Frame><_attribute name=\"Naxes\" value=\"1\"/></Frame>",
+     "not namespace-well-formed: Namespaces in XML 1.0 section 5, [16] "
+     "doctypedecl, requires a [7] QName (section 4), and \"a:b:c\" is not "
+     "one" },
+   { "std-doctype-qname-leading-colon", 0,
+     " <!DOCTYPE :a><Frame><_attribute name=\"Naxes\" value=\"1\"/></Frame>",
+     "not namespace-well-formed: Namespaces in XML 1.0 section 5, [16] "
+     "doctypedecl, requires a [7] QName (section 4), and \":a\" is not one" },
+   { "std-doctype-qname-trailing-colon", 0,
+     " <!DOCTYPE a:><Frame><_attribute name=\"Naxes\" value=\"1\"/></Frame>",
+     "not namespace-well-formed: Namespaces in XML 1.0 section 5, [16] "
+     "doctypedecl, requires a [7] QName (section 4), and \"a:\" is not one" },
 
 /* Namespace rules. */
    { "std-attribute-repeated-by-namespace", 0,
@@ -267,19 +299,122 @@ static const ReadCase READS[] = {
      "Reserved Prefixes and Namespace Names: the prefix \"xml\" must not be "
      "bound to any namespace name but "
      "http://www.w3.org/XML/1998/namespace" },
+   { "std-unbound-attribute-prefix", 0,
+     "<Frame><_attribute name=\"Naxes\" value=\"1\" p:x=\"1\"/></Frame>",
+     "not namespace-well-formed: Namespaces in XML 1.0 section 5, NSC "
+     "Prefix Declared: the prefix \"p\" of the attribute \"p:x\" is "
+     "declared nowhere" },
+   { "std-xml-prefix-undeclared", 0,
+     "<xml:Frame><xml:_attribute name=\"Naxes\" value=\"1\"/></xml:Frame>",
+     "namespace-well-formed: Namespaces in XML 1.0 section 3 binds the "
+     "prefix \"xml\" by definition to "
+     "http://www.w3.org/XML/1998/namespace, so the element is in that "
+     "namespace, not AST's, and is no Frame" },
+   { "std-xmlns-element-prefix", 0,
+     "<xmlns:Frame><xmlns:_attribute name=\"Naxes\" value=\"1\"/></xmlns:Frame>",
+     "not namespace-well-formed: Namespaces in XML 1.0 section 3, NSC "
+     "Reserved Prefixes and Namespace Names: element names must not have "
+     "the prefix \"xmlns\"" },
+   { "std-xml-namespace-bound", 0,
+     "<Frame xmlns:p=\"http://www.w3.org/XML/1998/namespace\"><_attribute name=\"Naxes\" value=\"1\"/></Frame>",
+     "not namespace-well-formed: Namespaces in XML 1.0 section 3, NSC "
+     "Reserved Prefixes and Namespace Names: no prefix but \"xml\" may be "
+     "bound to http://www.w3.org/XML/1998/namespace" },
+   { "std-xmlns-namespace-bound", 0,
+     "<Frame xmlns:p=\"http://www.w3.org/2000/xmlns/\"><_attribute name=\"Naxes\" value=\"1\"/></Frame>",
+     "not namespace-well-formed: Namespaces in XML 1.0 section 3, NSC "
+     "Reserved Prefixes and Namespace Names: no prefix may be bound to "
+     "http://www.w3.org/2000/xmlns/" },
+   { "std-xml-namespace-default", 1,
+     "<w xmlns=\"http://www.w3.org/XML/1998/namespace\"><Frame xmlns=\"http://www.starlink.ac.uk/ast/xml/\"><_attribute name=\"Naxes\" value=\"1\"/></Frame></w>",
+     "not namespace-well-formed: Namespaces in XML 1.0 section 3, NSC "
+     "Reserved Prefixes and Namespace Names: "
+     "http://www.w3.org/XML/1998/namespace must not be declared as the "
+     "default namespace" },
+   { "std-xmlns-namespace-default", 1,
+     "<w xmlns=\"http://www.w3.org/2000/xmlns/\"><Frame xmlns=\"http://www.starlink.ac.uk/ast/xml/\"><_attribute name=\"Naxes\" value=\"1\"/></Frame></w>",
+     "not namespace-well-formed: Namespaces in XML 1.0 section 3, NSC "
+     "Reserved Prefixes and Namespace Names: http://www.w3.org/2000/xmlns/ "
+     "must not be declared as the default namespace" },
+   { "std-xml-prefix-empty-uri", 0,
+     "<Frame xmlns:xml=\"\"><_attribute name=\"Naxes\" value=\"1\"/></Frame>",
+     "not namespace-well-formed: Namespaces in XML 1.0 section 3, NSC "
+     "Reserved Prefixes and Namespace Names, binds \"xml\" only to "
+     "http://www.w3.org/XML/1998/namespace, and section 5, NSC No Prefix "
+     "Undeclaring, allows no prefix an empty value" },
+   { "std-default-namespace-white-space", 0,
+     "<Frame xmlns=\" \"><_attribute name=\"Naxes\" value=\"1\"/></Frame>",
+     "Namespaces in XML 1.0 section 6.2: only an empty value undeclares the "
+     "default namespace; \" \" is not a URI reference (section 2.2), which a "
+     "processor need not check (section 8), and is never no namespace, so "
+     "the Frame is not in AST's namespace and is no Frame" },
+   { "std-non-ascii-prefix-declared", 0,
+     "<Frame xmlns:\xC3\xA9=\"urn:x\"><_attribute name=\"Naxes\" value=\"1\"/></Frame>",
+     "namespace-well-formed: Namespaces in XML 1.0 section 3, [2] "
+     "PrefixedAttName, is \"xmlns:\" and an [4] NCName, which U+00E9 is "
+     "(XML 1.0 section 2.3, [4] NameStartChar), so the declaration binds "
+     "that prefix and the Frame, in no namespace, is a Frame" },
+   { "std-pi-target-colon-in-wrapper", 1,
+     "<w><?a:b?><Frame><_attribute name=\"Naxes\" value=\"1\"/></Frame></w>",
+     "not namespace-well-formed: Namespaces in XML 1.0 section 7: no "
+     "processing instruction target contains a colon, wherever the PI is" },
+
+/* The start and the end of the text. */
+   { "std-text-at-end", 0,
+     "<Frame><_attribute name=\"Naxes\" value=\"1\"/></Frame>junk",
+     "not well-formed: XML 1.0 section 2.1, [1] document, allows after the "
+     "root element only [27] Misc (comments, PIs and white space), so the "
+     "text after the Frame must be refused" },
+   { "std-bom", 0,
+     "\xEF\xBB\xBF<Frame><_attribute name=\"Naxes\" value=\"1\"/></Frame>",
+     "well-formed: XML 1.0 section 4.3.3 and Appendix F: a document in "
+     "UTF-8 may start with the byte order mark U+FEFF, which is not part "
+     "of its text, so the document is the Frame" },
 };
 
 static const WriteCase WRITES[] = {
-   { "write-white-space", 1, "a\tb\nc\rd",
+   { "write-white-space", 1, "a\tb\nc\rd", NULL, 0,
      "XML 1.0 section 3.3.3: a conforming parser reads a tab, line feed or "
      "carriage return written as itself in an attribute value as a space "
      "(after section 2.11 has made the carriage return a line feed), so "
      "they must be written \"&#9;\", \"&#10;\" and \"&#13;\" for the "
      "value to read back" },
-   { "write-forbidden-character", 0, "a\x01" "b",
+   { "write-forbidden-character", 0, "a\x01" "b", NULL, 0,
      "XML 1.0 section 2.2, [2] Char, excludes U+0001, and section 4.1, WFC "
      "Legal Character, excludes it as a character reference too, so no "
      "well-formed document holds this Title and the write must fail" },
+   { "write-prefix-xml", 0, NULL, "xml", 0,
+     "Namespaces in XML 1.0 section 3, NSC Reserved Prefixes and Namespace "
+     "Names: \"xml\" may be bound only to "
+     "http://www.w3.org/XML/1998/namespace, so no namespace-well-formed "
+     "document binds it to AST's namespace and the write must fail" },
+   { "write-prefix-xmlns", 0, NULL, "xmlns", 0,
+     "Namespaces in XML 1.0 section 3, NSC Reserved Prefixes and Namespace "
+     "Names: \"xmlns\" must not be declared, so no namespace-well-formed "
+     "document binds it to AST's namespace and the write must fail" },
+   { "write-prefix-non-ascii", 0, NULL, "\xC3\xA9", 0,
+     "Namespaces in XML 1.0 section 3, [4] NCName, and XML 1.0 section 2.3, "
+     "[4] NameStartChar, make U+00E9 a prefix a document may declare, so "
+     "the write can succeed" },
+   { "write-cut-inside-value", 0, "A new title with several words inside it",
+     NULL, 20,
+     "XML 1.0 sections 2.11 and 3.3.3: a parser given the lines as a file "
+     "reads a line break inside an attribute value as a space, so the "
+     "lines are the Frame only if no line breaks inside a value" },
+   { "write-cut-inside-name", 0, NULL, NULL, 12,
+     "XML 1.0 section 2.3, [5] Name, and section 3.1, [40] STag and [41] "
+     "Attribute: a name holds no white space, so a parser given the lines "
+     "as a file refuses a line break inside a name" },
+   { "write-cut-inside-character", 0,
+     "\xC3\xA9\xE6\x97\xA5\xE6\x9C\xAC\xF0\x9D\x94\xB8 "
+     "\xC3\xA9\xC3\xA9\xE6\x97\xA5\xE6\x9C\xAC\xF0\x9D\x94\xB8"
+     "\xC3\xA9\xE6\x97\xA5\xE6\x9C\xAC\xF0\x9D\x94\xB8 "
+     "\xC3\xA9\xE6\x97\xA5\xE6\x9C\xAC\xF0\x9D\x94\xB8"
+     "\xC3\xA9\xE6\x97\xA5\xE6\x9C\xAC\xF0\x9D\x94\xB8",
+     NULL, 10,
+     "XML 1.0 section 4.3.3: it is a fatal error if an entity encoded in "
+     "UTF-8 contains ill-formed code unit sequences, so the lines are a "
+     "document only if each line break falls between characters" },
 };
 
 /* The lines the current source gives, and the next to give. */
@@ -300,6 +435,44 @@ static void sink( const char *line ) {
       sink_lines[ sink_n ] = malloc( strlen( line ) + 1 );
       strcpy( sink_lines[ sink_n++ ], line );
    }
+}
+
+/* Whether the "n" bytes at "s" are UTF-8: each a character's lead byte
+   followed by the continuation bytes it calls for, in the shortest form,
+   and no surrogate or code point above U+10FFFF (Unicode section 3.9,
+   Table 3-7). */
+static int is_utf8( const unsigned char *s, size_t n ) {
+   size_t i = 0;
+   size_t k;
+   size_t more;
+   unsigned long cp;
+
+   while( i < n ) {
+      if( s[ i ] < 0x80 ) {
+         i++;
+         continue;
+      } else if( s[ i ] >= 0xC2 && s[ i ] <= 0xDF ) {
+         more = 1;
+         cp = s[ i ] & 0x1F;
+      } else if( s[ i ] >= 0xE0 && s[ i ] <= 0xEF ) {
+         more = 2;
+         cp = s[ i ] & 0x0F;
+      } else if( s[ i ] >= 0xF0 && s[ i ] <= 0xF4 ) {
+         more = 3;
+         cp = s[ i ] & 0x07;
+      } else {
+         return 0;
+      }
+      if( i + more >= n ) return 0;
+      for( k = 1; k <= more; k++ ) {
+         if( ( s[ i + k ] & 0xC0 ) != 0x80 ) return 0;
+         cp = ( cp << 6 ) | ( s[ i + k ] & 0x3F );
+      }
+      if( ( more == 2 && cp < 0x800 ) || ( more == 3 && cp < 0x10000 ) ||
+          ( cp >= 0xD800 && cp <= 0xDFFF ) || cp > 0x10FFFF ) return 0;
+      i += more + 1;
+   }
+   return 1;
 }
 
 /* Print "text" with the escapes the header describes. */
@@ -393,7 +566,10 @@ static void run_write( const WriteCase *wc ) {
    AstKeyMap *keymap;
    AstObject *obj;
    AstXmlChan *chan;
+   char *file;
    int i;
+   size_t len;
+   size_t size;
 
    if( wc->keymap ) {
       keymap = astKeyMap( " " );
@@ -401,10 +577,12 @@ static void run_write( const WriteCase *wc ) {
       obj = (AstObject *) keymap;
    } else {
       obj = (AstObject *) astFrame( 1, " " );
-      astSetC( obj, "Title", wc->text );
+      if( wc->text ) astSetC( obj, "Title", wc->text );
    }
    sink_n = 0;
    chan = astXmlChan( NULL, sink, " " );
+   if( wc->prefix ) astSetC( chan, "XmlPrefix", wc->prefix );
+   if( wc->xmllength ) astSetI( chan, "XmlLength", wc->xmllength );
    astWrite( chan, obj );
    chan = astAnnul( chan );
    if( !astOK ) {
@@ -412,13 +590,25 @@ static void run_write( const WriteCase *wc ) {
       astClearStatus;
       return;
    }
+   file = NULL;
+   size = 0;
    for( i = 0; i < sink_n; i++ ) {
       printf( "C writes line %d: ", i + 1 );
       print_escaped( sink_lines[ i ] );
       putchar( '\n' );
       src_lines[ i ] = sink_lines[ i ];
+      len = strlen( sink_lines[ i ] );
+      file = realloc( file, size + len + 1 );
+      memcpy( file + size, sink_lines[ i ], len );
+      file[ size + len ] = '\n';
+      size += len + 1;
    }
    src_n = sink_n;
+   if( wc->xmllength ) {
+      printf( "C's lines, each ended by a line feed, are UTF-8: %s\n",
+              is_utf8( (const unsigned char *) file, size ) ? "yes" : "no" );
+   }
+   free( file );
    printf( "C reads the lines back:\n" );
    read_all( 0 );
 }
@@ -473,9 +663,20 @@ int main( void ) {
    }
    for( i = 0; i < sizeof( WRITES ) / sizeof( WRITES[ 0 ] ); i++ ) {
       printf( "== %s\n", WRITES[ i ].name );
-      printf( "%s: \"", WRITES[ i ].keymap ? "KeyMap entry Text" : "Title" );
-      print_escaped( WRITES[ i ].text );
-      printf( "\"\nstandard: %s\n", WRITES[ i ].standard );
+      if( WRITES[ i ].text ) {
+         printf( "%s: \"", WRITES[ i ].keymap ? "KeyMap entry Text" : "Title" );
+         print_escaped( WRITES[ i ].text );
+         printf( "\"\n" );
+      }
+      if( WRITES[ i ].prefix ) {
+         printf( "XmlPrefix: \"" );
+         print_escaped( WRITES[ i ].prefix );
+         printf( "\"\n" );
+      }
+      if( WRITES[ i ].xmllength ) {
+         printf( "XmlLength: %d\n", WRITES[ i ].xmllength );
+      }
+      printf( "standard: %s\n", WRITES[ i ].standard );
       in_child( write_case, &WRITES[ i ] );
    }
    return 0;

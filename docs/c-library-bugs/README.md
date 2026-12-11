@@ -59,6 +59,8 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `xml_readcontent_crashes` | `empty-tag-name` or `start-tag-name` | `ReadContent` uses an element it failed to make |
 | `xml_readcontent_crashes` | `comment-arrow` or `comment-dash-arrow` | `ReadContent` counts the dashes that open a comment as dashes that close it |
 | `xml_readcontent_crashes` | `prologue-comment`, `prologue-pi` or `prologue-doctype` | The XML reader crashes on a comment, processing instruction or DOCTYPE before the document has a prologue |
+| `xml_empty_element_reread` | `top`, `top-twice`, `frame-top`, `wrapper`, `written`, `top-end-tag` or `wrapper-end-tag` | A read after one that returned an element written as an empty-element tag starts from the freed element |
+| `xml_outputtext_overread` | none, `XmlLength=7`, `XmlLength=24` or `Indent=1,XmlLength=12` | `OutputText` reads past the end of its text when a cut falls there |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 `fuzz_entry` does with an input what the fuzz targets of the Java tests (`FuzzEntry`) do, and prints the time of each step; it is the way to see what C does with an input the fuzz driver finds.
