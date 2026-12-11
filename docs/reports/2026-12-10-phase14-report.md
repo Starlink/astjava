@@ -7,8 +7,8 @@ The references moved: C from `8f08a9bd` to `bd21b6d2`, Rust from `dc75e748` to `
 An XmlChan reads and writes every Object a Channel does, through a tokenizer of Java's own that reads by XML 1.0 (Fifth Edition) and Namespaces in XML 1.0 (Third Edition), an element reader ported from Rust's `tree.rs`, and an Object reader and writer ported from Rust's `read.rs` and `write.rs`.
 Where C and Rust depart from the standard Java follows the standard, giving C's status and message where C refuses the document too, but in the few cases `docs/rust-c-differences.md` names; elsewhere it follows C, and Rust's deliberate departures from C as the design lists them.
 Every one of the corpus's 112 object documents is read to C's dump and written to C's bytes, its 18 rejected documents fail with C's status and message, and 1,060 native fixtures round-trip through an XmlChan in seven settings.
-The phase recorded seven new C bugs, all candidates to send upstream: one entry gathering 65 cases in which C's XML departs from the standard, and six faults of C's reader and writer, of which three crash the program, one reads freed memory, one reads past the end of a heap buffer and one passes a null pointer for `%s`.
-Against `main` (`91b80b0`), before the squash, the branch adds 4,161 lines of main code and 7,451 of tests and test resources, and removes 24 and 30; `mvn verify` passes with 5,893 tests on JDK 25 (5,670 on `main`, as the phase 13 report gives it), and so does `mvn test` on the JDK 27 runtime.
+The phase recorded seven new C bugs, all candidates to send upstream: one entry gathering 70 cases in which C's XML departs from the standard, and six faults of C's reader and writer, of which three crash the program, one reads freed memory, one reads past the end of a heap buffer and one passes a null pointer for `%s`.
+Against `main` (`91b80b0`), before the squash, the branch adds 4,562 lines of main code and 8,514 of tests and test resources, and removes 46 and 33; `mvn verify` passes with 5,943 tests on JDK 25 (5,670 on `main`, as the phase 13 report gives it), and so does `mvn test` on the JDK 27 runtime.
 The CI run on Java 8, 21 and 25 (x86-64 Linux) is the user's to make.
 
 ## What was done
@@ -27,9 +27,11 @@ Each task's review fixes are `fixup!` commits, squashed into its commits when th
 | 8 | Round-trip every native fixture through XmlChan | `XmlRoundTripCorpusTest`: 1,060 fixtures in Rust's seven settings, 7,420 round trips, none failing |
 | 9 | Add XAstReader, XAstWriter and AstPackage | The package `uk.ac.starlink.ast.xml` with jniast's DOM bridge on the JDK's parser, external entities and DTDs refused (`SecureXml`); `AstPackage`; jniast's `XmlChanTest` and `XAstTest` translated (`XmlChanJniastTest`, `XAstTest`), and the XmlChan part of `testMapping` |
 | 10 | Report xml.c's last departures and two XmlChan bugs; Run XmlChan cases through the Rust port; Report phase 14 | The C bug report brought up to date (below); `tools/xmlchan-rust`, which runs the cases through Rust's XmlChan; the XmlChan section of `docs/rust-c-differences.md`; this report |
+| Final review | Join a line cut inside a UTF-8 character with the next | `Channel`'s line readers of the input stream and of a SourceFile carry the start of a character a line does not finish over to the next line, so that C's lines cut at XmlLength read back; the review's other fixes are `fixup!` commits of the tasks' commits |
+| Follow-up | `fixup!` commits of the tasks' commits | The deferred minor findings of the task reviews and the final review's residuals: C's refusals worked out in a class of their own, `XmlCRefusals`; a test of its own for each `std-` case; six probe cases; `AST__INTER` where a check cannot fail; the tests' JDK parsers hardened; the Rust runner built where `mvn clean` leaves it; a character cut at a line end joined whatever line end follows; and the writer cutting a line only where XML ignores a line break (`XmlLengthCutsTest`) |
 
 Tasks 3, 4, 6 and 7 had one fix round each, and Tasks 1, 2, 5, 8 and 9 none, Task 5 after two rounds of fixups for rulings made before its review.
-Task 10 corrected the design and the plan where the tasks found them wrong: the empty-prefix sentence, the section of Namespaces in XML that NSC Prefix Declared is in, `GetNextChar`'s line, the XmlPrefix check as a Rust departure, the probe's `.json` output, and a top-level Axis, SkyAxis or PointSet read as C reads it.
+Task 10 corrected the design and the plan where the tasks found them wrong: the empty-prefix sentence, the section of Namespaces in XML that NSC Prefix Declared is in, `GetNextChar`'s line, the XmlPrefix check as a Rust departure, the probe's `.json` output, and a top-level Axis, SkyAxis or PointSet read as C reads it; the follow-up brought their C line numbers to `bd21b6d2`, and the design's writing goal and rule to the cuts only where XML ignores a line break.
 
 New public API: `XmlChan` (jniast's), `AstPackage`, and `uk.ac.starlink.ast.xml.XAstReader` and `XAstWriter`, each as jniast has it; `JniastApiTest` now holds every jniast class.
 
@@ -67,16 +69,18 @@ New public API: `XmlChan` (jniast's), `AstPackage`, and `uk.ac.starlink.ast.xml.
 
 | Test | Tests | What it holds |
 | --- | --- | --- |
-| `XmlTokenizerTest` | 47 | the grammar, one test or more for each `std-` case (`everyStdCaseHasATest`), with C's outcome of each from the probe |
+| `XmlTokenizerTest` | 84 | the grammar: a test of its own for each of the 68 `std-` cases (`eachStdCaseHasItsOwnTest`, which fails a case's test unless it reads both Java's outcome and C's from the probe), and 15 others |
 | `XmlTokenizerErrorsTest` | 9 | every `c-` case's status and messages from the probe |
-| `XmlReaderTest` | 45 | Rust's `tree.rs` tests, and the namespace and prologue rules |
-| `XmlChanReadTest`, `XmlChanReadErrorsTest` | 25, 5 | reading Objects; every probe case read through an XmlChan, the 76 `c-` cases and 20 of the 21 `obj-` cases as C reads them, the other as Rust's departure has it, and the 64 `std-` cases as the standard says |
-| `XmlChanWriteTest`, `XmlWriterTest`, `XmlChanCTest` | 26, 4, 2 | writing, against the probe's lines and `testxmlchan.c` |
+| `XmlReaderTest` | 47 | Rust's `tree.rs` tests, and the namespace and prologue rules |
+| `XmlChanReadTest`, `XmlChanReadErrorsTest` | 26, 6 | reading Objects; every probe case read through an XmlChan, the 78 `c-` cases and 20 of the 21 `obj-` cases as C reads them, the other as Rust's departure has it, and the 68 `std-` cases as the standard says |
+| `XmlChanWriteTest`, `XmlWriterTest`, `XmlChanCTest` | 27, 7, 2 | writing, against the probe's lines wherever C cuts a line where XML ignores a line break, and `testxmlchan.c` |
+| `XmlLengthCutsTest` | 2 | the corpus's and the probe's Objects and the 1,060 native fixtures, their lines cut at every XmlLength from 1 to 80 as an XmlChan writes them, at Indent 0 and 1 with comments, and parsed as a file by the JDK's hardened parser to the elements and attributes of the whole text; at XmlLength 1, 2, 3, 40 and 80 written through an XmlChan and read back to the same Object |
 | `XmlChanCorpusTest`, `XmlRoundTripCorpusTest` | 8, 4 | C's corpus, and 7,420 round trips |
 | `XmlChanAttributesTest` | 18 | the attributes, against `xmlchan_attrib_probe` |
 | `XmlChanJniastTest`, `XAstTest`, `AstPackageTest` | 4, 15, 1 | jniast's tests, and the DOM bridge refusing external DTDs and entities and writing nothing to standard error |
+| `ChannelTest` (two of its tests) | 2 | the line readers of the input stream and the SourceFile, joining a line cut inside a UTF-8 character with the next |
 
-`mvn verify` gives 5,893 tests, 0 failures, on JDK 25.0.5.1; `mvn test -Djvm=/opt/homebrew/opt/openjdk@27/bin/java` gives the same on JDK 27.0.1.
+`mvn verify` gives 5,943 tests, 0 failures, on JDK 25.0.5.1; `mvn test -Djvm=/opt/homebrew/opt/openjdk@27/bin/java` gives the same on JDK 27.0.1.
 
 ### Deferred entries added
 
@@ -93,14 +97,16 @@ New public API: `XmlChan` (jniast's), `AstPackage`, and `uk.ac.starlink.ast.xml.
 - A top-level Axis, SkyAxis or PointSet is read as C reads it, where the plan, following Rust, had it refused.
 - An XmlChan drops one carriage return that ends a source line, as part of the line end, so that a value cut at XmlLength reads back from a SourceFile with CRLF line ends; `std-line-ends`, whose first line ends in a carriage return, reads `cd` where C reads `c`, a line feed and `d`.
 - An XmlChan passes over a byte order mark that starts its source, and refuses text its source ends in, where C refuses the one and drops the other (`std-bom`, `std-text-at-end`).
+- `Channel`'s line readers, of the input stream and of a SourceFile, decode UTF-8 across line ends, whatever line end follows the cut, so that the lines C's XmlChan cuts inside a character read back as C reads them; each keeps its own line ends.
+- With XmlLength set, the writer cuts a line only where a line break is white space XML ignores, never inside a value, a name or a character, all of which C's `OutputText` cuts inside; where C's cut is at such a place, as each of the 141 XmlLength cuts is in the 28 `len60` and `len60-indent` files `XmlChanCorpusTest` writes (the corpus's 30 but StcsChan's two, which are deferred), Java's lines are C's, and a line holding a stretch of markup longer than XmlLength with no place where XML ignores a line break, such as an attribute or a name, is longer than XmlLength.
 
 ## C bugs for upstream
 
 For the user to send; none is sent.
 Each has an entry in `docs/c-library-bugs.md` and a reproducer under `docs/c-library-bugs/` (listed in its README), run on the sanitiser build of `bd21b6d2`.
 
-1. **XmlChan reads and writes XML that breaks XML 1.0 and Namespaces in XML** (`xml.c` `ReadContent` and what it calls, `Format`, `xmlchan.c` `WriteBegin` and `WriteEnd`); reproducer `xml_conformance`.
-   60 reading and 5 writing cases, each with the standard's rule, C's lines and a fix: documents C refuses that the standard allows, documents C reads that the standard refuses, values C reads otherwise, and strings C writes that no conforming parser reads back as written.
+1. **XmlChan reads and writes XML that breaks XML 1.0 and Namespaces in XML** (`xml.c` `ReadContent` and what it calls, `Format`, `xmlchan.c` `WriteBegin`, `WriteEnd` and `OutputText`); reproducer `xml_conformance`.
+   62 reading and 8 writing cases, each with the standard's rule, C's lines and a fix: documents C refuses that the standard allows, documents C reads that the standard refuses, values C reads otherwise, strings C writes that no conforming parser reads back as written, and lines cut at XmlLength inside a value, a name or a character.
 2. **`ReadContent` formats a null string in two messages** (`xml.c` 6556, 6788); reproducer `xml_readcontent_crashes`.
 3. **`ReadContent` uses an element it failed to make**; same reproducer.
 4. **`ReadContent` counts the dashes that open a comment as dashes that close it**: `<!-->` crashes, and `<!--->` writes before its buffer; same reproducer.
@@ -120,6 +126,8 @@ Each has an entry in `docs/c-library-bugs.md` and a reproducer under `docs/c-lib
 - **quick-xml's messages**, in 25 of the probe's cases where C refuses too and in six where C reads the document.
 - **Departures from the standard as well as from C**, from what quick-xml does not check: names (`1p:name`, `xmlns:1p`, `Ax/is`), `--` in a comment, a PI target `XML` or none, and a DOCTYPE with text after its name or subset, each of which C and the standard refuse and Rust reads; every carriage return kept, against C's `CleanText` and XML 1.0 §2.11, where the module documentation (`mod.rs:164-165`) speaks only of one before a line feed; and a byte order mark passed over wherever a read starts, where the standard allows one only at the start of the text and C refuses it.
 - **Cases where Rust shares C's departure** and Java follows the standard: the namespace rules, attribute-value white space, `&#1;` decoded and read, the internal subset, a CDATA section outside every element at Skip 1, text the source ends in dropped, the writer's tab, line feed and carriage return, characters XML forbids, and an XmlPrefix that is not a name, which C refuses and Rust writes, `a:b` and white space then not reading back.
+- **Lines cut inside a UTF-8 character**: Rust decodes each line of a SourceFile or standard input on its own, reading a cut character as U+FFFD (`channel/base.rs:113-124`), and its `FileSource` ends the text at such a line (`channel/source_sink.rs:105-121`), so neither reads back the lines C's XmlChan writes with XmlLength set, as C does.
+- **Lines cut inside values and names**: `output_text` cuts where C's `OutputText` cuts, but after a character a cut would fall inside (`channel/xmlchan/write.rs:303`, 387-389), so that its lines, given as a file, are read as other values or refused, as C's are (`write-cut-inside-value`, `write-cut-inside-name`).
 - **Quirks file**: the top-level case of the empty-element read and the `OutputText` over-read are not in it.
 
 ## What the STC-X phase will need
@@ -135,16 +143,16 @@ Each has an entry in `docs/c-library-bugs.md` and a reproducer under `docs/c-lib
 
 | Check | Result |
 | --- | --- |
-| `mvn verify` on JDK 25.0.5.1 (Error Prone, Checkstyle, PMD, tests, Spotless) | BUILD SUCCESS, 5,893 tests, 0 failures, 0 errors, 0 skipped |
-| `mvn test -Djvm=/opt/homebrew/opt/openjdk@27/bin/java` (27.0.1) | BUILD SUCCESS, 5,893 tests, 0 failures, 0 errors, 0 skipped |
+| `mvn verify` on JDK 25.0.5.1 (Error Prone, Checkstyle, PMD, tests, Spotless) | BUILD SUCCESS, 5,943 tests, 0 failures, 0 errors, 0 skipped |
+| `mvn test -Djvm=/opt/homebrew/opt/openjdk@27/bin/java` (27.0.1) | BUILD SUCCESS, 5,943 tests, 0 failures, 0 errors, 0 skipped |
 | `prek run --all-files` | every hook passed |
-| `tools/probes.sh run` of `xmlchan_read_probe` on the builds of `bd21b6d2` that `tools/probes.sh build` makes | every earlier case unchanged and in its order, the cases Task 10 added among them, and `std-text-at-end` and `std-bom` added last of the `std-` cases |
+| `tools/probes.sh run` of `xmlchan_read_probe` on the builds of `bd21b6d2` that `tools/probes.sh build` makes | every earlier case unchanged and in its order, the cases Task 10 and the follow-up added among them, and `std-text-at-end` and `std-bom` added last of the `std-` cases but for the follow-up's two `std-cr-line-end-` cases |
 | Each reproducer of the phase on the sanitiser, default and unsanitised builds of `bd21b6d2` | as each entry records |
 | A trial `git rebase -i --autosquash` of the branch onto `main` | applied cleanly, the tree the same as the branch's |
 | Java 8 | not run locally (no Java 8 runtime); the library is compiled `--release 8` |
 
 ## Gaps and risks
 
-- **The design and the plan cite some `xmlchan.c` lines at `8f08a9bd`**, the pin before (`OutputText` 6023, `Remove` 8859, `GetComment` 4817, `Dump` 13544 and others, each now some 8 to 41 lines later); only those the tasks found wrong in substance were corrected.
 - **Java refuses a DOCTYPE with an internal subset**, where the standard would have its entity declarations applied; no AST or STC-X document carries one.
-- **The deferred minor findings** of the task reviews are in the controller's ledger, with how each ended.
+- **The deferred minor findings** of the task reviews were all fixed in the follow-up.
+- **`GrfBackendsTest`**, outside this phase, parses SVG with a JDK factory that is not hardened.

@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -890,6 +891,51 @@ class XmlChanWriteTest {
         Frame back = assertInstanceOf(Frame.class, readLines(lines));
         assertEquals(UTF8_TITLE, back.getTitle());
         assertEquals("read Frame, Title [" + UTF8_TITLE + "]\n", cReadBack("frame-utf8-len10"));
+    }
+
+    /**
+     * C's lines of {@code frame-utf8-len10}, cut inside characters, read back to the Frame with C's
+     * Title from a SourceFile and from the input stream, each line ended by a line feed or by a
+     * carriage return and a line feed, and from the input stream with each line ended by a carriage
+     * return: each line cut inside a character leaves its start to the next line, whatever line end
+     * follows the cut.
+     */
+    @Test
+    void cLinesCutInsideACharacterReadBack(@TempDir Path dir) throws IOException {
+        List<byte[]> c = cLineBytes("frame-utf8-len10");
+        int cut = 0;
+        for (byte[] line : c) {
+            if (!isUtf8(line)) {
+                cut++;
+            }
+        }
+        assertTrue(cut >= 4, "C cuts inside " + cut + " lines");
+        assertEquals("read Frame, Title [" + UTF8_TITLE + "]\n", cReadBack("frame-utf8-len10"));
+
+        for (String[] end : new String[][] {{"\n", "LF"}, {"\r\n", "CR LF"}, {"\r", "CR"}}) {
+            ByteArrayOutputStream text = new ByteArrayOutputStream();
+            for (byte[] line : c) {
+                text.write(line, 0, line.length);
+                byte[] lineEnd = end[0].getBytes(StandardCharsets.US_ASCII);
+                text.write(lineEnd, 0, lineEnd.length);
+            }
+            if (end[0].endsWith("\n")) {
+                Path file = dir.resolve("frame.xml");
+                Files.write(file, text.toByteArray());
+                XmlChan fromFile = new XmlChan(null, null);
+                fromFile.setSourceFile(file.toString());
+                assertEquals(
+                        UTF8_TITLE,
+                        assertInstanceOf(Frame.class, fromFile.read()).getTitle(),
+                        end[1]);
+                assertNull(fromFile.read(), end[1]);
+            }
+
+            XmlChan fromStream = new XmlChan(new ByteArrayInputStream(text.toByteArray()), null);
+            assertEquals(
+                    UTF8_TITLE, assertInstanceOf(Frame.class, fromStream.read()).getTitle(), end[1]);
+            assertNull(fromStream.read(), end[1]);
+        }
     }
 
     /**

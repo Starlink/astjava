@@ -139,6 +139,12 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: kept the NULs until `29bac25a`; as C now.
 - Java: as C (`Channel.readLine`), so an item whose name is all NULs is a blank line.
 
+### A line cut inside a UTF-8 character
+
+- C: reads a line as bytes, from a SourceFile or standard input up to a line feed (`channel.c` `GetNextText`, 1379, the `getc` loop at 1521), and an XmlChan joins its lines with nothing between them (`xmlchan.c` `GetNextChar`, 4939), so the bytes of a character that C's own XmlChan cut at XmlLength (`OutputText`, 6031) meet again: C reads the Title of `frame-utf8-len10` back from its lines (`src/test/resources/probes/xmlchan_write_probe.json`).
+- Rust: decodes each line of a SourceFile or standard input on its own, reading the bytes of a cut character on either side of the line end as U+FFFD (`read_text_line`, `channel/base.rs:113-124`, through `String::from_utf8_lossy`), and its `FileSource` ends the text at the first line that is not UTF-8 (`channel/source_sink.rs:105-121`, `Err(_) => None`); Rust's own writer never cuts inside a character.
+- Java: the input stream's and the SourceFile's line readers decode UTF-8 across line ends, a line whose last bytes start a character it does not finish leaving them to the next line whatever line end follows them, for a SourceFile line ending in a carriage return the bytes before it, and each keeps its line ends, a line feed, a carriage return or both for the input stream, as `BufferedReader.readLine` has them, and a line feed alone for the SourceFile, as C (`Channel.Utf8Lines`): C's lines of `frame-utf8-len10` read back to the Title from either, with line feeds, carriage returns and line feeds, or, from the input stream, carriage returns between them (`XmlChanWriteTest.cLinesCutInsideACharacterReadBack`), and a Native dump reads as before (`ChannelTest.linesAreSplitAtTheirEndsAndJoinedInsideACharacter`, `aNativeDumpOutsideAsciiReadsBack`).
+
 ### An Object read without its End
 
 - C: `Read` (channel.c) checks that the End of an Object was found only after the class loaders have run, so an error a loader raises from what was read comes before "Unexpected end of input (missing end of X)."
