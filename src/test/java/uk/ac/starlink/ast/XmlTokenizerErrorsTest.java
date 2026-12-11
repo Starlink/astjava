@@ -10,6 +10,7 @@ import static uk.ac.starlink.ast.XmlTokenizerTest.FRAME;
 import static uk.ac.starlink.ast.XmlTokenizerTest.FRAME_OPEN;
 import static uk.ac.starlink.ast.XmlTokenizerTest.PROBE;
 import static uk.ac.starlink.ast.XmlTokenizerTest.assertRefusal;
+import static uk.ac.starlink.ast.XmlTokenizerTest.placedTokens;
 import static uk.ac.starlink.ast.XmlTokenizerTest.tokens;
 
 import java.util.ArrayList;
@@ -33,12 +34,14 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
 class XmlTokenizerErrorsTest {
 
     /**
-     * The {@code c-} cases the element reader refuses: C's checks on where an item is, on Skip and
-     * on which elements are wanted, and the names that are XML names but not the qualified names
-     * Namespaces in XML requires.
+     * The {@code c-} cases the element reader refuses: C's checks on where an item is, on Skip, on
+     * which elements are wanted and on character data outside every element, and the names that are
+     * XML names but not the qualified names Namespaces in XML requires.
      */
-    private static final Set<String> READER = new HashSet<>(Arrays.asList(
+    static final Set<String> READER = new HashSet<>(Arrays.asList(
             "c-eof-in-element",
+            "c-eof-in-element-quoted-values",
+            "c-eof-in-element-declarations-reordered",
             "c-text-in-open-element",
             "c-pi-in-open-element",
             "c-comment-in-open-element",
@@ -49,14 +52,42 @@ class XmlTokenizerErrorsTest {
             "c-xml-declaration-in-body",
             "c-end-tag-mismatched",
             "c-end-tag-unmatched",
-            "c-doctype-in-body",
-            "c-doctype-repeated",
             "c-root-repeated",
+            "c-text-outside",
+            "c-text-outside-space-reference",
             "c-element-name-empty",
             "c-attribute-name-empty",
+            "c-element-name-colons",
+            "c-attribute-name-colons",
             "c-namespace-prefix",
             "c-end-tag-prefix-empty",
-            "c-end-tag-name-empty"));
+            "c-end-tag-name-empty",
+            "c-end-tag-name-colons"));
+
+    /**
+     * The {@code c-} cases of a document type declaration inside or after the root element, or after
+     * another, which the tokenizer refuses as C does once the reader has told it where the
+     * declaration is, whatever else is wrong in it.
+     */
+    static final Set<String> PLACED = new HashSet<>(Arrays.asList(
+            "c-doctype-in-body",
+            "c-doctype-repeated",
+            "c-doctype-subset-in-body",
+            "c-doctype-subset-repeated",
+            "c-doctype-name-in-body",
+            "c-doctype-name-repeated",
+            "c-doctype-external-id-in-body",
+            "c-doctype-external-id-repeated",
+            "c-doctype-literal-gt-in-body",
+            "c-doctype-literal-gt-repeated"));
+
+    /**
+     * The {@code c-} cases whose fault lies among the attributes of the Frame's first item, each read
+     * with the Frame's tag as the reader passes it, the Frame having no items, which ends {@code />}:
+     * C's message quotes it ending {@code >}, C having added the item to the Frame by then.
+     */
+    private static final Set<String> FIRST_ITEM_OF_FRAME =
+            new HashSet<>(Arrays.asList("c-attribute-no-value-within", "c-eof-in-markup-within"));
 
     /** The tag C quotes as the element whose content it was reading, in the forms C's messages use. */
     private static final List<Pattern> ENCLOSING_TAG = Arrays.asList(
@@ -91,22 +122,52 @@ class XmlTokenizerErrorsTest {
         return null;
     }
 
+    /**
+     * Each {@code c-} case that is neither the reader's nor placed has C's status and first message,
+     * read with the enclosing tag C's message quotes, or, for {@link #FIRST_ITEM_OF_FRAME}, with the
+     * tag the reader passes, which the tokenizer quotes as C does.
+     */
     @Test
     void eachCRefusalHasCsStatusAndText() {
         int checked = 0;
         for (String name : CASES.keySet()) {
-            if (!name.startsWith("c-") || READER.contains(name)) {
+            if (!name.startsWith("c-") || READER.contains(name) || PLACED.contains(name)) {
                 continue;
             }
             CFailure want = CFailure.of(name);
             assertFalse(want.messages.isEmpty(), name);
             String tag = enclosing(want.messages.get(0));
-            AstException e = assertThrows(AstException.class, () -> tokens(name, tag == null ? FRAME : tag), name);
+            if (FIRST_ITEM_OF_FRAME.contains(name)) {
+                assertEquals(FRAME_OPEN, tag, name);
+                tag = FRAME;
+            }
+            String enclosingTag = tag == null ? FRAME : tag;
+            AstException e = assertThrows(AstException.class, () -> tokens(name, enclosingTag), name);
             assertEquals(want.status, e.getStatusName(), name);
             assertEquals(want.messages.get(0), HardeningOracleTest.messages(e).get(0), name);
             checked++;
         }
         assertEquals(44, checked);
+    }
+
+    /**
+     * Each case of {@link #PLACED}, and each refusal C makes inside a document type declaration in
+     * an element, has C's status and text once the tokenizer is told where the declaration is.
+     */
+    @Test
+    void eachMisplacedDoctypeHasCsStatusAndText() {
+        List<String> names = new ArrayList<>(PLACED);
+        names.add("c-doctype-keyword-within");
+        names.add("c-doctype-long-within");
+        for (String name : names) {
+            CFailure want = CFailure.of(name);
+            assertFalse(want.messages.isEmpty(), name);
+            String tag = enclosing(want.messages.get(0));
+            AstException e = assertThrows(
+                    AstException.class, () -> placedTokens(CASES.get(name).lines, tag == null ? FRAME : tag), name);
+            assertEquals(want.status, e.getStatusName(), name);
+            assertEquals(want.messages, HardeningOracleTest.messages(e), name);
+        }
     }
 
     @Test

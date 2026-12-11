@@ -51,6 +51,7 @@
  *       CheckPrefName (an end tag's name and its prefix).
  *   InitXmlCom (:4656): "--" in a comment.
  *   InitXmlPI (:5102): a PI target of "xml" in another case.
+ *   astXmlAddCharData (:986): character data outside every element.
  *
  * The sites no XmlChan reaches:
  *
@@ -68,8 +69,7 @@
  *       ends at :6502, which writes through the null text pointer first.
  *   ReadContent :6930: a CDATA section with no text; the "]]" of its end is
  *       always stored before the ">" is read.
- *   CheckName :3046: a null name; every caller passes a string where the
- *       name is required.
+ *   CheckName :3046: a null name; no caller passes one where it is required.
  *   InitXmlWhite :4546: astXmlAddCharData gives it only white text.
  *
  * A comment, PI or DOCTYPE before anything else in a document makes

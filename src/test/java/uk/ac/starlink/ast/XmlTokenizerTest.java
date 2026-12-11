@@ -84,6 +84,9 @@ class XmlTokenizerTest {
             "std-reference-in-namespace",
             "std-doctype-literal-gt",
             "std-doctype-name",
+            "std-doctype-qname-colons",
+            "std-doctype-qname-leading-colon",
+            "std-doctype-qname-trailing-colon",
             "std-doctype-external-id",
             "std-doctype-system-without-space",
             "std-doctype-public-without-system",
@@ -91,7 +94,21 @@ class XmlTokenizerTest {
             "std-cr-in-refused-markup",
             "std-attribute-repeated-by-namespace",
             "std-xmlns-prefix-declared",
-            "std-xml-prefix-rebound");
+            "std-xml-prefix-rebound",
+            "std-unbound-attribute-prefix",
+            "std-xml-prefix-undeclared",
+            "std-xmlns-element-prefix",
+            "std-xml-namespace-bound",
+            "std-xmlns-namespace-bound",
+            "std-xml-namespace-default",
+            "std-xmlns-namespace-default",
+            "std-xml-prefix-empty-uri",
+            "std-default-namespace-white-space",
+            "std-non-ascii-prefix-declared",
+            "std-pi-target-colon-in-wrapper",
+            "std-pi-target-colon-within",
+            "std-text-at-end",
+            "std-bom");
 
     // ------------------------------------------------------------------
     // Helpers shared with XmlTokenizerErrorsTest
@@ -754,6 +771,28 @@ class XmlTokenizerTest {
     // Passed to the reader
     // ------------------------------------------------------------------
 
+    /** A document type declaration's name, an XML name, is passed to the reader, which checks it is a qualified name. */
+    @Test
+    void aDoctypeNameIsPassedToTheReaderAsWritten() throws IOException {
+        String[][] cases = {
+            {"std-doctype-qname-colons", "a:b:c"},
+            {"std-doctype-qname-leading-colon", ":a"},
+            {"std-doctype-qname-trailing-colon", "a:"}
+        };
+        for (String[] c : cases) {
+            assertEquals(
+                    Arrays.asList(
+                            "TEXT [ ]",
+                            "DOCTYPE " + c[1],
+                            "START Frame",
+                            "START _attribute name=Naxes value=1 /",
+                            "END Frame"),
+                    describe(tokens(c[0], FRAME)),
+                    c[0]);
+            assertCReads(c[0], "Frame");
+        }
+    }
+
     /** Each attribute's value is passed as written as well as decoded, for messages that quote it as C does. */
     @Test
     void attributeValuesArePassedAsWrittenToo() throws IOException {
@@ -812,6 +851,64 @@ class XmlTokenizerTest {
                 "std-xml-prefix-rebound",
                 "std-pi-target-colon")) {
             assertCReads(name, "Frame");
+        }
+    }
+
+    /**
+     * The namespace rules of the cases that follow are the reader's, so each document is passed to
+     * it as written; C reads a Frame from each but two, refusing the Frame whose prefix outside ASCII
+     * it takes for the default namespace's, and the Frame holding a PI as an item no loader reads.
+     */
+    @Test
+    void reservedNamesAndFurtherNamespaceDeclarationsArePassedToTheReader() throws IOException {
+        String xml = "http://www.w3.org/XML/1998/namespace";
+        String xmlns = "http://www.w3.org/2000/xmlns/";
+        String naxes = "START _attribute name=Naxes value=1 /";
+        String[][] cases = {
+            {"std-unbound-attribute-prefix", "START Frame", "START _attribute name=Naxes value=1 p:x=1 /", "END Frame"},
+            {
+                "std-xml-prefix-undeclared",
+                "START xml:Frame",
+                "START xml:_attribute name=Naxes value=1 /",
+                "END xml:Frame"
+            },
+            {
+                "std-xmlns-element-prefix",
+                "START xmlns:Frame",
+                "START xmlns:_attribute name=Naxes value=1 /",
+                "END xmlns:Frame"
+            },
+            {"std-xml-namespace-bound", "START Frame xmlns:p=" + xml, naxes, "END Frame"},
+            {"std-xmlns-namespace-bound", "START Frame xmlns:p=" + xmlns, naxes, "END Frame"},
+            {
+                "std-xml-namespace-default",
+                "START w xmlns=" + xml,
+                "START Frame xmlns=http://www.starlink.ac.uk/ast/xml/",
+                naxes,
+                "END Frame",
+                "END w"
+            },
+            {
+                "std-xmlns-namespace-default",
+                "START w xmlns=" + xmlns,
+                "START Frame xmlns=http://www.starlink.ac.uk/ast/xml/",
+                naxes,
+                "END Frame",
+                "END w"
+            },
+            {"std-xml-prefix-empty-uri", "START Frame xmlns:xml=", naxes, "END Frame"},
+            {"std-default-namespace-white-space", "START Frame xmlns= ", naxes, "END Frame"},
+            {"std-non-ascii-prefix-declared", "START Frame xmlns:é=urn:x", naxes, "END Frame"},
+            {"std-pi-target-colon-in-wrapper", "START w", "PI a:b []", "START Frame", naxes, "END Frame", "END w"},
+            {"std-pi-target-colon-within", "START Frame", naxes, "PI a:b []", "END Frame"}
+        };
+        for (String[] c : cases) {
+            assertEquals(Arrays.asList(c).subList(1, c.length), describe(tokens(c[0], FRAME)), c[0]);
+            if ("std-non-ascii-prefix-declared".equals(c[0]) || "std-pi-target-colon-within".equals(c[0])) {
+                assertCRefuses(c[0], "AST__BADIN");
+            } else {
+                assertCReads(c[0], "Frame");
+            }
         }
     }
 

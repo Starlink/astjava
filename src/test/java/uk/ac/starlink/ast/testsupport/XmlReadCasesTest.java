@@ -45,9 +45,19 @@ class XmlReadCasesTest {
         assertThrows(IllegalStateException.class, () -> parse("== a\n\\q\n"));
     }
 
+    /** A bad escape is refused naming the case and giving the line, a {@code \\x} whose digits are not hexadecimal among them. */
+    @Test
+    void aBadEscapeNamesTheCaseAndLine() {
+        for (String line : new String[] {"a\\xZZb", "a\\x4", "a\\x4g", "a\\q"}) {
+            IllegalStateException e = assertThrows(IllegalStateException.class, () -> parse("== e\n" + line + "\n"));
+            assertEquals("Bad escape in case e: " + line, e.getMessage());
+        }
+    }
+
     @Test
     void theCommittedFileHasCases() {
         Map<String, XmlReadCases.Case> cases = XmlReadCases.load();
-        assertTrue(cases.keySet().stream().allMatch(n -> n.startsWith("c-") || n.startsWith("std-")));
+        assertTrue(cases.keySet().stream()
+                .allMatch(n -> n.startsWith("c-") || n.startsWith("std-") || n.startsWith("obj-")));
     }
 }

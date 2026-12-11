@@ -122,7 +122,12 @@ public final class XmlReadCases {
         return cases;
     }
 
-    /** The source line whose bytes are {@code line}, its escapes replaced. */
+    /**
+     * The source line whose bytes are {@code line}, its escapes replaced.
+     *
+     * @throws IllegalStateException if the line holds an escape that is not one of those the class
+     *     describes, naming the case and giving the line
+     */
     private static String unescape(byte[] line, String name) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         int i = 0;
@@ -134,14 +139,20 @@ public final class XmlReadCases {
             } else if (e == 't' || e == 'r' || e == '\\') {
                 out.write(e == 't' ? '\t' : e == 'r' ? '\r' : '\\');
                 i += 2;
-            } else if (e == 'x' && i + 3 < line.length) {
+            } else if (e == 'x' && i + 3 < line.length && isHexDigit(line[i + 2]) && isHexDigit(line[i + 3])) {
                 out.write(Integer.parseInt(new String(line, i + 2, 2, StandardCharsets.US_ASCII), 16));
                 i += 4;
             } else {
-                throw new IllegalStateException("Bad escape in case " + name);
+                throw new IllegalStateException(
+                        "Bad escape in case " + name + ": " + new String(line, StandardCharsets.UTF_8));
             }
         }
         return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    /** Whether {@code b} is an ASCII hexadecimal digit. */
+    private static boolean isHexDigit(byte b) {
+        return (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F');
     }
 
     private static void put(Map<String, Case> cases, Case c) {
