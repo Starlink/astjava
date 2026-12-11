@@ -79,7 +79,7 @@ class IvoaReaderTest {
      * {@code content} inside a wrapper declaring the STC-X 1.20 namespace as the default, so that its elements are in
      * it but declare nothing.
      */
-    private static String inStc(String content) {
+    static String inStc(String content) {
         return "<w xmlns=\"" + V1_20_URIS[0] + "\">" + content + "</w>";
     }
 
