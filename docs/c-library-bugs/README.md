@@ -55,6 +55,10 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `table_get_a_bypass` | none | The public `astMapGet0A`, `astMapGet1A` and `astMapGetElemA` skip a Table's checks of the key |
 | `tab_wperm_past_end` | none | The FITS axis order of a `-TAB` axis is built from a FITS axis past the last |
 | `xml_conformance` | none | XmlChan reads and writes XML that breaks XML 1.0 and Namespaces in XML |
+| `xml_readcontent_crashes` | `end-tag` or `value-name` | `ReadContent` formats a null string in two messages |
+| `xml_readcontent_crashes` | `empty-tag-name` or `start-tag-name` | `ReadContent` uses an element it failed to make |
+| `xml_readcontent_crashes` | `comment-arrow` or `comment-dash-arrow` | `ReadContent` counts the dashes that open a comment as dashes that close it |
+| `xml_readcontent_crashes` | `prologue-comment`, `prologue-pi` or `prologue-doctype` | The XML reader crashes on a comment, processing instruction or DOCTYPE before the document has a prologue |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 `fuzz_entry` does with an input what the fuzz targets of the Java tests (`FuzzEntry`) do, and prints the time of each step; it is the way to see what C does with an input the fuzz driver finds.
