@@ -393,8 +393,9 @@ d</Frame>
  <!DOCTYPE a:><Frame><_attribute name="Naxes" value="1"/></Frame>
 # A DOCTYPE whose external identifier is not one: text other than SYSTEM or
 # PUBLIC, no white space after the keyword, a PUBLIC identifier without its
-# system literal, and a public identifier holding a character it may not.
-# C stores what follows the name unchecked.
+# system literal, and a public identifier holding a character it may not;
+# the keyword in lower case, and no white space after PUBLIC.  C stores what
+# follows the name unchecked.
 == std-doctype-external-id
  <!DOCTYPE Frame junk><Frame><_attribute name="Naxes" value="1"/></Frame>
 == std-doctype-system-without-space
@@ -403,6 +404,10 @@ d</Frame>
  <!DOCTYPE Frame PUBLIC "-//a//b"><Frame><_attribute name="Naxes" value="1"/></Frame>
 == std-doctype-pubid-char
  <!DOCTYPE Frame PUBLIC "a{b" "frame.dtd"><Frame><_attribute name="Naxes" value="1"/></Frame>
+== std-doctype-system-lower-case
+ <!DOCTYPE Frame system "frame.dtd"><Frame><_attribute name="Naxes" value="1"/></Frame>
+== std-doctype-public-without-space
+ <!DOCTYPE Frame PUBLIC"-//a//b" "frame.dtd"><Frame><_attribute name="Naxes" value="1"/></Frame>
 # A carriage return inside markup both refuse: C quotes it as it was read,
 # Java after line ends are normalised, as XML 1.0 §2.11 has them read.
 == std-cr-in-refused-markup
@@ -458,6 +463,17 @@ d</Frame>
 <Frame><_attribute name="Naxes" value="1"/></Frame>junk
 == std-bom
 \xEF\xBB\xBF<Frame><_attribute name="Naxes" value="1"/></Frame>
+# A source line ending in a carriage return, as each line of a SourceFile
+# with CRLF line ends does, cut inside a Title and inside the namespace URI:
+# C reads the carriage return as the text's next character, a line feed
+# once CleanText has normalised it; Java's XmlChan takes it as part of the
+# line end.
+== std-cr-line-end-in-value
+<Frame><_attribute name="Title" value="ab\r
+cd"/><_attribute name="Naxes" value="1"/></Frame>
+== std-cr-line-end-in-namespace
+<Frame xmlns="http://www.starlink.ac.uk/ast/\r
+xml/"><_attribute name="Naxes" value="1"/></Frame>
 # Objects made from well-formed documents (xmlchan.c MakeAstFromXml,
 # ReadClassData, FindAttribute, FindObject, ReadObject and Remove).
 # An Axis, a SkyAxis and a PointSet read at the top level, as their loaders

@@ -2,6 +2,7 @@ package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -9,20 +10,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
 import uk.ac.starlink.ast.testsupport.ProbeOutput;
 import uk.ac.starlink.ast.testsupport.XmlReadCases;
 
 /**
  * XmlChan's tokenizer against XML 1.0 (fifth edition): the tokens the standard gives for each
  * {@code std-} case of {@code probes/xmlchan_read_cases.txt}, a place where C's reading departs
- * from the standard, each with what {@code probes/xmlchan_read_probe.c} shows C doing instead; and
- * the reading of each kind of item.
+ * from the standard, each in a test of its own with what {@code probes/xmlchan_read_probe.c} shows
+ * C doing instead; and the reading of each kind of item.
  *
  * <p>A case whose fault lies in an element is read with that element's tag as C formats it as the
  * enclosing tag, as the reader passes it. Namespaces are the reader's: a name is a qualified name
@@ -42,73 +47,6 @@ class XmlTokenizerTest {
 
     /** The tag C quotes for the wrapper {@code w} of a case read at Skip 1. */
     static final String WRAPPER = "<w xmlns=\"http://www.starlink.ac.uk/ast/xml/\"/>";
-
-    /** The {@code std-} cases the tests of this class read. */
-    private static final List<String> STD_CASES = Arrays.asList(
-            "std-gt-in-value",
-            "std-space-around-equals",
-            "std-end-tag-space",
-            "std-non-ascii-name",
-            "std-no-space-between-attributes",
-            "std-slash-in-attribute-name",
-            "std-text-before-quote",
-            "std-lt-in-value",
-            "std-repeated-attribute",
-            "std-forbidden-character-in-value",
-            "std-forbidden-character-in-comment",
-            "std-reference-to-forbidden-character",
-            "std-unknown-entity",
-            "std-bare-ampersand",
-            "std-numeric-reference",
-            "std-line-ends",
-            "std-attribute-value-white-space",
-            "std-doctype-without-subset",
-            "std-doctype-with-subset",
-            "std-unbound-prefix",
-            "std-empty-prefixed-uri",
-            "std-cdata-outside-skip1",
-            "std-cdata-end-in-text",
-            "std-pi-target-not-name",
-            "std-pi-target-colon",
-            "std-pi-target-empty",
-            "std-xml-declaration-without-version",
-            "std-comment-ending-in-dash",
-            "std-comment-dash-arrow",
-            "std-comment-arrow",
-            "std-comment-double-dash-skipped",
-            "std-pi-target-xml-skipped",
-            "std-slash-in-element-name",
-            "std-space-before-empty-end",
-            "std-leading-colon",
-            "std-empty-declared-prefix",
-            "std-reference-in-namespace",
-            "std-doctype-literal-gt",
-            "std-doctype-name",
-            "std-doctype-qname-colons",
-            "std-doctype-qname-leading-colon",
-            "std-doctype-qname-trailing-colon",
-            "std-doctype-external-id",
-            "std-doctype-system-without-space",
-            "std-doctype-public-without-system",
-            "std-doctype-pubid-char",
-            "std-cr-in-refused-markup",
-            "std-attribute-repeated-by-namespace",
-            "std-xmlns-prefix-declared",
-            "std-xml-prefix-rebound",
-            "std-unbound-attribute-prefix",
-            "std-xml-prefix-undeclared",
-            "std-xmlns-element-prefix",
-            "std-xml-namespace-bound",
-            "std-xmlns-namespace-bound",
-            "std-xml-namespace-default",
-            "std-xmlns-namespace-default",
-            "std-xml-prefix-empty-uri",
-            "std-default-namespace-white-space",
-            "std-non-ascii-prefix-declared",
-            "std-pi-target-colon-in-wrapper",
-            "std-pi-target-colon-within",
-            "std-text-at-end",
-            "std-bom");
 
     // ------------------------------------------------------------------
     // Helpers shared with XmlTokenizerErrorsTest
@@ -317,46 +255,337 @@ class XmlTokenizerTest {
     }
 
     // ------------------------------------------------------------------
+    // The std- cases
+    // ------------------------------------------------------------------
+
+    /**
+     * A test of each {@code std-} case of the cases file, named by the case, which runs the case's
+     * check from {@link #stdChecks} and fails if there is none or if the check reads either Java's
+     * tokens or refusal of the case or C's outcome of it from the probe not at all; and a test that
+     * each check is of a case in the file.
+     */
+    @TestFactory
+    List<DynamicTest> eachStdCaseHasItsOwnTest() {
+        Map<String, StdCheck> checks = stdChecks();
+        Set<String> unknown = new TreeSet<>(checks.keySet());
+        List<DynamicTest> tests = new ArrayList<>();
+        for (String name : CASES.keySet()) {
+            if (name.startsWith("std-")) {
+                unknown.remove(name);
+                StdCheck check = checks.get(name);
+                tests.add(DynamicTest.dynamicTest(name, () -> runCheck(name, check)));
+            }
+        }
+        tests.add(DynamicTest.dynamicTest(
+                "every check is of a std- case", () -> assertEquals(Collections.emptySet(), unknown)));
+        return tests;
+    }
+
+    /** Runs {@code check}, the check of case {@code name}, which must read Java's side of the case and C's. */
+    private static void runCheck(String name, StdCheck check) throws IOException {
+        assertNotNull(check, "no check of " + name);
+        StdCase c = new StdCase(name);
+        check.run(c);
+        assertTrue(c.javaRead, name + ": the check reads the case through no tokenizer");
+        assertTrue(c.cRead, name + ": the check reads none of C's outcome");
+    }
+
+    /** A check of one {@code std-} case, which reads the case through {@code c}. */
+    @FunctionalInterface
+    private interface StdCheck {
+        void run(StdCase c) throws IOException;
+    }
+
+    /** One {@code std-} case as its check reads it, noting whether it has read Java's side and C's. */
+    private static final class StdCase {
+        private final String name;
+        private boolean javaRead;
+        private boolean cRead;
+
+        StdCase(String name) {
+            this.name = name;
+        }
+
+        /** The case's source lines. */
+        List<String> lines() {
+            javaRead = true;
+            return CASES.get(name).lines;
+        }
+
+        /** The case's tokens, read with {@code enclosing} as the tag of any element open. */
+        List<XmlToken> tokens(String enclosing) throws IOException {
+            javaRead = true;
+            return XmlTokenizerTest.tokens(name, enclosing);
+        }
+
+        /** The refusal of the case read with {@code enclosing} as the tag of any element open. */
+        AstException refusal(String enclosing) {
+            javaRead = true;
+            return XmlTokenizerTest.refusal(name, enclosing);
+        }
+
+        /** C's output for the case. */
+        String probe() {
+            cRead = true;
+            return PROBE.get(name);
+        }
+
+        /** Asserts that C reads an Object of class {@code cls} from the case, without error. */
+        void assertCReads(String cls) {
+            cRead = true;
+            XmlTokenizerTest.assertCReads(name, cls);
+        }
+
+        /** Asserts that C fails on the case with status {@code status}. */
+        void assertCRefuses(String status) {
+            cRead = true;
+            XmlTokenizerTest.assertCRefuses(name, status);
+        }
+
+        /** Asserts that C's output for the case holds {@code text}. */
+        void assertCShows(String text) {
+            cRead = true;
+            XmlTokenizerTest.assertCShows(name, text);
+        }
+    }
+
+    /** Adds {@code check} to {@code checks} as the check of case {@code name}, which must have none. */
+    private static void add(Map<String, StdCheck> checks, String name, StdCheck check) {
+        if (checks.put(name, check) != null) {
+            throw new IllegalStateException("Two checks of " + name);
+        }
+    }
+
+    /** The check of each {@code std-} case, by name. */
+    private static Map<String, StdCheck> stdChecks() {
+        Map<String, StdCheck> m = new HashMap<>();
+        // Accepted, where C refuses.
+        add(m, "std-gt-in-value", XmlTokenizerTest::aGreaterThanInAnAttributeValueIsAccepted);
+        add(m, "std-space-around-equals", XmlTokenizerTest::whiteSpaceAroundEqualsIsAccepted);
+        add(m, "std-end-tag-space", XmlTokenizerTest::anEndTagMayEndInWhiteSpace);
+        add(m, "std-non-ascii-name", XmlTokenizerTest::aNonAsciiNameIsAccepted);
+        add(m, "std-doctype-literal-gt", XmlTokenizerTest::aSystemLiteralMayHoldAGreaterThan);
+        add(m, "std-comment-dash-arrow", XmlTokenizerTest::aCommentStartingWithADashIsAccepted);
+        add(m, "std-comment-arrow", XmlTokenizerTest::aCommentStartingWithAGreaterThanIsAccepted);
+
+        // Refused, where C accepts.
+        add(m, "std-no-space-between-attributes", XmlTokenizerTest::attributesWithoutWhiteSpaceBetweenAreRefused);
+        add(m, "std-slash-in-attribute-name", XmlTokenizerTest::aSlashInAnAttributeNameIsRefused);
+        add(m, "std-text-before-quote", XmlTokenizerTest::textBetweenEqualsAndTheQuoteIsRefused);
+        add(m, "std-lt-in-value", XmlTokenizerTest::aLessThanInAnAttributeValueIsRefused);
+        add(m, "std-repeated-attribute", XmlTokenizerTest::aRepeatedAttributeIsRefused);
+        add(m, "std-forbidden-character-in-value", XmlTokenizerTest::aForbiddenCharacterInAValueIsRefused);
+        add(m, "std-forbidden-character-in-comment", XmlTokenizerTest::aForbiddenCharacterInACommentIsRefused);
+        add(m, "std-reference-to-forbidden-character", XmlTokenizerTest::aReferenceToAForbiddenCharacterIsRefused);
+        add(m, "std-unknown-entity", XmlTokenizerTest::anUnknownEntityIsRefused);
+        add(m, "std-bare-ampersand", XmlTokenizerTest::aBareAmpersandIsRefused);
+        add(m, "std-cdata-end-in-text", XmlTokenizerTest::aCdataEndInCharacterDataIsRefused);
+        add(m, "std-pi-target-not-name", XmlTokenizerTest::aPiTargetThatIsNotANameIsRefused);
+        add(m, "std-pi-target-empty", XmlTokenizerTest::anEmptyPiTargetIsRefused);
+        add(m, "std-xml-declaration-without-version", XmlTokenizerTest::anXmlDeclarationWithoutAVersionIsRefused);
+        add(m, "std-comment-ending-in-dash", XmlTokenizerTest::aCommentEndingInADashIsRefused);
+        add(m, "std-comment-double-dash-skipped", XmlTokenizerTest::aDoubleDashInACommentIsRefusedWhereCSkipsIt);
+        add(m, "std-pi-target-xml-skipped", XmlTokenizerTest::aPiTargetXmlIsRefusedWhereCSkipsIt);
+        add(m, "std-slash-in-element-name", XmlTokenizerTest::aSlashInAnElementNameIsRefused);
+        add(m, "std-space-before-empty-end", XmlTokenizerTest::whiteSpaceBetweenTheSlashAndGreaterThanIsRefused);
+        add(m, "std-doctype-name", XmlTokenizerTest::aDoctypeNameThatIsNotANameIsRefused);
+        // A document type declaration's external identifier that is not one.
+        add(m, "std-doctype-external-id", aDoctypeExternalIdentifierThatIsNotOneIsRefused("<!DOCTYPE Frame j..."));
+        add(
+                m,
+                "std-doctype-system-without-space",
+                aDoctypeExternalIdentifierThatIsNotOneIsRefused("<!DOCTYPE Frame SYSTEM\"..."));
+        add(
+                m,
+                "std-doctype-public-without-system",
+                aDoctypeExternalIdentifierThatIsNotOneIsRefused("<!DOCTYPE Frame PUBLIC \"-//a//b\">..."));
+        add(
+                m,
+                "std-doctype-pubid-char",
+                aDoctypeExternalIdentifierThatIsNotOneIsRefused("<!DOCTYPE Frame PUBLIC \"a{..."));
+        add(
+                m,
+                "std-doctype-system-lower-case",
+                aDoctypeExternalIdentifierThatIsNotOneIsRefused("<!DOCTYPE Frame s..."));
+        add(
+                m,
+                "std-doctype-public-without-space",
+                aDoctypeExternalIdentifierThatIsNotOneIsRefused("<!DOCTYPE Frame PUBLIC\"..."));
+        add(m, "std-cr-in-refused-markup", XmlTokenizerTest::aCarriageReturnInRefusedMarkupIsQuotedAsALineFeed);
+
+        // Read with other values.
+        add(m, "std-numeric-reference", XmlTokenizerTest::numericReferencesAreDecoded);
+        add(m, "std-line-ends", XmlTokenizerTest::lineEndsAreNormalised);
+        add(
+                m,
+                "std-attribute-value-white-space",
+                XmlTokenizerTest::attributeValueWhiteSpaceIsNormalisedButReferencesKept);
+        add(m, "std-reference-in-namespace", XmlTokenizerTest::referencesInANamespaceDeclarationAreDecoded);
+        add(m, "std-doctype-without-subset", XmlTokenizerTest::aDoctypeWithoutInternalSubsetIsSkipped);
+        add(m, "std-cr-line-end-in-value", XmlTokenizerTest::aCarriageReturnEndingALineOfAValueIsWhiteSpace);
+        add(m, "std-cr-line-end-in-namespace", XmlTokenizerTest::aCarriageReturnEndingALineOfAUriIsWhiteSpace);
+
+        // Passed to the reader, as written.
+        add(m, "std-doctype-with-subset", XmlTokenizerTest::aDoctypeWithAnInternalSubsetIsPassedToTheReader);
+        add(m, "std-doctype-qname-colons", aDoctypeNameIsPassedToTheReaderAsWritten("a:b:c"));
+        add(m, "std-doctype-qname-leading-colon", aDoctypeNameIsPassedToTheReaderAsWritten(":a"));
+        add(m, "std-doctype-qname-trailing-colon", aDoctypeNameIsPassedToTheReaderAsWritten("a:"));
+        add(m, "std-cdata-outside-skip1", XmlTokenizerTest::aCdataSectionOutsideEveryElementIsPassedToTheReader);
+        add(m, "std-text-at-end", XmlTokenizerTest::textAtTheEndIsPassedToTheReader);
+        add(m, "std-bom", XmlTokenizerTest::aByteOrderMarkIsPassedToTheReader);
+        // Names and namespace declarations, whose namespace rules are the reader's.
+        String naxes = "START _attribute name=Naxes value=1 /";
+        String naxesIn = "START Frame xmlns=http://www.starlink.ac.uk/ast/xml/";
+        String xml = "http://www.w3.org/XML/1998/namespace";
+        String xmlns = "http://www.w3.org/2000/xmlns/";
+        add(
+                m,
+                "std-unbound-prefix",
+                passedToTheReader(null, "START p:Frame", "START p:_attribute name=Naxes value=1 /", "END p:Frame"));
+        add(
+                m,
+                "std-empty-prefixed-uri",
+                passedToTheReader(null, "START p:w xmlns:p=", "START Frame", naxes, "END Frame", "END p:w"));
+        add(
+                m,
+                "std-leading-colon",
+                passedToTheReader(null, "START Frame", "START _attribute :name=Naxes value=1 /", "END Frame"));
+        add(
+                m,
+                "std-empty-declared-prefix",
+                passedToTheReader(null, "START Frame xmlns:=http://www.starlink.ac.uk/ast/xml/", naxes, "END Frame"));
+        add(
+                m,
+                "std-attribute-repeated-by-namespace",
+                passedToTheReader(
+                        null,
+                        "START Frame xmlns:a=urn:x xmlns:b=urn:x",
+                        "START _attribute name=Naxes value=1 a:v=1 b:v=2 /",
+                        "END Frame"));
+        add(
+                m,
+                "std-xmlns-prefix-declared",
+                passedToTheReader(null, "START Frame xmlns:xmlns=urn:x", naxes, "END Frame"));
+        add(m, "std-xml-prefix-rebound", passedToTheReader(null, "START Frame xmlns:xml=urn:x", naxes, "END Frame"));
+        add(
+                m,
+                "std-pi-target-colon",
+                passedToTheReader(null, "TEXT [ ]", "PI a:b [y]", "START Frame", naxes, "END Frame"));
+        add(
+                m,
+                "std-unbound-attribute-prefix",
+                passedToTheReader(null, "START Frame", "START _attribute name=Naxes value=1 p:x=1 /", "END Frame"));
+        add(
+                m,
+                "std-xml-prefix-undeclared",
+                passedToTheReader(
+                        null, "START xml:Frame", "START xml:_attribute name=Naxes value=1 /", "END xml:Frame"));
+        add(
+                m,
+                "std-xmlns-element-prefix",
+                passedToTheReader(
+                        null, "START xmlns:Frame", "START xmlns:_attribute name=Naxes value=1 /", "END xmlns:Frame"));
+        add(m, "std-xml-namespace-bound", passedToTheReader(null, "START Frame xmlns:p=" + xml, naxes, "END Frame"));
+        add(
+                m,
+                "std-xmlns-namespace-bound",
+                passedToTheReader(null, "START Frame xmlns:p=" + xmlns, naxes, "END Frame"));
+        add(
+                m,
+                "std-xml-namespace-default",
+                passedToTheReader(null, "START w xmlns=" + xml, naxesIn, naxes, "END Frame", "END w"));
+        add(
+                m,
+                "std-xmlns-namespace-default",
+                passedToTheReader(null, "START w xmlns=" + xmlns, naxesIn, naxes, "END Frame", "END w"));
+        add(m, "std-xml-prefix-empty-uri", passedToTheReader(null, "START Frame xmlns:xml=", naxes, "END Frame"));
+        add(m, "std-default-namespace-white-space", passedToTheReader(null, "START Frame xmlns= ", naxes, "END Frame"));
+        // C takes the prefix outside ASCII for the default namespace's.
+        add(
+                m,
+                "std-non-ascii-prefix-declared",
+                passedToTheReader("AST__BADIN", "START Frame xmlns:é=urn:x", naxes, "END Frame"));
+        add(
+                m,
+                "std-pi-target-colon-in-wrapper",
+                passedToTheReader(null, "START w", "PI a:b []", "START Frame", naxes, "END Frame", "END w"));
+        // C reads the PI as an item of the Frame that no loader reads.
+        add(
+                m,
+                "std-pi-target-colon-within",
+                passedToTheReader("AST__BADIN", "START Frame", naxes, "PI a:b []", "END Frame"));
+        return m;
+    }
+
+    // ------------------------------------------------------------------
     // Accepted, where C refuses
     // ------------------------------------------------------------------
 
-    @Test
-    void aGreaterThanInAnAttributeValueIsAccepted() throws IOException {
+    private static void aGreaterThanInAnAttributeValueIsAccepted(StdCase c) throws IOException {
         assertEquals(
                 Arrays.asList(
                         "START Frame",
                         "START _attribute name=Title value=a>b /",
                         "START _attribute name=Naxes value=1 /",
                         "END Frame"),
-                describe(tokens("std-gt-in-value", FRAME)));
-        assertCRefuses("std-gt-in-value", "AST__XMLWF");
+                describe(c.tokens(FRAME)));
+        c.assertCRefuses("AST__XMLWF");
     }
 
-    @Test
-    void whiteSpaceAroundEqualsIsAccepted() throws IOException {
+    private static void whiteSpaceAroundEqualsIsAccepted(StdCase c) throws IOException {
         assertEquals(
                 Arrays.asList("START Frame", "START _attribute name=Naxes value=1 /", "END Frame"),
-                describe(tokens("std-space-around-equals", FRAME)));
-        assertCShows("std-space-around-equals", "The illegal XML attribute name \"name \" was encountered.");
-        assertCRefuses("std-space-around-equals", "AST__XMLNM");
+                describe(c.tokens(FRAME)));
+        c.assertCShows("The illegal XML attribute name \"name \" was encountered.");
+        c.assertCRefuses("AST__XMLNM");
     }
 
-    @Test
-    void anEndTagMayEndInWhiteSpace() throws IOException {
-        List<XmlToken> tokens = tokens("std-end-tag-space", FRAME);
+    private static void anEndTagMayEndInWhiteSpace(StdCase c) throws IOException {
+        List<XmlToken> tokens = c.tokens(FRAME);
         assertEquals(
                 Arrays.asList("START Frame", "START _attribute name=Naxes value=1 /", "END Frame"), describe(tokens));
         assertEquals("</Frame >", tokens.get(2).raw);
-        assertCRefuses("std-end-tag-space", "AST__XMLWF");
+        c.assertCRefuses("AST__XMLWF");
     }
 
-    @Test
-    void aNonAsciiNameIsAccepted() throws IOException {
+    private static void aNonAsciiNameIsAccepted(StdCase c) throws IOException {
         assertEquals(
                 Arrays.asList(
                         "START Frame", "START _attribute name=Naxes value=1 /", "START Axé", "END Axé", "END Frame"),
-                describe(tokens("std-non-ascii-name", FRAME)));
-        assertCRefuses("std-non-ascii-name", "AST__XMLNM");
+                describe(c.tokens(FRAME)));
+        c.assertCRefuses("AST__XMLNM");
+    }
+
+    private static void aSystemLiteralMayHoldAGreaterThan(StdCase c) throws IOException {
+        assertEquals(
+                Arrays.asList(
+                        "TEXT [ ]",
+                        "DOCTYPE Frame",
+                        "START Frame",
+                        "START _attribute name=Naxes value=1 /",
+                        "END Frame"),
+                describe(c.tokens(FRAME)));
+        c.assertCRefuses("AST__XMLCM");
+    }
+
+    private static void aCommentStartingWithADashIsAccepted(StdCase c) throws IOException {
+        assertEquals(
+                Arrays.asList(
+                        "TEXT [ ]",
+                        "COMMENT [->]",
+                        "START Frame",
+                        "START _attribute name=Naxes value=1 /",
+                        "END Frame"),
+                describe(c.tokens(FRAME)));
+        c.assertCRefuses("AST__XMLCM");
+    }
+
+    private static void aCommentStartingWithAGreaterThanIsAccepted(StdCase c) throws IOException {
+        assertEquals(
+                Arrays.asList(
+                        "TEXT [ ]", "COMMENT [>]", "START Frame", "START _attribute name=Naxes value=1 /", "END Frame"),
+                describe(c.tokens(FRAME)));
+        assertEquals("crashed\n", c.probe());
     }
 
     /**
@@ -375,84 +604,54 @@ class XmlTokenizerTest {
         assertDoesNotThrow(() -> tokens("c-doctype-repeated", FRAME));
     }
 
-    @Test
-    void aSystemLiteralMayHoldAGreaterThan() throws IOException {
-        assertEquals(
-                Arrays.asList(
-                        "TEXT [ ]",
-                        "DOCTYPE Frame",
-                        "START Frame",
-                        "START _attribute name=Naxes value=1 /",
-                        "END Frame"),
-                describe(tokens("std-doctype-literal-gt", FRAME)));
-        assertCRefuses("std-doctype-literal-gt", "AST__XMLCM");
-    }
-
-    @Test
-    void commentsStartingWithADashOrAGreaterThanAreAccepted() throws IOException {
-        List<String> rest = Arrays.asList("START Frame", "START _attribute name=Naxes value=1 /", "END Frame");
-        List<String> want = new ArrayList<>(Arrays.asList("TEXT [ ]", "COMMENT [->]"));
-        want.addAll(rest);
-        assertEquals(want, describe(tokens("std-comment-dash-arrow", FRAME)));
-        assertCRefuses("std-comment-dash-arrow", "AST__XMLCM");
-        want.set(1, "COMMENT [>]");
-        assertEquals(want, describe(tokens("std-comment-arrow", FRAME)));
-        assertEquals("crashed\n", PROBE.get("std-comment-arrow"));
-    }
-
     // ------------------------------------------------------------------
     // Refused, where C accepts
     // ------------------------------------------------------------------
 
-    @Test
-    void attributesWithoutWhiteSpaceBetweenAreRefused() {
+    private static void attributesWithoutWhiteSpaceBetweenAreRefused(StdCase c) {
         assertRefusal(
                 "AST__XMLWF",
                 "astRead(XmlChan): Illegal XML tag \"<_attribute name=\"Naxes\"v...\" encountered within element "
                         + FRAME_OPEN + ".",
-                refusal("std-no-space-between-attributes", FRAME));
-        assertCReads("std-no-space-between-attributes", "Frame");
+                c.refusal(FRAME));
+        c.assertCReads("Frame");
     }
 
-    @Test
-    void aSlashInAnAttributeNameIsRefused() {
+    private static void aSlashInAnAttributeNameIsRefused(StdCase c) {
         assertRefusal(
                 "AST__XMLWF",
                 "astRead(XmlChan): Illegal XML tag \"<_attribute na/...\" encountered within element " + FRAME_OPEN
                         + ".",
-                refusal("std-slash-in-attribute-name", FRAME));
-        assertCReads("std-slash-in-attribute-name", "Frame");
+                c.refusal(FRAME));
+        c.assertCReads("Frame");
     }
 
-    @Test
-    void textBetweenEqualsAndTheQuoteIsRefused() {
+    private static void textBetweenEqualsAndTheQuoteIsRefused(StdCase c) {
         assertRefusal(
                 "AST__XMLWF",
                 "astRead(XmlChan): Illegal value for attribute \"name\" in XML tag \"<_attribute name=j...\".",
-                refusal("std-text-before-quote", FRAME));
-        assertCReads("std-text-before-quote", "Frame");
+                c.refusal(FRAME));
+        c.assertCReads("Frame");
     }
 
-    @Test
-    void aLessThanInAnAttributeValueIsRefused() {
+    private static void aLessThanInAnAttributeValueIsRefused(StdCase c) {
         assertRefusal(
                 "AST__XMLWF",
                 "astRead(XmlChan): Illegal value for attribute \"value\" in XML tag "
                         + "\"<_attribute name=\"Title\" value=\"a<...\".",
-                refusal("std-lt-in-value", FRAME));
-        assertCReads("std-lt-in-value", "Frame");
-        assertCShows("std-lt-in-value", "Title = \"a<b\"");
+                c.refusal(FRAME));
+        c.assertCReads("Frame");
+        c.assertCShows("Title = \"a<b\"");
     }
 
-    @Test
-    void aRepeatedAttributeIsRefused() {
+    private static void aRepeatedAttributeIsRefused(StdCase c) {
         assertRefusal(
                 "AST__XMLWF",
                 "astRead(XmlChan): Repeated attribute \"value\" in XML tag "
                         + "\"<_attribute name=\"Title\" value=\"a\" value=\"b\"...\".",
-                refusal("std-repeated-attribute", FRAME));
-        assertCReads("std-repeated-attribute", "Frame");
-        assertCShows("std-repeated-attribute", "Title = \"b\"");
+                c.refusal(FRAME));
+        c.assertCReads("Frame");
+        c.assertCShows("Title = \"b\"");
     }
 
     /**
@@ -475,26 +674,28 @@ class XmlTokenizerTest {
         assertRefusal("AST__XMLWF", want, assertThrows(AstException.class, () -> read(tag + "/>")));
     }
 
-    @Test
-    void aForbiddenCharacterIsRefused() {
+    private static void aForbiddenCharacterInAValueIsRefused(StdCase c) {
         assertRefusal(
                 "AST__XMLWF",
                 "astRead(XmlChan): Illegal character U+0001 encountered within element " + FRAME_OPEN + ".",
-                refusal("std-forbidden-character-in-value", FRAME));
-        assertCReads("std-forbidden-character-in-value", "Frame");
-        assertCShows("std-forbidden-character-in-value", "Title = \"a\u0001b\"");
-        assertRefusal(
-                "AST__XMLWF",
-                "astRead(XmlChan): Illegal character U+FFFF encountered.",
-                refusal("std-forbidden-character-in-comment", FRAME));
-        assertCReads("std-forbidden-character-in-comment", "Frame");
+                c.refusal(FRAME));
+        c.assertCReads("Frame");
+        c.assertCShows("Title = \"a\u0001b\"");
+    }
+
+    private static void aForbiddenCharacterInACommentIsRefused(StdCase c) {
+        assertRefusal("AST__XMLWF", "astRead(XmlChan): Illegal character U+FFFF encountered.", c.refusal(FRAME));
+        c.assertCReads("Frame");
+    }
+
+    private static void aReferenceToAForbiddenCharacterIsRefused(StdCase c) {
         assertRefusal(
                 "AST__XMLWF",
                 "astRead(XmlChan): Illegal value for attribute \"value\" in XML tag "
                         + "\"<_attribute name=\"Title\" value=\"a&#1;...\".",
-                refusal("std-reference-to-forbidden-character", FRAME));
-        assertCReads("std-reference-to-forbidden-character", "Frame");
-        assertCShows("std-reference-to-forbidden-character", "Title = \"a&#1;b\"");
+                c.refusal(FRAME));
+        c.assertCReads("Frame");
+        c.assertCShows("Title = \"a&#1;b\"");
     }
 
     @Test
@@ -509,21 +710,23 @@ class XmlTokenizerTest {
                 assertThrows(AstException.class, () -> read("a\ud800b")));
     }
 
-    @Test
-    void anUnknownEntityOrABareAmpersandIsRefused() {
+    private static void anUnknownEntityIsRefused(StdCase c) {
         assertRefusal(
                 "AST__XMLWF",
                 "astRead(XmlChan): Illegal value for attribute \"value\" in XML tag "
                         + "\"<_attribute name=\"Title\" value=\"&nbsp;...\".",
-                refusal("std-unknown-entity", FRAME));
-        assertCReads("std-unknown-entity", "Frame");
-        assertCShows("std-unknown-entity", "Title = \"&nbsp;\"");
+                c.refusal(FRAME));
+        c.assertCReads("Frame");
+        c.assertCShows("Title = \"&nbsp;\"");
+    }
+
+    private static void aBareAmpersandIsRefused(StdCase c) {
         assertRefusal(
                 "AST__XMLWF",
                 "astRead(XmlChan): Illegal value for attribute \"value\" in XML tag "
                         + "\"<_attribute name=\"Title\" value=\"a & ...\".",
-                refusal("std-bare-ampersand", FRAME));
-        assertCReads("std-bare-ampersand", "Frame");
+                c.refusal(FRAME));
+        c.assertCReads("Frame");
     }
 
     @Test
@@ -543,26 +746,6 @@ class XmlTokenizerTest {
     }
 
     /**
-     * A document type declaration with an internal subset where one may be is passed to the reader,
-     * which refuses it (std-doctype-with-subset, which C reads); the declaration ends where C ends
-     * it.
-     */
-    @Test
-    void aDoctypeWithAnInternalSubsetIsPassedToTheReader() throws IOException {
-        List<XmlToken> tokens = tokens(Arrays.asList(" <!DOCTYPE Frame [<!ENTITY t \"T\">]  >", "<Frame/>"), FRAME);
-        assertEquals(
-                Arrays.asList("TEXT [ ]", "DOCTYPE Frame [<!ENTITY t \"T\">]  ]", "START Frame /"), describe(tokens));
-        assertEquals("<!DOCTYPE Frame [<!ENTITY t \"T\">]  >", tokens.get(1).raw);
-        // C does not end the subset at a ']' in quotes, and ends the name only at white space or '>'.
-        assertEquals(Arrays.asList("DOCTYPE a [\"]\" ]]", "START Frame /"), read("<!DOCTYPE a [\"]\" ]><Frame/>"));
-        assertEquals(
-                Arrays.asList("DOCTYPE a [<!ENTITY t \"T\"]", "TEXT []>]", "START Frame /"),
-                read("<!DOCTYPE a[<!ENTITY t \"T\">]><Frame/>"));
-        assertCReads("std-doctype-with-subset", "Frame");
-        assertCShows("std-doctype-with-subset", "Title = \"&t;\"");
-    }
-
-    /**
      * A subset after a literal holding {@code >}, where C ends the declaration before the subset, has
      * no end C gives, and is refused as the tokenizer reads it.
      */
@@ -577,184 +760,158 @@ class XmlTokenizerTest {
                         () -> read(" <!DOCTYPE Frame SYSTEM \"a>b\" [<!ENTITY t \"T\">]><Frame/>")));
     }
 
-    @Test
-    void aCdataEndInCharacterDataIsRefused() {
+    private static void aCdataEndInCharacterDataIsRefused(StdCase c) {
         assertRefusal(
                 "AST__XMLWF",
                 "astRead(XmlChan): Illegal XML character data \"]]>\" encountered within element " + WRAPPER + ".",
-                refusal("std-cdata-end-in-text", WRAPPER));
-        assertCReads("std-cdata-end-in-text", "Frame");
+                c.refusal(WRAPPER));
+        c.assertCReads("Frame");
     }
 
-    @Test
-    void aPiTargetThatIsNotANameIsRefused() {
-        assertRefusal(
-                "AST__XMLPT",
-                "astRead(XmlChan): Illegal XML PI target \"1x\" encountered.",
-                refusal("std-pi-target-not-name", FRAME));
-        assertCReads("std-pi-target-not-name", "Frame");
-        assertRefusal(
-                "AST__XMLPT",
-                "astRead(XmlChan): Illegal XML PI target \"\" encountered.",
-                refusal("std-pi-target-empty", FRAME));
-        assertCReads("std-pi-target-empty", "Frame");
+    private static void aPiTargetThatIsNotANameIsRefused(StdCase c) {
+        assertRefusal("AST__XMLPT", "astRead(XmlChan): Illegal XML PI target \"1x\" encountered.", c.refusal(FRAME));
+        c.assertCReads("Frame");
     }
 
-    @Test
-    void anXmlDeclarationWithoutAVersionIsRefused() {
+    private static void anEmptyPiTargetIsRefused(StdCase c) {
+        assertRefusal("AST__XMLPT", "astRead(XmlChan): Illegal XML PI target \"\" encountered.", c.refusal(FRAME));
+        c.assertCReads("Frame");
+    }
+
+    private static void anXmlDeclarationWithoutAVersionIsRefused(StdCase c) {
         assertRefusal(
                 "AST__XMLWF",
                 "astRead(XmlChan): Illegal XML declaration \"<?xml encoding=\"UTF-8\"?>\" encountered.",
-                refusal("std-xml-declaration-without-version", FRAME));
-        assertCReads("std-xml-declaration-without-version", "Frame");
+                c.refusal(FRAME));
+        c.assertCReads("Frame");
     }
 
-    @Test
-    void aCommentEndingInADashIsRefused() {
+    private static void aCommentEndingInADashIsRefused(StdCase c) {
         assertRefusal(
-                "AST__XMLCM",
-                "astRead(XmlChan): Illegal XML comment \"<!--a---...\" encountered.",
-                refusal("std-comment-ending-in-dash", FRAME));
-        assertCReads("std-comment-ending-in-dash", "Frame");
+                "AST__XMLCM", "astRead(XmlChan): Illegal XML comment \"<!--a---...\" encountered.", c.refusal(FRAME));
+        c.assertCReads("Frame");
     }
 
-    @Test
-    void aDoubleDashInACommentIsRefusedWhereCSkipsIt() {
+    private static void aDoubleDashInACommentIsRefusedWhereCSkipsIt(StdCase c) {
         assertRefusal(
                 "AST__XMLCM",
                 "InitXmlCom(xml): Illegal XML comment supplied \"a--b\" - comments may not contain the string \"--\".",
-                refusal("std-comment-double-dash-skipped", WRAPPER));
-        assertCReads("std-comment-double-dash-skipped", "Frame");
+                c.refusal(WRAPPER));
+        c.assertCReads("Frame");
     }
 
-    @Test
-    void aPiTargetXmlIsRefusedWhereCSkipsIt() {
-        assertRefusal(
-                "AST__XMLPT",
-                "InitXmlPI(xml): Illegal XML PI target \"XML\" supplied.",
-                refusal("std-pi-target-xml-skipped", WRAPPER));
-        assertCReads("std-pi-target-xml-skipped", "Frame");
+    private static void aPiTargetXmlIsRefusedWhereCSkipsIt(StdCase c) {
+        assertRefusal("AST__XMLPT", "InitXmlPI(xml): Illegal XML PI target \"XML\" supplied.", c.refusal(WRAPPER));
+        c.assertCReads("Frame");
     }
 
-    @Test
-    void aSlashInAnElementNameIsRefused() {
+    private static void aSlashInAnElementNameIsRefused(StdCase c) {
         assertRefusal(
                 "AST__XMLWF",
                 "astRead(XmlChan): Illegal XML tag \"<Ax/i...\" encountered within element " + FRAME + ".",
-                refusal("std-slash-in-element-name", FRAME));
-        assertCReads("std-slash-in-element-name", "Frame");
+                c.refusal(FRAME));
+        c.assertCReads("Frame");
     }
 
-    @Test
-    void whiteSpaceBetweenTheSlashAndGreaterThanIsRefused() {
+    private static void whiteSpaceBetweenTheSlashAndGreaterThanIsRefused(StdCase c) {
         assertRefusal(
                 "AST__XMLWF",
                 "astRead(XmlChan): Illegal XML tag \"<_attribute name=\"Naxes\" value=\"1\"/ ...\" encountered "
                         + "within element " + FRAME_OPEN + ".",
-                refusal("std-space-before-empty-end", FRAME));
-        assertCReads("std-space-before-empty-end", "Frame");
+                c.refusal(FRAME));
+        c.assertCReads("Frame");
     }
 
-    @Test
-    void aDoctypeNameThatIsNotANameIsRefused() {
+    private static void aDoctypeNameThatIsNotANameIsRefused(StdCase c) {
         assertRefusal(
                 "AST__XMLNM",
                 "astRead(XmlChan): The illegal XML DOCTYPE name \"1Frame\" was encountered.",
-                refusal("std-doctype-name", FRAME));
-        assertCReads("std-doctype-name", "Frame");
+                c.refusal(FRAME));
+        c.assertCReads("Frame");
     }
 
-    @Test
-    void aDoctypeExternalIdentifierThatIsNotOneIsRefused() {
-        assertRefusal(
-                "AST__XMLWF",
-                "astRead(XmlChan): Illegal XML tag \"<!DOCTYPE Frame j...\" encountered.",
-                refusal("std-doctype-external-id", FRAME));
-        assertRefusal(
-                "AST__XMLWF",
-                "astRead(XmlChan): Illegal XML tag \"<!DOCTYPE Frame SYSTEM\"...\" encountered.",
-                refusal("std-doctype-system-without-space", FRAME));
-        assertRefusal(
-                "AST__XMLWF",
-                "astRead(XmlChan): Illegal XML tag \"<!DOCTYPE Frame PUBLIC \"-//a//b\">...\" encountered.",
-                refusal("std-doctype-public-without-system", FRAME));
-        assertRefusal(
-                "AST__XMLWF",
-                "astRead(XmlChan): Illegal XML tag \"<!DOCTYPE Frame PUBLIC \"a{...\" encountered.",
-                refusal("std-doctype-pubid-char", FRAME));
-        for (String name : Arrays.asList(
-                "std-doctype-external-id",
-                "std-doctype-system-without-space",
-                "std-doctype-public-without-system",
-                "std-doctype-pubid-char")) {
-            assertCReads(name, "Frame");
-        }
+    /**
+     * A document type declaration whose text after the name is neither an external identifier, as
+     * XML 1.0 §2.8 [75] ExternalID has one, nor the end or the internal subset, is refused, quoted
+     * through {@code read}, where C reads past it.
+     */
+    private static StdCheck aDoctypeExternalIdentifierThatIsNotOneIsRefused(String read) {
+        return c -> {
+            assertRefusal(
+                    "AST__XMLWF", "astRead(XmlChan): Illegal XML tag \"" + read + "\" encountered.", c.refusal(FRAME));
+            c.assertCReads("Frame");
+        };
     }
 
-    @Test
-    void aCarriageReturnInRefusedMarkupIsQuotedAsALineFeed() {
+    private static void aCarriageReturnInRefusedMarkupIsQuotedAsALineFeed(StdCase c) {
         assertRefusal(
-                "AST__XMLWF",
-                "astRead(XmlChan): Illegal XML tag \"<Frame\nnaxes>...\" encountered.",
-                refusal("std-cr-in-refused-markup", FRAME));
-        assertCShows(
-                "std-cr-in-refused-markup", "astRead(XmlChan): Illegal XML tag \"<Frame\rnaxes>...\" encountered.");
-        assertCRefuses("std-cr-in-refused-markup", "AST__XMLWF");
+                "AST__XMLWF", "astRead(XmlChan): Illegal XML tag \"<Frame\nnaxes>...\" encountered.", c.refusal(FRAME));
+        c.assertCShows("astRead(XmlChan): Illegal XML tag \"<Frame\rnaxes>...\" encountered.");
+        c.assertCRefuses("AST__XMLWF");
     }
 
     // ------------------------------------------------------------------
     // Read with other values
     // ------------------------------------------------------------------
 
-    @Test
-    void numericReferencesAreDecoded() throws IOException {
+    private static void numericReferencesAreDecoded(StdCase c) throws IOException {
         assertEquals(
                 Arrays.asList(
                         "START Frame",
                         "START _attribute name=Title value=AB /",
                         "START _attribute name=Naxes value=1 /",
                         "END Frame"),
-                describe(tokens("std-numeric-reference", FRAME)));
-        assertCShows("std-numeric-reference", "Title = \"&#65;&#x42;\"");
+                describe(c.tokens(FRAME)));
+        c.assertCShows("Title = \"&#65;&#x42;\"");
+    }
+
+    @Test
+    void numericReferencesInCharacterDataAreDecoded() throws IOException {
         assertEquals(Arrays.asList("TEXT [𐀀é]"), read("&#x10000;&#233;"));
     }
 
-    @Test
-    void lineEndsAreNormalised() throws IOException {
+    /**
+     * The tokenizer normalises the line ends in the lines it is given, as C's {@code CleanText}
+     * normalises character data. An XmlChan's line source first takes off the carriage return that
+     * ends the first line of {@code std-line-ends}, as part of the line end, so that an XmlChan reads
+     * {@code cd} where C reads {@code c}, a line feed and {@code d} ({@link
+     * XmlChanReadErrorsTest#aCarriageReturnEndingALineIsPartOfTheLineEnd}).
+     */
+    private static void lineEndsAreNormalised(StdCase c) throws IOException {
         assertEquals(
                 Arrays.asList("START Frame", "START _attribute name=Naxes value=1 /", "TEXT [a\nb\nc\nd]", "END Frame"),
-                describe(tokens("std-line-ends", FRAME)));
-        // C's CleanText normalises character data alike.
-        assertCShows("std-line-ends", "within a Frame: a\nb\nc\nd\n");
+                describe(c.tokens(FRAME)));
+        c.assertCShows("within a Frame: a\nb\nc\nd\n");
     }
 
-    @Test
-    void attributeValueWhiteSpaceIsNormalisedButReferencesKept() throws IOException {
+    private static void attributeValueWhiteSpaceIsNormalisedButReferencesKept(StdCase c) throws IOException {
         assertEquals(
                 Arrays.asList(
                         "START Frame",
                         "START _attribute name=Title value=a b\tc /",
                         "START _attribute name=Naxes value=1 /",
                         "END Frame"),
-                describe(tokens("std-attribute-value-white-space", FRAME)));
-        assertCShows("std-attribute-value-white-space", "Title = \"a\tb&#9;c\"");
-        assertEquals(Arrays.asList("START a v=x y z /"), read("<a v='x\r\ny\nz'/>"));
+                describe(c.tokens(FRAME)));
+        c.assertCShows("Title = \"a\tb&#9;c\"");
     }
 
     @Test
-    void referencesInANamespaceDeclarationAreDecoded() throws IOException {
+    void lineEndsInAnAttributeValueAreSpaces() throws IOException {
+        assertEquals(Arrays.asList("START a v=x y z /"), read("<a v='x\r\ny\nz'/>"));
+    }
+
+    private static void referencesInANamespaceDeclarationAreDecoded(StdCase c) throws IOException {
         assertEquals(
                 Arrays.asList(
                         "START Frame xmlns=http://www.starlink.ac.uk/ast/xml/",
                         "START _attribute name=Naxes value=1 /",
                         "END Frame"),
-                describe(tokens("std-reference-in-namespace", FRAME)));
-        assertCShows("std-reference-in-namespace", "Cannot interpret the input data");
-        assertCRefuses("std-reference-in-namespace", "AST__BADIN");
+                describe(c.tokens(FRAME)));
+        c.assertCShows("Cannot interpret the input data");
+        c.assertCRefuses("AST__BADIN");
     }
 
-    @Test
-    void aDoctypeWithoutInternalSubsetIsSkipped() throws IOException {
+    private static void aDoctypeWithoutInternalSubsetIsSkipped(StdCase c) throws IOException {
         assertEquals(
                 Arrays.asList(
                         "TEXT [ ]",
@@ -762,35 +919,108 @@ class XmlTokenizerTest {
                         "START Frame",
                         "START _attribute name=Naxes value=1 /",
                         "END Frame"),
-                describe(tokens("std-doctype-without-subset", FRAME)));
+                describe(c.tokens(FRAME)));
         // C reads past it too.
-        assertCReads("std-doctype-without-subset", "Frame");
+        c.assertCReads("Frame");
+    }
+
+    /**
+     * A carriage return that ends a line inside an attribute value is a line end, which the value's
+     * normalisation makes a space; an XmlChan's line source first takes it off, as part of the line
+     * end ({@link XmlChanReadErrorsTest#aCarriageReturnEndingALineInsideAValueIsPartOfTheLineEnd}).
+     * C reads it as a line feed in the value.
+     */
+    private static void aCarriageReturnEndingALineOfAValueIsWhiteSpace(StdCase c) throws IOException {
+        assertEquals(
+                Arrays.asList(
+                        "START Frame",
+                        "START _attribute name=Title value=ab cd /",
+                        "START _attribute name=Naxes value=1 /",
+                        "END Frame"),
+                describe(c.tokens(FRAME)));
+        c.assertCReads("Frame");
+        c.assertCShows("Title = \"ab\ncd\"");
+    }
+
+    /**
+     * The same in a namespace declaration, which is an attribute to the tokenizer. C keeps the
+     * carriage return in the URI, and so refuses the Frame as in a namespace other than AST's.
+     */
+    private static void aCarriageReturnEndingALineOfAUriIsWhiteSpace(StdCase c) throws IOException {
+        assertEquals(
+                Arrays.asList(
+                        "START Frame xmlns=http://www.starlink.ac.uk/ast/ xml/",
+                        "START _attribute name=Naxes value=1 /",
+                        "END Frame"),
+                describe(c.tokens(FRAME)));
+        c.assertCShows("Cannot interpret the input data: \"<Frame xmlns=\"http://www.starlink.ac.uk/ast/\rxml/\">\"");
+        c.assertCRefuses("AST__BADIN");
     }
 
     // ------------------------------------------------------------------
     // Passed to the reader
     // ------------------------------------------------------------------
 
-    /** A document type declaration's name, an XML name, is passed to the reader, which checks it is a qualified name. */
-    @Test
-    void aDoctypeNameIsPassedToTheReaderAsWritten() throws IOException {
-        String[][] cases = {
-            {"std-doctype-qname-colons", "a:b:c"},
-            {"std-doctype-qname-leading-colon", ":a"},
-            {"std-doctype-qname-trailing-colon", "a:"}
-        };
-        for (String[] c : cases) {
-            assertEquals(
-                    Arrays.asList(
-                            "TEXT [ ]",
-                            "DOCTYPE " + c[1],
-                            "START Frame",
-                            "START _attribute name=Naxes value=1 /",
-                            "END Frame"),
-                    describe(tokens(c[0], FRAME)),
-                    c[0]);
-            assertCReads(c[0], "Frame");
+    /**
+     * A document type declaration with an internal subset where one may be is passed to the reader,
+     * which refuses it, where C reads it; the declaration ends where C ends it. The tokenizer reads no
+     * further than the declaration here: the reader refuses it before the Title's reference to an
+     * entity it declares.
+     */
+    private static void aDoctypeWithAnInternalSubsetIsPassedToTheReader(StdCase c) throws IOException {
+        XmlInput in = new XmlInput();
+        XmlInput.LineSource src = source(c.lines());
+        List<XmlToken> tokens = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            tokens.add(XmlTokenizer.next(in, src, null, XmlTokenizer.DoctypePlace.ALLOWED));
         }
+        assertEquals(Arrays.asList("TEXT [ ]", "DOCTYPE Frame [<!ENTITY t \"T\">]]"), describe(tokens));
+        assertEquals("<!DOCTYPE Frame [<!ENTITY t \"T\">]>", tokens.get(1).raw);
+        c.assertCReads("Frame");
+        c.assertCShows("Title = \"&t;\"");
+    }
+
+    /**
+     * A document type declaration's internal subset ends at the first {@code ]} outside quotes, and
+     * its name only at white space or {@code >}, as C ends them.
+     */
+    @Test
+    void aDoctypeWithAnInternalSubsetEndsWhereCEndsIt() throws IOException {
+        List<XmlToken> tokens = tokens(Arrays.asList(" <!DOCTYPE Frame [<!ENTITY t \"T\">]  >", "<Frame/>"), FRAME);
+        assertEquals(
+                Arrays.asList("TEXT [ ]", "DOCTYPE Frame [<!ENTITY t \"T\">]  ]", "START Frame /"), describe(tokens));
+        assertEquals("<!DOCTYPE Frame [<!ENTITY t \"T\">]  >", tokens.get(1).raw);
+        assertEquals(Arrays.asList("DOCTYPE a [\"]\" ]]", "START Frame /"), read("<!DOCTYPE a [\"]\" ]><Frame/>"));
+        assertEquals(
+                Arrays.asList("DOCTYPE a [<!ENTITY t \"T\"]", "TEXT []>]", "START Frame /"),
+                read("<!DOCTYPE a[<!ENTITY t \"T\">]><Frame/>"));
+    }
+
+    /** A document type declaration's name, an XML name, is passed to the reader, which checks it is a qualified name. */
+    private static StdCheck aDoctypeNameIsPassedToTheReaderAsWritten(String name) {
+        return passedToTheReader(
+                null,
+                "TEXT [ ]",
+                "DOCTYPE " + name,
+                "START Frame",
+                "START _attribute name=Naxes value=1 /",
+                "END Frame");
+    }
+
+    /**
+     * A document whose names or namespace declarations break a rule that is the reader's, passed to
+     * it as {@code want} describes, from which C reads a Frame or, if {@code cStatus} is not null,
+     * fails with that status.
+     */
+    private static StdCheck passedToTheReader(String cStatus, String... want) {
+        return c -> {
+            assertEquals(Arrays.asList(want), describe(c.tokens(FRAME)));
+            if (cStatus == null) {
+                c.assertCReads("Frame");
+            } else {
+                c.assertCRefuses(cStatus);
+            }
+        };
     }
 
     /** Each attribute's value is passed as written as well as decoded, for messages that quote it as C does. */
@@ -803,132 +1033,30 @@ class XmlTokenizerTest {
         assertEquals(Arrays.asList("x", "A \"", "&#65;\t\""), Arrays.asList(attributes.get(1)));
     }
 
-    @Test
-    void namesAndNamespaceDeclarationsArePassedToTheReaderAsWritten() throws IOException {
+    private static void aCdataSectionOutsideEveryElementIsPassedToTheReader(StdCase c) throws IOException {
         assertEquals(
-                Arrays.asList("START p:Frame", "START p:_attribute name=Naxes value=1 /", "END p:Frame"),
-                describe(tokens("std-unbound-prefix", FRAME)));
+                Arrays.asList("CDATA [x]", "START Frame", "START _attribute name=Naxes value=1 /", "END Frame"),
+                describe(c.tokens(FRAME)));
+        c.assertCReads("Frame");
+    }
+
+    /** Text after the document's element is passed to the reader, which refuses it as C does after reading the Frame. */
+    private static void textAtTheEndIsPassedToTheReader(StdCase c) throws IOException {
         assertEquals(
-                Arrays.asList(
-                        "START p:w xmlns:p=",
-                        "START Frame",
-                        "START _attribute name=Naxes value=1 /",
-                        "END Frame",
-                        "END p:w"),
-                describe(tokens("std-empty-prefixed-uri", FRAME)));
-        assertEquals(
-                Arrays.asList("START Frame", "START _attribute :name=Naxes value=1 /", "END Frame"),
-                describe(tokens("std-leading-colon", FRAME)));
-        assertEquals(
-                Arrays.asList(
-                        "START Frame xmlns:=http://www.starlink.ac.uk/ast/xml/",
-                        "START _attribute name=Naxes value=1 /",
-                        "END Frame"),
-                describe(tokens("std-empty-declared-prefix", FRAME)));
-        assertEquals(
-                Arrays.asList(
-                        "START Frame xmlns:a=urn:x xmlns:b=urn:x",
-                        "START _attribute name=Naxes value=1 a:v=1 b:v=2 /",
-                        "END Frame"),
-                describe(tokens("std-attribute-repeated-by-namespace", FRAME)));
-        assertEquals(
-                Arrays.asList("START Frame xmlns:xmlns=urn:x", "START _attribute name=Naxes value=1 /", "END Frame"),
-                describe(tokens("std-xmlns-prefix-declared", FRAME)));
-        assertEquals(
-                Arrays.asList("START Frame xmlns:xml=urn:x", "START _attribute name=Naxes value=1 /", "END Frame"),
-                describe(tokens("std-xml-prefix-rebound", FRAME)));
-        assertEquals(
-                Arrays.asList(
-                        "TEXT [ ]", "PI a:b [y]", "START Frame", "START _attribute name=Naxes value=1 /", "END Frame"),
-                describe(tokens("std-pi-target-colon", FRAME)));
-        for (String name : Arrays.asList(
-                "std-unbound-prefix",
-                "std-empty-prefixed-uri",
-                "std-leading-colon",
-                "std-empty-declared-prefix",
-                "std-attribute-repeated-by-namespace",
-                "std-xmlns-prefix-declared",
-                "std-xml-prefix-rebound",
-                "std-pi-target-colon")) {
-            assertCReads(name, "Frame");
-        }
+                Arrays.asList("START Frame", "START _attribute name=Naxes value=1 /", "END Frame", "TEXT [junk]"),
+                describe(c.tokens(FRAME)));
+        c.assertCReads("Frame");
     }
 
     /**
-     * The namespace rules of the cases that follow are the reader's, so each document is passed to
-     * it as written; C reads a Frame from each but two, refusing the Frame whose prefix outside ASCII
-     * it takes for the default namespace's, and the Frame holding a PI as an item no loader reads.
+     * A byte order mark is character data to the tokenizer, passed to the reader, which refuses it
+     * outside every element as C does; an XmlChan's line source passes over one that starts the
+     * source ({@link XmlChanReadErrorsTest}).
      */
-    @Test
-    void reservedNamesAndFurtherNamespaceDeclarationsArePassedToTheReader() throws IOException {
-        String xml = "http://www.w3.org/XML/1998/namespace";
-        String xmlns = "http://www.w3.org/2000/xmlns/";
-        String naxes = "START _attribute name=Naxes value=1 /";
-        String[][] cases = {
-            {"std-unbound-attribute-prefix", "START Frame", "START _attribute name=Naxes value=1 p:x=1 /", "END Frame"},
-            {
-                "std-xml-prefix-undeclared",
-                "START xml:Frame",
-                "START xml:_attribute name=Naxes value=1 /",
-                "END xml:Frame"
-            },
-            {
-                "std-xmlns-element-prefix",
-                "START xmlns:Frame",
-                "START xmlns:_attribute name=Naxes value=1 /",
-                "END xmlns:Frame"
-            },
-            {"std-xml-namespace-bound", "START Frame xmlns:p=" + xml, naxes, "END Frame"},
-            {"std-xmlns-namespace-bound", "START Frame xmlns:p=" + xmlns, naxes, "END Frame"},
-            {
-                "std-xml-namespace-default",
-                "START w xmlns=" + xml,
-                "START Frame xmlns=http://www.starlink.ac.uk/ast/xml/",
-                naxes,
-                "END Frame",
-                "END w"
-            },
-            {
-                "std-xmlns-namespace-default",
-                "START w xmlns=" + xmlns,
-                "START Frame xmlns=http://www.starlink.ac.uk/ast/xml/",
-                naxes,
-                "END Frame",
-                "END w"
-            },
-            {"std-xml-prefix-empty-uri", "START Frame xmlns:xml=", naxes, "END Frame"},
-            {"std-default-namespace-white-space", "START Frame xmlns= ", naxes, "END Frame"},
-            {"std-non-ascii-prefix-declared", "START Frame xmlns:é=urn:x", naxes, "END Frame"},
-            {"std-pi-target-colon-in-wrapper", "START w", "PI a:b []", "START Frame", naxes, "END Frame", "END w"},
-            {"std-pi-target-colon-within", "START Frame", naxes, "PI a:b []", "END Frame"}
-        };
-        for (String[] c : cases) {
-            assertEquals(Arrays.asList(c).subList(1, c.length), describe(tokens(c[0], FRAME)), c[0]);
-            if ("std-non-ascii-prefix-declared".equals(c[0]) || "std-pi-target-colon-within".equals(c[0])) {
-                assertCRefuses(c[0], "AST__BADIN");
-            } else {
-                assertCReads(c[0], "Frame");
-            }
-        }
-    }
-
-    @Test
-    void aCdataSectionOutsideEveryElementIsPassedToTheReader() throws IOException {
+    private static void aByteOrderMarkIsPassedToTheReader(StdCase c) throws IOException {
         assertEquals(
-                Arrays.asList("CDATA [x]", "START Frame", "START _attribute name=Naxes value=1 /", "END Frame"),
-                describe(tokens("std-cdata-outside-skip1", FRAME)));
-        assertCReads("std-cdata-outside-skip1", "Frame");
-    }
-
-    @Test
-    void everyStdCaseHasATest() {
-        Set<String> inFile = new TreeSet<>();
-        for (String name : CASES.keySet()) {
-            if (name.startsWith("std-")) {
-                inFile.add(name);
-            }
-        }
-        assertEquals(inFile, new TreeSet<>(STD_CASES));
-        assertEquals(STD_CASES.size(), new TreeSet<>(STD_CASES).size());
+                Arrays.asList("TEXT [﻿]", "START Frame", "START _attribute name=Naxes value=1 /", "END Frame"),
+                describe(c.tokens(FRAME)));
+        c.assertCRefuses("AST__XMLCM");
     }
 }

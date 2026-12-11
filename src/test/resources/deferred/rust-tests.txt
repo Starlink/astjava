@@ -230,3 +230,5 @@ tests/test_corruptinput.rs::attributes | needs Plot3D (its Plot3D names; the res
 tests/test_plot.rs::plot_forwards_the_frameset_methods_c_inherits | Rust-only API (checks the generated forwarding of Frame and Mapping methods that a Java subclass inherits)
 tests/test_gridgeom.rs::the_seam_abort_reproduces_with_the_macos_rotation_matrix | Rust-only API (a defect of Rust's libm-dependent seam abort; GridGeomCTest draws every row)
 tests/test_plotclip.rs::clipping_survives_an_error | translated as PlotClipCTest.clippingSurvivesAnError except its second failure (a function that reports a message of its own before failing): an IntraMap Transformer can only throw, so the message order has no Java counterpart
+tests/test_xmlchan_corpus.rs::relaxed_messages_still_differ | Rust-only API (quick-xml relaxations)
+tests/test_xmlchan_corpus.rs::relaxed_cases_still_differ | Rust-only API (quick-xml relaxations)

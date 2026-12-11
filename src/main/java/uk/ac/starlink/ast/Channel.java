@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 
 /**
  * Reads Objects from text and writes them as text, in AST's native format.
@@ -100,6 +101,9 @@ public class Channel extends AstObject {
 
         /** Lines a read handed back to the source, to be read again first. */
         final Deque<String> returned = new ArrayDeque<>();
+
+        /** Whether the source has given a line, to this Channel or a copy. */
+        boolean started;
 
         Input(InputStream stream) {
             this.stream = stream;
@@ -334,7 +338,20 @@ public class Channel extends AstObject {
             return line != null ? line : endAtNul(readFileLine(fdIn));
         }
         String line = input.returned.pollFirst();
-        return line != null ? line : endAtNul(source());
+        if (line != null) {
+            return line;
+        }
+        line = source();
+        input.started |= line != null;
+        return endAtNul(line);
+    }
+
+    /**
+     * Whether the next line {@link #readLine} gives is the first of its text: the first line of the
+     * SourceFile, if one is set, or else the first line the source gives this Channel or a copy.
+     */
+    boolean atSourceStart() {
+        return sourceFile != null ? fdIn == null : !input.started;
     }
 
     /** {@code line} up to its first NUL, or null if it is null: C reads each line as a C string, which ends there. */
@@ -442,10 +459,25 @@ public class Channel extends AstObject {
         if (object == null) {
             return null;
         }
-        // The IntraMap loader finds the functions registered with this Channel while it reads.
+        return withIntraRegistry(() -> load(object, reader, rewind, cls));
+    }
+
+    /**
+     * The Object {@code node} describes, loaded by the loader of its class while the IntraMap
+     * loader can find the functions registered with this Channel.
+     */
+    AstObject loadDescription(NativeNode node) {
+        return withIntraRegistry(() -> ObjectRegistry.load(node));
+    }
+
+    /**
+     * The Object {@code loading} gives, made while the IntraMap loader can find the functions
+     * registered with this Channel.
+     */
+    private AstObject withIntraRegistry(Supplier<AstObject> loading) {
         IntraRegistry previous = IntraRegistry.enter(intraRegistry);
         try {
-            return load(object, reader, rewind, cls);
+            return loading.get();
         } finally {
             IntraRegistry.restore(previous);
         }

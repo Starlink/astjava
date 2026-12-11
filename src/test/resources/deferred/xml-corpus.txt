@@ -1,0 +1,4 @@
+# Object rows of the XML corpus (reference/starlink-ast/ast_tester/fixtures/xml/corpus.txt)
+# whose documents cannot be read yet, one per line: <row name> | <reason>.
+# XmlChanCorpusTest checks that each still fails to read for want of the classes named.
+stcschan | needs StcsChan

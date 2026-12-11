@@ -558,7 +558,9 @@ class XmlReaderTest {
                 "std-doctype-external-id",
                 "std-doctype-system-without-space",
                 "std-doctype-public-without-system",
-                "std-doctype-pubid-char")) {
+                "std-doctype-pubid-char",
+                "std-doctype-system-lower-case",
+                "std-doctype-public-without-space")) {
             AstException want = XmlTokenizerTest.refusal(name, FRAME);
             AstException got = readCase(name).error;
             assertEquals(want.getStatusName(), got.getStatusName(), name);

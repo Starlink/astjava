@@ -1,5 +1,6 @@
 package uk.ac.starlink.ast;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 
@@ -50,19 +51,27 @@ public class XmlChan extends Channel {
     Format formatDefault = Format.NATIVE;
 
     /**
-     * Creates an XmlChan that reads from the given {@code InputStream} and writes to the given
-     * {@code OutputStream}.
+     * What a read leaves for the next: the rest of the line it stopped in and the elements still
+     * open. An XmlChan that is made, copied or loaded starts on a fresh line outside every element.
+     */
+    // C: xmlchan.c readcontext, with GetNextChar's line buffer (:4939), which C keeps per thread.
+    private XmlReadContext readContext = new XmlReadContext();
+
+    /**
+     * Creates an XmlChan whose source is {@code in} and whose sink is {@code out}, each read or
+     * written as UTF-8 text.
      *
-     * @param in a stream to read AST objects from; if null, standard input is used
-     * @param out a stream to write AST objects to; if null, standard output is used
+     * @param in where Objects' descriptions are read from, or null for standard input
+     * @param out where Objects' descriptions are written to, or null for standard output
      */
     public XmlChan(InputStream in, OutputStream out) {
         super(in, out);
     }
 
     /**
-     * Creates an XmlChan for a subclass that overrides {@link #source} and {@link #sink}. If it
-     * does not, the XmlChan reads from standard input and writes to standard output.
+     * Creates an XmlChan whose text comes from the {@link #source} and goes to the {@link #sink} of a
+     * subclass. A subclass that does not override one of them reads standard input, or writes
+     * standard output, in its place.
      */
     protected XmlChan() {
         super();
@@ -201,6 +210,154 @@ public class XmlChan extends Channel {
      */
     public void setXmlPrefix(String xmlPrefix) {
         setC("XmlPrefix", xmlPrefix);
+    }
+
+    /**
+     * Reads the next Object from this XmlChan, from its XML description. The source's lines are
+     * joined with nothing between them, and the read stops at the end tag of the element the Object
+     * is made from, so the rest of the line, and any element around that one that is still open,
+     * are left for the next read. A carriage return that ends a line is part of the line end, and is
+     * dropped with it, and a byte order mark that starts the SourceFile or source is passed over.
+     *
+     * <p>The Object is made from the first element in no namespace or the namespace {@link
+     * #AST__XMLNS} whose name is an AST class. With Skip set, other elements are searched for one,
+     * and text and markup outside them are passed over; with Skip clear they are an error. The
+     * warnings of the previous read or write are discarded, and a read gives none.
+     *
+     * <p>An unset XmlFormat takes the format of the document read: IVOA if an element in an IVOA
+     * namespace was met, QUOTED if a value of the Object carried a {@code quoted} attribute, and
+     * NATIVE otherwise. If the read fails it is left as it was, and the next read starts a new
+     * document with the rest of the line.
+     *
+     * <p>An Object read that implements {@link NeedsChannelizing} has its {@code unChannelize}
+     * method called, as jniast's Channel calls it; an exception it throws is passed on unchanged.
+     *
+     * @return the Object read, or null if there are no more Objects to read
+     * @throws IOException if {@link #source} throws it
+     * @throws AstException with status {@code AST__BADIN} if no Object can be made from an element
+     *     while Skip is not set, an {@code _attribute} element has no {@code value} or an {@code
+     *     _isa} element no {@code class}, a value is not of the type its class reads, or an
+     *     Object's element holds anything its class does not read; {@code AST__XMLWF}, {@code
+     *     AST__XMLNM}, {@code AST__XMLCM} or {@code AST__XMLPT} if the text is not well-formed XML;
+     *     {@code AST__LDERR} if elements are nested more than 131 deep; {@code AST__INTER} if the
+     *     XmlFormat is IVOA, in which no Object is read; {@code AST__RDERR} if the SourceFile cannot
+     *     be opened; or the error of making the Object from its description
+     */
+    // C: xmlchan.c Read (:7048-7135).
+    @Override
+    public AstObject read() throws IOException {
+        clearWarnings();
+        Format before = formatDefault;
+        AstObject obj;
+        boolean done = false;
+        try {
+            obj = readNextObject();
+            done = true;
+        } finally {
+            if (!done) {
+                formatDefault = before;
+            }
+        }
+        unChannelize(obj);
+        return obj;
+    }
+
+    /** The next Object from the source, or null if there is none; the document is ended if it cannot be made. */
+    private AstObject readNextObject() throws IOException {
+        formatDefault = Format.NATIVE;
+        XmlElement elem = XmlReader.readUsableElement(readContext, this::readXmlLine, getSkip(), this::isUsable);
+        if (elem == null) {
+            return null;
+        }
+        boolean made = false;
+        try {
+            AstObject obj = makeObject(elem);
+            made = true;
+            return obj;
+        } finally {
+            if (!made) {
+                // C: xmlchan.c:7125.
+                readContext.discardDocument();
+            }
+        }
+    }
+
+    /** The next line of the SourceFile or source, as a read reads it ({@link #xmlLine}), or null at the end. */
+    private String readXmlLine() throws IOException {
+        boolean first = atSourceStart();
+        String line = readLine();
+        return line == null ? null : xmlLine(line, first);
+    }
+
+    /**
+     * The text a read takes from {@code line}, a line of the SourceFile or source: the line without
+     * one carriage return that ends it, and, if it is the first line of the SourceFile or source
+     * ({@code first}), without a byte order mark, U+FEFF, that starts it.
+     *
+     * <p>A carriage return and the line feed after it are one line end (XML 1.0 §2.11), and a read
+     * joins lines with nothing between them, so the carriage return of a line end, which a SourceFile
+     * with CRLF line ends leaves on each line, is no more part of the text than its line feed. A
+     * UTF-8 document may start with a byte order mark (XML 1.0 §4.3.3 and Appendix F), which is not
+     * part of its text either. C keeps both. It reads the carriage return as the next character of
+     * the text: in character data or an attribute value, which xml.c {@code CleanText} (:3312)
+     * cleans, it becomes a line feed (the probe case {@code std-cr-line-end-in-value} reads the
+     * Title {@code ab}, LF, {@code cd}), but in a namespace URI, which is not cleaned, it stays a
+     * carriage return, so that a URI cut there is no longer AST's ({@code
+     * std-cr-line-end-in-namespace}, AST__BADIN). The mark is character data outside every
+     * element, which C refuses.
+     */
+    static String xmlLine(String line, boolean first) {
+        int start = first && line.startsWith("\uFEFF") ? 1 : 0;
+        int end = line.endsWith("\r") ? line.length() - 1 : line.length();
+        return line.substring(start, Math.max(start, end));
+    }
+
+    /**
+     * Whether an Object can be made from the element with local name {@code name} in namespace
+     * {@code namespace}, or in none if it is null: its namespace is none or {@link #AST__XMLNS} and
+     * its name is a class C has a loader for. An element in an IVOA namespace is never usable, and
+     * sets the format default to IVOA.
+     */
+    // C: xmlchan.c IsUsable (:5217-5314) and FindIVOAClass (:4300-4330).
+    private boolean isUsable(String name, String namespace) {
+        if (namespace == null) {
+            return NativeStream.hasLoader(name);
+        } else if (XmlObjectReader.isIvoaNamespace(namespace)) {
+            formatDefault = Format.IVOA;
+            return false;
+        } else {
+            return AST__XMLNS.equals(namespace) && NativeStream.hasLoader(name);
+        }
+    }
+
+    /** The Object made from {@code elem}, once it is checked that its class used everything in it. */
+    // C: xmlchan.c MakeAstFromXml (:5319-5442) and Remove (:8900).
+    private AstObject makeObject(XmlElement elem) {
+        if (format() == Format.IVOA) {
+            // C: xmlchan.c:5392-5396; no IVOA reader is ported, so every element read in the IVOA
+            // format is one there is no reader for.
+            throw Ast.err(
+                    AstException.AST__INTER,
+                    "astRead(XmlChan): MakeAstFromIVOA does not support IVOA class \"" + elem.name
+                            + "\" (internal AST programming error).");
+        }
+        boolean[] sawQuoted = {false};
+        NativeNode node = XmlObjectReader.nodeFromElement(elem, sawQuoted);
+        // C: xmlchan.c:7758-7762.
+        if (sawQuoted[0] && formatDefault == Format.NATIVE) {
+            formatDefault = Format.QUOTED;
+        }
+        AstObject obj = loadDescription(node);
+        XmlObjectReader.reportLeftovers(elem, node);
+        return obj;
+    }
+
+    /** A copy starts reading on a fresh line outside every element. */
+    // C: xmlchan.c Copy (:13524) sets readcontext to NULL and reset_source to 1.
+    @Override
+    void deepCopy() {
+        super.deepCopy();
+        readContext = readContext.fresh();
     }
 
     /** The Comment attribute, whose default for an XmlChan is false (xmlchan.c {@code GetComment}). */
