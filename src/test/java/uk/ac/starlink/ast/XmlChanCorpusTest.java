@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -73,11 +74,24 @@ class XmlChanCorpusTest {
     /** The rows that cannot be read yet, each with the reason. */
     private static final Map<String, String> DEFERRED = Deferred.load("xml-corpus");
 
+    /** The rejected rows whose documents the STC-X reader refuses, which is not yet ported, each with the reason. */
+    private static final Map<String, String> PENDING_REJECTED = pendingRejected();
+
+    private static Map<String, String> pendingRejected() {
+        Map<String, String> m = new TreeMap<>();
+        for (String name :
+                Arrays.asList("teststc-eg1-strict", "stc-long-unit", "stc-long-timescale", "stc-long-time")) {
+            m.put(name, "STC-X reader, Task 8");
+        }
+        return m;
+    }
+
     /** What a row of {@code corpus.txt} is. */
     enum Kind {
         OBJECT,
         REJECTED,
-        WRAPPED
+        WRAPPED,
+        IVOA
     }
 
     /** One row of {@code corpus.txt}. */
@@ -85,6 +99,7 @@ class XmlChanCorpusTest {
         final String name;
         Kind kind;
         boolean skip;
+        boolean strict;
         String format;
         int n;
 
@@ -125,6 +140,9 @@ class XmlChanCorpusTest {
                     case "skip":
                         row.skip = "1".equals(value);
                         break;
+                    case "strict":
+                        row.strict = "1".equals(value);
+                        break;
                     case "format":
                         row.format = value;
                         break;
@@ -157,6 +175,9 @@ class XmlChanCorpusTest {
     private static XmlChan chanFor(Row row, String text) {
         XmlChan chan = XmlChanReadTest.reading(text);
         chan.setSkip(row.skip);
+        if (row.strict) {
+            chan.set("Strict=1");
+        }
         if (row.format != null) {
             chan.setXmlFormat(row.format);
         }
@@ -265,6 +286,7 @@ class XmlChanCorpusTest {
         Set<String> top = new TreeSet<>(Arrays.asList("corpus.txt", "README.md"));
         Set<String> rejected = new TreeSet<>();
         Set<String> wrapped = new TreeSet<>();
+        Set<String> ivoa = new TreeSet<>();
         List<Row> rows = rows();
         Set<String> names = new TreeSet<>();
         for (Row row : rows) {
@@ -287,6 +309,11 @@ class XmlChanCorpusTest {
                         wrapped.add(row.name + "." + k + ".native");
                     }
                     break;
+                case IVOA:
+                    ivoa.add(row.name + ".xml");
+                    ivoa.add(row.name + ".native");
+                    ivoa.add(row.name + ".warnings");
+                    break;
                 default:
                     throw new IllegalStateException(row.name + ": kind " + row.kind);
             }
@@ -294,6 +321,7 @@ class XmlChanCorpusTest {
         assertEquals(top, fileNames(dir()));
         assertEquals(rejected, fileNames(dir().resolve("rejected")));
         assertEquals(wrapped, fileNames(dir().resolve("wrapped")));
+        assertEquals(ivoa, fileNames(dir().resolve("ivoa")));
     }
 
     @Test
@@ -330,8 +358,11 @@ class XmlChanCorpusTest {
     @Test
     void everyRejectedDocumentFailsAsCFails() {
         List<Row> rows = rowsOf(Kind.REJECTED);
-        assertEquals(18, rows.size());
+        assertEquals(22, rows.size());
         for (Row row : rows) {
+            if (PENDING_REJECTED.containsKey(row.name)) {
+                continue;
+            }
             String xml = read("rejected/" + row.name + ".xml");
             String want = read("rejected/" + row.name + ".error");
             AstException e =
