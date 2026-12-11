@@ -441,6 +441,14 @@ The entries are grouped by area, in the order the Java classes were ported.
   jniast's own `AstTest.testMapping` and `RegionTest.testCircle`, `testInterval`, `testPointList` and `testMask` therefore fail against this library, and `tools/starjava-check.sh` lists them as expected failures; no code in SPLAT or astgui catches the `IllegalArgumentException`.
   Resampling and rebinning are the same, with Rust's messages ("Array lengths in resampling", "Array lengths in rebinning").
 
+### A Circle with an unknown form, and a null element of a PointList's points
+
+- C: `astCircle` accepts a form of 0 or 1 and raises AST__BADIN for any other; `astPointList` takes a plain array of arrays, which cannot hold a null element.
+- jniast: its native `Circle` constructor checks the form first and throws `IllegalArgumentException` ("Unknown form 2"); its native `PointList` constructor throws `IllegalArgumentException` ("Element 1 of points array is null") for a null element of the array of arrays.
+- Rust: has no jniast layer; a Circle is built from a centre with `edge_point` or `radius`, so there is no form number, and a PointList takes `Vec<Vec<f64>>`, which cannot hold a null.
+- Java: a Circle with a form other than 0 or 1 is an `AstException` with C's AST__BADIN, the status of the check C makes; a null element of `points` is a `NullPointerException` naming the element (`Objects.requireNonNull(points[i], "points[i]")`), as for any other null argument of Java's API, where jniast makes it an `IllegalArgumentException`.
+  jniast's own `RegionTest.testCircle` (the form 2 case) and `testPointList` (the null element) therefore fail against this library at these statements, as they do at the short arrays of the entry above; they are in the same expected failures of `tools/starjava-check.sh` and are adapted in starjava's `ast` package (`JniastRegionTest`'s Javadoc names both).
+
 ### A WinMap with no axes
 
 - C: can be created, and raises AST__BADWM when it transforms.
