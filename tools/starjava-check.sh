@@ -43,14 +43,16 @@
 # default.  JAVA_HOME must name a JDK that builds astjava (21 to 26, see
 # CLAUDE.md); starjava's Ant and the tests run on the same JDK.
 #
-# SPLAT needs starjava's jsky, which needs Java Advanced Imaging (JAI,
-# javax.media.jai), as starjava's README says, and SPLAT itself needs JAXB
-# (javax.xml.bind) and javax.activation, which JDKs after 10 lack.  On Java 9
-# and later JAI cannot be installed in the JDK; put its jars and those of the
-# two APIs on CLASSPATH, which starjava's Ant passes to javac, such as
-#   CLASSPATH=jai_core.jar:jai_codec.jar:jaxb-api-2.3.1.jar:javax.activation-api-1.2.0.jar
-# (each with its path).  Without them, "check" builds everything but jsky and
-# SPLAT and says so, and "run splat" refuses.  SPLAT also needs ttools, whose
+# SPLAT needs JAXB (javax.xml.bind) and javax.activation, which JDKs after
+# 10 lack; put their jars on CLASSPATH, which starjava's Ant passes to javac,
+# such as
+#   CLASSPATH=jaxb-api-2.3.1.jar:javax.activation-api-1.2.0.jar
+# (each with its path).  A SPLAT that still uses starjava's jsky (its
+# build.xml names jsky, as on starjava's master) also needs jsky, which needs
+# Java Advanced Imaging (JAI, javax.media.jai); on Java 9 and later JAI cannot
+# be installed in the JDK, so put jai_core.jar and jai_codec.jar on CLASSPATH
+# too.  Without what it needs, "check" builds everything but SPLAT (and jsky)
+# and says so, and "run splat" refuses.  SPLAT also needs ttools, whose
 # parquet dependency starjava's Ant downloads from Maven Central.
 #
 # Everything the script writes in STARJAVA is build output that starjava's
@@ -61,7 +63,7 @@
 #
 # Exit status: 0 if everything passed; 1 if a build or test failed, or (with
 # jniast) a test in expected-failures.txt passed; 2 if all else passed but
-# SPLAT was not built for want of JAI, JAXB or javax.activation.
+# SPLAT was not built for want of JAXB, javax.activation or JAI.
 
 set -euo pipefail
 
@@ -166,11 +168,21 @@ ant_in() {
     fi
 }
 
-# Names the classes SPLAT needs that neither the JDK nor CLASSPATH has: JAI, as
-# starjava's top-level build tests for it, JAXB and javax.activation.
+# Whether SPLAT's build uses starjava's jsky, which needs JAI.
+splat_jsky=false
+if grep -q jsky "$starjava/splat/build.xml"; then
+    splat_jsky=true
+fi
+
+# Names the classes SPLAT needs that neither the JDK nor CLASSPATH has: JAXB and
+# javax.activation, and JAI, as starjava's top-level build tests for it, if
+# SPLAT uses jsky.
 splat_missing() {
-    local c
-    for c in javax.media.jai.JAI javax.xml.bind.JAXBContext javax.activation.DataSource; do
+    local c classes="javax.xml.bind.JAXBContext javax.activation.DataSource"
+    if $splat_jsky; then
+        classes="javax.media.jai.JAI $classes"
+    fi
+    for c in $classes; do
         "$JAVA_HOME/bin/javap" -cp "${CLASSPATH:-}" "$c" >/dev/null 2>&1 || echo "$c"
     done
 }
@@ -202,8 +214,11 @@ base_packages="junit tamfits axis jetty auth util soapserver xdoc plastic jsamp
     rayreg registry vo tjoin dpac tfcat"
 # These do; they are rebuilt against astjava's jar.
 ast_packages="ndx hds oldfits datanode astgui"
-# SPLAT needs these too, and jsky needs JAI.
-splat_base_packages="jsky ecsv parquet ttools"
+# SPLAT needs these too, and jsky (if SPLAT uses it) needs JAI.
+splat_base_packages="ecsv parquet ttools"
+if $splat_jsky; then
+    splat_base_packages="jsky $splat_base_packages"
+fi
 
 missing=$(splat_missing | tr "\n" " ")
 missing=${missing% }
@@ -233,7 +248,7 @@ swap() {
 
 # The classpath an application runs with: astjava's jar, every package's
 # classes and every jar that starjava's packages distribute, as their Ant
-# builds' built.classpath, and CLASSPATH (JAI).
+# builds' built.classpath, and CLASSPATH (JAXB, javax.activation, JAI).
 app_classpath() {
     local cp=$astjar d
     for d in "$starjava"/*/build/classes "$starjava"/splat/build/ids; do
