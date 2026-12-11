@@ -220,3 +220,62 @@ The C corpus's `ivoa` rows gate the readers; Rust's tests, `teststc.c`, `testcor
 - [ ] **Step 2: Write the report** in the form of `docs/reports/2026-12-10-phase14-report.md`: what was ported; the account of C `bd21b6d2..25a8d20c` and Rust `f3d1870c..f152fb0f` commit by commit with its outcome (ported, not applicable with the reason, or recorded); the MathMap finding; the test counts; the gated and ungated readers; the starjava check (each jniast test class's result, the exceptions with evidence, SPLAT's and astgui's builds and the user's hand run); the gaps.
 - [ ] **Step 3: Run** `prek run --all-files`, `mvn verify`, and `mvn test -Djvm=/opt/homebrew/opt/openjdk@27/bin/java`; expect PASS.
 - [ ] **Step 4: Commit** "Report phase 15".
+
+### Task 12: jniast's getAstConstantI, getAstConstantD and getAstConstantC
+
+The user decided (2026-12-11) that these jniast members are retained: `getAstConstantI` is public jniast API.
+
+**Files:**
+- Modify: `src/main/java/uk/ac/starlink/ast/AstObject.java`
+- Modify: `src/test/resources/jniast-api-exclusions.txt` (remove the `AstObject.getAstConstantI(String)` line), and whatever API list `JniastApiTest` uses so the method is in scope (`src/test/resources/astjava-api.txt` if it lists public API)
+- Modify: `tools/starjava-check.sh`, delete `tools/starjava-check/JniastConstants.java`, and update `tools/starjava-check/expected-failures.txt` (the script no longer rewrites calls; tests that failed only for want of these methods must now pass and leave the list)
+- Modify: `docs/reports/2026-11-13-phase1-rulings.md` is history and is NOT edited; record the reversal in the phase 15 report instead (one line under its decisions)
+- Test: `src/test/java/uk/ac/starlink/ast/AstConstantsTest.java` (new)
+
+**Interfaces:**
+- `public static int getAstConstantI(String constname)`, `static double getAstConstantD(String constname)`, `static String getAstConstantC(String constname)` on `AstObject`, with jniast's Javadoc (reference/starjava/jniast/src/main/uk/ac/starlink/ast/AstObject.java:125-153), British spelling.
+- Each name in jniast's table (`reference/starjava/jniast/src/jni/AstObject.c`, the `TRY_CONST` lists in the three functions: 102 for I plus the D and C lists) returns the value astjava holds for that constant (the existing `static final` fields across the classes, e.g. `AstObject.AST__BAD`, `AST__TUNULL`, `WcsMap.AST__AIR`, status codes in `AstException`); never a second copy of a value — refer to the field.
+- `AST_MAJOR_VERS`, `AST_MINOR_VERS`, `AST_RELEASE` give the AST version astjava reports in `reportVersions()` (9, 5, 0); `JNIAST_MAJOR_VERS`, `JNIAST_MINOR_VERS`, `JNIAST_RELEASE` give the jniast version whose API astjava matches (5, 1, 0) — check jniast's `JNIAST_JAVA_VERSION` in its AstObject.java and use that.
+- An unknown name throws `IllegalArgumentException` whose message contains the name, as jniast's C does (read its message text and match it).
+- A name in jniast's table whose constant astjava does not have is a gap to fix (add the constant where jniast has it) or, if it cannot exist in pure Java, report it.
+
+- [ ] Step 1: Write `AstConstantsTest`: every name in jniast's three tables returns the field's value (table-driven, the names copied from AstObject.c); jniast's `AstTest.testAstConstants` absent-name cases (IllegalArgumentException containing "ABSENT_CONSTANT" for I, D and C); `AstObject.AST__BAD == getAstConstantD("AST__BAD")`.
+- [ ] Step 2: Run it; expect compile failure.
+- [ ] Step 3: Implement as a switch on the name (Java 8 string switch, default throws).
+- [ ] Step 4: Update the starjava check (drop the shim and the sed rewrite; prune expected-failures.txt), run `tools/starjava-check.sh check` against ../starjava and confirm the getAstConstant-related failures are gone and nothing new fails; `mvn verify`; shellcheck.
+- [ ] Step 5: Commit "Add jniast's getAstConstantI, getAstConstantD and getAstConstantC" (and the check update as its own commit).
+
+### Task 13: starjava on starlink-ast: the `ast` package, the dependents, SPLAT's NDFJ, jniast's tests
+
+User decisions (2026-12-11): starjava replaces jniast with a new `ast` package that ships astjava's jar; the jniast package is removed; the jniast tests relevant to the pure-Java library move into the `ast` package as its tests (astjava's own suite is NOT moved); SPLAT's NDFJ passes the WCS as text.
+If starjava's maintainer later prefers the jar elsewhere, that is changed later.
+
+**Where:** `/Users/timj/work/starjava` (a separate git repository, currently on `master`).
+Create branch `u/timj/starlink-ast` from its current HEAD. Commit there; NEVER push; do not touch the untracked `java-ast-port-evidence.md`.
+Commits in starjava end `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. astjava changes (the check script) are committed in /Users/timj/work/astjava on branch `u/timj/stcx`.
+
+**Files (starjava):**
+- Create: `ast/build.xml` and the package files starjava packages have (model it on a package that only ships a third-party jar from `src/lib`, e.g. look at `cdf/`, `ecsv/`, `feather/`, and on `jniast/build.xml` for the names dependents and the top-level build expect: `name`, the jar install path, `jars`/`build`/`install`/`test` targets, the `.properties`/manifest conventions).
+Its jar is `ast/src/lib/starlink-ast.jar` (built from astjava: `mvn -DskipTests package`, copied from `target/starlink-ast-<version>.jar`; record the astjava commit it was built from in the starjava commit message).
+The package installs that jar so dependents find it at `${star.jar.dir}/ast/...` and `${star.build.dir}/ast/lib/ast/...` (choose the exact install name consistent with starjava conventions; the dependents are then repointed to it).
+- Create: `ast/src/testcases/...` — jniast's test cases (`jniast/src/testcases`) that test the library's behaviour, moved (git mv where possible), with: JNI-only tests removed (native library, versions of the native layer, object lifetimes/finalisation); assertions that fail only because astjava departs on purpose (listed with evidence in astjava `tools/starjava-check/expected-failures.txt` and its phase 15 report, `docs/reports/2026-12-11-phase15-report.md`) changed to assert astjava's behaviour with a one-line comment naming the departure. `ant test` in `ast/` must pass.
+- Modify: the top-level `build.xml` (and any package lists such as in `ant_import`, `scripts`, or `README*` that enumerate packages) to build `ast` in place of `jniast`.
+- Modify: the jniast references in `astgui`, `datanode`, `frog`, `hdx`, `ndx`, `oldfits`, `sog`, `splat` `build.xml` files (`rg -n jniast --glob '*/build.xml'`), and any other references (`rg -n jniast` outside `jniast/`, e.g.
+JNLP files, manifests, launch scripts, docs) — update each sensibly; list in the report any you leave and why.
+- Delete: the `jniast/` package (git rm) after its tests are moved.
+- Modify: `splat/src/main/uk/ac/starlink/splat/imagedata/NDFJ.java` — `getAst` reads the FrameSet through `nGetAstArray` and SPLAT's `ASTChannel` (as the commented-out code at :653-662 does; remove the commented-out block and the pointer path), `setAst` always writes through `nSetAstArray`; remove the `nGetAst`/`nSetAst` native declarations; delete `NDFJFrameSet.java`.
+Update the comments to describe the text path.
+The native `splat_libs.jar` is not rebuilt (it already exports nGetAstArray/nSetAstArray).
+- Remove the native-library path additions for jniast in splat's build.xml (`-ljniast`, `jniast.share`, the `java.library.path` entry for jniast) if they exist only for jniast; keep anything splat's own native code needs.
+
+**Files (astjava):**
+- Modify: `tools/starjava-check.sh` to work with a starjava tree on this branch (no jar swap needed when the `ast` package exists: it builds the jar, copies it to `ast/src/lib/starlink-ast.jar` only in a temporary/ignored way or verifies it matches, runs `ant test` in `ast`, builds the dependents) — or, simpler and acceptable: keep supporting a plain master checkout as now, and add a mode for the branch.
+Decide, document in the script header and CLAUDE.md line, keep shellcheck clean, and never modify tracked starjava files from the script.
+
+**Checks:**
+- In starjava on the branch: `ant` build of `ast`, `ant test` in `ast` passes; astgui, ndx, hds, oldfits, datanode, frog, hdx, sog build (report any blocked by environment, e.g.
+JAI for sog/splat, with the exact error); splat compiles when JAI, JAXB and javax.activation are on CLASSPATH — use the Starlink 2025A install's prebuilt jsky.jar and the JAXB/javax.activation API jars in ~/.m2 for a trial compile as Task 10 did, and report that `NDFJFrameSet`/`pointer` errors are gone and no other astjava API error remains.
+- `git -C /Users/timj/work/starjava status --porcelain` clean apart from the pre-existing untracked file; `git -C /Users/timj/work/starjava log --oneline master..u/timj/starlink-ast`.
+- astjava: `mvn verify`, shellcheck.
+
+**Commits (starjava), in order:** add the `ast` package; move jniast's tests into it (adapted); repoint the dependents and the top-level build; SPLAT reads and writes NDF WCS as text; remove the jniast package.
