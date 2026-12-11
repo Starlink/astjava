@@ -1,0 +1,2 @@
+# Native fixtures that read through a Channel but do not round-trip through an XmlChan:
+# <path relative to ast_tester/fixtures> | <reason>
