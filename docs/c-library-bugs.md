@@ -1,9 +1,9 @@
 # Open bugs in the C library
 
 Bugs in the C AST library (`reference/starlink-ast`) found while porting it to Java, each a candidate for an upstream fix.
-Line numbers are at the commit an entry names, which for most entries is `8f08a9bd`, the pin before the present one, `bd21b6d2`.
+Line numbers are at the commit an entry names, which for most entries is `8f08a9bd`, a pin before the present one, `25a8d20c`.
 Where an entry names no commit, they are those of `3d3f255f`, an earlier pin, and, after a semicolon or in parentheses, of `1d0714fb`, the tip of the upstream pull request that hardens the library (Starlink/ast PR #104).
-Every reproducer here was rerun against the sanitiser build of `8f08a9bd`, and those of the XmlChan entries against that of `bd21b6d2`, except the timing entries, whose times are measured on the build with the default flags: each bug is still present at the commit its reproducer was rerun against, except where an entry says that commit fixes it.
+Every reproducer here was rerun against the sanitiser build of `8f08a9bd`, those of the XmlChan entries against that of `bd21b6d2`, and those of the STC-X entries against that of `25a8d20c`, except the timing entries, whose times are measured on the build with the default flags: each bug is still present at the commit its reproducer was rerun against, except where an entry says that commit fixes it.
 Bugs that PR #104 fixes are not listed.
 
 Each entry gives the C location, what happens, the consequence for a caller, what Java does, and a reproducer in [`c-library-bugs/`](c-library-bugs/), whose [`README.md`](c-library-bugs/README.md) says how to build and run them.
@@ -68,6 +68,11 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [The XML reader crashes on a comment, processing instruction or DOCTYPE before the document has a prologue](#the-xml-reader-crashes-on-a-comment-processing-instruction-or-doctype-before-the-document-has-a-prologue)
 - [A read after one that returned an element written as an empty-element tag starts from the freed element](#a-read-after-one-that-returned-an-element-written-as-an-empty-element-tag-starts-from-the-freed-element)
 - [`OutputText` reads past the end of its text when a cut falls there](#outputtext-reads-past-the-end-of-its-text-when-a-cut-falls-there)
+- [Five teststc STC-X documents use the prefix `reg` without declaring it](#five-teststc-stc-x-documents-use-the-prefix-reg-without-declaring-it)
+- [STC-X `AstroCoordAreaReader` formats the reference position with the value and axis of `astFormat` swapped](#stc-x-astrocoordareareader-formats-the-reference-position-with-the-value-and-axis-of-astformat-swapped)
+- [The STC-X readers give a per-axis unit list such as `deg deg` to the unit mapper whole](#the-stc-x-readers-give-a-per-axis-unit-list-such-as-deg-deg-to-the-unit-mapper-whole)
+- [The STC-X readers crash on a `<Name>` with no character data and on an `<Error2PA>` without a `<PosAngle>`](#the-stc-x-readers-crash-on-a-name-with-no-character-data-and-on-an-error2pa-without-a-posangle)
+- [STC-X `RedshiftSys` tests for an angular unit with its `strstr` arguments the other way round](#stc-x-redshiftsys-tests-for-an-angular-unit-with-its-strstr-arguments-the-other-way-round)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -815,6 +820,69 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Reproducer: `xml_outputtext_overread`, which writes the FrameSet of `testxmlchan.c` with the settings given (default `XmlLength=12`), prints each line and reads the lines back.
   On the sanitiser build, with no argument, `XmlLength=7` and `XmlLength=24`, it writes the document's lines (75 at XmlLength 12), then an empty line and lines of the byte 0xBE with which AddressSanitizer fills new memory, until AddressSanitizer reports a heap-buffer-overflow, a read of size 1 in `OutputText` at `xmlchan.c:6100`, called from `WriteEnd` (12525), 0 bytes after an 888-byte region that `astAppendString` (`memory.c` 658) grew for `Format` (`xml.c` 4015) under `astXmlFormat` (1688, called at `xmlchan.c` 12501); built without the sanitisers, the same three write only the document's lines and read back a FrameSet, the byte after the text being zero.
   With `Indent=1,XmlLength=12`, on every build, it writes ` </UnitMap>`, then an empty line, `t>`, `</FrameSe` and `t>`, 101 lines in all, and reading them back fails with `astRead(XmlChan): The following character data was not recognised as valid input within a FrameSet: t>` and `The read failed, status 233933202` (`AST__BADIN`).
+
+### Five teststc STC-X documents use the prefix `reg` without declaring it
+
+- C location: the test documents `ast_tester/fixtures/programs/teststc/teststc_eg6.xml` to `teststc_eg10.xml`, which `teststc.c` reads in `misc` (195-237), and their copies `ast_tester/fixtures/xml/ivoa/teststc-eg6.xml` to `teststc-eg10.xml`, rows of the XML corpus (`8ddbfbcc`), at the pin, `25a8d20c`.
+  Each root element is `<STCResourceProfile xmlns="http://www.ivoa.net/xml/STC/stc-v1.20.xsd">`, declaring no other namespace, and the documents use `reg:AllSky` (eg6 and eg9, line 42), `reg:Circle` (eg7 and eg8, line 42) and `reg:Box` (eg10, from line 12).
+- What happens: Namespaces in XML 1.0 (Third Edition) §5, Namespace constraint: Prefix Declared, says that a prefix other than `xml` and `xmlns` must have been declared in the start tag of the element that uses it or of an element around it, so the ten documents are not namespace-well-formed, and a conforming parser refuses them: `xmllint` gives `namespace error : Namespace prefix reg on AllSky is not defined` for eg6, and the like for the others.
+  C's reader takes an element with an unbound prefix as having no namespace (`xml.c` `ResolvePrefix`), and the STC-X readers match elements by their local names, so C reads the documents, and reads each to the same Object with `reg` declared.
+  `teststc_eg1.xml` to `teststc_eg5.xml`, and jniast's STC-X documents, declare `xmlns:reg="http://www.ivoa.net/xml/STC/STCregion/v1.20"` on the root element.
+- Consequence: the C library's own test documents, and five rows of its XML corpus, are XML that only a reader as lax as C's reads; a port or another reader that applies the standard cannot read them as they are.
+  The fix: add `xmlns:reg="http://www.ivoa.net/xml/STC/STCregion/v1.20"` to the root element of each of the ten files; C then reads the same Objects, so `teststc.c` and the corpus's `.native` and `.warnings` files are unchanged.
+- Java: refuses each with AST__XMLNM, `The undeclared XML element prefix name "reg" was encountered.` (`docs/rust-c-differences.md`, "An unbound prefix" and "The teststc documents that use the prefix `reg` without declaring it"), and its tests read them with the declaration added (`XmlChanCorpusTest.undeclaredRegRowsAreRefusedAndReadWithTheDeclaration`, `TestStcCTest.misc`).
+- Rust: reads the documents as C does; not in its quirks file.
+- Reproducer: `teststc_undeclared_reg.sh`, which checks the twenty teststc documents with `xmllint` and gives, for each of the ten named, its first error, and that it is namespace-well-formed with the declaration added; it needs no C build.
+  On the sanitiser build of the pin, an `astShow` of what C reads from each of the ten documents is the same with the declaration added as without it.
+
+### STC-X `AstroCoordAreaReader` formats the reference position with the value and axis of `astFormat` swapped
+
+- C location: `xmlchan.c` `AstroCoordAreaReader` (562) at the pin, `25a8d20c`, the same at `9b7bba62`: `astFormat( fs, raref, 0 )` (964) and `astFormat( fs, decref, 1 )` (969), where `frame.h` declares `astFormat(this,axis,value)` (1178).
+- What happens: when the spatial intervals of an `AstroCoordArea` cover one position, the reader converts it to FK5 J2000 and formats it for the `refra=` and `refdec=` settings with the axis and value swapped, so it formats the value 0.0 on axis `(int)raref` and the value 1.0 on axis `(int)decref`.
+  The settings go to the spectral, redshift and ancillary Regions through `astRegSetAttrib`, while the coordinate system's SpecFrames get the true `raref` and `decref` through `astSetRefRA` and `astSetRefDec` (985-986, 998-999).
+- Consequence: an RA of 2 rad or more fails the read with AST__AXIIN, `astFormat(FrameSet): Axis index (3) invalid - it should be in the range 1 to 2.`, and an RA below 2 rad with a Dec of -1 rad or less with `Axis index (0)`; any other position gives every Region's base Frame a RefRA of 0 and a RefDec of 1/15 rad (or 1 rad for a Dec of 1 rad or more), so the Region's FrameSet holds a SpecMap from the garbled position to the true one, which moves a spectral interval of 1 to 2 GHz by 22 parts per million at RA 30, Dec 40 degrees and by 41 at RA 80, Dec 70, while `astGetRegionFrame` reports the true position.
+  The fix: `astFormat( fs, 0, raref )` and `astFormat( fs, 1, decref )`.
+- Java: formats the RA on axis 1 and the Dec on axis 2, as C means to (`IvoaCoordArea.setRefPos`; `IvoaCoordAreaTest.aSingleSkyPositionFarFromTheOriginIsTheReferencePosition` and `aSingleSkyPositionOfTheProbeIsTheReferencePosition`; `docs/rust-c-differences.md`, "The reference position of an AstroCoordArea of one sky position").
+- Rust: its quirks file records it ("STC-X `AstroCoordAreaReader` formats the reference position with the value and axis of `astFormat` swapped"), with the same probe, and the port formats the position on the right axes.
+- Reproducer: `src/test/resources/probes/stcx_refpos_probe.c`, run by `tools/probes.sh run <dir> stcx_refpos_probe`, which reads a document with a `PositionInterval` of one position, at RA 150, Dec -70; RA 30, Dec -70; RA 30, Dec 40; and RA 80, Dec 70 degrees, and prints the status, the Box's bounds and the RefRA and RefDec of its base and current Frames; its output is `src/test/resources/probes/stcx_refpos_probe.out`, from the build without fused multiply-add of the pin, and the sanitiser build gives the same, with no sanitiser report.
+  To build it without this repository, from a CMake build tree `<build>` of the C library at that commit: `cc -std=c11 -I<build> -o stcx_refpos_probe stcx_refpos_probe.c <build>/libast.a <build>/libast_pal.a <build>/libast_err.a <build>/libast_grf3d.a <build>/libast_grf_2.0.a <build>/libast_grf_3.2.a <build>/libast_grf_5.6.a <build>/libast_cminpack.a -lyaml -lm`.
+
+### The STC-X readers give a per-axis unit list such as `deg deg` to the unit mapper whole
+
+- C location: `xmlchan.c` `BoxReader` (2599, 2622), `CircleReader` (2772, 2783), `Coord2VecIntervalReader` (3216), `EllipseReader` (3834, 3845) and `PolygonReader` (6284, 6310), and `unit.c` `astUnitMapper` (its prologue, 5420-5423) and `MakeTree` (3846-3847), at the pin, `25a8d20c`, the same at `9b7bba62`.
+- What happens: in a SkyFrame each of these readers gives the element's whole `unit` attribute to `astUnitMapper( unit, "rad", NULL, NULL )`, where `Position2DReader` (6664-6694) splits it into a unit per axis with `astChrSplit` first; the unit grammar takes a space between two units as multiplication, so `deg deg` is deg squared, and its mapping to radians is the square root of the area conversion, a MathMap `output_units=sqrt(0.00030461741978670857*input_units)`.
+- Consequence: a Circle in a SkyFrame whose `unit` lists a unit per axis, `unit="deg deg"` as in `teststc_eg7.xml` and `teststc_eg8.xml`, is read with its centre and radius converted wrongly: a centre at 90 degrees becomes 0.16557647109660167 rad rather than pi/2, and a radius of 2 degrees 0.024682682989768698 rad rather than 0.034906585039886591; the two conversions agree only at 1.
+  The corpus's `teststc-eg7.native` and `teststc-eg8.native` hold these values.
+  The fix: split the attribute with `astChrSplit` as `Position2DReader` does, convert the n-th axis value with the n-th unit, the first unit for both axes when there is one, and the radius, an Ellipse's semi-axes and a Box's sides with the unit of the first axis; the two dumps would then hold a Circle centred at (0, pi/2) of radius 2 degrees.
+- Java: as C, so that the corpus's rows read to C's dumps (`IvoaRegions`; `IvoaRegionsTest.aDegDegCircleTakesTheOutOfPlaceUnitMapping`; `docs/rust-c-differences.md`, "A per-axis unit list given whole to the unit mapper").
+- Rust: its quirks file records it ("STC-X readers give a per-axis unit list such as `deg deg` to the unit mapper whole"), with the same probe, and the port does as C.
+- Reproducer: `src/test/resources/probes/stcx_unit_list_probe.c`, run by `tools/probes.sh run <dir> stcx_unit_list_probe`, with the corpus's `teststc-eg7.xml` and `teststc-eg8.xml` as its arguments, prints the two Mappings, the values 90, 2 and 1 through each, and an `astShow` of each document as C reads it; its output is `stcx_unit_list_probe.out` beside it, from the build without fused multiply-add of the pin, and the sanitiser build gives the same lines but for the last digits of some points, from fused multiply-add, with no sanitiser report.
+  To build it without this repository, from a CMake build tree `<build>` of the C library at that commit: `cc -std=c11 -I<build> -o stcx_unit_list_probe stcx_unit_list_probe.c <build>/libast.a <build>/libast_pal.a <build>/libast_err.a <build>/libast_grf3d.a <build>/libast_grf_2.0.a <build>/libast_grf_3.2.a <build>/libast_grf_5.6.a <build>/libast_cminpack.a -lyaml -lm`.
+
+### The STC-X readers crash on a `<Name>` with no character data and on an `<Error2PA>` without a `<PosAngle>`
+
+- C location: `xmlchan.c` at the pin, `25a8d20c`, the same at `9b7bba62`: `SpaceFrameReader` (9687), `SpectralFrameReader` (10220) and `RedshiftFrameReader` (8242) call `astSetTitle( new, astXmlGetValue( name, 0 ) )`, which `frame.c` `SetTitle` (14147) passes to `strlen`; `Position2DReader` (6661), `RedshiftReader` (8500), `SpectralReader` (9915) and `TimeReader` (11415) store `astXmlGetValue( scan->el[0][0], 0 )` under `AST__STCNAME` with `astMapPut0C`, and `MakePos2D` (5634) passes the same value to `astXmlAddCharData`; `Error2PAReader` passes `scan->el[1][0]` to `PosAngleReader` (3974), its scan allowing no `<PosAngle>`.
+- What happens: `astXmlGetValue` gives NULL for a `<Name>` that is empty or holds anything but one item of character data, such as `<Name/>`, and the readers pass it on to `strlen` unchecked; `TimeFrameReader` (11183-11186) tests the value first.
+  An `<Error2PA>` without a `<PosAngle>` passes the NULL element on, and it is dereferenced.
+- Consequence: a document holding such an element crashes the program, where it should be read or fail with an error.
+  The fix: test the value of `<Name>` before using it in the three frame readers, the four coordinate readers and `MakePos2D`, as `TimeFrameReader` does, and make `<PosAngle>` required in `Error2PAReader`'s scan.
+- Java: leaves the Title unset and stores no name for such a `<Name>`, and fails an `<Error2PA>` without a `<PosAngle>` with AST__BADIN and the scan's message, `contains 0 <PosAngle> elements but at least 1 is needed` (`IvoaCoordsTest.aNameWithNoCharacterDataGivesNoName`, `anError2paWithoutAPosAngleFails`; `docs/rust-c-differences.md`, "C defects the STC-X readers do not mirror").
+- Rust: its quirks file records the three ("An STC-X frame element whose `<Name>` holds no character data crashes the reader", "STC-X coordinate readers pass the NULL value of an empty `<Name>` to the KeyMap", "STC-X `Error2PAReader` dereferences a missing `<PosAngle>`"), and the port does as Java does.
+- Reproducer: `stcx_reader_defects`, which reads an STC-X document after replacing text in it, with the corpus's `teststc-eg1.xml` (`F` below, `reference/starlink-ast/ast_tester/fixtures/xml/ivoa/teststc-eg1.xml`):
+  `docs/c-library-bugs/stcx_reader_defects.c` is built as the two probes above, from `<build>` with `-g -fsanitize=address,undefined` added, against a library built the same way (`cmake -DCMAKE_BUILD_TYPE=Debug -DAST_ENABLE_SANITIZERS=ON`).
+  `stcx_reader_defects F '<Name>Space</Name>' '<Name/>'` gives an AddressSanitizer SEGV in `strlen` under `SetTitle` (`frame.c:14147`), called from `SpaceFrameReader` (`xmlchan.c:9687`), and `'<Name>Energy</Name>' '<Name/>'` the same from `SpectralFrameReader` (10220);
+  `stcx_reader_defects F '<crd:Name>Position</crd:Name>' '<crd:Name/>'` a SEGV in `strlen` under `MapPut0C` (`keymap.c:5011`), called from `Position2DReader` (6661);
+  and `stcx_reader_defects F '<crd:Error2>' '<crd:Error2PA><crd:Size>' '</crd:Error2>' '</crd:Size></crd:Error2PA>'` a SEGV in `Error2PAReader` (3974).
+
+### STC-X `RedshiftSys` tests for an angular unit with its `strstr` arguments the other way round
+
+- C location: `xmlchan.c` `RedshiftSys` (8701), the test at 8770-8780, at the pin, `25a8d20c`, the same at `9b7bba62`.
+- What happens: `RedshiftSys` means to report a `unit` attribute that is not a linear measure, and tests `strstr( "m", punit ) && strstr( "km", punit ) && ...` over `m`, `km`, `mm`, `AU`, `kpc`, `Mpc` and `lyr`; with the haystack and needle swapped the test holds only when the unit is a substring of all seven names, which only the empty string is.
+- Consequence: `unit="deg"` on a `RedshiftInterval` or `Redshift` is not reported as angular, and the read goes on until the unit fails elsewhere, while `unit=""` is reported as "contains an angular unit attribute".
+  The fix: test that the unit is one of the seven names, with `strcmp`, and report it otherwise.
+- Java: as C (`IvoaFrames.redshiftSys`; `docs/rust-c-differences.md`, "C oddities the STC-X readers keep").
+- Rust: its quirks file records it ("STC-X `RedshiftSys` tests for an angular unit with its `strstr` arguments the other way round"), and the port does as C.
+- Reproducer: `stcx_reader_defects`, with the corpus's `teststc-eg2.xml`: `'<RedshiftInterval unit="km"' '<RedshiftInterval unit=""'` fails with `astRead(XmlChan): Failed to read <RedshiftInterval unit="" vel_time_unit="s"> element: contains an angular unit attribute` (`AST__BADIN`), and `'<RedshiftInterval unit="km"' '<RedshiftInterval unit="deg"'` passes the test and fails later with `astMatch(SpecFrame): Inappropriate units (deg/s) specified for a optical velocity axis.` (`AST__BADUN`); neither gives a sanitiser report.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

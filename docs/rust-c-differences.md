@@ -1,6 +1,6 @@
 # Differences between the C library and the Rust port
 
-The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `bd21b6d2`, the commit the Rust port pins at `f3d1870c`).
+The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `25a8d20c`, the commit the Rust port pins at `f152fb0f`).
 Porting class by class, with the C source as the final reference, turns up places where the Rust port does not behave as C does.
 This document records each one, so that the Rust port can be brought into line with C, and so that the Java and Rust ports stay in agreement.
 
@@ -87,6 +87,13 @@ The entries are grouped by area, in the order the Java classes were ported.
   The loader makes the table the size the dump's `MapSz` gives, no larger since `8c542c65` than 131072 (`MAX_LOAD_TABLE_SIZE`), and adds the keys to it; it does not size the table from SizeGuess.
 - Rust: keys come back in `KeyCmp` order and `MapSz` is computed from the key set.
 - Java: as Rust, except that the `MapSz` of a KeyMap read from a dump is worked out from the size its table started with, as C's loader makes it, rather than from SizeGuess; dumps still match C.
+
+### The Object `mapGet0A` gives
+
+- C: `astMapGet0A` returns a clone of the stored Object (`astClone`), a new pointer to the same Object.
+- jniast: makes a new Java wrapper for the pointer C returns, so the Object got is not `==` the Object put, though `sameObject` holds; its `KeyMapTest.testObjects` asserts both.
+- Rust: returns the stored Object.
+- Java: returns the stored Object itself, which is what C's clone is, so `sameObject` holds and so does `==`, and jniast's `KeyMapTest.testObjects` fails on its `ao != twin`, a property of JNI wrappers rather than of AST (`tools/starjava-check.sh` lists it as an expected failure).
 
 ### `astWarnings` stores each warning with comment `" "`
 
@@ -424,6 +431,15 @@ The entries are grouped by area, in the order the Java classes were ported.
 - C and jniast: accept them and use the leading elements (WinMap corners, MatrixMap matrices, PermMap permutations).
 - Rust: rejects them.
 - Java: as C.
+
+### Array arguments shorter than needed
+
+- C: cannot check the length of an array it is given, and reads past the end of one that is too short.
+- jniast: checks the length of each array before calling C (`jniastCheckArrayLength`) and throws `IllegalArgumentException` for one that is too short.
+- Rust: has no jniast layer; its functions take slices, and report a short one with an `AstError` where they check it ("Argument-length errors from the transform functions").
+- Java: an `AstException` with C's status for the check C makes on the same argument where it has one: AST__DIMIN for a short array of points, corners, bounds or a mask's dimensions (`Circle`, `Interval`, `PointList`, `WinMap`, `MatrixMap`, `mapSplit`, `tranGrid`, `mapBox`), AST__NCPIN for `rate`'s position and `linearApprox`'s bounds, AST__BADNI and AST__BADNO for a PermMap's permutations, and C's AST__NGDIN for a mask whose dimensions are wrong before the length of its bound arrays is checked (the phase 1 rulings, `docs/reports/2026-11-13-phase1-rulings.md`; `JniastRegionTest`, whose Javadoc names the four jniast tests that expect `IllegalArgumentException`).
+  jniast's own `AstTest.testMapping` and `RegionTest.testCircle`, `testInterval`, `testPointList` and `testMask` therefore fail against this library, and `tools/starjava-check.sh` lists them as expected failures; no code in SPLAT or astgui catches the `IllegalArgumentException`.
+  Resampling and rebinning are the same, with Rust's messages ("Array lengths in resampling", "Array lengths in rebinning").
 
 ### A WinMap with no axes
 
@@ -3001,21 +3017,121 @@ The Rust files are under `crates/starlink-ast/src/channel/xmlchan/`.
 - Rust: as C: a clone of the read context is empty (`a_clone_of_the_context_is_empty`, `tree.rs:1411`; `a_clone_starts_on_a_fresh_line_outside_the_wrapper`, `tests/test_xmlchan.rs:321`).
 - Java: as C (`XmlChan.deepCopy`; `XmlChanReadTest.aCopyStartsOnAFreshLineOutsideTheWrapper`).
 
-### STC-X: characters at the end of a list of numbers
-
-- C: `ElemListD` (`xmlchan.c:3525`) reads numbers from an element's character data up to `astChrLen` of it (`memory.c:4469`), which leaves off every trailing character that is white space or not printable ASCII, so `1 2 é` reads two numbers with no report.
-- Rust: leaves off only trailing white space (`elem_list_d`, `ivoa/mod.rs:571`), so the same text fails with `contains a non-numerical value`.
-- Java: as C (`IvoaReader.elemListD`, through `FitsCard.chrLen`).
-  The two differ only for text ending in a character outside ASCII or in DEL, which XML allows.
-
 ### Rust's departures from C that Java follows
 
-- C: as Rust's module documentation (`mod.rs:146-178`, "Differences from the C library") describes.
-- Rust: lists eight departures there.
-- Java: follows six: a set `<bad>` double reads as AST__BAD (`XmlChanReadTest.aSetBadDoubleReadsAsBad`; C's is in Rust's quirks file, "A set `<bad>` double cannot be read back through an XmlChan"); an `_attribute` without `value` is an error wherever it is (the corpus's `rejected/attribute-no-value`, `XmlChanCorpusTest.everyRejectedDocumentFailsAsCFails`, and the entry above); a line is never cut inside a character of several bytes, which Java's cut only where XML ignores a line break includes ("The writer: where XmlLength cuts a line" above); the first leftover reported is the first in the text, nested Objects first (`XmlChanReadTest.aLeftoverInANestedObjectIsReportedFirst` holds four cases in which C's order is the same, and no probe case has leftovers that C reports in another order); a `quoted` mark on any value not itself a default makes the document QUOTED (`XmlChanReadTest.aQuotedMarkOnANumberMakesTheDocumentQuoted`, where it is on the number Zoom); and the nesting limit (`XmlReaderTest.elementsNestedDeeperThanTheLimitAreRefused`).
-  Of the other two, the write that ends where C wrote empty lines without end is C's since `f5a2a1cb`, whose `OutputText` Java ports; and Java decodes references as Rust does but turns carriage returns into line feeds, as the entries above say.
+- C: as Rust's module documentation (`channel/xmlchan/mod.rs:182-248` at `f152fb0f`, "Differences from the C library") describes.
+- Rust: lists fifteen departures there, and the oddities of C's STC-X readers it keeps.
+- Java: follows these: a set `<bad>` double reads as AST__BAD (`XmlChanReadTest.aSetBadDoubleReadsAsBad`; C's is in Rust's quirks file, "A set `<bad>` double cannot be read back through an XmlChan"); an `_attribute` without `value` is an error wherever it is (the corpus's `rejected/attribute-no-value`, `XmlChanCorpusTest.everyRejectedDocumentFailsAsCFails`, and the entry above); a line is never cut inside a character of several bytes, which Java's cut only where XML ignores a line break includes ("The writer: where XmlLength cuts a line" above); the first leftover reported is the first in the text, nested Objects first (`XmlChanReadTest.aLeftoverInANestedObjectIsReportedFirst` holds four cases in which C's order is the same, and no probe case has leftovers that C reports in another order); a `quoted` mark on any value not itself a default makes the document QUOTED (`XmlChanReadTest.aQuotedMarkOnANumberMakesTheDocumentQuoted`, where it is on the number Zoom); the nesting limit (`XmlReaderTest.elementsNestedDeeperThanTheLimitAreRefused`); and, for STC-X, the V1.30 refusal, the tag that keeps `definedby`, the `<Equinox>` text applied as read, the cuts that fall before a character, the defects not mirrored and the oddities kept, each in "XmlChan: STC-X" below.
+  Of the others, the write that ends where C wrote empty lines without end is C's since `f5a2a1cb`, whose `OutputText` Java ports; Java decodes references as Rust does but turns carriage returns into line feeds, as the entries above say; Java quotes a processing instruction as C does, its target, then a space and its text if it has any (`XmlReader`, from `FormatTag`, `xml.c:4164`), where Rust quotes the text as read; and Java sets an observatory's ObsLon and ObsLat through C's text settings ("XmlChan: STC-X", "Settings an STC-X reader gives as text").
+
+## XmlChan: STC-X
+
+Java reads STC-X V1.20 with a port of Rust's `channel/xmlchan/ivoa/` (`IvoaReader`, `IvoaFrames`, `IvoaRegions`, `IvoaCoordArea`, `IvoaCoords` and `IvoaStc`), and follows C at `25a8d20c` but for the departures Rust lists in its module documentation and its `docs/issues/c-library-quirks.md`, which Java follows unless an entry here says otherwise.
+The C line numbers are those of `xmlchan.c` at `25a8d20c`; Rust's quirks entries give the same lines at `9b7bba62`, between which `xmlchan.c` did not change.
+C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with reproducers.
+
+### STC-X 1.30
+
+- C: `FindIVOAClass` (`:4250-4374`) takes any namespace holding `STC`, `stc`, `IVOA` or `ivoa` as IVOA, and reads the elements of all of them with its V1.20 readers, so `teststc-eg4.xml` with the `stc-v1.30.xsd` namespace of STC-X 1.33 is read as if it were V1.20.
+- Rust: records the version a namespace names, and refuses an element in a namespace holding `stc-v1.30` whose name would make an Object, before any reader runs, with AST__BADIN `astRead(XmlChan): The document's namespace "<uri>" is STC-X 1.30; XmlChan reads only the V1.20 draft of STC-X.`, at Skip 0 and Skip 1 (`ivoa/mod.rs` `v1_30_refusal`).
+- Java: as Rust (`IvoaReader.stcxVersion`, `v130Refusal`; `IvoaReaderTest.aV130DocumentIsRefusedWithOneMessageAtSkip0And1`, and `IvoaStcTest.aV120RootWithAV130ChildNamespaceIsReadByTheRootVersion` for a V1.30 namespace inside a V1.20 element, which is read by the root's version).
+
+### The teststc documents that use the prefix `reg` without declaring it
+
+- C: `teststc_eg6.xml` to `teststc_eg10.xml` of `ast_tester/fixtures/programs/teststc`, and their copies `teststc-eg6.xml` to `teststc-eg10.xml` in the corpus's `xml/ivoa`, write `reg:AllSky`, `reg:Circle` or `reg:Box` with no declaration of `reg`; C takes an element with an unbound prefix as having no namespace ("An unbound prefix" above), and the STC-X readers match elements by local name, so C reads them, and reads them to the same Objects with `reg` declared (`teststc-eg1.xml` to `teststc-eg5.xml` declare it).
+- Rust: as C.
+- Java: refuses each with AST__XMLNM, as Namespaces in XML 1.0 §5, NSC Prefix Declared, requires ("An unbound prefix" above); the five corpus rows are in `XmlChanCorpusTest`'s `IVOA_EXCLUDED`, and `undeclaredRegRowsAreRefusedAndReadWithTheDeclaration` checks that each is refused, and that with `xmlns:reg="http://www.ivoa.net/xml/STC/STCregion/v1.20"` added to its root element it reads to its `.native` and `.warnings` files; `TestStcCTest.misc` reads the `programs/teststc` documents with the same declaration added, and `theUndeclaredRegDocumentsAreRefused` checks that the documents as they are are refused.
+  The documents are at fault, not C's reader: `docs/c-library-bugs.md`, "Five teststc STC-X documents use the prefix `reg` without declaring it".
+
+### Characters at the end of a list of numbers
+
+- C: `ElemListD` (`:3525`) reads numbers from an element's character data up to `astChrLen` of it (`memory.c:4469`), which leaves off every trailing character that is white space or not printable ASCII, so `1 2 é` reads two numbers with no report.
+- Rust: leaves off only trailing white space (`elem_list_d`, `ivoa/mod.rs:571`), so the same text fails with `contains a non-numerical value`.
+- Java: as C (`IvoaReader.elemListD`, through `FitsCard.chrLen`).
+  The two differ only for text ending in a character outside ASCII or in DEL, which XML allows; no corpus document holds such text, so no test holds it.
+
+### The reference position of an AstroCoordArea of one sky position (**C bug**)
+
+- C: `AstroCoordAreaReader` formats the FK5 J2000 position for the `refra=` and `refdec=` settings with `astFormat( fs, raref, 0 )` and `astFormat( fs, decref, 1 )` (`:964`, `:969`), the axis and value swapped, so an RA of 2 rad or more, or a Dec of -1 rad or less, fails with AST__AXIIN, and any other position gives the Regions' base Frames a RefRA of 0 and a garbled RefDec, which moves a spectral interval by tens of parts per million (`src/test/resources/probes/stcx_refpos_probe.c` and its output `stcx_refpos_probe.out`).
+- Rust: formats the RA on axis 1 and the Dec on axis 2, as C evidently means to (its quirks file, "STC-X `AstroCoordAreaReader` formats the reference position with the value and axis of `astFormat` swapped").
+- Java: as Rust (`IvoaCoordArea.setRefPos`; `IvoaCoordAreaTest.aSingleSkyPositionFarFromTheOriginIsTheReferencePosition`, Rust's test, and `aSingleSkyPositionOfTheProbeIsTheReferencePosition`, the probe's four positions); `docs/c-library-bugs.md` has the bug.
+  No corpus document has a spatial interval of one position.
+
+### A per-axis unit list given whole to the unit mapper (**C quirk**)
+
+- C: `BoxReader`, `CircleReader`, `Coord2VecIntervalReader`, `EllipseReader` and `PolygonReader` give the whole `unit` attribute to `astUnitMapper( unit, "rad", ... )` in a SkyFrame, so `unit="deg deg"`, as in `teststc-eg7.xml` and `teststc-eg8.xml`, is mapped as deg squared, and a Circle centred at 90 degrees is read centred at 0.16557647109660167 rad (`src/test/resources/probes/stcx_unit_list_probe.c` and `.out`).
+  Since `69fd1e7b` the MathMap that mapping is converts out of place when `CircleReader` transforms in place; the two corpus dumps were regenerated with the corrected values (`20f60219`).
+- Rust: as C, the oddity kept (its quirks file, "STC-X readers give a per-axis unit list such as `deg deg` to the unit mapper whole").
+- Java: as C and Rust (`IvoaRegionsTest.aDegDegCircleTakesTheOutOfPlaceUnitMapping`, and the eg7 and eg8 rows read with `reg` declared); `docs/c-library-bugs.md` has it as a bug for upstream.
+
+### C defects the STC-X readers do not mirror (**C bug**)
+
+- C: crashes or reads unset memory in these cases, each in Rust's quirks file under the heading given:
+  `SpaceFrameReader`, `SpectralFrameReader` and `RedshiftFrameReader` give the NULL value of a `<Name>` with no character data to `astSetTitle`, which passes it to `strlen` ("An STC-X frame element whose `<Name>` holds no character data crashes the reader");
+  `Position2DReader`, `TimeReader`, `SpectralReader` and `RedshiftReader` give it to `astMapPut0C`, and `MakePos2D` to `astXmlAddCharData` ("STC-X coordinate readers pass the NULL value of an empty `<Name>` to the KeyMap");
+  `Error2PAReader` passes a missing `<PosAngle>` to `PosAngleReader` (`:3974`; "STC-X `Error2PAReader` dereferences a missing `<PosAngle>`");
+  `AstroCoordsReader` reads `pos` with no `<Position2D>`, and `MakePos2D` and `Position2DReader` read the second element of `pos` and `hw` when a list holds one value ("STC-X coordinate readers read arrays they leave unset");
+  `AstroCoordAreaReader` reads an interval of a kind the coordinate system has no axes for with a NULL Frame, and an `AstroCoordArea` of no intervals with a NULL union, each failing with AST__OBJIN in whatever call first uses it ("STC-X `AstroCoordAreaReader` passes NULL on for intervals the Frame has no axes for, or for no intervals").
+- Rust: leaves the Title unset and stores no name for such a `<Name>`, as `TimeFrameReader` does; fails an `<Error2PA>` without `<PosAngle>` with the scan's message; starts the three arrays at AST__BAD; and fails the two `AstroCoordArea` cases with AST__OBJIN and messages of its own.
+- Java: as Rust (`IvoaFrames` and `IvoaCoords`, each place citing the quirks heading; `IvoaCoordsTest.aNameWithNoCharacterDataGivesNoName`, `anError2paWithoutAPosAngleFails`, `anError2OfOneValueFails`, `aSpectralAxisWithNoPosition2dGetsNoReferencePosition`); the crashes are in `docs/c-library-bugs.md`.
+
+### C oddities the STC-X readers keep (**C quirk**)
+
+- C, each in Rust's quirks file under the heading given:
+  `RedshiftSys` tests for an angular unit with its `strstr` arguments the other way round (`:8770-8780`), so only `unit=""` is reported as angular and `unit="deg"` passes unreported ("STC-X `RedshiftSys` tests for an angular unit with its `strstr` arguments the other way round");
+  `Coord2VecIntervalReader` and `Coord3VecIntervalReader` give the unit to the first axis only;
+  `RedshiftIntervalReader` passes a NULL unit for a redshift to `astSetUnit` and `strcmp`, and assigns a System nothing reads;
+  `AstroCoordsReader`'s error for a time component that is not a TimeFrame names `AstroCoordAreaReader` and the sky component's class, and `SpectralReader` and `RedshiftReader` misspell "cannot" in a message, and `SpectralReader` leaves out the space after "value" in another ("STC-X `AstroCoordsReader` and its value readers keep message texts with the wrong reader name and typos");
+  and `StcMetadataReader` joins the two literals of its warning for a missing `ID` attribute with no space between them ("STC-X `StcMetadataReader` joins two literals of a warning with no space between them").
+- Rust: keeps each, with `""` for the NULL unit and without the unread assignment.
+- Java: as Rust, each place citing the quirks heading; `docs/c-library-bugs.md` has the `strstr` test.
+
+### `BoxReader`'s copy of the Frame (**C quirk**)
+
+- C: outside a SkyFrame, `BoxReader` copies the Frame, sets the element's `unit` on both axes of the copy, and then makes the Polygon in the Frame itself, so the copy is never used (`:2650-2662`; Rust's quirks file, "STC-X `BoxReader` gives the element's units to a copy of the Frame and makes the Polygon in the Frame"); setting the unit on the copy can still fail, as AST__BADUN for a unit a SpecFrame or TimeFrame refuses.
+- Rust: makes the Polygon in the Frame as C does, and does not make the copy, so a unit the copy would refuse is not reported.
+- Java: makes the copy and sets the units on it as C does (`IvoaRegions.boxReader`), so it fails where C fails; no corpus document has a Box outside a SkyFrame.
+
+### The order an Stc reader takes its elements in
+
+- C: `StcMetadataReader` records the `AstroCoordSystem`, `AstroCoordArea` and `AstroCoords` elements in three KeyMaps keyed by ID and takes them back with `astMapKey`, in the order of the KeyMaps' hash tables (`:10547-10946`).
+- Rust: takes them back in the order of the keys ("KeyMap iteration order with `SortBy` unset" above), though `ivoa/stc.rs` says the order is C's.
+- Java: as Rust; no corpus document has two elements of a kind whose order changes what is read.
+
+### Settings an STC-X reader gives as text
+
+- C: gives the reference position, Epoch and rest frequency to the Regions as the settings `refra=`, `refdec=`, `epoch= MJD ...` and `restfreq= ... <unit>` (`astRegSetAttrib`, which lowercases the attribute name), recentres the ancillary Regions with `System(<n>)=`, `TimeOrigin(<n>)=` and `Epoch=MJD ...`, and gives an observatory position to the spectral and time axes as `ObsLon(<n>)=%.17g` and `ObsLat(<n>)=%.17g` (`ObservatoryLocationReader`, `:6003-6010`).
+- Rust: has no text route through a Region, so it formats and reads back each value with types of its own (`RefValue`, `RefPos`, `EpochText`, `RestFreqText`, `ObsAngle`), and fails an observatory angle whose text does not read as an angle with AST__ATTIN and a message of its own, where C reports a bad attribute name (its module documentation).
+- Java: gives each as C's text setting (`IvoaCoordArea.regSetAttrib`, which lowercases the name as `RegSetAttrib` does, and `setAttrib`), so the values and errors are those of `Region` and `Frame` reading the text as C's `SetAttrib` does; the values are the same as Rust's on every corpus document.
+
+### The observatory position of an ObsDataLocation
+
+- C: `ObservatoryLocationReader` takes the PointList from the KeyMap of the observatory's AstroCoords with `astMapGet0A`, a clone, so the Region stored there is the one it relabels and gives to the StcObsDataLocation (`:5831-6029`); it ignores the status of `eraGc2gd`, which fails only for an unknown ellipsoid.
+- Rust: copies the PointList, and takes `gc2gd`'s result with `expect`, which panics if it fails.
+- Java: shares the PointList as C does (`IvoaStc.observatoryLocationReader`), and raises AST__INTER if `Pal.gc2gd` fails, which it cannot for the WGS84 ellipsoid.
+
+### The Equinox, a tag with `definedby`, and texts cut to a length
+
+- C: cuts the text of an `<Equinox>` at its first newline and strips quotes around it before applying it; leaves a `definedby` attribute out of a tag it quotes in a message (`GetTag`, `:5085-5108`); and cuts a tag, an item or a message quoted in a report at a number of bytes, inside a character of several bytes if one falls there.
+- Rust: applies the `<Equinox>` text as read; keeps `definedby` in the tag; and cuts before a character a cut would fall inside (its module documentation).
+- Java: as Rust in all three (`IvoaFrames.spaceFrameReader`; `XmlObjectReader.tagText` and `IvoaReader.getTag`, which quote the tag as C's `astXmlGetTag` gives it; `IvoaReader.truncateBytes` and `cBuffer`, `IvoaReaderTest.aTagLongerThan200BytesIsCutInAReport`, `aLongMessageIsCutAt199Bytes`); the first two differ from C only for an `<Equinox>` over several lines or in quotes, and for an element with a `definedby` attribute, which no corpus document has.
+
+### An Stc read from STC-X, written and read back (**C quirk**)
+
+- C: reading back the dump of an Stc read from STC-X does not give the same dump (`src/test/resources/probes/stcx_roundtrip_probe.c` and `.json`): `stc.c` `Load` (`:3668-3681`) stores each Region of an AstroCoords KeyMap that was written without its FrameSet again with `astMapPut0A` and its comment, so the KeyMap gains a `Com<n>` item and a larger `MemCnt`; and `polygon.c` `Load` runs `EnsureInside` while the encapsulated Polygon still has the dummy Frame of a Region written without its Frame, so `teststc-eg10`'s Polygon, whose vertices go clockwise in the plane though anticlockwise on the sky, is read back negated with its vertices reversed, the same region.
+- Rust: no test reads back the Objects of the `ivoa` rows.
+- Java: as C: `XmlChanCorpusTest.everyIvoaRowRoundTripsThroughAChannel` compares each row's round trip with C's, line by line, within libm rounding or the row's corner licence ("Box corners of the STC-X rows" below).
 
 ## Test harness
+
+### Box corners of the STC-X rows
+
+- C: a Box corner is found by offsetting from the centre along each axis by the geodesic half-length (`GeoCorner`, `box.c:817`), the direction taken from a probe point 1e-4 of the half-length away; for the small Boxes of the STC-X documents the SkyFrame offset makes the probe a rotation axis, the normalised cross product of two nearly equal unit vectors, so a change in the last bit of a sine or cosine moves the corner by up to about 1e-12 relative.
+  The corpus's `.native` files were captured on Linux x86-64.
+  C at `25a8d20c` built on macOS aarch64 with `-ffp-contract=off` reproduces every `ivoa` row exactly but for `teststc-eg4`'s corner lines, and the same C built with fused multiply-add contraction (the default and `-O3` builds of `tools/probes.sh build`), the same libm on the same machine, moves exactly the corner lines of `teststc-eg4`, `teststc-eg5` and `jniast-m81kpno` by up to 1.1e-12 relative (`teststc-eg5` line 210 by 5.2e-13).
+- Rust: compares the `ivoa` rows within libm rounding off Linux x86-64 (1e-13 relative, 1e-14 absolute), but for the corner lines of `teststc-eg4` (264, 265, 299, 300, 334 and 335), held to 1e-11 relative (`XML_IVOA_CORNER_LICENSED`, `tests/test_xmlchan_corpus.rs`).
+- Java: the same comparison and the same licence for `teststc-eg4`, and the same licence for lines 210 and 211 of `teststc-eg5` and of `jniast-m81kpno` (the same document), the corner of the uncertainty Box of the observation's sky Box (`XmlChanCorpusTest`'s `IVOA_CORNER_LICENSED`), which Java's elementary functions, not the C library's libm, move by up to 2.9e-13 relative, within the spread of C's own builds; its largest deviation on `teststc-eg4` is 3.7e-13, and every other line of every row is within libm rounding.
+  `licensedIvoaLinesStillNeedTheirTolerance` checks the form of each licence everywhere, and on macOS aarch64, where the deviations were measured, that each row still needs it.
 
 ### Round trips where C's own recorded inverse fails
 

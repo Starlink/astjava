@@ -1,6 +1,7 @@
 # Phase 15: XmlChan's STC-X reader, and jniast in starjava — Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task.
+> Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** XmlChan reads STC-X V1.20 documents to the Stc Regions C reads, with C's warnings and errors, and starjava's jniast tests, SPLAT and astgui run on the `starlink-ast` jar.
 
@@ -28,7 +29,7 @@ The C corpus's `ivoa` rows gate the readers; Rust's tests, `teststc.c`, `testcor
 2. **A warning-only document read twice through one XmlChan**: the second read's warnings are its own, not appended to the first's (Task 2, `warningsAreClearedBetweenReads`).
 3. **A Strict read that fails**: the XmlChan's format default is restored as phase 14 restores it on any failed read, and the next read works (Task 2, `aFailedStrictReadLeavesTheChannelUsable`).
 4. **An STC-X document arriving through `XAstReader.makeAst(Element)`**: jniast's helper sets the AST namespace on the copy it serialises; an STC element must still read as STC-X (Task 9, `xastReaderReadsAnStcElement`, expected Object the corpus's `teststc-eg1.native`).
-5. **An Stc read from STC-X written back through a Channel and read again**: the dump round-trips (Task 9, `everyIvoaRowRoundTripsThroughAChannel`, comparing to the row's `.native`).
+5. **An Stc read from STC-X written back through a Channel and read again**: the dump read back is the C library's (Task 9, `everyIvoaRowRoundTripsThroughAChannel`, comparing with the output of the probe `src/test/resources/probes/stcx_roundtrip_probe.c`), not the row's `.native`, since C's round trip does not give the `.native` either: `stc.c` `Load` stores each AstroCoords Region again with its comment, adding `Com` items and raising `MemCnt`, and `polygon.c` `Load` reads `teststc-eg10`'s Polygon back negated with its vertices reversed.
 
 ---
 
@@ -129,7 +130,7 @@ The C corpus's `ivoa` rows gate the readers; Rust's tests, `teststc.c`, `testcor
 
 **Interfaces:**
 - Consumes: Tasks 3–5.
-- Produces: `static Region astroCoordAreaReader(XmlChan chan, XmlElement elem, Frame frm, Region[][] anc, int nanc)` with Rust's semantics (a Prism of the component intervals, or a NullRegion when absent), and `static String fmtG(double)`.
+- Produces: `static Region astroCoordAreaReader(XmlChan chan, XmlElement elem, Frame frm, Region[][] ancs, int nanc)` with Rust's semantics (a Prism of the component intervals, or a NullRegion when absent), and `static String fmtG(double)`.
 
 - [ ] **Step 1: Run the probes**: `tools/probes.sh build 25a8d20c <dir>` then `tools/probes.sh run <dir> stcx_refpos_probe stcx_unit_list_probe`; record their `.out`.
 - [ ] **Step 2: Write the failing tests**: translate every `#[test]` of Rust `coord_area.rs`, and assert `a_single_sky_position_far_from_the_origin_is_the_reference_position`'s RefRA and RefDec against the recorded `stcx_refpos_probe.out`.
@@ -146,7 +147,7 @@ The C corpus's `ivoa` rows gate the readers; Rust's tests, `teststc.c`, `testcor
 
 **Interfaces:**
 - Consumes: Tasks 3–6; `Stc`'s AstroCoords KeyMap keys (`Stc.AST__STCNAME`, `AST__STCVALUE`, `AST__STCERROR`, `AST__STCRES`, `AST__STCSIZE`, `AST__STCPIXSZ`).
-- Produces: `static KeyMap astroCoordsReader(XmlChan chan, XmlElement elem, Frame frm, Region[][] anc, int nanc)` and `static void reCentreAnc(Region region, int nanc, Region[][] anc)`.
+- Produces: `static KeyMap astroCoordsReader(XmlChan chan, XmlElement elem, Frame frm, Region[][] ancs, int nanc)` and `static void reCentreAnc(Region region, int nanc, Region[][] ancs)`.
 
 - [ ] **Step 1: Write the failing tests**: translate every `#[test]` of Rust `coords.rs` (`eg1_start_time_sets_the_time_origin` … `a_lone_time_frame_takes_the_system_and_time_origin`), with `a_spectral_unit_of_300_characters_fails_as_badin` and `a_time_of_300_characters_fails_as_badin` asserting C's messages.
 - [ ] **Step 2: Run** `mvn test -Dtest=IvoaCoordsTest`; expect compile failure.
@@ -186,7 +187,7 @@ The C corpus's `ivoa` rows gate the readers; Rust's tests, `teststc.c`, `testcor
   - `CorruptInputTest`: Rust `test_corruptinput.rs`'s `stc_*` tests, which read `ivoa/corruptinput-stc.xml` and the three `rejected/stc-long-*.xml` documents, asserting the `.error` messages.
   - `StcTest.testReads` and `testChandra` from jniast `StcTest.java:41-120`, reading `reference/starjava/jniast/src/testcases/uk/ac/starlink/ast/ChandraSTCResource.xml` and `M81KPNO.xml`.
   - `XAstTest.xastReaderReadsAnStcElement`: parse `ivoa/teststc-eg1.xml` with the JDK, `new XAstReader().makeAst(doc.getDocumentElement())`, dump equals `ivoa/teststc-eg1.native`.
-  - `XmlChanCorpusTest.everyIvoaRowRoundTripsThroughAChannel`: each `ivoa` row's Object written through a Channel and read back dumps to `<name>.native`.
+  - `XmlChanCorpusTest.everyIvoaRowRoundTripsThroughAChannel`: each `ivoa` row's Object written through a Channel and read back dumps as C's does, the output of the probe `stcx_roundtrip_probe.c` (Review Focus 5 says why that is not `<name>.native`).
 - [ ] **Step 2: Run** `mvn test -Dtest='TestStcCTest,CorruptInputTest,StcTest,XAstTest,XmlChanCorpusTest'`; fix each failure in main code against C and Rust; a C bug found goes in `docs/c-library-bugs.md` with a reproducer.
 - [ ] **Step 3: Run** `mvn verify`; expect PASS.
 - [ ] **Step 4: Commit** "Port teststc, the STC-X corruption cases and jniast's StcTest".

@@ -21,7 +21,7 @@ Reading 1.33 would be the long-term goal, but it needs work in C first, and STC-
 3. **Report and the warnings**: C's `Report` with its WARNING and FAILURE severities and its two message formats, honouring Strict and ReportLevel, the warnings in C's text and order through jniast's `Channel.getWarnings()`.
 4. **The pins move**: C from `bd21b6d2` to `25a8d20c`, the commit Rust pins, and Rust from `f3d1870c` to `f152fb0f`; each change in both ranges ported or recorded with its reason.
 5. **Tests in this repository** (A of the conversation): the corpus's `ivoa` rows and the `strict` field; `teststc.c` translated; the STC-X cases of `testcorruptinput.c`; jniast's `StcTest.testReads` and `testChandra`; the V1.30 refusal; the ungated readers listed and kept honest.
-6. **The artifact is `uk.ac.starlink:starlink-ast`**, so the jar is `starlink-ast-<version>.jar` (done, `9543eec`).
+6. **The artefact is `uk.ac.starlink:starlink-ast`**, so the jar is `starlink-ast-<version>.jar` (done, `9543eec`).
 7. **The starjava integration check** (B and C of the conversation): a script `tools/starjava-check.sh` that builds astjava's jar, puts it in `../starjava` where jniast's jar goes, compiles and runs jniast's own test sources against the jar, builds SPLAT and astgui against it, and starts either on it for the user to drive by hand; its results go in the phase report.
 
 ## Non-goals
@@ -47,7 +47,7 @@ Reading 1.33 would be the long-term goal, but it needs work in C first, and STC-
 
 - **Verification in this repository is by translated tests**, as in every phase; jniast's own tests and the applications are integration checks run in `../starjava`, with no starjava dependency added here (2026-12-11).
 - **The user drives SPLAT and astgui by hand**; the script builds them on astjava's jar and says how to start them (2026-12-11).
-- **The artifact is renamed `starlink-ast`**, matching the C repository and the Rust crate; the groupId stays `uk.ac.starlink` (2026-12-11).
+- **The artefact is renamed `starlink-ast`**, matching the C repository and the Rust crate; the groupId stays `uk.ac.starlink` (2026-12-11).
 - **V1.20 is read for parity with C**; 1.33 is a possible later project that needs C work first and may never be worth it (2026-12-11).
 - **Approach: port Rust's reader** (Approaches) (2026-12-11).
 - **No test fixtures are added to raise coverage**, as in the Rust port: no STC-X documents are written to reach the readers the corpus does not reach, since they would correspond to no STC standard (2026-12-11).
