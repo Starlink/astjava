@@ -127,16 +127,26 @@ final class IvoaReader {
                 case "CatalogEntryLocation":
                 case "ObservationLocation":
                 case "ObsDataLocation":
-                case "AstroCoordSystem":
-                case "TimeFrame":
-                case "SpaceFrame":
-                case "SpectralFrame":
-                case "RedshiftFrame":
                     // A name whose reader this port does not have fails as C does for an IVOA
                     // class it has no reader for.
                     reader = (chan, e) -> {
                         throw noReader(e);
                     };
+                    break;
+                case "AstroCoordSystem":
+                    reader = IvoaFrames::astroCoordSystemReader;
+                    break;
+                case "TimeFrame":
+                    reader = IvoaFrames::timeFrameReader;
+                    break;
+                case "SpaceFrame":
+                    reader = IvoaFrames::spaceFrameReader;
+                    break;
+                case "SpectralFrame":
+                    reader = IvoaFrames::spectralFrameReader;
+                    break;
+                case "RedshiftFrame":
+                    reader = IvoaFrames::redshiftFrameReader;
                     break;
                 default:
                     reader = null;
