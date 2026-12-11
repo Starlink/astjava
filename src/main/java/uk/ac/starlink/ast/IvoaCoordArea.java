@@ -553,14 +553,14 @@ final class IvoaCoordArea {
     }
 
     /**
-     * Applies the setting {@code setting}, {@code name=value} with the name in lower case, to both
-     * Frames of {@code region} without remapping it (C's {@code astRegSetAttrib}).
+     * Applies the setting {@code setting}, {@code name=value}, to both Frames of {@code region}
+     * without remapping it (C's {@code astRegSetAttrib}).
      */
-    // C: region.c RegSetAttrib, which lowercases the name and keeps the value as it is; the settings
-    // here are made with lower-case names.
+    // C: region.c RegSetAttrib, which lowercases the name, as tolower does, and keeps the value as it
+    // is.
     static void regSetAttrib(Region region, String setting) {
         int eq = setting.indexOf('=');
-        region.regSetAttrib(setting.substring(0, eq), setting.substring(eq + 1));
+        region.regSetAttrib(CScan.toLower(setting.substring(0, eq)), setting.substring(eq + 1));
     }
 
     /**
