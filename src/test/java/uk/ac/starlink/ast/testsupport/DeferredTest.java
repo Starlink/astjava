@@ -29,7 +29,7 @@ class DeferredTest {
      * parts so that this source does not hold it whole and the search of the test sources in {@link
      * #noPinMoveReasonsRemain} does not find it here.
      */
-    private static final String PIN_MOVE = "pin " + "8f08a9bd:";
+    private static final String PIN_MOVE = "pin " + "bd21b6d2:";
 
     /** The directory {@code src/test/<sub>} of the project root. */
     private static Path testDir(String sub) {

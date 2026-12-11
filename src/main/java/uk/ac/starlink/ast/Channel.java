@@ -310,7 +310,7 @@ public class Channel extends AstObject {
      * The next line from the SourceFile, if set, or else the source (channel.c {@code ReadData}).
      * The SourceFile is opened by the first read that needs it.
      */
-    private String readLine() throws IOException {
+    String readLine() throws IOException {
         if (sourceFile != null && fdIn == null) {
             if (fdOut != null && sourceFile.equals(sinkFile)) {
                 throw Ast.err(
@@ -358,7 +358,7 @@ public class Channel extends AstObject {
      * Writes {@code line} to the SinkFile, if set, or else the sink (channel.c {@code
      * WriteData}). The SinkFile is created by the first write that needs it.
      */
-    private void writeLine(String line) throws IOException {
+    void writeLine(String line) throws IOException {
         if (sinkFile != null && fdOut == null) {
             try {
                 fdOut = new BufferedOutputStream(Files.newOutputStream(Paths.get(sinkFile)));
@@ -501,11 +501,16 @@ public class Channel extends AstObject {
         for (String line : NativeReader.lines(text)) {
             writeLine(line);
         }
+        flushSinkFile();
+        unChannelize(obj);
+        return 1;
+    }
+
+    /** Flushes the SinkFile if a write has opened it. */
+    void flushSinkFile() throws IOException {
         if (fdOut != null) {
             fdOut.flush();
         }
-        unChannelize(obj);
-        return 1;
     }
 
     /**

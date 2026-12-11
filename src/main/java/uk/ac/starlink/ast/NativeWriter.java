@@ -66,12 +66,10 @@ final class NativeWriter {
         pushComment(buf, options, node.classComment);
         buf.append('\n');
 
-        // C's astWriteIsA (channel.c) writes a marker only when something has been written since
-        // the previous Begin or IsA, or when Full is positive.
         boolean itemsWritten = false;
         for (NativeNode.Item item : node.items) {
             if (item.isIsA()) {
-                if (!itemsWritten && options.full <= 0) {
+                if (!writesIsA(itemsWritten, options.full)) {
                     continue;
                 }
                 if (item.value.kind == NativeNode.Kind.STRING) {
@@ -83,8 +81,7 @@ final class NativeWriter {
                 continue;
             }
             if (!item.set) {
-                // channel.c Use: no unset value at Full -1, only the helpful ones at Full 0.
-                if (options.full < 0 || (options.full == 0 && !item.helpful)) {
+                if (!use(false, item.helpful, options.full)) {
                     continue;
                 }
                 buf.append(unsetPrefix).append(item.key);
@@ -118,6 +115,22 @@ final class NativeWriter {
 
         // The End line never has a comment.
         buf.append(beginIndent).append("End ").append(node.className).append('\n');
+    }
+
+    /**
+     * Whether a value is written (channel.c {@code Use}): a set value always, an unset helpful one
+     * when {@code full >= 0} and any other unset one when {@code full > 0}.
+     */
+    static boolean use(boolean set, boolean helpful, int full) {
+        return set || (helpful && full > -1) || full > 0;
+    }
+
+    /**
+     * Whether an {@code IsA} marker is written (channel.c {@code WriteIsA}): when an item has been
+     * written since the previous {@code Begin} or {@code IsA}, or when {@code full} is positive.
+     */
+    static boolean writesIsA(boolean itemsSinceMarker, int full) {
+        return itemsSinceMarker || full > 0;
     }
 
     /** A scalar value: an integer, a double ({@code <bad>} for AST__BAD) or a quoted string. */
