@@ -3,6 +3,7 @@ package uk.ac.starlink.ast;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import uk.ac.starlink.ast.grf.GrfEscape;
 
 /**
  * The base class of all AST objects.
@@ -39,6 +40,16 @@ public class AstObject implements Cloneable {
 
     /** The value which, given to {@link #tune}, reads a tuning parameter without changing it. */
     public static final int AST__TUNULL = -99999;
+
+    /**
+     * The version of AST that this library follows: major, minor and release. It is the last AST
+     * release, 9.5-0, whose behaviour the library follows; the C library at the pinned commit is a
+     * 9.6.0 development version.
+     */
+    private static final int[] AST_VERSION = {9, 5, 0};
+
+    /** The version of jniast whose API this library matches: major, minor and release. */
+    private static final int[] JNIAST_VERSION = {5, 1, 0};
 
     /** The value of an unset integer attribute that can only be 0 or 1. */
     static final int UNSET_FLAG = -1;
@@ -383,12 +394,256 @@ public class AstObject implements Cloneable {
     }
 
     /**
+     * Gets the value of a named integer constant from the underlying
+     * AST library.
+     *
+     * @param  constname  the name of the constant ("AST__<i>something</i>")
+     * @return the value of <code>constname</code>
+     * @throws IllegalArgumentException  if no constant by that name exists
+     */
+    public static int getAstConstantI(String constname) {
+        switch (constname) {
+            case "AST_MAJOR_VERS":
+                return AST_VERSION[0];
+            case "AST_MINOR_VERS":
+                return AST_VERSION[1];
+            case "AST_RELEASE":
+                return AST_VERSION[2];
+            case "JNIAST_MAJOR_VERS":
+                return JNIAST_VERSION[0];
+            case "JNIAST_MINOR_VERS":
+                return JNIAST_VERSION[1];
+            case "JNIAST_RELEASE":
+                return JNIAST_VERSION[2];
+            case "AST__TUNULL":
+                return AST__TUNULL;
+            case "AST__NEAREST":
+                return Mapping.AST__NEAREST;
+            case "AST__LINEAR":
+                return Mapping.AST__LINEAR;
+            case "AST__SINC":
+                return Mapping.AST__SINC;
+            case "AST__SINCSINC":
+                return Mapping.AST__SINCSINC;
+            case "AST__SINCCOS":
+                return Mapping.AST__SINCCOS;
+            case "AST__SINCGAUSS":
+                return Mapping.AST__SINCGAUSS;
+            case "AST__BLOCKAVE":
+                return Mapping.AST__BLOCKAVE;
+            case "AST__UKERN1":
+                return Mapping.AST__UKERN1;
+            case "AST__UINTERP":
+                return Mapping.AST__UINTERP;
+            case "AST__GAUSS":
+                return Mapping.AST__GAUSS;
+            case "AST__SOMB":
+                return Mapping.AST__SOMB;
+            case "AST__SOMBCOS":
+                return Mapping.AST__SOMBCOS;
+            case "AST__NOBAD":
+                return ResampleFlags.AST__NOBAD;
+            case "AST__USEBAD":
+                return ResampleFlags.AST__USEBAD;
+            case "AST__CONSERVEFLUX":
+                return ResampleFlags.AST__CONSERVEFLUX;
+            case "AST__BASE":
+                return FrameSet.AST__BASE;
+            case "AST__CURRENT":
+                return FrameSet.AST__CURRENT;
+            case "AST__NOFRAME":
+                return FrameSet.AST__NOFRAME;
+            case "AST__NOFWD":
+                return IntraRegistry.NOFWD;
+            case "AST__NOINV":
+                return IntraRegistry.NOINV;
+            case "AST__SIMPFI":
+                return IntraRegistry.SIMPFI;
+            case "AST__SIMPIF":
+                return IntraRegistry.SIMPIF;
+            case "AST__AZP":
+                return WcsMap.AST__AZP;
+            case "AST__TAN":
+                return WcsMap.AST__TAN;
+            case "AST__SIN":
+                return WcsMap.AST__SIN;
+            case "AST__STG":
+                return WcsMap.AST__STG;
+            case "AST__ARC":
+                return WcsMap.AST__ARC;
+            case "AST__ZPN":
+                return WcsMap.AST__ZPN;
+            case "AST__ZEA":
+                return WcsMap.AST__ZEA;
+            case "AST__AIR":
+                return WcsMap.AST__AIR;
+            case "AST__CYP":
+                return WcsMap.AST__CYP;
+            case "AST__CAR":
+                return WcsMap.AST__CAR;
+            case "AST__MER":
+                return WcsMap.AST__MER;
+            case "AST__CEA":
+                return WcsMap.AST__CEA;
+            case "AST__COP":
+                return WcsMap.AST__COP;
+            case "AST__COD":
+                return WcsMap.AST__COD;
+            case "AST__COE":
+                return WcsMap.AST__COE;
+            case "AST__COO":
+                return WcsMap.AST__COO;
+            case "AST__BON":
+                return WcsMap.AST__BON;
+            case "AST__PCO":
+                return WcsMap.AST__PCO;
+            case "AST__GLS":
+                return WcsMap.AST__GLS;
+            case "AST__SFL":
+                return WcsMap.AST__SFL;
+            case "AST__PAR":
+                return WcsMap.AST__PAR;
+            case "AST__AIT":
+                return WcsMap.AST__AIT;
+            case "AST__MOL":
+                return WcsMap.AST__MOL;
+            case "AST__CSC":
+                return WcsMap.AST__CSC;
+            case "AST__QSC":
+                return WcsMap.AST__QSC;
+            case "AST__NCP":
+                return WcsMap.AST__NCP;
+            case "AST__TSC":
+                return WcsMap.AST__TSC;
+            case "AST__TPN":
+                return WcsMap.AST__TPN;
+            case "AST__SZP":
+                return WcsMap.AST__SZP;
+            case "AST__WCSBAD":
+                return WcsMap.AST__WCSBAD;
+            case "AST__INTTYPE":
+                return KeyMap.AST__INTTYPE;
+            case "AST__DOUBLETYPE":
+                return KeyMap.AST__DOUBLETYPE;
+            case "AST__STRINGTYPE":
+                return KeyMap.AST__STRINGTYPE;
+            case "AST__OBJECTTYPE":
+                return KeyMap.AST__OBJECTTYPE;
+            case "AST__BADTYPE":
+                return KeyMap.AST__BADTYPE;
+            case "AST__AND":
+                return CmpRegion.AST__AND;
+            case "AST__OR":
+                return CmpRegion.AST__OR;
+            case "GRF__STYLE":
+                return Grf.GRF__STYLE;
+            case "GRF__WIDTH":
+                return Grf.GRF__WIDTH;
+            case "GRF__SIZE":
+                return Grf.GRF__SIZE;
+            case "GRF__FONT":
+                return Grf.GRF__FONT;
+            case "GRF__COLOUR":
+                return Grf.GRF__COLOUR;
+            case "GRF__TEXT":
+                return Grf.GRF__TEXT;
+            case "GRF__LINE":
+                return Grf.GRF__LINE;
+            case "GRF__MARK":
+                return Grf.GRF__MARK;
+            case "GRF__ESC":
+                return Grf.GRF__ESC;
+            case "GRF__MJUST":
+                return Grf.GRF__MJUST;
+            case "GRF__SCALES":
+                return Grf.GRF__SCALES;
+            case "GRF__ESPER":
+                return GrfEscape.GRF__ESPER;
+            case "GRF__ESSUP":
+                return GrfEscape.GRF__ESSUP;
+            case "GRF__ESSUB":
+                return GrfEscape.GRF__ESSUB;
+            case "GRF__ESGAP":
+                return GrfEscape.GRF__ESGAP;
+            case "GRF__ESBAC":
+                return GrfEscape.GRF__ESBAC;
+            case "GRF__ESSIZ":
+                return GrfEscape.GRF__ESSIZ;
+            case "GRF__ESWID":
+                return GrfEscape.GRF__ESWID;
+            case "GRF__ESFON":
+                return GrfEscape.GRF__ESFON;
+            case "GRF__ESCOL":
+                return GrfEscape.GRF__ESCOL;
+            case "GRF__ESSTY":
+                return GrfEscape.GRF__ESSTY;
+            case "GRF__ESPOP":
+                return GrfEscape.GRF__ESPOP;
+            case "GRF__ESPSH":
+                return GrfEscape.GRF__ESPSH;
+            default:
+                throw new IllegalArgumentException("There is no AST int constant called \"" + constname + "\"");
+        }
+    }
+
+    /**
+     * Gets the value of a named double precision constant from the underlying
+     * AST library.
+     *
+     * @param  constname  the name of the constant ("AST__<i>something</i>")
+     * @return the value of <code>constname</code>
+     * @throws IllegalArgumentException  if no constant by that name exists
+     */
+    static double getAstConstantD(String constname) {
+        switch (constname) {
+            case "AST__BAD":
+                return AST__BAD;
+            case "AST__AU":
+                return SlaMap.AST__AU;
+            case "AST__SOLRAD":
+                return SlaMap.AST__SOLRAD;
+            default:
+                throw new IllegalArgumentException("There is no AST double constant called \"" + constname + "\"");
+        }
+    }
+
+    /**
+     * Gets the value of a named character constant from the underlying
+     * AST library.
+     *
+     * @param  constname  the name of the constant ("AST__<i>something</i>")
+     * @return the value of <code>constname</code>
+     * @throws IllegalArgumentException  if no constant by that name exists
+     */
+    static String getAstConstantC(String constname) {
+        switch (constname) {
+            case "AST__XMLNS":
+                return XmlChan.AST__XMLNS;
+            case "AST__STCNAME":
+                return Stc.AST__STCNAME;
+            case "AST__STCVALUE":
+                return Stc.AST__STCVALUE;
+            case "AST__STCERROR":
+                return Stc.AST__STCERROR;
+            case "AST__STCRES":
+                return Stc.AST__STCRES;
+            case "AST__STCSIZE":
+                return Stc.AST__STCSIZE;
+            case "AST__STCPIXSZ":
+                return Stc.AST__STCPIXSZ;
+            default:
+                throw new IllegalArgumentException("There is no AST character constant called \"" + constname + "\"");
+        }
+    }
+
+    /**
      * Returns a string giving the version of AST this library follows.
      *
      * @return the version string
      */
     public static String reportVersions() {
-        return "AST V9.5-0; pure Java; " + (isThreaded() ? "threaded" : "unthreaded");
+        return "AST V" + AST_VERSION[0] + "." + AST_VERSION[1] + "-" + AST_VERSION[2] + "; pure Java; "
+                + (isThreaded() ? "threaded" : "unthreaded");
     }
 
     /**
