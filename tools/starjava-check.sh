@@ -1,30 +1,43 @@
 #!/usr/bin/env bash
-# starjava-check.sh: use astjava's jar in place of jniast's in a starjava
-# checkout, run jniast's own tests against it, and build and run the
-# starjava applications that use AST.
+# starjava-check.sh: use astjava's jar in a starjava checkout in place of
+# the one it has, run starjava's tests of AST against it, and build and run
+# the starjava applications that use AST.
+#
+# The checkout may have either layout of starjava: jniast, the JNI wrapper
+# (as on starjava's master), or the ast package, which ships a jar of this
+# library (ast/src/lib/starlink-ast.jar) and holds the tests of jniast that
+# test the library, adapted to it.  The script uses the ast package when
+# ast/build.xml exists, and jniast otherwise.
 #
 #   tools/starjava-check.sh [check] [STARJAVA]
 #       Builds astjava's jar (mvn -DskipTests package) and, with starjava's
-#       bundled Ant, the starjava packages that astgui and SPLAT need,
-#       jniast among them.  It then puts astjava's jar in the slot of
-#       jniast's (jniast/lib/jniast/jniast.jar) and hides jniast's classes
-#       (jniast/build/classes), so that nothing else provides package
-#       uk.ac.starlink.ast, and:
-#         - compiles jniast's tests (jniast/src/testcases) against astjava's
-#           jar, util and JUnit, and runs each class named *Test* with
-#           junit.textui.TestRunner, headless, comparing the failures with
-#           tools/starjava-check/expected-failures.txt;
+#       bundled Ant, the starjava packages that astgui and SPLAT need, jniast
+#       or ast among them.  It then puts astjava's jar where the packages
+#       that use AST find it, and:
+#         - with jniast: puts the jar in the slot of jniast's
+#           (jniast/lib/jniast/jniast.jar) and hides jniast's classes
+#           (jniast/build/classes), so that nothing else provides package
+#           uk.ac.starlink.ast; compiles jniast's tests (jniast/src/testcases)
+#           against the jar, util and JUnit, and runs each class named *Test*
+#           with junit.textui.TestRunner, headless, comparing the failures
+#           with tools/starjava-check/expected-failures.txt;
+#         - with ast: runs "ant test" in ast with the jar in place of
+#           ast/src/lib/starlink-ast.jar (by setting Ant's src.jars.dir, so
+#           the tracked jar is not touched), which also puts it in
+#           ast/lib/ast/starlink-ast.jar, the copy that the other packages
+#           use; it says whether the tracked jar holds the same classes;
 #         - cleans and rebuilds with Ant the packages that use AST (ndx, hds,
 #           oldfits, datanode, astgui and SPLAT), so they compile against
 #           astjava's jar.
-#       jniast's jar and classes are put back when the script exits.
+#       jniast's jar and classes, or ast's copy of its tracked jar, are put
+#       back when the script exits.
 #
 #   tools/starjava-check.sh run splat|astgui [STARJAVA]
-#       Builds astjava's jar, puts it in jniast's place as above and starts
-#       the application in the foreground from the tree a "check" built:
-#       SPLAT (uk.ac.starlink.splat.SplatMain), or astgui's interactive
+#       Builds astjava's jar, puts it in place as above and starts the
+#       application in the foreground from the tree a "check" built: SPLAT
+#       (uk.ac.starlink.splat.SplatMain), or astgui's interactive
 #       TestPlotConfigFrame (astgui/src/testcases), the only program astgui
-#       has.  jniast's jar and classes are put back when it exits.
+#       has.  What it replaced is put back when it exits.
 #
 # STARJAVA is the starjava checkout, ../starjava beside this repository by
 # default.  JAVA_HOME must name a JDK that builds astjava (21 to 26, see
@@ -42,12 +55,13 @@
 #
 # Everything the script writes in STARJAVA is build output that starjava's
 # .gitignore ignores; jniast's jar and classes are kept beside themselves
-# (*.astjava-check-saved) while astjava's jar is in their place, and a later
-# run puts them back if a run was killed before it could.
+# (*.astjava-check-saved) while astjava's jar is in their place, ast's copy
+# of its jar is marked the same way while it is astjava's, and a later run
+# puts them back if a run was killed before it could.
 #
-# Exit status: 0 if everything passed; 1 if a build or test failed, or a test
-# in expected-failures.txt passed; 2 if all else passed but SPLAT was not
-# built for want of JAI, JAXB or javax.activation.
+# Exit status: 0 if everything passed; 1 if a build or test failed, or (with
+# jniast) a test in expected-failures.txt passed; 2 if all else passed but
+# SPLAT was not built for want of JAI, JAXB or javax.activation.
 
 set -euo pipefail
 
@@ -87,14 +101,36 @@ javac=$JAVA_HOME/bin/javac
 export STAR_JAVA=$java
 ant=$starjava/ant/bin/ant
 
-slot=$starjava/jniast/lib/jniast/jniast.jar
-classes=$starjava/jniast/build/classes
+if [ -f "$starjava/ast/build.xml" ]; then
+    layout=ast
+    slot=$starjava/ast/lib/ast/starlink-ast.jar
+    tracked_jar=$starjava/ast/src/lib/starlink-ast.jar
+    classes=
+elif [ -f "$starjava/jniast/build.xml" ]; then
+    layout=jniast
+    slot=$starjava/jniast/lib/jniast/jniast.jar
+    classes=$starjava/jniast/build/classes
+    saved_classes=$classes.astjava-check-saved
+else
+    echo "Neither ast/build.xml nor jniast/build.xml in $starjava" >&2
+    exit 1
+fi
 saved_jar=$slot.astjava-check-saved
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/starjava-check.XXXXXX")
 
-# Puts jniast's jar and classes back if astjava's jar is in their place.
+# Puts jniast's jar and classes, or ast's copy of its tracked jar, back if
+# astjava's jar is in their place.  With ast the saved file only marks that
+# the copy is astjava's; restoring it with cp -p keeps the tracked jar's time
+# (Ant's copy does not preserve times by default).
 restore() {
+    if [ "$layout" = ast ]; then
+        if [ -e "$saved_jar" ]; then
+            cp -p "$tracked_jar" "$slot"
+            rm -f "$saved_jar"
+        fi
+        return
+    fi
     if [ -e "$saved_jar" ]; then
         mv -f "$saved_jar" "$slot"
     fi
@@ -123,7 +159,7 @@ ant_in() {
     local log=$tmp/ant-$pkg.log
     echo "  ant $* ($pkg)"
     if ! (cd "$starjava/$pkg" && "$ant" -noinput "$@") >"$log" 2>&1; then
-        grep -E 'error:|BUILD FAILED' "$log" | head -40 >&2 || true
+        grep -E 'error:|FAILED|Caused an ERROR' "$log" | head -40 >&2 || true
         tail -20 "$log" >&2
         echo "Ant failed in $pkg; see above" >&2
         exit 1
@@ -176,12 +212,18 @@ if [ -z "$missing" ]; then
     splat=true
 fi
 
-# Puts astjava's jar in the place of jniast's, and hides jniast's classes.
+# Puts astjava's jar in the place of jniast's, and hides jniast's classes;
+# or, with ast, in the place of ast's copy of its tracked jar.
 swap() {
     [ -f "$slot" ] || {
-        echo "No jniast jar at $slot; run \"tools/starjava-check.sh check\" first" >&2
+        echo "No $layout jar at $slot; run \"tools/starjava-check.sh check\" first" >&2
         exit 1
     }
+    if [ "$layout" = ast ]; then
+        : >"$saved_jar"
+        cp "$astjar" "$slot"
+        return
+    fi
     mv "$slot" "$saved_jar"
     cp "$astjar" "$slot"
     if [ -d "$classes" ]; then
@@ -227,72 +269,129 @@ if [ "$mode" = run ]; then
     exit 0
 fi
 
-echo "Building starjava's packages with jniast"
-for pkg in $base_packages; do
-    ant_in "$pkg" build
-done
-if $splat; then
-    for pkg in $splat_base_packages; do
+# Builds the base packages and jniast, puts astjava's jar in jniast's place and
+# runs jniast's tests against it.
+check_jniast() {
+    echo "Building starjava's packages with jniast"
+    for pkg in $base_packages; do
         ant_in "$pkg" build
     done
-fi
-ant_in jniast jars
-
-echo "Putting astjava's jar in the place of jniast's"
-swap
-
-failed=0
-
-echo "Running jniast's tests against astjava"
-src=$tmp/testcases
-out=$tmp/classes
-cp -R "$starjava/jniast/src/testcases" "$src"
-mkdir -p "$out"
-testcp=$astjar:$starjava/util/build/classes:$starjava/junit/lib/junit/junit.jar
-find "$src" -name '*.java' >"$tmp/sources"
-"$javac" -nowarn -encoding UTF-8 -d "$out" -cp "$testcp" "@$tmp/sources"
-
-expected=$tmp/expected
-sed -e 's/#.*//' -e '/^[[:space:]]*$/d' -e 's/[[:space:]].*//' \
-    "$here/starjava-check/expected-failures.txt" | sort >"$expected"
-: >"$tmp/failed-tests"
-printf '  %-40s %s\n' "class" "result"
-while IFS= read -r f; do
-    cls=${f#./}
-    cls=${cls%.java}
-    cls=${cls//\//.}
-    log=$tmp/test-$cls.log
-    if "$java" -Djava.awt.headless=true -cp "$testcp:$out:$src" junit.textui.TestRunner "$cls" >"$log" 2>&1; then
-        result=$(grep -E '^OK \(' "$log" || echo "passed")
-    else
-        result=$(grep -E '^Tests run:' "$log" || echo "did not run")
+    if $splat; then
+        for pkg in $splat_base_packages; do
+            ant_in "$pkg" build
+        done
     fi
-    printf '  %-40s %s\n' "$cls" "$result"
-    sed -n -E 's/^[0-9]+\) ([A-Za-z0-9_]+)\(([A-Za-z0-9_.]+)\).*/\2.\1/p' "$log" >>"$tmp/failed-tests"
-    if ! grep -qE '^(OK|Tests run:)' "$log"; then
-        tail -20 "$log" >&2
+    ant_in jniast jars
+
+    echo "Putting astjava's jar in the place of jniast's"
+    swap
+
+    echo "Running jniast's tests against astjava"
+    src=$tmp/testcases
+    out=$tmp/classes
+    cp -R "$starjava/jniast/src/testcases" "$src"
+    mkdir -p "$out"
+    testcp=$astjar:$starjava/util/build/classes:$starjava/junit/lib/junit/junit.jar
+    find "$src" -name '*.java' >"$tmp/sources"
+    "$javac" -nowarn -encoding UTF-8 -d "$out" -cp "$testcp" "@$tmp/sources"
+
+    expected=$tmp/expected
+    sed -e 's/#.*//' -e '/^[[:space:]]*$/d' -e 's/[[:space:]].*//' \
+        "$here/starjava-check/expected-failures.txt" | sort >"$expected"
+    : >"$tmp/failed-tests"
+    printf '  %-40s %s\n' "class" "result"
+    while IFS= read -r f; do
+        cls=${f#./}
+        cls=${cls%.java}
+        cls=${cls//\//.}
+        log=$tmp/test-$cls.log
+        if "$java" -Djava.awt.headless=true -cp "$testcp:$out:$src" junit.textui.TestRunner "$cls" >"$log" 2>&1; then
+            result=$(grep -E '^OK \(' "$log" || echo "passed")
+        else
+            result=$(grep -E '^Tests run:' "$log" || echo "did not run")
+        fi
+        printf '  %-40s %s\n' "$cls" "$result"
+        sed -n -E 's/^[0-9]+\) ([A-Za-z0-9_]+)\(([A-Za-z0-9_.]+)\).*/\2.\1/p' "$log" >>"$tmp/failed-tests"
+        if ! grep -qE '^(OK|Tests run:)' "$log"; then
+            tail -20 "$log" >&2
+            failed=1
+        fi
+    done < <(cd "$src" && find . -name '*Test*.java' ! -path ./uk/ac/starlink/TestCase.java | sort)
+    sort -u -o "$tmp/failed-tests" "$tmp/failed-tests"
+    unexpected=$(comm -23 "$tmp/failed-tests" "$expected")
+    passing=$(comm -13 "$tmp/failed-tests" "$expected")
+    if [ -n "$unexpected" ]; then
+        failed=1
+        echo "Unexpected failures:"
+        for t in $unexpected; do
+            echo "  $t"
+            grep -F -A8 ") ${t##*.}(${t%.*})" "$tmp/test-${t%.*}.log" | sed 's/^/    /'
+        done
+    fi
+    if [ -n "$passing" ]; then
+        failed=1
+        echo "Tests in expected-failures.txt that passed (remove them from it):"
+        for t in $passing; do
+            echo "  $t"
+        done
+    fi
+    echo "  $(wc -l <"$tmp/failed-tests" | tr -d ' ') failures, $(comm -12 "$tmp/failed-tests" "$expected" | wc -l | tr -d ' ') of them expected"
+}
+
+# Builds ast and the base packages with astjava's jar in place of ast's copy of
+# its tracked jar, and runs ast's tests against astjava's jar.
+check_ast() {
+    echo "Building starjava's packages with ast"
+    ant_in ast build
+    echo "Putting astjava's jar in the place of ast's copy of its jar"
+    swap
+    for pkg in $base_packages; do
+        ant_in "$pkg" build
+    done
+    if $splat; then
+        for pkg in $splat_base_packages; do
+            ant_in "$pkg" build
+        done
+    fi
+
+    if cmp -s <(jar_classes "$tracked_jar") <(jar_classes "$astjar"); then
+        echo "  ast/src/lib/starlink-ast.jar holds the same classes as astjava's jar"
+    else
+        echo "  ast/src/lib/starlink-ast.jar differs from astjava's jar (ast/README says how to update it)"
+    fi
+
+    echo "Running ast's tests against astjava"
+    mkdir -p "$tmp/astlib"
+    cp "$astjar" "$tmp/astlib/starlink-ast.jar"
+    local log=$tmp/ant-ast-test.log
+    if (cd "$starjava/ast" && "$ant" -noinput "-Dsrc.jars.dir=$tmp/astlib" test) >"$log" 2>&1; then
+        :
+    else
         failed=1
     fi
-done < <(cd "$src" && find . -name '*Test*.java' ! -path ./uk/ac/starlink/TestCase.java | sort)
-sort -u -o "$tmp/failed-tests" "$tmp/failed-tests"
-unexpected=$(comm -23 "$tmp/failed-tests" "$expected")
-passing=$(comm -13 "$tmp/failed-tests" "$expected")
-if [ -n "$unexpected" ]; then
-    failed=1
-    echo "Unexpected failures:"
-    for t in $unexpected; do
-        echo "  $t"
-        grep -F -A8 ") ${t##*.}(${t%.*})" "$tmp/test-${t%.*}.log" | sed 's/^/    /'
+    printf '  %-40s %s\n' "class" "result"
+    sed -n -E 's/^ *\[junit\] Testsuite: (.*)$/\1/p; s/^ *\[junit\] (Tests run: .*), Time elapsed.*$/\1/p' "$log" |
+        paste - - | while IFS=$'\t' read -r cls result; do
+        printf '  %-40s %s\n' "$cls" "$result"
     done
+    if [ "$failed" -ne 0 ]; then
+        grep -E 'error:|FAILED|Caused an ERROR' "$log" | head -40 >&2 || true
+        tail -40 "$log" >&2
+    fi
+}
+
+# Lists the CRC and name of each class and resource in a jar, without the
+# manifest and Maven's files, whose contents name the build.
+jar_classes() {
+    unzip -v "$1" | awk '$NF !~ /^META-INF\// && $NF !~ /\/$/ && $7 ~ /^[0-9a-f]{8}$/ { print $7, $NF }' | sort -k2
+}
+
+failed=0
+if [ "$layout" = ast ]; then
+    check_ast
+else
+    check_jniast
 fi
-if [ -n "$passing" ]; then
-    failed=1
-    echo "Tests in expected-failures.txt that passed (remove them from it):"
-    for t in $passing; do
-        echo "  $t"
-    done
-fi
-echo "  $(wc -l <"$tmp/failed-tests" | tr -d ' ') failures, $(comm -12 "$tmp/failed-tests" "$expected" | wc -l | tr -d ' ') of them expected"
 
 echo "Building the packages that use AST against astjava's jar"
 for pkg in $ast_packages; do
