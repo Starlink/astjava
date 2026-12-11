@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -20,6 +21,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.CValues;
 import uk.ac.starlink.ast.testsupport.Deferred;
@@ -74,14 +76,28 @@ class XmlChanCorpusTest {
     /** The rows that cannot be read yet, each with the reason. */
     private static final Map<String, String> DEFERRED = Deferred.load("xml-corpus");
 
-    /** The rejected rows whose documents the STC-X reader refuses, which is not yet ported, each with the reason. */
-    private static final Map<String, String> PENDING_REJECTED = pendingRejected();
+    /** The reason the rows the STC-X reader does not yet read are pending. */
+    private static final String STCX_PENDING = "STC-X reader, Task 8";
 
-    private static Map<String, String> pendingRejected() {
+    /**
+     * The {@code ivoa} rows, and the {@code rejected} rows whose documents the STC-X reader refuses,
+     * that cannot be read as C reads them yet, each with the reason.
+     */
+    private static final Map<String, String> IVOA_PENDING = ivoaPending();
+
+    /** The {@code ivoa} rows the library reads, but not as C does, each with the divergence. */
+    private static final Map<String, String> IVOA_EXCLUDED = new TreeMap<>();
+
+    private static Map<String, String> ivoaPending() {
         Map<String, String> m = new TreeMap<>();
+        for (Row row : rows()) {
+            if (row.kind == Kind.IVOA) {
+                m.put(row.name, STCX_PENDING);
+            }
+        }
         for (String name :
                 Arrays.asList("teststc-eg1-strict", "stc-long-unit", "stc-long-timescale", "stc-long-time")) {
-            m.put(name, "STC-X reader, Task 8");
+            m.put(name, STCX_PENDING);
         }
         return m;
     }
@@ -99,7 +115,9 @@ class XmlChanCorpusTest {
         final String name;
         Kind kind;
         boolean skip;
-        boolean strict;
+        /** The Strict attribute the row gives, or null if it does not give one. */
+        Integer strict;
+
         String format;
         int n;
 
@@ -141,7 +159,7 @@ class XmlChanCorpusTest {
                         row.skip = "1".equals(value);
                         break;
                     case "strict":
-                        row.strict = "1".equals(value);
+                        row.strict = Integer.valueOf(value);
                         break;
                     case "format":
                         row.format = value;
@@ -175,8 +193,8 @@ class XmlChanCorpusTest {
     private static XmlChan chanFor(Row row, String text) {
         XmlChan chan = XmlChanReadTest.reading(text);
         chan.setSkip(row.skip);
-        if (row.strict) {
-            chan.set("Strict=1");
+        if (row.strict != null) {
+            chan.set("Strict=" + row.strict);
         }
         if (row.format != null) {
             chan.setXmlFormat(row.format);
@@ -360,7 +378,7 @@ class XmlChanCorpusTest {
         List<Row> rows = rowsOf(Kind.REJECTED);
         assertEquals(22, rows.size());
         for (Row row : rows) {
-            if (PENDING_REJECTED.containsKey(row.name)) {
+            if (IVOA_PENDING.containsKey(row.name)) {
                 continue;
             }
             String xml = read("rejected/" + row.name + ".xml");
@@ -440,6 +458,191 @@ class XmlChanCorpusTest {
                 assertTrue(sameDump(got, want), what + ":\n" + got + "expected\n" + want);
             }
         }
+    }
+
+    /** The XML of the {@code ivoa} document {@code name}. */
+    private static String ivoaXml(String name) {
+        return read("ivoa/" + name + ".xml");
+    }
+
+    /** {@code xml} without its XML declaration, so that it can follow other text in one source. */
+    private static String withoutDeclaration(String xml) {
+        return xml.replaceFirst("^<\\?xml[^>]*\\?>", "");
+    }
+
+    /**
+     * The texts of the warnings of {@code chan}, each followed by a newline, as a {@code .warnings} file holds them.
+     */
+    private static String warningLines(XmlChan chan) {
+        KeyMap map = chan.warnings();
+        StringBuilder sb = new StringBuilder();
+        if (map != null) {
+            for (int i = 1; i <= map.mapSize(); i++) {
+                sb.append(map.mapGet0C("Warning_" + i)).append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Reads the {@code ivoa} row {@code row} and checks it as the README says, returning the first
+     * difference found, or null if the row reads as its files say.
+     */
+    private static String checkIvoaRow(Row row) throws IOException {
+        String name = row.name;
+        try {
+            XmlChan chan = chanFor(row, ivoaXml(name));
+            AstObject obj = chan.read();
+            if (obj == null) {
+                return name + ": no Object";
+            }
+            String got = ChannelText.dump(obj);
+            String want = read("ivoa/" + name + ".native");
+            if (!sameDump(got, want)) {
+                return name + ": dump:\n" + got + "expected\n" + want;
+            }
+            String warnings = warningLines(chan);
+            String wantWarnings = read("ivoa/" + name + ".warnings");
+            if (!wantWarnings.equals(warnings)) {
+                return name + ": warnings:\n" + warnings + "expected\n" + wantWarnings;
+            }
+            if (chan.read() != null) {
+                return name + ": a second Object";
+            }
+            return null;
+        } catch (AstException e) {
+            return name + ": " + e.getStatusName() + " " + e.getMsgText();
+        }
+    }
+
+    @Test
+    void everyIvoaDocumentReadsToItsDumpAndWarnings() throws IOException {
+        List<String> failures = new ArrayList<>();
+        for (Row row : rowsOf(Kind.IVOA)) {
+            if (IVOA_PENDING.containsKey(row.name) || IVOA_EXCLUDED.containsKey(row.name)) {
+                continue;
+            }
+            String failure = checkIvoaRow(row);
+            if (failure != null) {
+                failures.add(failure);
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
+    /** Each pending row has a reason and still fails, and each excluded row has a reason and a row. */
+    @Test
+    void pendingAndExcludedRowsAreListedWithReasons() throws IOException {
+        Map<String, Row> byName = new TreeMap<>();
+        for (Row row : rows()) {
+            byName.put(row.name, row);
+        }
+        for (Map.Entry<String, String> entry : IVOA_PENDING.entrySet()) {
+            String name = entry.getKey();
+            assertFalse(entry.getValue().isEmpty(), name + ": no reason");
+            Row row = byName.get(name);
+            assertNotNull(row, name + " is not a row");
+            if (row.kind == Kind.IVOA) {
+                assertNotNull(checkIvoaRow(row), name + " now reads; remove it from IVOA_PENDING");
+            } else {
+                assertEquals(Kind.REJECTED, row.kind, name + " is in no pending kind");
+                String xml = read("rejected/" + name + ".xml");
+                String want = read("rejected/" + name + ".error");
+                boolean same;
+                try {
+                    chanFor(row, xml).read();
+                    same = false;
+                } catch (AstException e) {
+                    same = want.equals(errorText(e));
+                }
+                assertFalse(same, name + " now fails as C does; remove it from IVOA_PENDING");
+            }
+        }
+        for (Map.Entry<String, String> entry : IVOA_EXCLUDED.entrySet()) {
+            String name = entry.getKey();
+            assertFalse(entry.getValue().isEmpty(), name + ": no reason");
+            Row row = byName.get(name);
+            assertNotNull(row, name + " is not a row");
+            assertEquals(Kind.IVOA, row.kind, name + " is not an ivoa row");
+            assertFalse(IVOA_PENDING.containsKey(name), name + " is pending and excluded");
+        }
+    }
+
+    /** A Skip 1 channel reads an STC-X element and an AST one in either order, the format default following each. */
+    @Test
+    @Disabled(STCX_PENDING)
+    void ivoaThenNativeAtSkip1ReadsBoth() throws IOException {
+        String stcWant = read("ivoa/teststc-eg1.native");
+        String zoom = read("zoommap.plain.xml");
+        String zoomWant = read("zoommap.native");
+
+        XmlChan chan = XmlChanReadTest.reading(ivoaXml("teststc-eg1") + "\n" + zoom);
+        chan.setSkip(true);
+        AstObject first = chan.read();
+        assertNotNull(first);
+        assertTrue(sameDump(ChannelText.dump(first), stcWant));
+        assertEquals("IVOA", chan.getXmlFormat());
+        AstObject second = chan.read();
+        assertNotNull(second);
+        assertTrue(sameDump(ChannelText.dump(second), zoomWant));
+        assertEquals("NATIVE", chan.getXmlFormat());
+        assertNull(chan.read());
+
+        // One declaration at the start gives the document its prologue, which the comments of the
+        // STC-X document, outside every element, need.
+        chan = XmlChanReadTest.reading(
+                "<?xml version=\"1.0\"?>" + zoom + "\n" + withoutDeclaration(ivoaXml("teststc-eg1")));
+        chan.setSkip(true);
+        first = chan.read();
+        assertNotNull(first);
+        assertTrue(sameDump(ChannelText.dump(first), zoomWant));
+        assertEquals("NATIVE", chan.getXmlFormat());
+        second = chan.read();
+        assertNotNull(second);
+        assertTrue(sameDump(ChannelText.dump(second), stcWant));
+        assertEquals("IVOA", chan.getXmlFormat());
+        assertNull(chan.read());
+    }
+
+    /** The warnings of a read are its own, not added to those of the read before. */
+    @Test
+    @Disabled(STCX_PENDING)
+    void warningsAreClearedBetweenReads() throws IOException {
+        String warnings = read("ivoa/teststc-eg1.warnings");
+        assertEquals(5, CValues.lines(warnings).size());
+        XmlChan chan = XmlChanReadTest.reading(ivoaXml("teststc-eg1") + "\n" + ivoaXml("teststc-eg1"));
+        chan.setSkip(true);
+        assertNotNull(chan.read());
+        assertEquals(warnings, warningLines(chan));
+        assertNotNull(chan.read());
+        assertEquals(warnings, warningLines(chan));
+        assertNull(chan.read());
+        assertNull(chan.warnings());
+    }
+
+    /** A Strict read that fails leaves the format default as it was, and the channel reads the next document. */
+    @Test
+    @Disabled(STCX_PENDING)
+    void aFailedStrictReadLeavesTheChannelUsable() throws IOException {
+        String doc = String.join("", CValues.lines(ivoaXml("teststc-eg1")));
+        List<String> lines = Arrays.asList(doc, read("zoommap.plain.xml"));
+        Iterator<String> it = lines.iterator();
+        XmlChan chan = new XmlChan() {
+            @Override
+            protected String source() {
+                return it.hasNext() ? it.next() : null;
+            }
+        };
+        chan.setSkip(true);
+        chan.setStrict(true);
+        String before = chan.getXmlFormat();
+        AstException e = assertThrows(AstException.class, chan::read);
+        assertEquals(read("rejected/teststc-eg1-strict.error"), errorText(e));
+        assertEquals(before, chan.getXmlFormat());
+        chan.setStrict(false);
+        AstObject next = chan.read();
+        assertNotNull(next);
+        assertTrue(sameDump(ChannelText.dump(next), read("zoommap.native")));
     }
 
     /**
