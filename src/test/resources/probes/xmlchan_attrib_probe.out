@@ -1,0 +1,150 @@
+== defaults
+get XmlFormat: [NATIVE]
+test XmlFormat: 0
+get XmlLength: [0]
+test XmlLength: 0
+get XmlPrefix: []
+test XmlPrefix: 0
+get Comment: [0]
+test Comment: 0
+get Full: [-1]
+test Full: 0
+get Indent: [0]
+test Indent: 0
+== set XmlFormat=quoted
+get XmlFormat: [QUOTED]
+test XmlFormat: 1
+== clear after XmlFormat=quoted
+get XmlFormat: [NATIVE]
+test XmlFormat: 0
+== set XmlFormat=Ivoa
+get XmlFormat: [IVOA]
+test XmlFormat: 1
+== clear after XmlFormat=Ivoa
+get XmlFormat: [NATIVE]
+test XmlFormat: 0
+== set XmlFormat=NATIVE
+get XmlFormat: [NATIVE]
+test XmlFormat: 1
+== clear after XmlFormat=NATIVE
+get XmlFormat: [NATIVE]
+test XmlFormat: 0
+== set XmlFormat=Q
+get XmlFormat: [QUOTED]
+test XmlFormat: 1
+== clear after XmlFormat=Q
+get XmlFormat: [NATIVE]
+test XmlFormat: 0
+== set XmlFormat=QUOTEDX
+!! AST: Error in routine set at line 46 in file xmlchan_attrib_probe.c.
+!  astSet(XmlChan): Unknown XML format 'QUOTEDX' requested for a XmlChan.
+status 233933186
+get XmlFormat: [NATIVE]
+test XmlFormat: 0
+== clear after XmlFormat=QUOTEDX
+get XmlFormat: [NATIVE]
+test XmlFormat: 0
+== set XmlFormat=
+get XmlFormat: [NATIVE]
+test XmlFormat: 1
+== clear after XmlFormat=
+get XmlFormat: [NATIVE]
+test XmlFormat: 0
+== set XmlFormat=junk
+!! AST: Error in routine set at line 46 in file xmlchan_attrib_probe.c.
+!  astSet(XmlChan): Unknown XML format 'junk' requested for a XmlChan.
+status 233933186
+get XmlFormat: [NATIVE]
+test XmlFormat: 0
+== clear after XmlFormat=junk
+get XmlFormat: [NATIVE]
+test XmlFormat: 0
+== set XmlLength=-5
+get XmlLength: [0]
+test XmlLength: 1
+== clear after XmlLength=-5
+get XmlLength: [0]
+test XmlLength: 0
+== set XmlLength=72
+get XmlLength: [72]
+test XmlLength: 1
+== clear after XmlLength=72
+get XmlLength: [0]
+test XmlLength: 0
+== set XmlLength=72x
+!! AST: Error in routine set at line 46 in file xmlchan_attrib_probe.c.
+!  astSet: The attribute setting "xmllength=72x" is invalid for a XmlChan.
+status 233933186
+get XmlLength: [0]
+test XmlLength: 0
+== clear after XmlLength=72x
+get XmlLength: [0]
+test XmlLength: 0
+== set XmlPrefix=ast
+get XmlPrefix: [ast]
+test XmlPrefix: 1
+== clear after XmlPrefix=ast
+get XmlPrefix: []
+test XmlPrefix: 0
+== set XmlPrefix=
+get XmlPrefix: [ ]
+test XmlPrefix: 1
+== clear after XmlPrefix=
+get XmlPrefix: []
+test XmlPrefix: 0
+== set Comment=1
+get Comment: [1]
+test Comment: 1
+== clear after Comment=1
+get Comment: [0]
+test Comment: 0
+== set Full=1
+get Full: [1]
+test Full: 1
+== clear after Full=1
+get Full: [-1]
+test Full: 0
+== set Indent=2
+get Indent: [2]
+test Indent: 1
+== clear after Indent=2
+get Indent: [0]
+test Indent: 0
+== XmlIndent
+!! AST: Error in routine report at line 29 in file xmlchan_attrib_probe.c.
+!  astGet: The XmlChan given does not have an attribute called "xmlindent".
+get XmlIndent: status 233933186
+!! AST: Error in routine report at line 36 in file xmlchan_attrib_probe.c.
+!  astTest: The attribute name "xmlindent" is invalid for a XmlChan.
+test XmlIndent: 0
+!! AST: Error in routine main at line 111 in file xmlchan_attrib_probe.c.
+!  astSet: The attribute setting "xmlindent=1" is invalid for a XmlChan.
+status 233933186
+== show default
+ Begin XmlChan 	# XML I/O channel
+#   XmlFmt = "NATIVE" 	# Formatting system
+#   XmlPrf = "" 	# Namespace prefix
+ End XmlChan
+== show set
+ Begin XmlChan 	# XML I/O channel
+    XmlLen = 60 	# XML buffer length
+    XmlFmt = "QUOTED" 	# Formatting system
+    XmlPrf = "ast" 	# Namespace prefix
+ End XmlChan
+== show set comment
+ Begin XmlChan 	# XML I/O channel
+    Indnt = 2 	# Indentation increment
+    Full = 1 	# Output maximum information
+    Comm = 1 	# Display comments
+ IsA Channel 	# Basic I/O Channel
+    XmlLen = 60 	# XML buffer length
+    XmlFmt = "QUOTED" 	# Formatting system
+    XmlPrf = "ast" 	# Namespace prefix
+ End XmlChan
+== copy
+get XmlFormat: [IVOA]
+test XmlFormat: 1
+get XmlLength: [7]
+test XmlLength: 1
+get XmlPrefix: [x]
+test XmlPrefix: 1

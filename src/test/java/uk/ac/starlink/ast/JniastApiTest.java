@@ -114,6 +114,7 @@ class JniastApiTest {
             "UnitMap",
             "WcsMap",
             "WinMap",
+            "XmlChan",
             "ZoomMap",
             "grf.DefaultGrf",
             "grf.DefaultGrfContainer",

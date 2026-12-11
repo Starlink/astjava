@@ -140,6 +140,8 @@ final class ObjectRegistry {
                 return WinMap::new;
             case "XphMap":
                 return XphMap::new;
+            case "XmlChan":
+                return XmlChan::new;
             case "ZoomMap":
                 return ZoomMap::new;
             default:
