@@ -19,12 +19,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.CValues;
 import uk.ac.starlink.ast.testsupport.Deferred;
 import uk.ac.starlink.ast.testsupport.Fixtures;
 import uk.ac.starlink.ast.testsupport.NativeClasses;
+import uk.ac.starlink.ast.testsupport.ProbeOutput;
 
 /**
  * The XML corpus, {@code ast_tester/fixtures/xml/} indexed by its {@code corpus.txt}, whose layout
@@ -629,6 +631,80 @@ class XmlChanCorpusTest {
             String failure = checkIvoaRow(row);
             if (failure != null) {
                 failures.add(failure);
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
+    /**
+     * The dumps of the Objects of the {@code ivoa} documents, each written through a Channel and
+     * read back by the C library ({@code probes/stcx_roundtrip_probe.c}), by document path.
+     */
+    private static final Map<String, String> ROUND_TRIP_PROBE = ProbeOutput.load("stcx_roundtrip_probe");
+
+    /** The comment of an AstroCoords Region entry that C's Stc {@code Load} stores (stc.c {@code regcom}). */
+    private static final Pattern STC_REGION_COMMENT =
+            Pattern.compile("\\s*Com[0-9]+ = \"AstroCoords [a-z ]+ region\" \t# Item comment");
+
+    /**
+     * Whether {@code got}, the dump of the Object of the {@code ivoa} row {@code name} written
+     * through a Channel and read back, is C's ({@code want}): the same lines, each with its numbers
+     * within libm rounding of C's, or within the tolerance {@link #IVOA_CORNER_LICENSED} gives the
+     * line of the row's {@code .native} text it stands for. Reading an Stc back adds a {@code Com}
+     * line to an AstroCoords KeyMap for each Region in it, so a line of {@code got} stands for the
+     * line of the {@code .native} text that many lines before it.
+     */
+    private static boolean roundTripMatches(String name, String got, String want) {
+        List<String> g = CValues.lines(got);
+        List<String> w = CValues.lines(want);
+        if (g.size() != w.size()) {
+            return false;
+        }
+        Licence licence = IVOA_CORNER_LICENSED.get(name);
+        int added = 0;
+        for (int i = 0; i < g.size(); i++) {
+            String gl = g.get(i);
+            String wl = w.get(i);
+            if (STC_REGION_COMMENT.matcher(wl).matches()) {
+                added++;
+            }
+            boolean licensed = licence != null
+                    && licence.names(i + 1 - added)
+                    && CValues.nativeStringsWithinRelative(gl, wl, licence.rtol);
+            if (!licensed && !CValues.nativeStringsWithinLibmRounding(gl, wl)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The Object of each {@code ivoa} row, written through a default Channel and read back, dumps
+     * as the C library's does ({@code probes/stcx_roundtrip_probe.c}). That is not the row's
+     * {@code .native} text: reading an Stc back adds a comment to each Region entry of its
+     * AstroCoords KeyMaps, and a Polygon read back while it has no Frame of its own may be negated
+     * with its vertices reversed (the probe's header says why). A document that uses {@code reg}
+     * without declaring it is read with {@code reg} declared, as {@link
+     * #undeclaredRegRowsAreRefusedAndReadWithTheDeclaration} reads it.
+     */
+    @Test
+    void everyIvoaRowRoundTripsThroughAChannel() throws IOException {
+        List<String> failures = new ArrayList<>();
+        assertEquals(rowsOf(Kind.IVOA).size(), ROUND_TRIP_PROBE.size(), "a probe case for each ivoa row");
+        for (Row row : rowsOf(Kind.IVOA)) {
+            if (IVOA_PENDING.containsKey(row.name)) {
+                continue;
+            }
+            String xml = UNBOUND_REG_ROWS.contains(row.name)
+                    ? IvoaReaderTest.declaringReg(row.name + ".xml")
+                    : ivoaXml(row.name);
+            AstObject obj = chanFor(row, xml).read();
+            assertNotNull(obj, row.name);
+            String got = ChannelText.dump(ChannelText.read(ChannelText.dump(obj)));
+            String want = ROUND_TRIP_PROBE.get("xml/ivoa/" + row.name + ".xml");
+            assertNotNull(want, row.name + ": no probe case");
+            if (!roundTripMatches(row.name, got, want)) {
+                failures.add(row.name + ": dump:\n" + got + "expected\n" + want);
             }
         }
         assertTrue(failures.isEmpty(), String.join("\n", failures));

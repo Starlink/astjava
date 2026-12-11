@@ -99,7 +99,15 @@ class IvoaReaderTest {
      * their local names, so the namespace the prefix is bound to does not change what they read.
      */
     static String declaringReg(String name) {
-        String doc = fixture(name);
+        return declaringReg(fixture(name), name);
+    }
+
+    /**
+     * {@code doc}, an STCResourceProfile document named {@code name} that uses the prefix {@code
+     * reg} without declaring it, with the declaration added to its root element, as {@link
+     * #declaringReg(String)} adds it.
+     */
+    static String declaringReg(String doc, String name) {
         String root = "<STCResourceProfile ";
         assertTrue(doc.startsWith(root), name);
         return root + "xmlns:reg=\"http://www.ivoa.net/xml/STC/STCregion/v1.20\" " + doc.substring(root.length());
