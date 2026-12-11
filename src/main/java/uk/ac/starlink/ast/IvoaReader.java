@@ -126,12 +126,10 @@ final class IvoaReader {
                 case "SearchLocation":
                 case "CatalogEntryLocation":
                 case "ObservationLocation":
+                    reader = IvoaStc::stcMetadataReader;
+                    break;
                 case "ObsDataLocation":
-                    // A name whose reader this port does not have fails as C does for an IVOA
-                    // class it has no reader for.
-                    reader = (chan, e) -> {
-                        throw noReader(e);
-                    };
+                    reader = IvoaStc::obsDataLocationReader;
                     break;
                 case "AstroCoordSystem":
                     reader = IvoaFrames::astroCoordSystemReader;
@@ -223,7 +221,7 @@ final class IvoaReader {
 
     /** An item of content as a report quotes it: formatted as XML and cut to 30 bytes. */
     // C: xmlchan.c:3648-3649, :9238-9239 and :10704-10705, astXmlFormat then text[ 30 ] = 0.
-    private static String quotedItem(XmlElement.Item item) {
+    static String quotedItem(XmlElement.Item item) {
         return truncateBytes(item.format(), 30);
     }
 

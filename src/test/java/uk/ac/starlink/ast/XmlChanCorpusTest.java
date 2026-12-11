@@ -13,7 +13,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -21,7 +20,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.CValues;
 import uk.ac.starlink.ast.testsupport.Deferred;
@@ -76,29 +74,84 @@ class XmlChanCorpusTest {
     /** The rows that cannot be read yet, each with the reason. */
     private static final Map<String, String> DEFERRED = Deferred.load("xml-corpus");
 
-    /** The reason the rows the STC-X reader does not yet read are pending. */
-    private static final String STCX_PENDING = "STC-X reader, Task 8";
-
     /**
      * The {@code ivoa} rows, and the {@code rejected} rows whose documents the STC-X reader refuses,
-     * that cannot be read as C reads them yet, each with the reason.
+     * that cannot be read as C reads them yet, each with the reason. Every reader is ported, so it
+     * is empty.
      */
-    private static final Map<String, String> IVOA_PENDING = ivoaPending();
+    private static final Map<String, String> IVOA_PENDING = new TreeMap<>();
+
+    /** The {@code ivoa} rows whose documents use the prefix {@code reg} without declaring it. */
+    private static final List<String> UNBOUND_REG_ROWS =
+            Arrays.asList("teststc-eg6", "teststc-eg7", "teststc-eg8", "teststc-eg9", "teststc-eg10");
+
+    /** Why the rows of {@link #UNBOUND_REG_ROWS} are excluded. */
+    private static final String UNBOUND_REG = "uses the prefix reg without declaring it, which Namespaces in XML 1.0 "
+            + "section 5 forbids and the reader refuses with AST__XMLNM (docs/c-library-bugs.md, "
+            + "std-unbound-prefix); undeclaredRegRowsAreRefusedAndReadWithTheDeclaration reads the document "
+            + "with reg declared";
 
     /** The {@code ivoa} rows the library reads, but not as C does, each with the divergence. */
-    private static final Map<String, String> IVOA_EXCLUDED = new TreeMap<>();
+    private static final Map<String, String> IVOA_EXCLUDED = ivoaExcluded();
 
-    private static Map<String, String> ivoaPending() {
+    private static Map<String, String> ivoaExcluded() {
         Map<String, String> m = new TreeMap<>();
-        for (Row row : rows()) {
-            if (row.kind == Kind.IVOA) {
-                m.put(row.name, STCX_PENDING);
+        for (String name : UNBOUND_REG_ROWS) {
+            m.put(name, UNBOUND_REG);
+        }
+        return m;
+    }
+
+    /**
+     * The lines of an {@code ivoa} dump that lie on a Box corner, whose values the library computes
+     * as C does through a step that amplifies the rounding of elementary functions, so that they
+     * differ from C's capture by more than libm rounding: the name of each row, its lines (1-based)
+     * and the relative tolerance held to (Rust {@code tests/test_xmlchan_corpus.rs} {@code
+     * XML_IVOA_CORNER_LICENSED}, whose eg4 lines and tolerance these are).
+     *
+     * <p>A Box corner is found by offsetting from the centre along each axis by the geodesic
+     * half-length (C's {@code GeoCorner}, box.c:817), the direction taken from a probe point 1e-4 of
+     * the half-length away; for these small Boxes the SkyFrame offset makes the probe a rotation
+     * axis, the normalised cross product of two nearly equal unit vectors, so a last-bit difference
+     * in a sine or cosine moves the corner by up to about 1e-12 rad. Java's elementary functions
+     * are not those of the C library's libm. The C library at 25a8d20c built with {@code
+     * -ffp-contract=off} on macOS aarch64 reproduces the capture exactly but for eg4's corners, and
+     * built with fused multiply-add contraction, a last-bit change of the arithmetic alone, it moves
+     * these lines by as much as Java does or more (up to 1.1e-12 relative). eg5 and jniast-m81kpno
+     * (the same document) hold the corner of the uncertainty Box of the observation's sky Box (lines
+     * 210 and 211) and the corners of the three Boxes of its AstroCoords (lines 322-323, 364-365 and
+     * 399-400); on Java 8 for Linux x86-64 the elementary functions round otherwise than on later
+     * runtimes and move all four corners, by up to 9.3e-13 relative, while on macOS aarch64 only the
+     * first differs from C. 1e-11 keeps a margin over these bounds and stays far below the 1e-6 a
+     * missing or extra step would show.
+     */
+    private static final Map<String, Licence> IVOA_CORNER_LICENSED = cornerLicensed();
+
+    /** Lines of a dump held to a relative tolerance wider than libm rounding. */
+    static final class Licence {
+        final int[] lines;
+        final double rtol;
+
+        Licence(int[] lines, double rtol) {
+            this.lines = lines.clone();
+            this.rtol = rtol;
+        }
+
+        boolean names(int line) {
+            for (int l : lines) {
+                if (l == line) {
+                    return true;
+                }
             }
+            return false;
         }
-        for (String name :
-                Arrays.asList("teststc-eg1-strict", "stc-long-unit", "stc-long-timescale", "stc-long-time")) {
-            m.put(name, STCX_PENDING);
-        }
+    }
+
+    private static Map<String, Licence> cornerLicensed() {
+        Map<String, Licence> m = new TreeMap<>();
+        m.put("teststc-eg4", new Licence(new int[] {264, 265, 299, 300, 334, 335}, 1.0e-11));
+        m.put("teststc-eg5", new Licence(new int[] {210, 211, 322, 323, 364, 365, 399, 400}, 1.0e-11));
+        m.put("jniast-m81kpno", new Licence(new int[] {210, 211, 322, 323, 364, 365, 399, 400}, 1.0e-11));
         return m;
     }
 
@@ -485,20 +538,71 @@ class XmlChanCorpusTest {
     }
 
     /**
+     * Whether {@code got}, the dump of the Object of the {@code ivoa} row {@code name}, is its
+     * {@code .native} text {@code want}: the same lines, each with its numbers within libm rounding
+     * ({@link CValues#withinLibmRounding}) of C's, as Rust compares them off the platform the corpus
+     * was captured on, or within the tolerance {@link #IVOA_CORNER_LICENSED} gives the line.
+     */
+    private static boolean ivoaDumpMatches(String name, String got, String want) {
+        return ivoaLinesBeyondLibmRounding(name, got, want, true) == 0;
+    }
+
+    /**
+     * The number of lines of {@code got} that are not within libm rounding of those of {@code want},
+     * counting a line the licence of {@code name} names as matching when {@code licensed} is set and
+     * it is within the licence's tolerance; -1 if the texts do not have the same lines.
+     */
+    private static int ivoaLinesBeyondLibmRounding(String name, String got, String want, boolean licensed) {
+        if (got.endsWith("\n") != want.endsWith("\n")) {
+            return -1;
+        }
+        List<String> g = CValues.lines(got);
+        List<String> w = CValues.lines(want);
+        if (g.size() != w.size()) {
+            return -1;
+        }
+        Licence licence = IVOA_CORNER_LICENSED.get(name);
+        int beyond = 0;
+        for (int i = 0; i < g.size(); i++) {
+            String gl = g.get(i);
+            String wl = w.get(i);
+            if (CValues.nativeStringsWithinLibmRounding(gl, wl)) {
+                continue;
+            }
+            if (licensed
+                    && licence != null
+                    && licence.names(i + 1)
+                    && CValues.nativeStringsWithinRelative(gl, wl, licence.rtol)) {
+                continue;
+            }
+            beyond++;
+        }
+        return beyond;
+    }
+
+    /**
      * Reads the {@code ivoa} row {@code row} and checks it as the README says, returning the first
      * difference found, or null if the row reads as its files say.
      */
     private static String checkIvoaRow(Row row) throws IOException {
+        return checkIvoaRow(row, ivoaXml(row.name));
+    }
+
+    /**
+     * Reads {@code xml} with the settings of the {@code ivoa} row {@code row} and checks it against
+     * the row's files, returning the first difference found, or null if it reads as they say.
+     */
+    private static String checkIvoaRow(Row row, String xml) throws IOException {
         String name = row.name;
         try {
-            XmlChan chan = chanFor(row, ivoaXml(name));
+            XmlChan chan = chanFor(row, xml);
             AstObject obj = chan.read();
             if (obj == null) {
                 return name + ": no Object";
             }
             String got = ChannelText.dump(obj);
             String want = read("ivoa/" + name + ".native");
-            if (!sameDump(got, want)) {
+            if (!ivoaDumpMatches(name, got, want)) {
                 return name + ": dump:\n" + got + "expected\n" + want;
             }
             String warnings = warningLines(chan);
@@ -568,9 +672,51 @@ class XmlChanCorpusTest {
         }
     }
 
+    /**
+     * Each licensed line is a PointSet value line of an {@code ivoa} row that is held, its tolerance
+     * is wider than libm rounding's, and, on the platform it was measured on (macOS aarch64), at
+     * least one of the lines of each row needs it, so a licence that is no longer needed is noticed.
+     * Elsewhere the runtime's elementary functions may round otherwise, so only the form is checked.
+     */
+    @Test
+    void licensedIvoaLinesStillNeedTheirTolerance() throws IOException {
+        Map<String, Row> ivoa = new TreeMap<>();
+        for (Row row : rowsOf(Kind.IVOA)) {
+            ivoa.put(row.name, row);
+        }
+        boolean measured =
+                System.getProperty("os.name", "").startsWith("Mac") && "aarch64".equals(System.getProperty("os.arch"));
+        for (Map.Entry<String, Licence> entry : IVOA_CORNER_LICENSED.entrySet()) {
+            String name = entry.getKey();
+            Licence licence = entry.getValue();
+            Row row = ivoa.get(name);
+            assertNotNull(row, name + " is not an ivoa row");
+            assertFalse(
+                    IVOA_PENDING.containsKey(name) || IVOA_EXCLUDED.containsKey(name),
+                    name + " is pending or excluded, so no line of it is held");
+            assertTrue(licence.lines.length > 0, name + ": no lines");
+            assertTrue(licence.rtol > CValues.LIBM_RTOL, name + ": the tolerance is not wider than libm rounding's");
+            String want = read("ivoa/" + name + ".native");
+            List<String> w = CValues.lines(want);
+            for (int n : licence.lines) {
+                assertTrue(n >= 1 && n <= w.size(), name + ": no line " + n);
+                assertTrue(
+                        w.get(n - 1).trim().matches("X[0-9]+ = .*"),
+                        name + ": line " + n + " is not a PointSet value line: " + w.get(n - 1));
+            }
+            if (measured) {
+                AstObject obj = chanFor(row, ivoaXml(name)).read();
+                assertNotNull(obj, name);
+                assertTrue(
+                        ivoaLinesBeyondLibmRounding(name, ChannelText.dump(obj), want, false) > 0,
+                        name + ": every licensed line is within libm rounding here; remove it from "
+                                + "IVOA_CORNER_LICENSED");
+            }
+        }
+    }
+
     /** A Skip 1 channel reads an STC-X element and an AST one in either order, the format default following each. */
     @Test
-    @Disabled(STCX_PENDING)
     void ivoaThenNativeAtSkip1ReadsBoth() throws IOException {
         String stcWant = read("ivoa/teststc-eg1.native");
         String zoom = read("zoommap.plain.xml");
@@ -580,7 +726,7 @@ class XmlChanCorpusTest {
         chan.setSkip(true);
         AstObject first = chan.read();
         assertNotNull(first);
-        assertTrue(sameDump(ChannelText.dump(first), stcWant));
+        assertTrue(ivoaDumpMatches("teststc-eg1", ChannelText.dump(first), stcWant));
         assertEquals("IVOA", chan.getXmlFormat());
         AstObject second = chan.read();
         assertNotNull(second);
@@ -599,18 +745,18 @@ class XmlChanCorpusTest {
         assertEquals("NATIVE", chan.getXmlFormat());
         second = chan.read();
         assertNotNull(second);
-        assertTrue(sameDump(ChannelText.dump(second), stcWant));
+        assertTrue(ivoaDumpMatches("teststc-eg1", ChannelText.dump(second), stcWant));
         assertEquals("IVOA", chan.getXmlFormat());
         assertNull(chan.read());
     }
 
     /** The warnings of a read are its own, not added to those of the read before. */
     @Test
-    @Disabled(STCX_PENDING)
     void warningsAreClearedBetweenReads() throws IOException {
         String warnings = read("ivoa/teststc-eg1.warnings");
         assertEquals(5, CValues.lines(warnings).size());
-        XmlChan chan = XmlChanReadTest.reading(ivoaXml("teststc-eg1") + "\n" + ivoaXml("teststc-eg1"));
+        XmlChan chan =
+                XmlChanReadTest.reading(ivoaXml("teststc-eg1") + "\n" + withoutDeclaration(ivoaXml("teststc-eg1")));
         chan.setSkip(true);
         assertNotNull(chan.read());
         assertEquals(warnings, warningLines(chan));
@@ -622,17 +768,10 @@ class XmlChanCorpusTest {
 
     /** A Strict read that fails leaves the format default as it was, and the channel reads the next document. */
     @Test
-    @Disabled(STCX_PENDING)
     void aFailedStrictReadLeavesTheChannelUsable() throws IOException {
-        String doc = String.join("", CValues.lines(ivoaXml("teststc-eg1")));
-        List<String> lines = Arrays.asList(doc, read("zoommap.plain.xml"));
-        Iterator<String> it = lines.iterator();
-        XmlChan chan = new XmlChan() {
-            @Override
-            protected String source() {
-                return it.hasNext() ? it.next() : null;
-            }
-        };
+        List<String> lines = new ArrayList<>(CValues.lines(ivoaXml("teststc-eg1")));
+        lines.addAll(CValues.lines(read("zoommap.plain.xml")));
+        XmlChan chan = XmlChanReadTest.readingLines(lines);
         chan.setSkip(true);
         chan.setStrict(true);
         String before = chan.getXmlFormat();
@@ -643,6 +782,156 @@ class XmlChanCorpusTest {
         AstObject next = chan.read();
         assertNotNull(next);
         assertTrue(sameDump(ChannelText.dump(next), read("zoommap.native")));
+    }
+
+    /**
+     * Each row whose document uses the prefix {@code reg} without declaring it is refused with
+     * {@code AST__XMLNM}, and the document with {@code reg} declared on its root element reads to
+     * the row's dump and warnings: C never examines the namespace of an element inside the one it
+     * reads, so the Object is the same.
+     */
+    @Test
+    void undeclaredRegRowsAreRefusedAndReadWithTheDeclaration() throws IOException {
+        Map<String, Row> byName = new TreeMap<>();
+        for (Row row : rows()) {
+            byName.put(row.name, row);
+        }
+        for (String name : UNBOUND_REG_ROWS) {
+            Row row = byName.get(name);
+            assertNotNull(row, name + " is not a row");
+            assertEquals(Kind.IVOA, row.kind, name);
+            AstException e = assertThrows(
+                    AstException.class, () -> chanFor(row, ivoaXml(name)).read(), name);
+            assertEquals(AstException.AST__XMLNM, e.getStatus(), name + ": " + e.getMsgText());
+            String declared = IvoaReaderTest.declaringReg(name + ".xml");
+            assertNull(checkIvoaRow(row, declared), name);
+        }
+    }
+
+    /**
+     * The STC-X readers whose element some {@code ivoa} document names, each with that element
+     * name (Rust {@code tests/test_xmlchan_corpus.rs} {@code IVOA_READERS_GATED}).
+     *
+     * <p>The 29 readers here are named by a corpus document's text, and 28 of them are reached by
+     * a read of an {@code ivoa} row. {@code CoordScalarIntervalReader} is not: its element appears
+     * only inside a {@code PixelSpace} element ({@code teststc-eg5.xml} and {@code
+     * jniast-m81kpno.xml}), which no reader reads, so it is listed here only because the documents
+     * name it; {@code IvoaRegionsTest.aCoordScalarIntervalFromEg5} holds it.
+     *
+     * <p>{@code RegionReader} has no element of its own: it reads the shape inside a {@code Region}
+     * element, which {@code StcRegionReader} reads, so {@code Region} stands for both. {@code
+     * AstronTimeReader} reads a {@code TimeInstant}, {@code StartTime} or {@code StopTime}; {@code
+     * StcMetadataReader} an {@code STCResourceProfile}, {@code SearchLocation}, {@code
+     * CatalogEntryLocation}, {@code ObservationLocation} or {@code ObservatoryLocation}.
+     */
+    private static final String[][] IVOA_READERS_GATED = {
+        {"AllSkyReader", "AllSky"},
+        {"AstroCoordAreaReader", "AstroCoordArea"},
+        {"AstroCoordsReader", "AstroCoords"},
+        {"AstroCoordSystemReader", "AstroCoordSystem"},
+        {"AstronTimeReader", "TimeInstant"},
+        {"BoxReader", "Box"},
+        {"CircleReader", "Circle"},
+        {"Coord2VecIntervalReader", "Coord2VecInterval"},
+        {"CoordScalarIntervalReader", "CoordScalarInterval"},
+        {"ObsDataLocationReader", "ObsDataLocation"},
+        {"ObservatoryLocationReader", "ObservatoryLocation"},
+        {"PolygonReader", "Polygon"},
+        {"Position2DReader", "Position2D"},
+        {"PositionIntervalReader", "PositionInterval"},
+        {"RedshiftFrameReader", "RedshiftFrame"},
+        {"RedshiftIntervalReader", "RedshiftInterval"},
+        {"RedshiftReader", "Redshift"},
+        {"RegionReader", "Region"},
+        {"SpaceFrameReader", "SpaceFrame"},
+        {"SpectralFrameReader", "SpectralFrame"},
+        {"SpectralIntervalReader", "SpectralInterval"},
+        {"SpectralReader", "Spectral"},
+        {"StcMetadataReader", "STCResourceProfile"},
+        {"StcRegionReader", "Region"},
+        {"TimeFrameReader", "TimeFrame"},
+        {"TimeIntervalReader", "TimeInterval"},
+        {"TimeReader", "Time"},
+        {"TimeScaleReader", "TimeScale"},
+        {"VertexReader", "Vertex"},
+    };
+
+    /**
+     * The STC-X readers no {@code ivoa} row reaches, each with the element name that would reach it
+     * and the document that would expose it (Rust {@code tests/test_xmlchan_corpus.rs} {@code
+     * IVOA_READERS_UNGATED}). They are ported from C and reviewed against it, and are gated once a
+     * corpus row holds such a document.
+     */
+    private static final String[][] IVOA_READERS_UNGATED = {
+        {"ConstraintReader", "Constraint", "a Region whose shape is a Convex of Constraint elements"},
+        {"ConvexReader", "Convex", "a Region whose shape is a Convex"},
+        {"Coord3VecIntervalReader", "Coord3VecInterval", "a PositionInterval of a 3-D position, a Coord3VecInterval"},
+        {"EllipseReader", "Ellipse", "a Region whose shape is an Ellipse"},
+        {
+            "Error2PAReader",
+            "Error2PA",
+            "a Position2D whose error, resolution, size or pixel size is an Error2PA, Resolution2PA, Size2PA or "
+                    + "PixSize2PA with a PosAngle"
+        },
+        {"IntersectionReader", "Intersection", "a Region whose shape is an Intersection"},
+        {"NegationReader", "Negation", "a Region whose shape is a Negation"},
+        {"PosAngleReader", "PosAngle", "an Ellipse, or an Error2PA-style element, with a PosAngle"},
+        {"SphereReader", "Sphere", "an AstroCoordArea holding a Sphere"},
+        {"UnionReader", "Union", "a Region whose shape is a Union"},
+    };
+
+    /** The local names of {@code elem} and every element inside it, added to {@code names}. */
+    private static void addElementNames(XmlElement elem, Set<String> names) {
+        names.add(elem.name);
+        for (XmlElement.Item item : elem.items) {
+            if (item.kind == XmlElement.Item.Kind.ELEMENT) {
+                addElementNames(item.element, names);
+            }
+        }
+    }
+
+    /** The local names of the elements of the XML document {@code xml}. */
+    private static Set<String> elementNames(String xml) throws IOException {
+        XmlElement root = XmlReader.readUsableElement(
+                new XmlReadContext(), XmlTokenizerTest.source(CValues.lines(xml)), true, x -> true);
+        assertNotNull(root);
+        Set<String> names = new TreeSet<>();
+        addElementNames(root, names);
+        return names;
+    }
+
+    /**
+     * A text-level proxy for which STC-X readers the {@code ivoa} rows reach: each STC-X element
+     * name reaches one reader, so a reader is reached when its element is named in some {@code
+     * ivoa} document. Every element of {@link #IVOA_READERS_UNGATED} appears in none of them, and
+     * every element of {@link #IVOA_READERS_GATED} in at least one; the two lists name C's 39
+     * readers, each once. A document that uses {@code reg} without declaring it is scanned with
+     * {@code reg} declared, as {@link #undeclaredRegRowsAreRefusedAndReadWithTheDeclaration} reads
+     * it.
+     */
+    @Test
+    void ungatedReadersHaveNoDocumentAndGatedReadersHaveOne() throws IOException {
+        Set<String> named = new TreeSet<>();
+        for (Row row : rowsOf(Kind.IVOA)) {
+            String xml = UNBOUND_REG_ROWS.contains(row.name)
+                    ? IvoaReaderTest.declaringReg(row.name + ".xml")
+                    : ivoaXml(row.name);
+            named.addAll(elementNames(xml));
+        }
+        List<String> readers = new ArrayList<>();
+        for (String[] r : IVOA_READERS_UNGATED) {
+            assertFalse(r[2].isEmpty(), r[0] + ": no document");
+            assertFalse(
+                    named.contains(r[1]), r[0] + ": an ivoa row names <" + r[1] + ">; move it to IVOA_READERS_GATED");
+            readers.add(r[0]);
+        }
+        for (String[] r : IVOA_READERS_GATED) {
+            assertTrue(
+                    named.contains(r[1]), r[0] + ": no ivoa row names <" + r[1] + ">; move it to IVOA_READERS_UNGATED");
+            readers.add(r[0]);
+        }
+        assertEquals(readers.size(), new TreeSet<>(readers).size(), "a reader is named twice");
+        assertEquals(39, readers.size(), "C has 39 readers");
     }
 
     /**

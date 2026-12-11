@@ -88,6 +88,23 @@ class IvoaReaderTest {
         return Fixtures.read("xml/ivoa/" + name);
     }
 
+    /**
+     * The text of {@code ast_tester/fixtures/xml/ivoa/<name>}, a document that uses the prefix {@code
+     * reg} without declaring it, with the declaration the other documents of the corpus make added to
+     * its root element.
+     *
+     * <p>C takes an element whose prefix is not declared as in no namespace and reads it; the Java
+     * reader refuses such a document, as Namespaces in XML 1.0 §5 (NSC Prefix Declared) requires
+     * ({@code docs/rust-c-differences.md}, "An unbound prefix"). The readers find the elements by
+     * their local names, so the namespace the prefix is bound to does not change what they read.
+     */
+    static String declaringReg(String name) {
+        String doc = fixture(name);
+        String root = "<STCResourceProfile ";
+        assertTrue(doc.startsWith(root), name);
+        return root + "xmlns:reg=\"http://www.ivoa.net/xml/STC/STCregion/v1.20\" " + doc.substring(root.length());
+    }
+
     private static XmlChan chan() {
         return new XmlChan(null, null);
     }
@@ -127,7 +144,8 @@ class IvoaReaderTest {
             IvoaReader.Reader reader = cls.reader;
             assertNotNull(reader, name + " has a reader");
             // An empty element lacks the sub-elements its reader needs.
-            assertThrows(AstException.class, () -> reader.read(chan(), elem), name);
+            AstException err = assertThrows(AstException.class, () -> reader.read(chan(), elem), name);
+            assertEquals(AstException.AST__BADIN, err.getStatus(), name + ": " + err.getMsgText());
             // The same name outside an IVOA namespace is not IVOA.
             XmlElement plain = element("<" + name + "/>", name);
             IvoaReader.IvoaClass plainCls = IvoaReader.findIvoaClass(plain);

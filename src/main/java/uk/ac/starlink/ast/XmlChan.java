@@ -18,6 +18,18 @@ import java.io.OutputStream;
  * Indent of zero writes the description on one line). An XmlChan is saved in the Native encoding
  * with its attributes, as any Object is.
  *
+ * <p>An XmlChan also reads documents in the V1.20 draft of the IVOA STC-X schema: each {@code
+ * STCResourceProfile}, {@code SearchLocation}, {@code CatalogEntryLocation}, {@code
+ * ObservationLocation} or {@code ObsDataLocation} element gives an Stc: an StcResourceProfile, an
+ * StcSearchLocation, an StcCatalogEntryLocation or, for the last two elements, an
+ * StcObsDataLocation. Each
+ * {@code AstroCoordSystem}, {@code TimeFrame}, {@code SpaceFrame}, {@code SpectralFrame} or {@code
+ * RedshiftFrame} element gives a Frame. What such a document holds that cannot be read as it says, or is
+ * not read at all, is a warning, which {@link #warnings} returns after the read when the
+ * ReportLevel is at least 1; with Strict set each warning is an error instead. A document in the
+ * namespace of STC-X 1.30 is refused, where the C library reads it with its V1.20 readers. No
+ * Object is written in STC-X.
+ *
  * @see <a href='http://star-www.rl.ac.uk/cgi-bin/htxserver/sun211.htx/?xref_XmlChan'>AST XmlChan</a>
  */
 public class XmlChan extends Channel {
@@ -129,7 +141,8 @@ public class XmlChan extends Channel {
      * its class, each value an {@code _attribute} element, each class boundary an {@code _isa}
      * element. QUOTED is the same with {@code quoted="true"} on each string value, so that client
      * code can turn the XML into text a standard Channel can read. IVOA is an early draft (V1.20)
-     * of the IVOA STC-X schema; it can be set, saved and loaded, but no Object is written in it.
+     * of the IVOA STC-X schema, which is read (see the class description) but in which no Object is
+     * written.
      *
      * <p>Unless it is set, the attribute takes the format of the last document read, NATIVE before
      * any: IVOA if the document held an element in an IVOA namespace, QUOTED if one of its values

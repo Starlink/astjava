@@ -34,21 +34,8 @@ class IvoaRegionsTest {
         return IvoaReaderTest.fixture(name);
     }
 
-    /**
-     * The text of {@code ast_tester/fixtures/xml/ivoa/<name>}, a document that uses the prefix {@code
-     * reg} without declaring it, with the declaration the other documents of the corpus make added to
-     * its root element.
-     *
-     * <p>C takes an element whose prefix is not declared as in no namespace and reads it; the Java
-     * reader refuses such a document, as Namespaces in XML 1.0 §5 (NSC Prefix Declared) requires
-     * ({@code docs/rust-c-differences.md}, "An unbound prefix"). The readers find the elements by
-     * their local names, so the namespace the prefix is bound to does not change what they read.
-     */
     private static String declaringReg(String name) {
-        String doc = fixture(name);
-        String root = "<STCResourceProfile ";
-        assertTrue(doc.startsWith(root), name);
-        return root + "xmlns:reg=\"http://www.ivoa.net/xml/STC/STCregion/v1.20\" " + doc.substring(root.length());
+        return IvoaReaderTest.declaringReg(name);
     }
 
     private static String inStc(String content) {
