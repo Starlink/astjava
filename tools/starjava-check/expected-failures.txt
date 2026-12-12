@@ -1,0 +1,15 @@
+# jniast tests that fail against astjava for reasons recorded in this
+# repository, one per line: the test as class.method, then the reason.
+# tools/starjava-check.sh fails on any other failure, and on a test listed
+# here that passes.
+uk.ac.starlink.ast.AstTest.testAstObject          ObjSize is the memory a C object uses, 0 here (phase 1 rulings); getObjSize() > 1 fails
+uk.ac.starlink.ast.AstTest.testFrame              format of NaN gives <bad>, not C's "nan" (docs/rust-c-differences.md, "An axis value that is not finite")
+uk.ac.starlink.ast.AstTest.testMapping            short arrays to rate and mapSplit raise AstException, not jniast's IllegalArgumentException (docs/rust-c-differences.md, "Array arguments shorter than needed")
+uk.ac.starlink.ast.AstTest.testAstConstants       reportVersions names the JNIAST native and Java versions
+uk.ac.starlink.ast.KeyMapTest.testObjects         mapGet0A returns the stored object itself, where jniast makes a new wrapper of the C clone (docs/rust-c-differences.md, "The Object mapGet0A gives")
+uk.ac.starlink.ast.RegionTest.testCircle          a short centre array raises AstException AST__DIMIN, not IllegalArgumentException (docs/rust-c-differences.md, "Array arguments shorter than needed")
+uk.ac.starlink.ast.RegionTest.testInterval        a short bound array raises AstException AST__DIMIN, not IllegalArgumentException (docs/rust-c-differences.md, "Array arguments shorter than needed")
+uk.ac.starlink.ast.RegionTest.testPointList       a short points array raises AstException AST__DIMIN, not IllegalArgumentException (docs/rust-c-differences.md, "Array arguments shorter than needed")
+uk.ac.starlink.ast.RegionTest.testMask            C's AST__NGDIN check of the dimensions comes before jniast's check of the bound arrays (docs/rust-c-differences.md, "Array arguments shorter than needed")
+uk.ac.starlink.ast.xml.OldXAstTest.testDefault    C refuses a PcdMap dump without two inputs and outputs (pcdmap.c astCheckLoadedCoords; docs/rust-c-differences.md)
+uk.ac.starlink.ast.xml.XAstTest.testDefault       C refuses a PcdMap dump without two inputs and outputs (pcdmap.c astCheckLoadedCoords; docs/rust-c-differences.md)

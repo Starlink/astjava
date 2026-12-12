@@ -34,7 +34,7 @@
     <!-- The library built from this tree: run "mvn install" at the repository root first. -->
     <dependency>
       <groupId>uk.ac.starlink</groupId>
-      <artifactId>ast</artifactId>
+      <artifactId>starlink-ast</artifactId>
       <version>0.1.0-SNAPSHOT</version>
     </dependency>
     <dependency>

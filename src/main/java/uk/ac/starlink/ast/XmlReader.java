@@ -15,7 +15,7 @@ import java.util.Objects;
  *
  * <p>Each read stops at the end tag of the element it returns, so the rest of the line it was in,
  * and the elements around it that are still open, are kept in an {@link XmlReadContext} for the
- * next read. An element is usable when the caller's test accepts its local name and namespace.
+ * next read. An element is usable when the caller's test accepts it, as it is when its start tag is read.
  * Every element the test is asked about that has no namespace is then put in the AST namespace,
  * which its content inherits. With Skip set an element that is not usable is searched for a usable
  * one among its content; with Skip clear it is an error.
@@ -56,10 +56,10 @@ final class XmlReader {
     @FunctionalInterface
     interface Usable {
         /**
-         * Whether the element with local name {@code name} in namespace {@code namespace}, or in none
-         * if it is null, is usable.
+         * Whether {@code element}, its start tag read and its content not yet, is usable; its
+         * namespace is null when it has none.
          */
-        boolean test(String name, String namespace);
+        boolean test(XmlElement element);
     }
 
     private XmlReader() {}
@@ -159,7 +159,7 @@ final class XmlReader {
                         throw Ast.err(AstException.AST__XMLWF, READ + "Multiple root elements encountered.");
                     }
                     checkDepth(open.size() + 1);
-                    boolean isUsable = usable.test(element.name, element.namespace);
+                    boolean isUsable = usable.test(element);
                     if (element.namespace == null) {
                         takeAstNamespace(element);
                     }

@@ -41,7 +41,7 @@ public class TimeMap extends Mapping {
     private static final double D2R = Math.PI / 180.0;
 
     /** The astronomical unit in metres, C's {@code AST__AU}. */
-    private static final double AU = 1.49597870e11;
+    private static final double AU = SlaMap.AST__AU;
 
     /** The UTC MJD at which each {@link Dat#LEAP_SECONDS} entry takes effect. */
     private static final double[] UTC_STARTS = utcStarts();

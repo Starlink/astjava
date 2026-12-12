@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -15,6 +16,7 @@ import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
@@ -35,11 +37,14 @@ import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 import uk.ac.starlink.ast.AstException;
 import uk.ac.starlink.ast.AstObject;
+import uk.ac.starlink.ast.Channel;
 import uk.ac.starlink.ast.Frame;
 import uk.ac.starlink.ast.FrameSet;
 import uk.ac.starlink.ast.PcdMap;
 import uk.ac.starlink.ast.SkyFrame;
 import uk.ac.starlink.ast.XmlChan;
+import uk.ac.starlink.ast.testsupport.CValues;
+import uk.ac.starlink.ast.testsupport.Fixtures;
 
 /**
  * jniast's {@code xml.XAstTest} (its five tests, with the JDK's DOM and transformer code in place
@@ -308,5 +313,26 @@ class XAstTest {
         fset.setID("na\u00efve");
         Source src = xw.makeSource(fset);
         assertEquals("na\u00efve", xr.makeAst(src).getID());
+    }
+
+    /**
+     * An STC-X document given as a DOM element reads as STC-X, although the copy the reader
+     * serialises is declared in the AST namespace: its dump through a default Channel is the
+     * corpus's {@code ivoa/teststc-eg1.native}, each line within libm rounding of C's.
+     */
+    @Test
+    void xastReaderReadsAnStcElement() throws IOException, SAXException {
+        Document doc = builder().parse(new InputSource(new StringReader(Fixtures.read("xml/ivoa/teststc-eg1.xml"))));
+        AstObject obj = new XAstReader().makeAst(doc.getDocumentElement());
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        new Channel(null, out).write(obj);
+        List<String> got = CValues.lines(new String(out.toByteArray(), StandardCharsets.UTF_8));
+        List<String> want = CValues.lines(Fixtures.read("xml/ivoa/teststc-eg1.native"));
+        assertEquals(want.size(), got.size(), String.join("\n", got));
+        for (int i = 0; i < want.size(); i++) {
+            assertTrue(
+                    CValues.nativeStringsWithinLibmRounding(got.get(i), want.get(i)),
+                    "line " + (i + 1) + ": " + got.get(i) + " expected " + want.get(i));
+        }
     }
 }

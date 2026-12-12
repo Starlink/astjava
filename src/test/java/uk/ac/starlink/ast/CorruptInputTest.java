@@ -3,16 +3,21 @@ package uk.ac.starlink.ast;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
+import uk.ac.starlink.ast.testsupport.CValues;
+import uk.ac.starlink.ast.testsupport.Fixtures;
 
 /**
  * Corrupt dumps must give the C library's error: a translation of C {@code
@@ -28,6 +33,10 @@ import org.junit.jupiter.api.Test;
  *   <li>Rust's {@code valid_permutations} and {@code spline_values} are the checks of {@code
  *       testframeperm.c} and {@code testloaderhardening.c} that {@link FramePermTest} and {@link
  *       LoaderHardeningTest} translate.
+ *   <li>The STC-X documents of C's {@code test_documents} are the XML corpus's {@code
+ *       ivoa/corruptinput-stc.xml} and its three {@code rejected/stc-long-*.xml} variants, as
+ *       Rust's {@code stc_*} tests read them, and each expected message is the one the corpus's
+ *       {@code .error} file gives.
  * </ul>
  */
 class CorruptInputTest {
@@ -508,5 +517,44 @@ class CorruptInputTest {
                 assertArrayEquals(new int[] {1, 2}, Arrays.copyOf(out, 2), what);
             });
         }
+    }
+
+    /** The STC document whose text the cases below lengthen is read as it stands. */
+    @Test
+    void anStcDocumentReads() throws IOException {
+        AstObject obj = XmlChanReadTest.reading(Fixtures.read("xml/ivoa/corruptinput-stc.xml"))
+                .read();
+        assertInstanceOf(StcResourceProfile.class, obj);
+    }
+
+    /**
+     * The STC document of {@code rejected/<name>.xml} read through a default XmlChan fails with
+     * {@code AST__BADIN} and the one message of {@code rejected/<name>.error}, its second line.
+     */
+    private static void assertStcRejected(String name) {
+        List<String> error = CValues.lines(Fixtures.read("xml/rejected/" + name + ".error"));
+        assertEquals("AST__BADIN", error.get(0), name + ".error");
+        XmlChan chan = XmlChanReadTest.reading(Fixtures.read("xml/rejected/" + name + ".xml"));
+        assertC(assertThrows(AstException.class, chan::read, name), AstException.AST__BADIN, error.get(1));
+    }
+
+    /**
+     * A document with a 300-character spectral unit is refused with C's message, which quotes the text as C cuts it.
+     */
+    @Test
+    void anStcDocumentWithALongSpectralUnit() {
+        assertStcRejected("stc-long-unit");
+    }
+
+    /** A document with a 300-character time scale is refused with C's message, which quotes the text as C cuts it. */
+    @Test
+    void anStcDocumentWithALongTimeScale() {
+        assertStcRejected("stc-long-timescale");
+    }
+
+    /** A document with a 300-character start time is refused with C's message, which quotes the text as C cuts it. */
+    @Test
+    void anStcDocumentWithALongStartTime() {
+        assertStcRejected("stc-long-time");
     }
 }

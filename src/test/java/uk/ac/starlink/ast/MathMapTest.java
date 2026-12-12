@@ -1416,4 +1416,92 @@ class MathMapTest {
         inverted.invert();
         assertFalse(eq.test(mm.apply("y=x+1", "x=y-1"), inverted));
     }
+
+    // ------------------------------------------------------------------
+    // Transforming in place (ast_tester/testmathmap.c)
+    // ------------------------------------------------------------------
+
+    private static final double[] IN_X1 = {0.0, 90.0, 2.0, -7.5, 3.0};
+    private static final double[][] IN_X2 = {{0.0, 90.0, 2.0, -7.5, 3.0}, {1.0, -4.0, 0.5, 12.0, 3.0}};
+
+    /** Asserts that {@code map} gives {@code in} the same values into the array it is read from. */
+    private static void assertTran1InPlace(Mapping map, boolean forward, double[] in) {
+        int n = in.length;
+        double[][] outOfPlace = {new double[n]};
+        map.transformInto(new double[][] {in.clone()}, n, forward, outOfPlace);
+        double[][] inPlace = {in.clone()};
+        map.transformInto(inPlace, n, forward, inPlace);
+        assertArrayEquals(outOfPlace[0], inPlace[0]);
+    }
+
+    private static double[][] copyOf(double[][] a) {
+        return new double[][] {a[0].clone(), a[1].clone()};
+    }
+
+    @Test
+    void inPlaceTransformsMatchOutOfPlaceForConstants() {
+        MathMap mm = new MathMap(1, 1, new String[] {"y = 2*x + 3"}, new String[] {"x = ( y - 3 )/2"});
+        assertTran1InPlace(mm, true, IN_X1);
+        assertTran1InPlace(mm, false, IN_X1);
+    }
+
+    @Test
+    void inPlaceTransformsMatchOutOfPlaceForUnitConversion() {
+        Frame from = new Frame(1);
+        from.set("Unit(1)=deg deg");
+        from.setActiveUnit(true);
+        Frame to = new Frame(1);
+        to.set("Unit(1)=rad");
+        to.setActiveUnit(true);
+        FrameSet fs = from.convert(to, "");
+        Mapping map = fs.getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT).simplify();
+        assertInstanceOf(MathMap.class, map);
+        assertTran1InPlace(map, true, IN_X1);
+        assertTran1InPlace(map, false, IN_X1);
+    }
+
+    @Test
+    void inPlaceTransformsMatchOutOfPlaceWithAnIntermediateResult() {
+        MathMap mm = new MathMap(1, 1, new String[] {"t = x + 1", "y = t*t - x"}, new String[] {"x = y"});
+        mm.set("SimpFI=0,SimpIF=0");
+        assertTran1InPlace(mm, true, IN_X1);
+    }
+
+    private static MathMap twoByTwo() {
+        return new MathMap(
+                2, 2, new String[] {"a = x + y", "b = x - 2*y"}, new String[] {"x = ( 2*a + b )/3", "y = ( a - b )/3"});
+    }
+
+    @Test
+    void inPlaceTransformsMatchOutOfPlaceForTwoInputsAndOutputs() {
+        MathMap mm = twoByTwo();
+        for (boolean forward : new boolean[] {true, false}) {
+            double[][] outOfPlace = {new double[5], new double[5]};
+            mm.transformInto(copyOf(IN_X2), 5, forward, outOfPlace);
+            double[][] inPlace = copyOf(IN_X2);
+            mm.transformInto(inPlace, 5, forward, inPlace);
+            assertArrayEquals(outOfPlace[0], inPlace[0]);
+            assertArrayEquals(outOfPlace[1], inPlace[1]);
+        }
+    }
+
+    @Test
+    void inPlaceTransformsMatchOutOfPlaceWhenOutputsAreInputsInOtherOrders() {
+        MathMap mm = twoByTwo();
+        double[][] outOfPlace = {new double[5], new double[5]};
+        mm.transformInto(copyOf(IN_X2), 5, true, outOfPlace);
+
+        // The first output array is the second input array; the second output is separate.
+        double[][] in = copyOf(IN_X2);
+        double[] second = new double[5];
+        mm.transformInto(in, 5, true, new double[][] {in[1], second});
+        assertArrayEquals(outOfPlace[0], in[1]);
+        assertArrayEquals(outOfPlace[1], second);
+
+        // The two output arrays are the two input arrays, swapped.
+        in = copyOf(IN_X2);
+        mm.transformInto(in, 5, true, new double[][] {in[1], in[0]});
+        assertArrayEquals(outOfPlace[0], in[1]);
+        assertArrayEquals(outOfPlace[1], in[0]);
+    }
 }

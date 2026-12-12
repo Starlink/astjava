@@ -26,7 +26,7 @@
          directory. -->
     <dependency>
       <groupId>uk.ac.starlink</groupId>
-      <artifactId>ast</artifactId>
+      <artifactId>starlink-ast</artifactId>
       <version>${ast.version}</version>
     </dependency>
     <dependency>

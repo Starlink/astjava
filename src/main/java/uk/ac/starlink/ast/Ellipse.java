@@ -236,6 +236,18 @@ public class Ellipse extends Region {
         super.resetCache();
     }
 
+    /**
+     * The centre, the half-lengths of the primary and secondary axes and the angle of the primary
+     * axis, from the second axis towards the first, in the base Frame: {@code {cx, cy, a, b,
+     * angle}}, the values C's {@code Cache} (ellipse.c) keeps.
+     *
+     * @throws AstException with status {@code AST__BADIN} if the points do not determine an ellipse
+     */
+    double[] baseEllipsePars() {
+        cache();
+        return new double[] {centre[0], centre[1], a, b, angle};
+    }
+
     /** Gives the Ellipse a new FrameSet (C's {@code SetRegFS}, ellipse.c), discarding the kept values. */
     @Override
     void setRegFS(Frame frm) {

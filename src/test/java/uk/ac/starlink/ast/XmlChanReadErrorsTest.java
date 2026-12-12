@@ -60,7 +60,7 @@ class XmlChanReadErrorsTest {
 
     /** The test an XmlChan makes of an element: in no namespace or AST's, of a class C has a loader for. */
     private static final XmlReader.Usable USABLE =
-            (name, ns) -> (ns == null || XmlChan.AST__XMLNS.equals(ns)) && NativeStream.hasLoader(name);
+            e -> (e.namespace == null || XmlChan.AST__XMLNS.equals(e.namespace)) && NativeStream.hasLoader(e.name);
 
     /** What a read of a case gave: the Objects read, as the probe writes them, then the failure. */
     private static final class Outcome {
