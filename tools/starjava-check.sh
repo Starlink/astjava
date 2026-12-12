@@ -37,7 +37,9 @@
 #       application in the foreground from the tree a "check" built: SPLAT
 #       (uk.ac.starlink.splat.SplatMain), or astgui's interactive
 #       TestPlotConfigFrame (astgui/src/testcases), the only program astgui
-#       has.  What it replaced is put back when it exits.
+#       has.  What it replaced is put back when it exits.  SPLAT is given
+#       starjava's prebuilt native libraries for this machine's os.arch, if
+#       any, through java.library.path.
 #
 # STARJAVA is the starjava checkout, ../starjava beside this repository by
 # default.  JAVA_HOME must name a JDK that builds astjava (21 to 26, see
@@ -263,6 +265,21 @@ app_classpath() {
     echo "$cp"
 }
 
+# Unpacks starjava's prebuilt native libraries for this machine (the
+# <package>/src/lib/<arch>/*_libs.jar files, such as SPLAT's NDF library and
+# jnihds) into $tmp/native.  A tree run from its build directories has no
+# <starjava>/lib/<arch> for uk.ac.starlink.util.Loader to load them from, so
+# SPLAT is given that directory as java.library.path.
+native_libs() {
+    local arch jar
+    arch=$("$java" -XshowSettings:properties -version 2>&1 | sed -n 's/^ *os\.arch = //p')
+    mkdir -p "$tmp/native"
+    for jar in "$starjava"/*/src/lib/"$arch"/*_libs.jar; do
+        [ -f "$jar" ] && (cd "$tmp/native" && unzip -q -o "$jar" -x 'META-INF/*')
+    done
+    return 0
+}
+
 if [ "$mode" = run ]; then
     if [ "$app" = splat ] && ! $splat; then
         echo "SPLAT needs these on CLASSPATH (see the header of $0): $missing" >&2
@@ -275,7 +292,8 @@ if [ "$mode" = run ]; then
     swap
     cp=$(app_classpath)
     if [ "$app" = splat ]; then
-        "$java" -cp "$cp" uk.ac.starlink.splat.SplatMain
+        native_libs
+        "$java" -Djava.library.path="$tmp/native" -cp "$cp" uk.ac.starlink.splat.SplatMain
     else
         mkdir -p "$tmp/astgui"
         "$javac" -nowarn -d "$tmp/astgui" -cp "$cp" "$starjava/astgui/src/testcases/TestPlotConfigFrame.java"
