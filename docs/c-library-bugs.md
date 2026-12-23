@@ -73,6 +73,9 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [The STC-X readers give a per-axis unit list such as `deg deg` to the unit mapper whole](#the-stc-x-readers-give-a-per-axis-unit-list-such-as-deg-deg-to-the-unit-mapper-whole)
 - [The STC-X readers crash on a `<Name>` with no character data and on an `<Error2PA>` without a `<PosAngle>`](#the-stc-x-readers-crash-on-a-name-with-no-character-data-and-on-an-error2pa-without-a-posangle)
 - [STC-X `RedshiftSys` tests for an angular unit with its `strstr` arguments the other way round](#stc-x-redshiftsys-tests-for-an-angular-unit-with-its-strstr-arguments-the-other-way-round)
+- [STC-X `AstronTimeReader` takes an `<MJDTime>` or `<JDTime>` in the unit of the `<Time>` that holds it](#stc-x-astrontimereader-takes-an-mjdtime-or-jdtime-in-the-unit-of-the-time-that-holds-it)
+- [STC-X `PolygonReader` reads a Polygon across longitude zero as the rest of the band](#stc-x-polygonreader-reads-a-polygon-across-longitude-zero-as-the-rest-of-the-band)
+- [STC-X `AstroCoordsReader` crashes on a name that is not on the first axis](#stc-x-astrocoordsreader-crashes-on-a-name-that-is-not-on-the-first-axis)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -883,6 +886,39 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as C (`IvoaFrames.redshiftSys`; `docs/rust-c-differences.md`, "C oddities the STC-X readers keep").
 - Rust: its quirks file records it ("STC-X `RedshiftSys` tests for an angular unit with its `strstr` arguments the other way round"), and the port does as C.
 - Reproducer: `stcx_reader_defects`, with the corpus's `teststc-eg2.xml`: `'<RedshiftInterval unit="km"' '<RedshiftInterval unit=""'` fails with `astRead(XmlChan): Failed to read <RedshiftInterval unit="" vel_time_unit="s"> element: contains an angular unit attribute` (`AST__BADIN`), and `'<RedshiftInterval unit="km"' '<RedshiftInterval unit="deg"'` passes the test and fails later with `astMatch(SpecFrame): Inappropriate units (deg/s) specified for a optical velocity axis.` (`AST__BADUN`); neither gives a sanitiser report.
+
+### STC-X `AstronTimeReader` takes an `<MJDTime>` or `<JDTime>` in the unit of the `<Time>` that holds it
+
+- C location: `xmlchan.c` `AstronTimeReader` (2054), at the pin, `25a8d20c`, the same at `68ece4ad` (2053), the newest upstream commit checked.
+- What happens: the value of an `<MJDTime>` or `<JDTime>` is a number of days, and `AstronTimeReader` gives it to the TimeFrame with the public `astSetD( cfrm, "TimeOrigin", val )`, which takes it in the TimeFrame's current Unit; `TimeReader` has already given the TimeFrame the `unit` of the `<Time>`, so with `unit="s"` the days are taken as seconds.
+  An `<ISOTime>` is not affected, as `astUnformat` gives its value in the current Unit.
+- Consequence: the time read is wrong, with no error or warning: MJD 53005 in a `<Time unit="s">` gives an Epoch of 1858.8788, and JD 2453005.5 one of -4712.0288, where both are 2003.9986.
+  The Epoch goes to every axis of the Region, so it also moves the sky and spectral axes that depend on it.
+  The fix: give the TimeOrigin in days, with the protected `astSetTimeOrigin`, for an `<MJDTime>` or `<JDTime>`.
+- Java: as C (`IvoaCoords.astronTimeReader`; `IvoaStcTest.anMjdTimeIsTakenInTheUnitOfItsTime`; `docs/rust-c-differences.md`, "C oddities the STC-X readers keep").
+- Rust: the port sets the origin in the current Unit as C does (`astron_time_reader`, `coords.rs`); its quirks file does not record it.
+- Reproducer: `stcx_reader_values time` reads one instant as an `<MJDTime>`, a `<JDTime>` and an `<ISOTime>`, in days and then in seconds, and prints the Epochs above, with status 0 and no warnings.
+
+### STC-X `PolygonReader` reads a Polygon across longitude zero as the rest of the band
+
+- C location: `xmlchan.c` `PolygonReader` (6369-6395), at the pin, `25a8d20c`, the same at `68ece4ad` (from 6368), the newest upstream commit checked.
+- What happens: a `<Polygon>` of four vertices whose edges follow constant longitude and constant latitude is made as a Box between the least and the greatest value on each axis, with no allowance for a longitude that passes 360 degrees.
+- Consequence: a Polygon across longitude zero is read as the rest of its band of latitude, with no error or warning: one with vertices (359,0), (1,0), (1,2) and (359,2) degrees does not hold (0,1) and holds (180,1).
+  The same Polygon with -1 for 359 is read correctly.
+  The fix: take each longitude to within pi of that of the vertex before it, before finding the least and the greatest.
+- Java: as C (`IvoaRegions.polygonReader`; `IvoaStcTest.aPolygonAcrossLongitudeZeroIsABoxOfTheRestOfTheBand`; `docs/rust-c-differences.md`, "C oddities the STC-X readers keep").
+- Rust: its quirks file does not record it.
+- Reproducer: `stcx_reader_values polygon` reads the two forms of that Polygon and prints whether each holds the two points.
+
+### STC-X `AstroCoordsReader` crashes on a name that is not on the first axis
+
+- C location: `xmlchan.c` `AstroCoordsReader` (1624-1630), at the pin, `25a8d20c`, the same at `68ece4ad` (from 1623), the newest upstream commit checked.
+- What happens: the loop that looks for the first axis with a name frees the name of each axis it passes, and then gives the whole array to `astMapPut1C`, so the names of the axes before the first named one are null pointers.
+- Consequence: an `<AstroCoords>` with a named `<Time>` or `<Spectral>` and no name on the first axis, such as one with no `<Position2D>` in a system that has a SpaceFrame, crashes (SEGV in `strlen`, called from `MapPut1C`).
+  The fix: free the names in a loop of their own after the first loop.
+- Java: stores the names, those of the axes with none being blank (`IvoaCoords`; `IvoaStcTest.aNameOnALaterAxisOnlyIsRead`; `docs/rust-c-differences.md`, "C defects the STC-X readers do not mirror").
+- Rust: its quirks file does not record it.
+- Reproducer: `stcx_reader_values name`: AddressSanitizer reports a SEGV in `strlen` called from `MapPut1C` (`keymap.c:5260`), from `AstroCoordsReader` (`xmlchan.c:1626`).
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

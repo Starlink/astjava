@@ -3079,7 +3079,8 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
   `Position2DReader`, `TimeReader`, `SpectralReader` and `RedshiftReader` give it to `astMapPut0C`, and `MakePos2D` to `astXmlAddCharData` ("STC-X coordinate readers pass the NULL value of an empty `<Name>` to the KeyMap");
   `Error2PAReader` passes a missing `<PosAngle>` to `PosAngleReader` (`:3974`; "STC-X `Error2PAReader` dereferences a missing `<PosAngle>`");
   `AstroCoordsReader` reads `pos` with no `<Position2D>`, and `MakePos2D` and `Position2DReader` read the second element of `pos` and `hw` when a list holds one value ("STC-X coordinate readers read arrays they leave unset");
-  `AstroCoordAreaReader` reads an interval of a kind the coordinate system has no axes for with a NULL Frame, and an `AstroCoordArea` of no intervals with a NULL union, each failing with AST__OBJIN in whatever call first uses it ("STC-X `AstroCoordAreaReader` passes NULL on for intervals the Frame has no axes for, or for no intervals").
+  `AstroCoordAreaReader` reads an interval of a kind the coordinate system has no axes for with a NULL Frame, and an `AstroCoordArea` of no intervals with a NULL union, each failing with AST__OBJIN in whatever call first uses it ("STC-X `AstroCoordAreaReader` passes NULL on for intervals the Frame has no axes for, or for no intervals");
+  `AstroCoordsReader` gives `astMapPut1C` null pointers for the names of the axes before the first axis with a name (`:1624-1630`; `docs/c-library-bugs.md`, "STC-X `AstroCoordsReader` crashes on a name that is not on the first axis").
 - Rust: leaves the Title unset and stores no name for such a `<Name>`, as `TimeFrameReader` does; fails an `<Error2PA>` without `<PosAngle>` with the scan's message; starts the three arrays at AST__BAD; and fails the two `AstroCoordArea` cases with AST__OBJIN and messages of its own.
 - Java: as Rust (`IvoaFrames` and `IvoaCoords`, each place citing the quirks heading; `IvoaCoordsTest.aNameWithNoCharacterDataGivesNoName`, `anError2paWithoutAPosAngleFails`, `anError2OfOneValueFails`, `aSpectralAxisWithNoPosition2dGetsNoReferencePosition`); the crashes are in `docs/c-library-bugs.md`.
 
@@ -3091,8 +3092,11 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
   `RedshiftIntervalReader` passes a NULL unit for a redshift to `astSetUnit` and `strcmp`, and assigns a System nothing reads;
   `AstroCoordsReader`'s error for a time component that is not a TimeFrame names `AstroCoordAreaReader` and the sky component's class, and `SpectralReader` and `RedshiftReader` misspell "cannot" in a message, and `SpectralReader` leaves out the space after "value" in another ("STC-X `AstroCoordsReader` and its value readers keep message texts with the wrong reader name and typos");
   and `StcMetadataReader` joins the two literals of its warning for a missing `ID` attribute with no space between them ("STC-X `StcMetadataReader` joins two literals of a warning with no space between them").
+  Two more are in `docs/c-library-bugs.md`, not in Rust's quirks file:
+  `AstronTimeReader` takes an `<MJDTime>` or `<JDTime>` in the unit of its `<Time>` (`:2054`; "STC-X `AstronTimeReader` takes an `<MJDTime>` or `<JDTime>` in the unit of the `<Time>` that holds it"),
+  and `PolygonReader` makes a Box of a Polygon across longitude zero that is the rest of the band (`:6369-6395`; "STC-X `PolygonReader` reads a Polygon across longitude zero as the rest of the band").
 - Rust: keeps each, with `""` for the NULL unit and without the unread assignment.
-- Java: as Rust, each place citing the quirks heading; `docs/c-library-bugs.md` has the `strstr` test.
+- Java: as Rust, each place citing the quirks heading; `docs/c-library-bugs.md` has the `strstr` test, the times and the Polygon (`IvoaStcTest.anMjdTimeIsTakenInTheUnitOfItsTime`, `aPolygonAcrossLongitudeZeroIsABoxOfTheRestOfTheBand`).
 
 ### `BoxReader`'s copy of the Frame (**C quirk**)
 

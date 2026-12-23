@@ -65,9 +65,12 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `../../src/test/resources/probes/stcx_refpos_probe.c` | none (built and run by `tools/probes.sh`) | STC-X `AstroCoordAreaReader` formats the reference position with the value and axis of `astFormat` swapped |
 | `../../src/test/resources/probes/stcx_unit_list_probe.c` | the corpus's `teststc-eg7.xml` and `teststc-eg8.xml` (built and run by `tools/probes.sh`) | The STC-X readers give a per-axis unit list such as `deg deg` to the unit mapper whole |
 | `stcx_reader_defects` | an STC-X document, then pairs of texts to replace in it | The STC-X readers crash on a `<Name>` with no character data and on an `<Error2PA>` without a `<PosAngle>`; STC-X `RedshiftSys` tests for an angular unit with its `strstr` arguments the other way round |
+| `stcx_reader_values` | `time` | STC-X `AstronTimeReader` takes an `<MJDTime>` or `<JDTime>` in the unit of the `<Time>` that holds it |
+| `stcx_reader_values` | `polygon` | STC-X `PolygonReader` reads a Polygon across longitude zero as the rest of the band |
+| `stcx_reader_values` | `name` | STC-X `AstroCoordsReader` crashes on a name that is not on the first axis |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
-`teststc_undeclared_reg.sh` is a shell script that needs only `xmllint`, and the two probes are built and run with `tools/probes.sh` (`tools/probes.sh build <commit> <dir>`, then `tools/probes.sh run <dir> stcx_refpos_probe stcx_unit_list_probe`), which reads the recipe at the end of each; `build.sh` builds `stcx_reader_defects` with the other programs.
+`teststc_undeclared_reg.sh` is a shell script that needs only `xmllint`, and the two probes are built and run with `tools/probes.sh` (`tools/probes.sh build <commit> <dir>`, then `tools/probes.sh run <dir> stcx_refpos_probe stcx_unit_list_probe`), which reads the recipe at the end of each; `build.sh` builds `stcx_reader_defects` and `stcx_reader_values` with the other programs.
 `fuzz_entry` does with an input what the fuzz targets of the Java tests (`FuzzEntry`) do, and prints the time of each step; it is the way to see what C does with an input the fuzz driver finds.
 For an entry about time or memory, which the sanitisers do not see, the times and sizes come from the build of the pin with the default flags (`build-ast-o3` of `tools/probes.sh build`), with the reproducer built without the sanitisers (`SANITIZE= docs/c-library-bugs/build.sh ...`): the AddressSanitizer runtime replaces `malloc` and `free` in the library too, which makes these runs three to four times slower, and uses more stack for each call.
 

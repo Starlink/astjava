@@ -181,4 +181,76 @@ class IvoaStcTest {
                         "T%^50+2"),
                 titles);
     }
+
+    /** The coordinate system, of a TimeFrame and a SpaceFrame, of {@code stcx_reader_values.c}. */
+    private static final String VALUES_HEAD = "<SearchLocation xmlns=\"http://www.ivoa.net/xml/STC/stc-v1.20.xsd\">"
+            + "<AstroCoordSystem ID=\"SYS\">"
+            + "<TimeFrame><Name>Time</Name><TimeScale>TT</TimeScale><TOPOCENTER/></TimeFrame>"
+            + "<SpaceFrame><Name>Space</Name><ICRS/><TOPOCENTER/><SPHERICAL/></SpaceFrame>"
+            + "</AstroCoordSystem>";
+
+    /** The Region read from the {@code time} document of {@code docs/c-library-bugs/stcx_reader_values.c}. */
+    private static Region timeRegion(String position, String unit, String value) throws IOException {
+        String text = VALUES_HEAD + "<AstroCoords coord_system_id=\"SYS\">" + position + "<Time unit=\"" + unit
+                + "\"><Name>t</Name><TimeInstant>" + value + "</TimeInstant></Time></AstroCoords>"
+                + "<AstroCoordArea ID=\"AREA\" coord_system_id=\"SYS\"><Region><AllSky/></Region></AstroCoordArea>"
+                + "</SearchLocation>";
+        return assertInstanceOf(Region.class, XmlChanReadTest.reading(text).read());
+    }
+
+    /**
+     * An {@code MJDTime} or {@code JDTime} is taken in the unit of the {@code Time} that holds it, as
+     * C takes it, so in seconds it is not the date it says; an {@code ISOTime} is not affected. The
+     * Epochs are those C's {@code stcx_reader_values time} prints.
+     */
+    @Test
+    void anMjdTimeIsTakenInTheUnitOfItsTime() throws IOException {
+        String pos = "<Position2D unit=\"deg\"><Name>RA,Dec</Name><Value2>10 20</Value2></Position2D>";
+        String mjd = "<MJDTime>53005</MJDTime>";
+        String jd = "<JDTime>2453005.5</JDTime>";
+        String iso = "<ISOTime>2004-01-01T00:00:00</ISOTime>";
+        assertEquals(2003.9986, timeRegion(pos, "d", mjd).getEpoch(), 5e-5);
+        assertEquals(2003.9986, timeRegion(pos, "d", jd).getEpoch(), 5e-5);
+        assertEquals(2003.9986, timeRegion(pos, "d", iso).getEpoch(), 5e-5);
+        assertEquals(1858.8788, timeRegion(pos, "s", mjd).getEpoch(), 5e-5);
+        assertEquals(-4712.0288, timeRegion(pos, "s", jd).getEpoch(), 5e-5);
+        assertEquals(2003.9986, timeRegion(pos, "s", iso).getEpoch(), 5e-5);
+    }
+
+    /**
+     * A name on an axis after the first, with none on the first, is read, where C crashes ({@code
+     * stcx_reader_values name}): the axes with no name have a blank one.
+     */
+    @Test
+    void aNameOnALaterAxisOnlyIsRead() throws IOException {
+        Stc stc = assertInstanceOf(Stc.class, timeRegion("", "d", "<MJDTime>53005</MJDTime>"));
+        String[] names = stc.getStcCoord(1).getName();
+        assertEquals(Arrays.asList("", "", "t"), Arrays.asList(names));
+    }
+
+    /**
+     * A {@code Polygon} of four edges of constant longitude and latitude is read as a Box between its
+     * least and greatest longitudes, as C reads it, so one across longitude zero given as 359 to 1 is
+     * the rest of the band; given as -1 to 1 it is the Polygon. The values are those C's {@code
+     * stcx_reader_values polygon} prints.
+     */
+    @Test
+    void aPolygonAcrossLongitudeZeroIsABoxOfTheRestOfTheBand() throws IOException {
+        double deg = Math.PI / 180.0;
+        for (String west : new String[] {"359", "-1"}) {
+            String text = VALUES_HEAD.replaceFirst("<TimeFrame>.*</TimeFrame>", "")
+                    + "<AstroCoordArea ID=\"AREA\" coord_system_id=\"SYS\"><Region>"
+                    + "<Polygon xmlns=\"http://www.ivoa.net/xml/STC/STCregion/v1.20\" unit=\"deg\">"
+                    + "<Vertex><Position>" + west + " 0</Position></Vertex>"
+                    + "<Vertex><Position>1 0</Position><SmallCircle/></Vertex>"
+                    + "<Vertex><Position>1 2</Position></Vertex>"
+                    + "<Vertex><Position>" + west + " 2</Position><SmallCircle/></Vertex>"
+                    + "</Polygon></Region></AstroCoordArea></SearchLocation>";
+            Region region =
+                    assertInstanceOf(Region.class, XmlChanReadTest.reading(text).read());
+            double[][] out = region.tran2(2, new double[] {0.0, 180.0 * deg}, new double[] {deg, deg}, true);
+            assertEquals("-1".equals(west), out[0][0] != AstObject.AST__BAD, west + " holds (0,1)");
+            assertEquals("359".equals(west), out[0][1] != AstObject.AST__BAD, west + " holds (180,1)");
+        }
+    }
 }

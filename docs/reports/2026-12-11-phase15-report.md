@@ -11,7 +11,7 @@ Against jniast's own tests, run in jniast's layout, 8 of 13 classes pass and the
 On 11 December the user decided that starjava replaces jniast with a new `ast` package that ships this library's jar, so the phase also brought jniast's `getAstConstantI`, `getAstConstantD` and `getAstConstantC` back, moved jniast's 13 test classes into the `ast` package (81 tests, all pass under `ant test`, the 11 failing assertions adapted to the recorded departures) and repointed the packages that use AST; the work is on starjava's branch `u/timj/starlink-ast`, 20 commits, not pushed.
 The branch also makes SPLAT work on this Mac: SPLAT's JNI library for NDF is built for arm64 without Fortran, uses C AST only to serialise WCS, and ships as an aarch64 `splat_libs.jar`; and SPLAT no longer uses JSky.
 astgui, hdx, ndx, hds, oldfits, datanode, frog and SPLAT build on the jar; SPLAT builds with no JSky and no JAI, needing only JAXB and `javax.activation` on `CLASSPATH` on JDK 11 and later; sog and treeview cannot be built on this machine for want of JAI.
-The phase recorded five C bugs for upstream, one of them a defect of C's test documents, which the user asked to report.
+The phase recorded eight C bugs for upstream, one of them a defect of C's test documents, which the user asked to report.
 Against `7a2a0d3`, the start of the branch, the phase adds 4,885 lines of main code and 5,120 of tests and test resources, and removes 74 and 36; `mvn verify` passes with 6,058 tests on JDK 25 (5,943 at the start), and so does `mvn test` on the JDK 27 runtime.
 `StcTest` reads `jniast-chandra.xml` and `jniast-m81kpno.xml` from the C library's XML corpus (byte-identical to jniast's `ChandraSTCResource.xml` and `M81KPNO.xml`), so no test reads the starjava submodule (`mvn verify` passes with `reference/starjava` moved aside), and the corner licence of `teststc-eg5` and `jniast-m81kpno` names the lines that Java 8 on Linux x86-64 moves by up to 9.3e-13 relative; there is no Java 8 runtime here, so CI is what confirms the licence.
 The CI run on Java 8, 21 and 25 (x86-64 Linux) is the user's to make.
@@ -33,7 +33,7 @@ Each task's review fixes are `fixup!` commits, squashed into its commits when th
 | 8 | Read STC-X documents into Stc Regions and hold them to the IVOA corpus | `IvoaStc` from `stc.rs`; every reader in the table; `XmlChan`'s Javadoc; the corpus gate, with the gated and ungated readers and the licences of the Box corners |
 | 9 | Port teststc, the STC-X corruption cases and jniast's StcTest | `TestStcCTest`; the STC-X cases of `CorruptInputTest`; `StcTest.reads` and `chandra`; `XAstTest.xastReaderReadsAnStcElement`; `XmlChanCorpusTest.everyIvoaRowRoundTripsThroughAChannel` with the probe `stcx_roundtrip_probe` |
 | 10 | Add the starjava integration check | `tools/starjava-check.sh` and `tools/starjava-check/expected-failures.txt`; a line in `CLAUDE.md` |
-| 11 | Report phase 15 | The STC-X sections of `docs/rust-c-differences.md`, the five C bug entries with their reproducers, the plan's Review Focus 5, and this report |
+| 11 | Report phase 15 | The STC-X sections of `docs/rust-c-differences.md`, the first five C bug entries with their reproducers, the plan's Review Focus 5, and this report |
 | 12 | Add jniast's getAstConstantI, getAstConstantD and getAstConstantC; Run jniast's tests against astjava without the constants stand-in | `AstObject.getAstConstantI` public and `getAstConstantD` and `getAstConstantC` package-private, with jniast's tables, 89, 3 and 7 names, 99 in all (the plan's "102" was wrong); each returns astjava's own constant field, and an unknown name throws jniast's `IllegalArgumentException`; `AstConstantsTest`; the exclusion of `getAstConstantI` removed from `jniast-api-exclusions.txt`; `SlaMap.AST__SOLRAD` added, and `AST__AU` shared by `SlaMap` and `TimeMap`; the version names read `AST_VERSION` and `JNIAST_VERSION`; the check's `JniastConstants` stand-in and its sed rewrite dropped |
 | 13 | Run the starjava check on a starjava with the ast package | `tools/starjava-check.sh` detects the `ast` and `jniast` layouts (below), and a line in `CLAUDE.md` |
 | 14 | starjava: SPLAT joins NDF and FITS WCS in Java; Build SPLAT's native library on arm64 macOS without Fortran; Add SPLAT's native library for aarch64 | SPLAT's native NDF library on arm64, with C AST used only to serialise WCS (below) |
@@ -320,9 +320,12 @@ Each has an entry in `docs/c-library-bugs.md` and a reproducer listed in `docs/c
 3. **The STC-X readers give a per-axis unit list such as `deg deg` to the unit mapper whole**, which changes the Circles of `teststc-eg7` and `teststc-eg8`; reproducer `src/test/resources/probes/stcx_unit_list_probe.c`.
 4. **The STC-X readers crash on a `<Name>` with no character data and on an `<Error2PA>` without a `<PosAngle>`**; reproducer `stcx_reader_defects`, new, which reads a corpus document with text replaced, giving a SEGV in each case on the sanitiser build of the pin.
 5. **STC-X `RedshiftSys` tests for an angular unit with its `strstr` arguments the other way round**; the same reproducer.
+6. **STC-X `AstronTimeReader` takes an `<MJDTime>` or `<JDTime>` in the unit of the `<Time>` that holds it**; reproducer `stcx_reader_values time`.
+7. **STC-X `PolygonReader` reads a Polygon across longitude zero as the rest of the band**; reproducer `stcx_reader_values polygon`.
+8. **STC-X `AstroCoordsReader` crashes on a name that is not on the first axis**; reproducer `stcx_reader_values name`.
 
-The last four are in Rust's quirks file too, the first two as its upstream candidates; the smaller oddities it records (the unit given to the first axis only, a NULL unit, message typos) are in `docs/rust-c-differences.md` only.
-`docs/c-library-bugs.md` has 64 open entries, where it had 59.
+The second to the fifth are in Rust's quirks file too, the first two of them as its upstream candidates; the last three, found in review of the pull request, are not; the smaller oddities it records (the unit given to the first axis only, a NULL unit, message typos) are in `docs/rust-c-differences.md` only.
+`docs/c-library-bugs.md` has 67 open entries, where it had 59.
 
 ## Checks run
 
