@@ -734,6 +734,28 @@ public class Channel extends AstObject {
         warningList.add(text);
     }
 
+    /**
+     * Keeps the warning {@code msg} of a condition of importance {@code level}, if the ReportLevel is
+     * at least {@code level}; otherwise does nothing.
+     *
+     * @param cls the class named in the error
+     * @param level the importance of the condition
+     * @param msg the text of the warning
+     * @param method the routine named in the error
+     * @throws AstException with status {@code AST__BADIN}, its message {@code <method>(<cls>):
+     *     <msg>}, in place of the warning when Strict is set
+     */
+    // C: channel.c AddWarning (:420-522). Its NULL-message form, which frees the warnings, is the
+    // clearWarnings each read and write starts with.
+    void addWarning(String cls, int level, String msg, String method) {
+        if (getReportLevel() >= level) {
+            if (getStrict()) {
+                throw Ast.err(AstException.AST__BADIN, method + "(" + cls + "): " + msg);
+            }
+            warningList.add(msg);
+        }
+    }
+
     /** The texts of the warnings from the most recent read or write. */
     List<String> warningTexts() {
         return new ArrayList<>(warningList);

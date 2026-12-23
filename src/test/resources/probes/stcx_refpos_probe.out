@@ -1,0 +1,26 @@
+== position 150 -70 (deg)
+!! AST: Error in routine run at line 77 in file stcx_refpos_probe.c.
+!  astFormat(FrameSet): Axis index (3) invalid - it should be in the range 1 to 2.
+  astRead: status=233933178 object=(none)
+== position 30 -70 (deg)
+!! AST: Error in routine run at line 77 in file stcx_refpos_probe.c.
+!  astFormat(FrameSet): Axis index (0) invalid - it should be in the range 1 to 2.
+  astRead: status=233933178 object=(none)
+== position 30 40 (deg)
+  astRead: status=0 object=StcResourceProfile
+  Box bounds: 0.52359877559829882..0.52359877559829882 0.69813170079773179..0.69813170079773179 1.0000222360605147..2.0000444721210293
+  base    SpecFrame: RefRA=0:00:00.0 RefDec=3:49:11
+    dump:    RefRA = 0
+    dump:    RefDec = 0.06666666666666668
+  current SpecFrame: RefRA=2:00:00.0 RefDec=40:00:00
+    dump:    RefRA = 0.52359877559829882
+    dump:    RefDec = 0.69813170079773179
+== position 80 70 (deg)
+  astRead: status=0 object=StcResourceProfile
+  Box bounds: 1.3962634015954636..1.3962634015954636 1.2217304763960306..1.2217304763960306 1.0000408057090706..2.0000816114181412
+  base    SpecFrame: RefRA=0:00:00.0 RefDec=57:17:45
+    dump:    RefRA = 0
+    dump:    RefDec = 1.0000000000000002
+  current SpecFrame: RefRA=5:20:00.0 RefDec=70:00:00
+    dump:    RefRA = 1.3962634015954636
+    dump:    RefDec = 1.2217304763960306

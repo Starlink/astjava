@@ -45,44 +45,20 @@ final class XmlObjectReader {
         return Ast.err(AstException.AST__BADIN, READ + message);
     }
 
-    /**
-     * The value of the attribute {@code name} of {@code elem}, matched on the local part of each
-     * attribute's name, case-sensitively, or null if it has none.
-     */
-    // C: xml.c FindAttribute (:3818), given a name without a prefix, compares the local name with
-    // strcmp and accepts any prefix.
-    private static String attribute(XmlElement elem, String name) {
-        for (String[] a : elem.attrs) {
-            String qname = a[0];
-            if (qname.substring(qname.lastIndexOf(':') + 1).equals(name)) {
-                return a[1];
-            }
-        }
-        return null;
-    }
-
     /** Whether {@code elem} stands for a value or Object left at its default. */
     // C: xmlchan.c tests DEFAULT against TRUE with strcmp (:4128-4129, :8968-8971).
     private static boolean isDefault(XmlElement elem) {
-        return "true".equals(attribute(elem, "default"));
+        return "true".equals(elem.attribute("default"));
     }
 
     /**
      * The opening tag of {@code elem}, as an error message quotes it: {@code <name .../>} when it
-     * has no content and {@code <name ...>} otherwise.
+     * has no content and {@code <name ...>} otherwise, cut as {@link IvoaReader#getTag} cuts it.
      */
-    // C: xmlchan.c GetTag (:5040) with opening set, through xml.c FormatTag (:4164).
-    static String tagText(XmlElement elem) {
-        return elem.tag(elem.items.isEmpty());
-    }
-
-    /**
-     * Whether {@code uri} is the namespace of an IVOA (STC-X) element: one that holds {@code STC},
-     * {@code stc}, {@code IVOA} or {@code ivoa}.
-     */
-    // C: xmlchan.c FindIVOAClass (:4314-4325).
-    static boolean isIvoaNamespace(String uri) {
-        return uri.contains("STC") || uri.contains("stc") || uri.contains("IVOA") || uri.contains("ivoa");
+    // C: xmlchan.c GetTag (:5040) with opening set, through xml.c astXmlGetTag (:2081). GetTag also
+    // leaves out a definedby attribute (:5095-5108); that stripping is not ported.
+    private static String tagText(XmlElement elem) {
+        return IvoaReader.getTag(elem);
     }
 
     /**
@@ -124,7 +100,7 @@ final class XmlObjectReader {
         for (XmlElement.Item it : elem.items) {
             if (it.kind == XmlElement.Item.Kind.ELEMENT
                     && ISA.equals(it.element.name)
-                    && attribute(it.element, "class") == null) {
+                    && it.element.attribute("class") == null) {
                 throw badin("The tag " + tagText(it.element) + " does not include a \"class\" attribute.");
             }
         }
@@ -157,18 +133,18 @@ final class XmlObjectReader {
             XmlElement child = it.element;
             boolean dflt = isDefault(child);
             if (ATTR.equals(child.name)) {
-                String name = attribute(child, "name");
+                String name = child.attribute("name");
                 if (name == null) {
                     name = "";
                 }
-                String value = attribute(child, "value");
+                String value = child.attribute("value");
                 if (value == null) {
                     // C reports a missing value when a loader asks for the value (xmlchan.c:7342,
                     // :7451, :7561, :7769), naming it as the loader does, in lower case.
                     throw badin("No value for attribute \"" + CScan.toLower(name) + "\" within element \""
                             + tagText(child) + "\".");
                 }
-                boolean quoted = attribute(child, "quoted") != null;
+                boolean quoted = child.attribute("quoted") != null;
                 // C: ReadString (:7758-7762) notes the quoted attribute of a value it reads; it
                 // never reads a default.
                 if (quoted && !dflt) {
@@ -178,16 +154,16 @@ final class XmlObjectReader {
                 if (quoted || parsed.kind == NativeNode.Kind.STRING) {
                     parsed = NativeNode.Value.ofString(value);
                 }
-                NativeNode.Item item = new NativeNode.Item(name, parsed, !dflt, attribute(child, "desc"), true);
+                NativeNode.Item item = new NativeNode.Item(name, parsed, !dflt, child.attribute("desc"), true);
                 item.text = value;
                 node.items.add(item);
             } else if (ISA.equals(child.name)) {
                 // An _isa element without a class is refused before the description is loaded
                 // (checkIsA), so no loader reads the marker it makes here.
-                String cls = attribute(child, "class");
-                node.writeIsA(cls == null ? "" : cls, attribute(child, "desc"));
+                String cls = child.attribute("class");
+                node.writeIsA(cls == null ? "" : cls, child.attribute("desc"));
             } else {
-                String label = attribute(child, "label");
+                String label = child.attribute("label");
                 NativeNode nested = convert(child, sawQuoted);
                 nested.loadCheck = () -> checkNested(child);
                 node.items.add(new NativeNode.Item(

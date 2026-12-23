@@ -590,7 +590,7 @@ final class FitsFsetToStore {
     }
 
     /** C's {@code astChrSplit}: the words of {@code str}, separated by white space. */
-    private static List<String> chrSplit(String str) {
+    static List<String> chrSplit(String str) {
         List<String> words = new ArrayList<>();
         int i = 0;
         int n = str.length();

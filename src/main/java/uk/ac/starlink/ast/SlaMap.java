@@ -22,7 +22,10 @@ import uk.ac.starlink.ast.internal.pal.Pal;
 public class SlaMap extends Mapping {
 
     /** The astronomical unit in metres, C's {@code AST__AU}. */
-    private static final double AU = 1.49597870e11;
+    static final double AST__AU = 1.49597870e11;
+
+    /** The solar radius in metres, C's {@code AST__SOLRAD}. */
+    static final double AST__SOLRAD = 6.96e8;
 
     /** Arcseconds to radians, C's {@code AS2R}. */
     private static final double AS2R = Math.PI / 648000.0;
@@ -1167,7 +1170,7 @@ public class SlaMap extends Mapping {
     private static double[] earth(double mjd) {
         double[] dph = Pal.evp(mjd, 2000.0)[3];
         double[] e = Pal.dmxv(Pal.ecmat(Pal.epj2d(2000.0)), dph);
-        return new double[] {e[0] * AU, e[1] * AU, e[2] * AU};
+        return new double[] {e[0] * AST__AU, e[1] * AST__AU, e[2] * AST__AU};
     }
 
     /**
@@ -1192,7 +1195,7 @@ public class SlaMap extends Mapping {
     private static PointConversion stpRotation(double[][] mat4) {
         return (a, d) -> {
             double[] q = Pal.dcs2c(a, d);
-            double[] p = {q[0] * AU, q[1] * AU, q[2] * AU};
+            double[] p = {q[0] * AST__AU, q[1] * AST__AU, q[2] * AST__AU};
             double[] r = Pal.dmxv(mat4, p);
             double[] c = {r[0] + 0.0, r[1] + 0.0, r[2] + 0.0};
             double[] sph = Pal.dcc2s(Pal.dvn(c).unit);

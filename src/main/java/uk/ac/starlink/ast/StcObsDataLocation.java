@@ -82,6 +82,11 @@ public class StcObsDataLocation extends Stc {
         this.obs = obs;
     }
 
+    /** The observatory position, or null if there is none. */
+    PointList getObs() {
+        return obs;
+    }
+
     @Override
     String dumpComment() {
         return "Observation coverage";

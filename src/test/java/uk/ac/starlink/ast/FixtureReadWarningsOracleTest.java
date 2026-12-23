@@ -46,7 +46,7 @@ class FixtureReadWarningsOracleTest {
     private static final String DEFERRED = "read-warnings";
 
     /** The number of native fixtures. */
-    private static final int NFIXTURES = 1286;
+    private static final int NFIXTURES = 1299;
 
     /** The native fixtures, as {@code ./}-prefixed paths relative to the fixture root, sorted. */
     private static List<String> fixtures() {
