@@ -8,6 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -145,5 +148,37 @@ class IvoaStcTest {
                         + "xmlns:reg=\"http://www.ivoa.net/xml/STC/STCregion/v1.20\" xmlns:xsi=\"http... "
                         + "element: does not contain a usable AstroCoordSystem",
                 err.getMsgText());
+    }
+
+    /**
+     * {@code jniast-m81kpno.xml} with graphical escape sequences in the {@code <Name>} of its TimeFrames
+     * and of its SpectralFrame, whose Titles the readers
+     * copy to the Regions they make: C's dump of the Object read gives each Title as written.
+     */
+    @Test
+    void aTitleKeepsItsEscapeSequences() throws IOException {
+        String text = fixture("jniast-m81kpno.xml")
+                .replace("<Name>Time</Name>", "<Name>T%^50+2</Name>")
+                .replace("<Name>Wavelength</Name>", "<Name>H%^50+2</Name>");
+        List<String> titles = new ArrayList<>();
+        for (String line : readDump(text).split("\n", -1)) {
+            if (line.contains(" Title = ") && !line.contains("compound")) {
+                titles.add(line.split("\"", -1)[1]);
+            }
+        }
+        assertEquals(
+                Arrays.asList(
+                        "Equatorial",
+                        "T%^50+2",
+                        "H%^50+2",
+                        "Equatorial",
+                        "Equatorial",
+                        "Equatorial",
+                        "Equatorial",
+                        "T%^50+2",
+                        "H%^50+2",
+                        "GeoLongLatAlt",
+                        "T%^50+2"),
+                titles);
     }
 }

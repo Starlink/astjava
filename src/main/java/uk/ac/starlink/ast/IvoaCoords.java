@@ -860,7 +860,7 @@ final class IvoaCoords {
         if (unit != null && FitsCard.chrLen(unit) > 0) {
             cfrm = (TimeFrame) frm.copy();
             if (frm.testTitle()) {
-                title = frm.getTitle();
+                title = frm.rawTitle();
             }
             cfrm.setUnit(1, unit);
             if (title != null) {

@@ -332,6 +332,20 @@ class IvoaCoordsTest {
         assertTrue(chan.warningTexts().isEmpty());
     }
 
+    // Derived from the C code, not captured: TimeReader takes the Title of
+    // the TimeFrame with the protected astGetTitle (:11432), which keeps
+    // the graphical escape sequences, and gives it to the Regions it makes.
+    @Test
+    void theTitleOfATimeRegionKeepsItsEscapeSequences() {
+        String doc = fixture("jniast-m81kpno.xml").replace("<Name>Time</Name>", "<Name>T%^50+2</Name>");
+        XmlChan chan = chan();
+        TimeFrame frm = IvoaFrames.timeFrameReader(chan, element(doc, "TimeFrame"));
+        KeyMap[] ancillary = new KeyMap[1];
+        IvoaCoords.timeReader(chan, element(doc, "Time"), frm, new double[1], ancillary);
+        Region value = regionAt(ancillary[0], Stc.AST__STCVALUE);
+        assertEquals("T%^50+2", value.getRegionFrame().rawTitle());
+    }
+
     // teststc-eg2.xml lines 79-82: a StartTime of JDTime 2440000.
     // teststc-eg2.native: the TimeFrame takes System "JD" (line 69) and
     // TmOrg 2440000 (line 76), and the start is 0 from that origin.

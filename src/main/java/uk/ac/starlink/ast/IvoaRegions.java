@@ -901,7 +901,7 @@ final class IvoaRegions {
         String sys = IvoaFrames.specSys(chan, elem, unit);
 
         SpecFrame cfrm = (SpecFrame) frm.copy();
-        String title = frm.testTitle() ? frm.getTitle() : null;
+        String title = frm.testTitle() ? frm.rawTitle() : null;
         cfrm.setSystem(sys);
         cfrm.setUnit(1, unit);
         if (title != null) {
