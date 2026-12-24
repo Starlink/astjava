@@ -16,7 +16,9 @@ exclude: |
     reference/.*|
     src/test/resources/oracle/.*\.json|
     src/test/resources/jniast-api\.txt|
-    src/test/resources/fuzz/(regressions|open)/.*
+    src/test/resources/fuzz/(regressions|open)/.*|
+    src/test/resources/yamlchan_[a-z_]+_oracle/.*|
+    src/snakeyaml/java/.*
   )$
 
 repos:
