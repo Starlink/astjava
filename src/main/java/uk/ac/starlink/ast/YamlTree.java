@@ -57,8 +57,13 @@ final class YamlTree {
     private static final String PREVIOUS_KEY = "PREVIOUS_KEY";
 
     private static final String STARLINK_TAG = "tag:starlink.ac.uk:";
-    private static final String ASTROPY_TAG = "tag:astropy.org:";
-    private static final String STSCI_TAG = "tag:stsci.edu:";
+
+    /** The prefix of the tags of astropy's classes. */
+    static final String ASTROPY_TAG = "tag:astropy.org:";
+
+    /** The prefix of the tags of the classes of ASDF and GWCS. */
+    static final String STSCI_TAG = "tag:stsci.edu:";
+
     private static final String GWCS_WCS_TAG = "tag:stsci.edu:gwcs/wcs-";
 
     private final YamlEventReader events;
@@ -511,6 +516,13 @@ final class YamlTree {
             }
             return deepest + 1;
         }
+    }
+
+    /** The number of values in {@code km}, however deeply held, or more than {@code limit} if there are more. */
+    static int countValues(KeyMap km, int limit) {
+        Extent extent = new Extent(limit);
+        extent.addKeyMap(km);
+        return extent.values;
     }
 
     /**

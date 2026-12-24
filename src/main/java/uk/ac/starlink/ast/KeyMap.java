@@ -1340,6 +1340,11 @@ public class KeyMap extends AstObject {
 
     /** The values of a key converted to {@code want}, a scalar giving one, or null. */
     private List<Object> getVector(String key, int want, String method) {
+        return getVector(key, want, method, Integer.MAX_VALUE);
+    }
+
+    /** {@link #getVector(String, int, String)} for the first {@code mxval} values, the only ones converted. */
+    private List<Object> getVector(String key, int want, String method, int mxval) {
         String nkey = convertKey(key, method);
         KeyMapEntry entry = lookup(nkey);
         if (entry == null) {
@@ -1351,7 +1356,7 @@ public class KeyMap extends AstObject {
         if (!entry.defined()) {
             return null;
         }
-        int n = Math.max(entry.len(), 1);
+        int n = Math.min(Math.max(entry.len(), 1), mxval);
         List<Object> out = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
             KeyMapConvert.Raw raw = KeyMapConvert.elementAt(entry, i);
@@ -1378,7 +1383,12 @@ public class KeyMap extends AstObject {
      * @throws AstException as {@link #mapGet0D} does, for any element
      */
     public double[] mapGet1D(String key) {
-        List<Object> v = getVector(key, AST__DOUBLETYPE, "astMapGet1D");
+        return mapGet1D(key, Integer.MAX_VALUE);
+    }
+
+    /** The first {@code mxval} values of a vector as {@code double}s ({@code astMapGet1D}), or null. */
+    double[] mapGet1D(String key, int mxval) {
+        List<Object> v = getVector(key, AST__DOUBLETYPE, "astMapGet1D", mxval);
         if (v == null) {
             return null;
         }
@@ -1397,7 +1407,12 @@ public class KeyMap extends AstObject {
      * @throws AstException as {@link #mapGet0D} does, for any element
      */
     public int[] mapGet1I(String key) {
-        List<Object> v = getVector(key, AST__INTTYPE, "astMapGet1I");
+        return mapGet1I(key, Integer.MAX_VALUE);
+    }
+
+    /** The first {@code mxval} values of a vector as {@code int}s ({@code astMapGet1I}), or null. */
+    int[] mapGet1I(String key, int mxval) {
+        List<Object> v = getVector(key, AST__INTTYPE, "astMapGet1I", mxval);
         if (v == null) {
             return null;
         }
@@ -1432,7 +1447,12 @@ public class KeyMap extends AstObject {
 
     /** A vector as {@code String}s, untruncated ({@code astMapGet1C}), or null. */
     String[] mapGet1C(String key) {
-        List<Object> v = getVector(key, AST__STRINGTYPE, "astMapGet1C");
+        return mapGet1CMax(key, Integer.MAX_VALUE);
+    }
+
+    /** The first {@code mxval} values of a vector as {@code String}s, untruncated ({@code astMapGet1C}), or null. */
+    String[] mapGet1CMax(String key, int mxval) {
+        List<Object> v = getVector(key, AST__STRINGTYPE, "astMapGet1C", mxval);
         return v == null ? null : v.toArray(new String[0]);
     }
 
