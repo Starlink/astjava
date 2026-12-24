@@ -77,6 +77,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A PolyMap's iterative inverse gives minus infinity for a bad target](#a-polymaps-iterative-inverse-gives-minus-infinity-for-a-bad-target)
 - [A linear fit whose error is NaN is accepted](#a-linear-fit-whose-error-is-nan-is-accepted)
 - [The XmlChan loader crashes on an `XmlLen` that is not an integer](#the-xmlchan-loader-crashes-on-an-xmllen-that-is-not-an-integer)
+- [A YamlChan crashes on an Object in an entry called `SOURCE_TEXT`](#a-yamlchan-crashes-on-an-object-in-an-entry-called-source_text)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -934,6 +935,16 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: reports the value, AST__BADIN (`CorruptInputTest.anXmlChanDumpWithAnXmlLenThatIsNotAnInteger`).
 - Rust: not in its quirks file.
 - Reproducer: `xmlchan_bad_xmllen` gives `astRead(Channel): The value "xmllen = 6!" cannot be read as an integer.`, then an AddressSanitizer SEGV in `strcmp` from `astLoadXmlChan_ xmlchan.c:14440`.
+
+### A YamlChan crashes on an Object in an entry called `SOURCE_TEXT`
+
+- C location: `yamlchan.c` `GetNextData` (4917) at the pin, `68ece4ad`: `astMapGet0C( texts, key, &cptr )` and then `strlen( cptr )` (5163) with no test of `cptr`.
+- What happens: the reader keeps the texts of a mapping's scalars in a KeyMap under the key `SOURCE_TEXT`, and takes a document's own mapping of that name to be it; an Object there under the name of an item cannot be read as a string, so the status is set, `cptr` stays null, and `strlen` reads through it.
+- Consequence: a small NATIVE document crashes the program.
+  The fix: return when the status is set, before using `cptr`.
+- Java: reports the entry, `AST__MPGER`, "The value of KeyMap key "Zoom" cannot be read using the requested data type." (`YamlChanTest.anObjectAmongTheKeptTextsIsAnError`).
+- Rust: not in its quirks file.
+- Reproducer: `yamlchan_source_text_object` gives that message and then an AddressSanitizer SEGV in `strlen` from `GetNextData yamlchan.c:5163`.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

@@ -208,6 +208,27 @@ class YamlChanTest {
     }
 
     @Test
+    void lowerCaseUnknownIsNotTheUnsetMarker() {
+        AstException e = assertThrows(
+                AstException.class, () -> load(" Begin YamlChan\n    YamlEnc = \"unknown\"\n End YamlChan\n"));
+        assertEquals(AstException.AST__RDERR, e.getStatus());
+    }
+
+    /** As C's {@code astChrLen} counts them, only the characters from {@code !} to {@code ~} are not blank. */
+    @Test
+    void aTagOfSpaceOrUnprintableCharactersIsBlank() {
+        KeyMap km = new KeyMap();
+        for (String tag : new String[] {"", " ", "\u000b", " \t\u000b\f\r\n", "\u0001\u007f", "\u00e9"}) {
+            km.mapPut0C(YamlTree.ASDF_CLASS, tag, null);
+            AstException e = assertThrows(AstException.class, () -> YamlNativeReader.nativeClass(km));
+            assertEquals(AstException.AST__INTER, e.getStatus());
+            assertTrue(e.getMessage().contains("Blank ASDFclass"), e.getMessage());
+        }
+        km.mapPut0C(YamlTree.ASDF_CLASS, YamlEmitter.AST_TAG + "ZoomMap\u000b", null);
+        assertEquals("ZoomMap\u000b", YamlNativeReader.nativeClass(km));
+    }
+
+    @Test
     void encodingNameInADumpIsMatchedWithoutRegardToCase() {
         YamlChan chan = load(" Begin YamlChan\n    YamlEnc = \"native\"\n End YamlChan\n");
         assertTrue(chan.test("YamlEncoding"));

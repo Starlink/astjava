@@ -3168,8 +3168,8 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - C: libyaml, or libfyaml if it is built with that; an error of the parser is `AST__LYAML` with the parser's own message.
 - Rust: saphyr-parser, with messages starting "saphyr parse error:"; what it accepts beside libyaml has not been compared here.
 - Java: an embedded SnakeYAML 2.7, with messages starting "SnakeYAML parse error:", changed to read or refuse a few forms as libyaml does (`src/snakeyaml/README.md`).
-  Of the 223 documents of `yamlchan_parser_cases.txt`, which `yamlchan_parser_probe.c` reads through C with libyaml 0.2.7, 211 are read alike.
-  Java reads eleven that libyaml refuses: an unknown directive, versions 1.0, 1.3 and 1.9, an anchor with an accented letter, the tag `!a[b]` in a flow sequence, and five texts that are not UTF-8, which every Channel decodes with U+FFFD for each fault.
+  Of the 226 documents of `yamlchan_parser_cases.txt`, which `yamlchan_parser_probe.c` reads through C with libyaml 0.2.7, 215 are read alike.
+  Java reads ten that libyaml refuses: an unknown directive, versions 1.0, 1.3 and 1.9, the tag `!a[b]` in a flow sequence, and five texts that are not UTF-8, which every Channel decodes with U+FFFD for each fault.
   It refuses one that libyaml reads, a comment straight after the `|` of a block scalar, which YAML does not allow.
   `YamlParserTest` lists them.
 
@@ -3178,6 +3178,49 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - C: libyaml refuses a text, or the rest of one, that ends after a `%YAML` or `%TAG` line, `AST__LYAML`.
 - Rust: not compared.
 - Java: SnakeYAML takes the end of the text as the end of the stream, so a text of directives alone is refused with `AST__YAML`, "Cannot interpret the supplied YAML text: expected a document-start event.", and an Object followed by such lines is read.
+
+### The nesting and size of a YAML document
+
+- C: has no limit of its own on how deep the mappings and sequences of a document nest, or on how much its aliases copy, so a short document of nested aliases can fill the memory.
+- Rust: refuses with `AST__YAML` a document nested more than 131 deep, the copies its aliases make included, and one whose anchors and aliases copy more than 100,000 values.
+- Java: as Rust (`YamlTree`; `YamlTreeTest`, `NestingLimitsTest`).
+  Objects nested 130 deep, the limit of every Channel, are read and written on a thread with a 512 KiB stack.
+
+### The encoding after YamlEncoding is cleared
+
+- C: a read sets an unset YamlEncoding to the encoding the document's tags show; once it is cleared, the attribute is ASDF, its default.
+- Rust: the default of the cleared attribute is the encoding of the last document read.
+- Java: as C (`YamlChan.getYamlEncoding`).
+
+### A NUL in a scalar
+
+- C: reads a scalar's text as a C string, which ends at the first NUL, as the escape `\0` gives.
+- Rust: keeps the NUL and what follows.
+- Java: as C (`YamlEventReader`).
+
+### The warnings of a NATIVE read that fails
+
+- C: loads each Object as it is read, so an unread item of a component is warned of before the loader of the Object that holds it fails.
+- Rust: reads the whole description before loading it, and reports no unread item after a loader fails.
+- Java: as Rust; the error is the same (`YamlNativeOracleTest`, document `truncated-in-object`).
+
+### The warnings given before a nested Object is read
+
+- C: `astRead_` (`channel.c` 6884) discards the warnings at the start of every read, that of a nested Object included, so in any Channel an item not recognised before a nested Object in the text is not warned of.
+- Rust: keeps the warnings of the whole read.
+- Java: as Rust.
+
+### Items called `PARENT_KM` and `PARENT_INDEX`
+
+- C: uses these keys in each KeyMap it reads for pointers of its own (`GetNextData`), so a document with an item called `PARENT_KM` can fail with `AST__MPGER`.
+- Rust: keeps no such pointers, and passes over items of these names.
+- Java: as Rust (`YamlTree.isBookkeeping`).
+
+### An error of the source or sink
+
+- C: a sink reports its error through the status, and libyaml then adds one of its own.
+- Rust: gives the sink's error and then libyaml's for a sink that fails part way, and the sink's alone for one that fails on the first line.
+- Java: an `IOException` that `source` or `sink` throws reaches the caller unchanged, as with every Channel (`YamlChanTest.aSourceFailureReachesTheCaller`, `YamlEmitterTest.aSinkFailureIsPassedOnUnchanged`).
 
 ### A key repeated with a sequence
 

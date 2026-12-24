@@ -10,8 +10,9 @@ It embeds part of [SnakeYAML](https://bitbucket.org/snakeyaml/snakeyaml), under 
 
 ## Status
 
-The first phase is in progress: reading native AST dumps and FITS-WCS headers (including SIP distortions) into FrameSets, and transforming between pixel and sky coordinates.
-The design is in `docs/superpowers/specs/2026-11-02-pure-java-ast-design.md`.
+The classes of jniast are ported, and `docs/reports` has a report on each phase of the work.
+`YamlChan`, which jniast lacks, reads and writes any Object in AST's own YAML encoding, NATIVE; its ASDF encoding cannot yet be read or written.
+The design is in `docs/superpowers/specs/2026-11-02-pure-java-ast-design.md`, with those of later phases beside it.
 
 ## Building and testing
 
