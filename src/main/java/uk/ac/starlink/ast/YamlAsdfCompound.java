@@ -287,7 +287,7 @@ final class YamlAsdfCompound {
     }
 
     /** The MathMap that divides its first input by its second, which is not merged with another. */
-    private static MathMap division() {
+    static MathMap division() {
         MathMap map = new MathMap(2, 1, new String[] {"q=p/r"}, new String[] {"p", "r"});
         map.setSimpFI(false);
         map.setSimpIF(false);

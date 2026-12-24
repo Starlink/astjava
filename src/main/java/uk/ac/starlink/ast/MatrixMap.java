@@ -1100,6 +1100,58 @@ public class MatrixMap extends Mapping {
         return result;
     }
 
+    /** The determinant of the matrix the MatrixMap was made with, or NaN if it is not square or is singular. */
+    // C: matrixmap.c GetDet, which uses the determinant that InvertMatrix finds for each form.
+    private double determinant() {
+        if (form == UNIT) {
+            return 1.0;
+        } else if (form == DIAGONAL) {
+            return Arrays.stream(fMatrix).reduce(1.0, (a, b) -> a * b);
+        } else if (createdNin() != createdNout() || Arrays.stream(fMatrix).anyMatch(v -> v == AST__BAD)) {
+            return Double.NaN;
+        } else {
+            double det = Dmat.dmat(createdNin(), fMatrix.clone(), new double[createdNin()]);
+            return det == 0.0 ? Double.NaN : det;
+        }
+    }
+
+    /**
+     * The Euler angles of the rotation this MatrixMap applies in its current orientation, in radians, as
+     * C's {@code astMtrEuler} gives them for the order 1: the rotations of the coordinate system about the
+     * x, z and x axes in turn, each positive if it is anti-clockwise seen from the positive end of its
+     * axis.
+     *
+     * @return the three angles, or null if this is not a rotation of three axes: a matrix whose
+     *     determinant is 1 and whose rows are orthonormal, each to within 1e-5
+     */
+    // C: matrixmap.c MtrEuler.
+    double[] mtrEuler() {
+        // C's test, which a NaN fails.
+        boolean unitDeterminant = getNin() == 3 && getNout() == 3 && Math.abs(determinant() - 1.0) < 1.0E-5;
+        double[] m = unitDeterminant ? mtrGet(true, true, new int[1]) : null;
+        if (m == null) {
+            return null;
+        }
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 3; col++) {
+                double sum = 0.0;
+                for (int i = 0; i < 3; i++) {
+                    sum += m[3 * row + i] * m[3 * col + i];
+                }
+                if (Math.abs(row == col ? sum - 1.0 : sum) > 1.0E-5) {
+                    return null;
+                }
+            }
+        }
+        if (m[0] >= 1.0) {
+            return new double[] {Math.atan2(m[5], m[8]), 0.0, 0.0};
+        } else if (m[0] > -1.0) {
+            return new double[] {Math.atan2(m[2], m[1]), Math.acos(m[0]), Math.atan2(m[6], -m[3])};
+        } else {
+            return new double[] {-Math.atan2(m[5], m[8]), Math.PI, 0.0};
+        }
+    }
+
     /**
      * Whether the matrix is diagonal, a unit matrix included, as C's {@code astIsDiagonal}
      * (matrixmap.c {@code IsDiagonal}) decides it: from the storage form, after compressing the

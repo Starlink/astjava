@@ -1,7 +1,6 @@
 package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -32,36 +31,6 @@ class YamlWriteOracleTest {
      * bits belong to the runtime: the place of an observer in Cartesian coordinates, and Euler angles.
      */
     private static final String[] RUNTIME_MATH = {"x: !unit/quantity", "!transform/rotate3d"};
-
-    /** The cases of sequences of Mappings that one ASDF transform describes, which are not yet matched. */
-    private static final List<String> WAITING = Arrays.asList(
-            "rotate3d",
-            "rotate3d-unit-matrix",
-            "rotate3d-in-chain",
-            "rotate3d-inverted",
-            "affine-bare",
-            "affine-inverted-matrix",
-            "affine-in-chain",
-            "affine-two",
-            "notasdf-affine-after-inverted-write",
-            "affine-inverted-matrix-in-chain",
-            "affine-in-chain-id",
-            "affine-bare-id",
-            "notasdf-affine-in-parallel",
-            "notasdf-stops-at-tranmap",
-            "notasdf-component-affine",
-            "notasdf-component-affine-reset",
-            "notasdf-component-after-write",
-            "ident-affine-after-write",
-            "repeated-matrixmap",
-            "fitswcs-imaging-inverted",
-            "divide-bare",
-            "divide-2d",
-            "divide-a-inverted",
-            "divide-in-chain",
-            "divide-hidden-a",
-            "divide-hidden-b",
-            "divide-hidden-ab");
 
     /** A row of {@code cases.txt}. */
     static final class Case {
@@ -170,12 +139,6 @@ class YamlWriteOracleTest {
     void mappingsAreWrittenAsCDoes() {
         List<Case> cases = cases("mapping");
         assertCounts(cases, 159, 35, 4);
-        assertWrittenAsCDoes(
-                cases.stream().filter(c -> !WAITING.contains(c.name)).collect(Collectors.toList()));
-        for (Case c : cases) {
-            if (WAITING.contains(c.name)) {
-                assertNotEquals(expected(c), outcome(c.chan(), c.object()), c.name);
-            }
-        }
+        assertWrittenAsCDoes(cases);
     }
 }

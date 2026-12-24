@@ -25,7 +25,7 @@ final class YamlAsdfMappings {
         }
         Mapping map = ref.map;
         if (map instanceof CmpMap) {
-            return cmpMap(w, (CmpMap) map, inverse, name);
+            return cmpMap(w, (CmpMap) map, ref.proxy, inverse, name);
         } else if (map instanceof TranMap) {
             return tranMap(w, (TranMap) map, inverse, name);
         } else if (map instanceof UnitMap) {
@@ -155,17 +155,47 @@ final class YamlAsdfMappings {
     // Compound Mappings
     // ------------------------------------------------------------------
 
-    /** A {@code compose} or {@code concatenate} of the components of a CmpMap. */
-    // C: yamlchan.c WriteCmpMap.
-    private static KeyMap cmpMap(YamlAsdfWriter w, CmpMap map, Object inverse, String name) {
+    /**
+     * The transform a CmpMap is a sequence of Mappings of; or, if it holds such sequences among other
+     * Mappings, a chain of the transforms of all of them; or otherwise a {@code compose} or {@code
+     * concatenate} of its components.
+     *
+     * <p>If no sequence is found, a component whose Mappings were among those searched is written knowing
+     * that it holds none. If the transform of the one sequence cannot be written, a component is searched
+     * in its turn.
+     */
+    // C: yamlchan.c WriteCmpMap, with what SetNotAsdf marks.
+    private static KeyMap cmpMap(
+            YamlAsdfWriter w, CmpMap map, YamlAsdfWriter.Proxy proxy, Object inverse, String givenName) {
+        String name = YamlAsdfTree.getName(w, givenName, map);
+        List<YamlAsdfPatterns.Element> found = YamlAsdfPatterns.find(map, proxy);
+        if (found != null && found.size() > 1) {
+            return YamlAsdfPatterns.writeChain(w, found, inverse, name);
+        }
+        YamlAsdfWriter.Proxy known = YamlAsdfWriter.Proxy.NOT_ASDF;
+        if (found != null) {
+            KeyMap ret = writeProxy(w, found.get(0).map, inverse, name);
+            if (ret != null) {
+                return ret;
+            }
+            known = YamlAsdfWriter.Proxy.UNSET;
+        }
         boolean[] flags = new boolean[3];
         Mapping[] parts = map.decomposeInto(flags);
-        YamlAsdfWriter.MapRef map1 = new YamlAsdfWriter.MapRef(YamlAsdfWriter.oriented(parts[0], flags[1]));
-        YamlAsdfWriter.MapRef map2 = new YamlAsdfWriter.MapRef(YamlAsdfWriter.oriented(parts[1], flags[2]));
-        String own = YamlAsdfTree.getName(w, name, map);
+        YamlAsdfWriter.MapRef map1 = component(parts[0], flags[1], map, known);
+        YamlAsdfWriter.MapRef map2 = component(parts[1], flags[2], map, known);
         return flags[0]
-                ? YamlAsdfLeaf.compose(w, map1, map2, inverse, own)
-                : YamlAsdfLeaf.concatenate(w, map1, map2, inverse, own);
+                ? YamlAsdfLeaf.compose(w, map1, map2, inverse, name)
+                : YamlAsdfLeaf.concatenate(w, map1, map2, inverse, name);
+    }
+
+    /** A component of {@code parent}, of which {@code known} is known if it was flattened with it. */
+    private static YamlAsdfWriter.MapRef component(
+            Mapping part, boolean invert, CmpMap parent, YamlAsdfWriter.Proxy known) {
+        boolean flattened =
+                part instanceof CmpMap && ((CmpMap) part).isSeries() == parent.isSeries() && !part.doNotSimplify();
+        return new YamlAsdfWriter.MapRef(
+                YamlAsdfWriter.oriented(part, invert), flattened ? known : YamlAsdfWriter.Proxy.UNSET);
     }
 
     /**
@@ -353,10 +383,9 @@ final class YamlAsdfMappings {
         final int[] inputs;
         final double[] constants;
 
-        // C: yamlchan.c PermOutputs, and the reading of its result in WritePermMap.
+        // C: the reading of what PermOutputs gives in yamlchan.c WritePermMap.
         PermOutputs(PermMap map) {
-            PermMap asMade = (PermMap) YamlAsdfWriter.oriented(map, false);
-            int[] perm = map.getInvert() ? asMade.storedInPerm() : asMade.storedOutPerm();
+            int[] perm = YamlAsdfPatterns.permOutputs(map, map.getInvert());
             inputs = new int[perm.length];
             constants = new double[perm.length];
             for (int i = 0; i < perm.length; i++) {
