@@ -1,0 +1,350 @@
+package uk.ac.starlink.ast;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.awt.geom.Rectangle2D;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * What Objects and threads share: the class initialisers, the tables of the process and the values
+ * kept for a thread. An Object may pass from one thread to another, but no two use it at once. The
+ * hand-over of Objects follows C's {@code testthreadexit.c}, whose memory cache, locks and unloading
+ * have no counterpart here.
+ */
+class ThreadsTest {
+
+    private static final int NTHREAD = 8;
+
+    /** The longest any thread or program may take, in seconds. */
+    private static final long LIMIT = 60;
+
+    /** The FrameSet of a header whose MJD-OBS is converted to TDB through a pair of TimeFrames. */
+    static FrameSet readHeader() throws IOException {
+        return (FrameSet) FitsChan.fromHeader(ChannelText.text(
+                        "NAXIS   = 2",
+                        "NAXIS1  = 100",
+                        "NAXIS2  = 100",
+                        "CTYPE1  = 'RA---TAN'",
+                        "CTYPE2  = 'DEC--TAN'",
+                        "CRPIX1  = 50.0",
+                        "CRPIX2  = 50.0",
+                        "CRVAL1  = 10.0",
+                        "CRVAL2  = 20.0",
+                        "CDELT1  = -0.001",
+                        "CDELT2  = 0.001",
+                        "MJD-OBS = 58849.5"))
+                .read();
+    }
+
+    /** What {@code task} gives in a thread of its own, which has ended when this returns. */
+    private static <T> T inNewThread(Callable<T> task)
+            throws InterruptedException, ExecutionException, TimeoutException {
+        FutureTask<T> run = new FutureTask<>(task);
+        Thread thread = new Thread(run);
+        thread.setDaemon(true);
+        thread.start();
+        T result = run.get(LIMIT, TimeUnit.SECONDS);
+        thread.join();
+        return result;
+    }
+
+    // ------------------------------------------------------------------
+    // Starting
+    // ------------------------------------------------------------------
+
+    /** What {@link ThreadsStartChild} prints in a new JVM. */
+    private static String start(String mode, Path dir) throws IOException, InterruptedException {
+        File out = dir.resolve(mode + ".out").toFile();
+        Process p = new ProcessBuilder(
+                        Paths.get(System.getProperty("java.home"), "bin", "java")
+                                .toString(),
+                        "-cp",
+                        System.getProperty("java.class.path"),
+                        ThreadsStartChild.class.getName(),
+                        mode)
+                .redirectErrorStream(true)
+                .redirectOutput(out)
+                .start();
+        boolean ended = p.waitFor(LIMIT, TimeUnit.SECONDS);
+        p.destroyForcibly();
+        String text = new String(Files.readAllBytes(out.toPath()), StandardCharsets.UTF_8);
+        assertTrue(ended, mode + " did not end: " + text);
+        assertEquals(0, p.exitValue(), text);
+        return text;
+    }
+
+    /**
+     * Threads that each make the first use of a different class at the same moment neither wait for
+     * one another's class initialisers for ever nor see a half-made table.
+     */
+    @Test
+    void manyThreadsCanStartTheLibraryTogether(@TempDir Path dir) throws IOException, InterruptedException {
+        String want = start("one", dir);
+        assertTrue(want.contains("End FrameSet"), want);
+        for (int i = 0; i < 5; i++) {
+            assertEquals(want, start("together", dir));
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Reading headers
+    // ------------------------------------------------------------------
+
+    @Test
+    // ExecutorService is not AutoCloseable before Java 19; the pool is shut down in the finally block.
+    @SuppressWarnings("PMD.CloseResource")
+    void threadsReadingHeadersTogetherReadTheSameFrameSet() throws Exception {
+        String want = ChannelText.dump(readHeader());
+        // MODERN-JAVA(19): try-with-resources on the ExecutorService
+        ExecutorService pool = Executors.newFixedThreadPool(NTHREAD);
+        try {
+            CountDownLatch ready = new CountDownLatch(NTHREAD);
+            List<Future<List<String>>> futures = new ArrayList<>();
+            for (int t = 0; t < NTHREAD; t++) {
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    ready.await();
+                    List<String> dumps = new ArrayList<>();
+                    for (int r = 0; r < 5; r++) {
+                        dumps.add(ChannelText.dump(readHeader()));
+                    }
+                    return dumps;
+                }));
+            }
+            for (Future<List<String>> f : futures) {
+                for (String got : f.get(LIMIT, TimeUnit.SECONDS)) {
+                    assertEquals(want, got);
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /** A thread that has read a header, and is alive with its FrameSet, does not hold up another. */
+    @Test
+    void aThreadHoldingItsFrameSetDoesNotHoldUpAnother() throws Exception {
+        CountDownLatch read = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        FutureTask<String> holder = new FutureTask<>(() -> {
+            FrameSet held = readHeader();
+            read.countDown();
+            release.await();
+            return ChannelText.dump(held);
+        });
+        Thread thread = new Thread(holder);
+        thread.setDaemon(true);
+        thread.start();
+        assertTrue(read.await(LIMIT, TimeUnit.SECONDS), "the first thread reads");
+        String other = inNewThread(() -> ChannelText.dump(readHeader()));
+        assertTrue(thread.isAlive(), "the first thread still holds its FrameSet");
+        release.countDown();
+        assertEquals(other, holder.get(LIMIT, TimeUnit.SECONDS));
+    }
+
+    // ------------------------------------------------------------------
+    // Objects that outlive their threads
+    // ------------------------------------------------------------------
+
+    private static SkyFrame galactic() {
+        SkyFrame sky = new SkyFrame();
+        sky.setSystem("Galactic");
+        return sky;
+    }
+
+    /** Two positions converted from {@code sky} to ICRS. */
+    private static double[][] toIcrs(SkyFrame sky) {
+        SkyFrame icrs = new SkyFrame();
+        icrs.setSystem("ICRS");
+        return sky.convert(icrs, "").tran2(2, new double[] {0.1, 3.0}, new double[] {0.2, -1.0}, true);
+    }
+
+    private static void checkGalactic(SkyFrame sky) {
+        assertEquals("GALACTIC", sky.getSystem());
+        double[][] want = toIcrs(galactic());
+        double[][] got = toIcrs(sky);
+        assertArrayEquals(want[0], got[0]);
+        assertArrayEquals(want[1], got[1]);
+    }
+
+    @Test
+    void anObjectOutlivesTheThreadThatMadeIt() throws Exception {
+        SkyFrame sky = inNewThread(ThreadsTest::galactic);
+        checkGalactic(sky);
+        SkyFrame another = inNewThread(ThreadsTest::galactic);
+        inNewThread(() -> {
+            checkGalactic(another);
+            return null;
+        });
+    }
+
+    @Test
+    void aCopyOutlivesTheOriginalAndBothTheirThreads() throws Exception {
+        SkyFrame copy = inNewThread(() -> {
+            SkyFrame original = inNewThread(ThreadsTest::galactic);
+            SkyFrame made = (SkyFrame) original.copy();
+            original.setSystem("FK5");
+            return made;
+        });
+        checkGalactic(copy);
+    }
+
+    // ------------------------------------------------------------------
+    // Errors in a thread that is used again
+    // ------------------------------------------------------------------
+
+    /** A ZoomMap whose merge with its neighbours fails while {@code failing} is true. */
+    private static final class FailingZoom extends ZoomMap {
+        private final AtomicBoolean failing;
+
+        FailingZoom(AtomicBoolean failing) {
+            super(1, 2.0);
+            this.failing = failing;
+        }
+
+        @Override
+        int mapMerge(MergeList list, int where, boolean series) {
+            if (failing.get()) {
+                throw new AstException("merge fails", AstException.AST__INTER);
+            }
+            return super.mapMerge(list, where, series);
+        }
+    }
+
+    /** A Transformer that doubles, and fails for a value of zero. */
+    private static final class Doubler extends Transformer {
+        @Override
+        public boolean canTransformCoords(int nin, int nout) {
+            return nin == 1 && nout == 1;
+        }
+
+        @Override
+        public double[][] tranP(int npoint, int ncoordIn, double[][] in, boolean forward, int ncoordOut)
+                throws IOException {
+            double[][] out = new double[1][npoint];
+            for (int i = 0; i < npoint; i++) {
+                if (in[0][i] == 0.0) {
+                    throw new IOException("zero");
+                }
+                out[0][i] = 2.0 * in[0][i];
+            }
+            return out;
+        }
+
+        @Override
+        public String getPurpose() {
+            return "Double";
+        }
+
+        @Override
+        public String getAuthor() {
+            return "nobody";
+        }
+
+        @Override
+        public String getContact() {
+            return "nowhere";
+        }
+    }
+
+    /**
+     * Runs {@code fails}, which throws, and then {@code after} in one thread, and compares what
+     * {@code after} gives with what it gives in a thread that has done nothing else.
+     */
+    private static void checkNothingIsLeft(Executable fails, Callable<String> after) throws Exception {
+        String want = inNewThread(after);
+        String got = inNewThread(() -> {
+            assertThrows(AstException.class, fails);
+            return after.call();
+        });
+        assertEquals(want, got);
+    }
+
+    @Test
+    void anErrorInASimplificationLeavesNothingForTheNextUseOfItsThread() throws Exception {
+        AtomicBoolean failing = new AtomicBoolean();
+        CmpMap map = new CmpMap(new FailingZoom(failing), new ZoomMap(1, 3.0), true);
+        checkNothingIsLeft(
+                () -> {
+                    failing.set(true);
+                    try {
+                        map.simplify();
+                    } finally {
+                        failing.set(false);
+                    }
+                },
+                () -> ChannelText.dump(((CmpMap) map.copy()).simplify()));
+    }
+
+    /** The functions registered with a Channel whose read fails are not found in its thread afterwards. */
+    @Test
+    void anErrorInAReadLeavesNothingForTheNextUseOfItsThread() throws Exception {
+        String bad = ChannelText.text(
+                " Begin IntraMap", "    Nin = 3", " IsA Mapping", "    Fname = \"threadstest\"", " End IntraMap");
+        Doubler doubler = new Doubler();
+        checkNothingIsLeft(
+                () -> {
+                    Channel ch = ChannelText.reader(bad);
+                    ch.registerIntra("threadstest", 1, 1, doubler);
+                    ch.read();
+                },
+                () -> IntraRegistry.lookup("threadstest") == null ? "not found" : "found");
+        checkNothingIsLeft(
+                () -> FitsChan.fromHeader(ChannelText.text(
+                                "CTYPE1  = 'FREQ'",
+                                "CRPIX1  = 1.0",
+                                "CDELT1  = 1.0E5",
+                                "CRVAL1  = 1.4E9",
+                                "SPECSYS = 'BOGUS'"))
+                        .read(),
+                () -> ChannelText.dump(readHeader()));
+    }
+
+    @Test
+    void anErrorInATransformationLeavesNothingForTheNextUseOfItsThread() throws Exception {
+        IntraMap map = new IntraMap(new Doubler(), 1, 1);
+        checkNothingIsLeft(
+                () -> map.tran1(1, new double[] {0.0}, true),
+                () -> String.valueOf(map.tran1(1, new double[] {4.0}, true)[0]));
+    }
+
+    /** Drawing a grid keeps the escape sequences of the labels it reads; other reads remove them. */
+    @Test
+    void anErrorInAGridLeavesNothingForTheNextUseOfItsThread() throws Exception {
+        checkNothingIsLeft(
+                () -> {
+                    Rectangle2D.Float box = new Rectangle2D.Float(0, 0, 1, 1);
+                    Plot plot = new Plot(new Frame(2), box, new double[] {0.0, 0.0, 1.0, 1.0});
+                    plot.setGrf(new PlotDrawTest.FailingGrf());
+                    plot.grid();
+                },
+                () -> {
+                    Frame frame = new Frame(1);
+                    frame.setTitle("10%^50+2%+");
+                    return frame.getTitle();
+                });
+    }
+}

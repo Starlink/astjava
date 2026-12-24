@@ -556,7 +556,7 @@ class PlotDrawTest {
     /** A Grf that fails every call of {@code line} and otherwise does what a LogGrf does. */
     // The methods of Grf are declared to throw Exception, so a Grf that fails throws one.
     @SuppressWarnings("PMD.AvoidThrowingRawExceptionTypes")
-    private static final class FailingGrf implements Grf {
+    static final class FailingGrf implements Grf {
         private final LogGrf inner = new LogGrf(new StringWriter());
 
         @Override
