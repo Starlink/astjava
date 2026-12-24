@@ -76,6 +76,8 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [SkyAxis `AxisIn` never returns for an infinite angle](#skyaxis-axisin-never-returns-for-an-infinite-angle)
 - [A PolyMap's iterative inverse gives minus infinity for a bad target](#a-polymaps-iterative-inverse-gives-minus-infinity-for-a-bad-target)
 - [A linear fit whose error is NaN is accepted](#a-linear-fit-whose-error-is-nan-is-accepted)
+- [The XmlChan loader crashes on an `XmlLen` that is not an integer](#the-xmlchan-loader-crashes-on-an-xmllen-that-is-not-an-integer)
+- [A YamlChan crashes on an Object in an entry called `SOURCE_TEXT`](#a-yamlchan-crashes-on-an-object-in-an-entry-called-source_text)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -923,6 +925,26 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: a fit whose error is NaN is refused, so the section is divided or transformed exactly (`LinearApprox`; `OverflowStepsCTest`).
 - Rust: tests as C does (`mappings/linear_approx.rs` 326); not in its quirks file.
 - Reproducer: `linear_fit_nan`: `astLinearApprox returns 1`, and `tolerance 0.5: 0 bad pixels, 3721 with the value of input pixel 1240` where the tolerance 0 gives 3720 bad pixels.
+
+### The XmlChan loader crashes on an `XmlLen` that is not an integer
+
+- C location: `xmlchan.c` `astLoadXmlChan_` (14291) at the pin, `68ece4ad`: `text = astReadString( channel, "xmlfmt", UNKNOWN_STRING )`, then `strcmp( text, UNKNOWN_STRING )` (14440) with no test of `text`.
+- What happens: `astReadInt` reports the value of `XmlLen`, the status is then set, so `astReadString` returns NULL, and `strcmp` reads through it.
+- Consequence: reading a dump of an XmlChan with a damaged `XmlLen`, through any class of Channel, crashes the program where it should fail with AST__BADIN.
+  The fix: test `text` first, as the loaders of FitsChan (`fitschan.c` 46194), MocChan (`mocchan.c` 2057) and YamlChan (`yamlchan.c` 22406) do.
+- Java: reports the value, AST__BADIN (`CorruptInputTest.anXmlChanDumpWithAnXmlLenThatIsNotAnInteger`).
+- Rust: not in its quirks file.
+- Reproducer: `xmlchan_bad_xmllen` gives `astRead(Channel): The value "xmllen = 6!" cannot be read as an integer.`, then an AddressSanitizer SEGV in `strcmp` from `astLoadXmlChan_ xmlchan.c:14440`.
+
+### A YamlChan crashes on an Object in an entry called `SOURCE_TEXT`
+
+- C location: `yamlchan.c` `GetNextData` (4917) at the pin, `68ece4ad`: `astMapGet0C( texts, key, &cptr )` and then `strlen( cptr )` (5163) with no test of `cptr`.
+- What happens: the reader keeps the texts of a mapping's scalars in a KeyMap under the key `SOURCE_TEXT`, and takes a document's own mapping of that name to be it; an Object there under the name of an item cannot be read as a string, so the status is set, `cptr` stays null, and `strlen` reads through it.
+- Consequence: a small NATIVE document crashes the program.
+  The fix: return when the status is set, before using `cptr`.
+- Java: reports the entry, `AST__MPGER`, "The value of KeyMap key "Zoom" cannot be read using the requested data type." (`YamlChanTest.anObjectAmongTheKeptTextsIsAnError`).
+- Rust: not in its quirks file.
+- Reproducer: `yamlchan_source_text_object` gives that message and then an AddressSanitizer SEGV in `strlen` from `GetNextData yamlchan.c:5163`.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

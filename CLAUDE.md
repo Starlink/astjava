@@ -3,7 +3,8 @@
 A pure-Java port of the Starlink AST library, replacing the JNI wrapper jniast with a library whose public API matches it (package `uk.ac.starlink.ast`).
 
 The design is fixed: read [`docs/superpowers/specs/2026-11-02-pure-java-ast-design.md`](docs/superpowers/specs/2026-11-02-pure-java-ast-design.md) before non-trivial work.
-The current work is [`docs/superpowers/plans/2026-11-04-pure-java-ast-phase1.md`](docs/superpowers/plans/2026-11-04-pure-java-ast-phase1.md).
+The current work is YamlChan, in three phases: [`docs/superpowers/specs/2026-12-23-pure-java-ast-phase17-yamlchan-design.md`](docs/superpowers/specs/2026-12-23-pure-java-ast-phase17-yamlchan-design.md).
+Each finished phase has a report in `docs/reports`.
 When this file and the spec disagree, the spec wins.
 
 ## Reference sources
@@ -55,6 +56,7 @@ When the formatter rewrites a file the commit fails; stage the result and commit
 Fix the code rather than silence a check.
 When a finding is wrong for a specific line, suppress it there and say why beside it: `@SuppressWarnings("PMD.RuleName")`, `@SuppressWarnings("ErrorProneCheckName")`, or `// CHECKSTYLE.OFF: CheckName` with `// CHECKSTYLE.ON: CheckName`.
 Do not relax the shared configuration without asking.
+The checks and the formatter do not cover `src/snakeyaml`, part of SnakeYAML embedded as package `uk.ac.starlink.ast.snakeyaml`: do not reformat it, and change it only as `src/snakeyaml/README.md` says.
 
 ## Rules that are easy to miss
 

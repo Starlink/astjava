@@ -159,18 +159,25 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: reported the missing End first until `29bac25a`; as C now.
 - Java: as C: the reader reads the whole Object before loading it, so it loads what it read before it reports the missing End (`NativeStream`).
 
+### The class named by the errors of a KeyMap's entries
+
+- C: `astLoadKeyMap` names the class of the Object being read, such as Table, in "No data type code found whilst reading a Table." and "Unknown data type code (99) encountered whilst reading a Table.".
+- Rust: names the class KeyMap in the first (`keymap/serial.rs`).
+- Java: as C (`KeyMap.loadEntry`; `CorruptInputTest.anEntryOfATableWithNoUsableDataType`).
+
 ### An IsA, End or Begin item whose value is an Object
 
 - C: a line `IsA =`, `End =` or `Begin =` reads as an item of that name whose value is an Object.
   Since 9.6.0 an `IsA` or `End` item is an item like any other, and a `Begin` item, which names no class, does not begin an Object, so the read fails with AST__BADIN, "Missing "Begin" when expecting an Object."; before, each crashed the reader.
 - Rust: as C.
-- Java: as C (`NativeStream`; `CorruptInputTest.anIsAOrEndItemGivenAnObjectIsAnItem`, `CorruptInputTest.aBeginItemGivenAnObjectIsAMissingBegin`).
+- Java: as C (`NativeStream`; `CorruptInputTest.anIsAOrEndItemGivenAnObjectIsAnItem`, `CorruptInputTest.theItemsBesideAnIsAItemGivenAnObjectAreRead`, `CorruptInputTest.aBeginItemGivenAnObjectIsAMissingBegin`).
 
 ### An Object no loader reads
 
 - C: loads every nested Object as it reads it, so an error loading one that no loader then reads fails the read, after "Failed to read the "<item>" Object value.".
 - Rust: failed the read only for an Object of a class with no loader until `82310b7e`; as C now.
 - Java: as C (`Channel.load`); an Object of a class this library cannot load is left, as before.
+  When a dump has two faults the first reported can differ: Java loads an Object no loader reads after the loaders have run, so a CmpRegion with a damaged Frame and no `IsA Region` item is refused for its missing component, where C reports the Frame.
 
 ### An unset value beside a set one, and a number read as a string
 
@@ -3159,6 +3166,73 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - C: reading back the dump of an Stc read from STC-X does not give the same dump (`src/test/resources/probes/stcx_roundtrip_probe.c` and `.json`): `stc.c` `Load` (`:3668-3681`) stores each Region of an AstroCoords KeyMap that was written without its FrameSet again with `astMapPut0A` and its comment, so the KeyMap gains a `Com<n>` item and a larger `MemCnt`; and `polygon.c` `Load` runs `EnsureInside` while the encapsulated Polygon still has the dummy Frame of a Region written without its Frame, so `teststc-eg10`'s Polygon, whose vertices go clockwise in the plane though anticlockwise on the sky, is read back negated with its vertices reversed, the same region.
 - Rust: no test reads back the Objects of the `ivoa` rows.
 - Java: as C: `XmlChanCorpusTest.everyIvoaRowRoundTripsThroughAChannel` compares each row's round trip with C's, line by line, within libm rounding or the row's corner licence ("Box corners of the STC-X rows" below).
+
+## YamlChan
+
+### Which YAML the parser accepts
+
+- C: libyaml, or libfyaml if it is built with that; an error of the parser is `AST__LYAML` with the parser's own message.
+- Rust: saphyr-parser, with messages starting "saphyr parse error:"; what it accepts beside libyaml has not been compared here.
+- Java: an embedded SnakeYAML 2.7, with messages starting "SnakeYAML parse error:", changed to read or refuse a few forms as libyaml does (`src/snakeyaml/README.md`).
+  Of the 226 documents of `yamlchan_parser_cases.txt`, which `yamlchan_parser_probe.c` reads through C with libyaml 0.2.7, 215 are read alike.
+  Java reads ten that libyaml refuses: an unknown directive, versions 1.0, 1.3 and 1.9, the tag `!a[b]` in a flow sequence, and five texts that are not UTF-8, which every Channel decodes with U+FFFD for each fault.
+  It refuses one that libyaml reads, a comment straight after the `|` of a block scalar, which YAML does not allow.
+  `YamlParserTest` lists them.
+
+### Directives with no document after them
+
+- C: libyaml refuses a text, or the rest of one, that ends after a `%YAML` or `%TAG` line, `AST__LYAML`.
+- Rust: not compared.
+- Java: SnakeYAML takes the end of the text as the end of the stream, so a text of directives alone is refused with `AST__YAML`, "Cannot interpret the supplied YAML text: expected a document-start event.", and an Object followed by such lines is read.
+
+### The nesting and size of a YAML document
+
+- C: has no limit of its own on how deep the mappings and sequences of a document nest, or on how much its aliases copy, so a short document of nested aliases can fill the memory.
+- Rust: refuses with `AST__YAML` a document nested more than 131 deep, the copies its aliases make included, and one whose anchors and aliases copy more than 100,000 values.
+- Java: as Rust (`YamlTree`; `YamlTreeTest`, `NestingLimitsTest`).
+  Objects nested 130 deep, the limit of every Channel, are read and written on a thread with a 512 KiB stack.
+
+### The encoding after YamlEncoding is cleared
+
+- C: a read sets an unset YamlEncoding to the encoding the document's tags show; once it is cleared, the attribute is ASDF, its default.
+- Rust: the default of the cleared attribute is the encoding of the last document read.
+- Java: as C (`YamlChan.getYamlEncoding`).
+
+### A NUL in a scalar
+
+- C: reads a scalar's text as a C string, which ends at the first NUL, as the escape `\0` gives.
+- Rust: keeps the NUL and what follows.
+- Java: as C (`YamlEventReader`).
+
+### The warnings of a NATIVE read that fails
+
+- C: loads each Object as it is read, so an unread item of a component is warned of before the loader of the Object that holds it fails.
+- Rust: reads the whole description before loading it, and reports no unread item after a loader fails.
+- Java: as Rust; the error is the same (`YamlNativeOracleTest`, document `truncated-in-object`).
+
+### The warnings given before a nested Object is read
+
+- C: `astRead_` (`channel.c` 6884) discards the warnings at the start of every read, that of a nested Object included, so in any Channel an item not recognised before a nested Object in the text is not warned of.
+- Rust: keeps the warnings of the whole read.
+- Java: as Rust.
+
+### Items called `PARENT_KM` and `PARENT_INDEX`
+
+- C: uses these keys in each KeyMap it reads for pointers of its own (`GetNextData`), so a document with an item called `PARENT_KM` can fail with `AST__MPGER`.
+- Rust: keeps no such pointers, and passes over items of these names.
+- Java: as Rust (`YamlTree.isBookkeeping`).
+
+### An error of the source or sink
+
+- C: a sink reports its error through the status, and libyaml then adds one of its own.
+- Rust: gives the sink's error and then libyaml's for a sink that fails part way, and the sink's alone for one that fails on the first line.
+- Java: an `IOException` that `source` or `sink` throws reaches the caller unchanged, as with every Channel (`YamlChanTest.aSourceFailureReachesTheCaller`, `YamlEmitterTest.aSinkFailureIsPassedOnUnchanged`).
+
+### A key repeated with a sequence
+
+- **C quirk**: a second entry of the same key whose value is a sequence is refused with `AST__INTER`, "The container for the nested YAML sequence named '<key>' should be a KeyMap but has type <n> (internal AST programming error).", though the fault is the document's (`yamlchan.c` 13153).
+- Rust: as C.
+- Java: as C (`YamlTree.storeSequence`; `YamlMutationTest`).
 
 ## Test harness
 

@@ -8,3 +8,7 @@
 # Fuzz inputs are kept byte for byte, line endings included.
 src/test/resources/fuzz/regressions/** -text
 src/test/resources/fuzz/open/** -text
+
+# YAML documents and what the C library makes of them are kept byte for byte.
+src/test/resources/yamlchan_native_oracle/** -text
+src/test/resources/yamlchan_write_oracle/** -text

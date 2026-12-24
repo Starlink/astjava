@@ -474,7 +474,7 @@ public class Channel extends AstObject {
     }
 
     /** {@code line} up to its first NUL, or null if it is null: C reads each line as a C string, which ends there. */
-    private static String endAtNul(String line) {
+    static String endAtNul(String line) {
         if (line == null) {
             return null;
         }

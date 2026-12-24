@@ -73,7 +73,8 @@ class NestingLimitsTest {
         return result.get();
     }
 
-    private static <T> T onSmallStack(Supplier<T> task) {
+    /** The result of {@code task}, run on a 512 KiB stack. */
+    static <T> T onSmallStack(Supplier<T> task) {
         return onStack(SMALL_STACK, task);
     }
 
@@ -536,5 +537,60 @@ class NestingLimitsTest {
         String dump = nestedCmpMaps(DEEP);
         AssertionError e = assertThrows(AssertionError.class, () -> onSmallStack(() -> NativeReader.parse(dump)));
         assertInstanceOf(StackOverflowError.class, e.getCause());
+    }
+
+    private static final String TOO_DEEP_YAML = "astRead(YamlChan): YAML nested more than 131 deep cannot be read.";
+
+    /** A NATIVE document of CmpMaps nested {@code depth} deep, the innermost a UnitMap. */
+    private static String nestedYaml(int depth) {
+        StringBuilder doc = new StringBuilder("%YAML 1.1\n%TAG ! tag:starlink.ac.uk:ast/\n---\n");
+        StringBuilder indent = new StringBuilder();
+        String key = "Z";
+        for (int i = 1; i < depth; i++) {
+            doc.append(indent).append(key).append(": !CmpMap\n");
+            indent.append(' ');
+            doc.append(indent)
+                    .append("Nin: 1\n")
+                    .append(indent)
+                    .append("IsA: Mapping\n")
+                    .append(indent)
+                    .append("MapB: !UnitMap {Nin: 1, IsA: Mapping}\n");
+            key = "MapA";
+        }
+        return doc.append(indent)
+                .append(key)
+                .append(": !UnitMap {Nin: 1, IsA: Mapping}\n")
+                .toString();
+    }
+
+    private static AstObject readYaml(String text) {
+        try {
+            return new MemoryYamlChan(text).read();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    void aYamlDocumentNestedToTheLimitReadsAndWrites() {
+        AstObject obj = ChannelText.read(nestedCmpMaps(MAX_NATIVE_NESTING));
+        String yaml = onSmallStack(() -> YamlNativeOracleTest.writeNative(obj, 0));
+        AstObject back = onSmallStack(() -> readYaml(yaml));
+        assertEquals(ChannelText.dump(obj), ChannelText.dump(back));
+        AstObject plain = onSmallStack(() -> readYaml(nestedYaml(MAX_NATIVE_NESTING)));
+        assertEquals(ChannelText.dump(obj), ChannelText.dump(plain));
+    }
+
+    @Test
+    void aYamlDocumentNestedBeyondTheLimitIsRefused() {
+        // Each line is indented by its depth, so the text grows as the square of the depth.
+        for (int depth : new int[] {MAX_NATIVE_NESTING + 1, 3000}) {
+            String yaml = nestedYaml(depth);
+            AstException e = assertThrows(AstException.class, () -> onSmallStack(() -> readYaml(yaml)));
+            assertRefused(e, AstException.AST__YAML, TOO_DEEP_YAML);
+        }
+        String flow = "a: " + repeat("[", DEEP) + repeat("]", DEEP) + "\n";
+        AstException e = assertThrows(AstException.class, () -> onSmallStack(() -> readYaml(flow)));
+        assertRefused(e, AstException.AST__YAML, TOO_DEEP_YAML);
     }
 }

@@ -437,4 +437,26 @@ final class CScan {
         Long v = scanLong(s);
         return v == null ? null : (int) (long) v;
     }
+
+    /**
+     * The number {@code s} holds, ignoring white space around it, or {@code AST__BAD} if it is not a
+     * number. It is read as {@code sscanf} reads a {@code %lg} field, so an infinity, a NaN and a
+     * hexadecimal constant are numbers.
+     */
+    // C: memory.c astChr2Double. Its second scan, " %d. %n", runs whatever the first gave, so an
+    // integer that a point ends has the value of an int.
+    static double chr2Double(String s) {
+        int end = s.length();
+        while (end > 0 && isCSpace(s.charAt(end - 1))) {
+            end--;
+        }
+        if (end > 1 && s.charAt(end - 1) == '.' && !isCSpace(s.charAt(end - 2))) {
+            Integer whole = scanInt(s.substring(0, end - 1));
+            if (whole != null) {
+                return whole;
+            }
+        }
+        Double value = scanDouble(s);
+        return value == null ? AstObject.AST__BAD : value;
+    }
 }

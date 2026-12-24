@@ -119,6 +119,15 @@ TableSource|method|public abstract|FitsTable|readTable(String,int,int)
 TableSource|type|public abstract|interface|TableSource
 UnitNormMap|constructor|public||<init>(int,double[])
 UnitNormMap|type|public|class|UnitNormMap
+YamlChan|constructor|protected||<init>()
+YamlChan|constructor|public||<init>(InputStream,OutputStream)
+YamlChan|method|public|String|getYamlEncoding()
+YamlChan|method|public|boolean|getPreserveName()
+YamlChan|method|public|boolean|getVerboseRead()
+YamlChan|method|public|void|setPreserveName(boolean)
+YamlChan|method|public|void|setVerboseRead(boolean)
+YamlChan|method|public|void|setYamlEncoding(String)
+YamlChan|type|public|class|YamlChan
 grf.LogGrf|constructor|public||<init>(Writer)
 grf.LogGrf|method|public|void|close()
 grf.LogGrf|type|public|class|grf.LogGrf

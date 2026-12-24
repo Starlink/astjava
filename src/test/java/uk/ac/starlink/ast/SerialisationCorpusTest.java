@@ -60,7 +60,7 @@ class SerialisationCorpusTest {
     static final int SERIALISATION_FIXTURES = 34;
 
     /** The fixtures of one sweep, relative to the fixture root, sorted. */
-    private static List<String> fixtures(Path dir, boolean recurse, String... exts) {
+    static List<String> fixtures(Path dir, boolean recurse, String... exts) {
         Path root = Fixtures.root();
         assertTrue(Files.isDirectory(dir), dir + " is missing; the corpus is committed, so this is a broken checkout");
         try (Stream<Path> s = recurse ? Files.walk(dir) : Files.list(dir)) {

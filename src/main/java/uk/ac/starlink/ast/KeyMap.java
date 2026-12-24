@@ -312,26 +312,28 @@ public class KeyMap extends AstObject {
 
     /** Reads one entry's items and stores the entry, as {@code astLoadKeyMap} does. */
     private void loadEntry(NativeNode part, int n, String key, String comment) {
+        String name = part.className;
         // astReadInt gives its default, AST__BADTYPE, both for an absent item and for one written
         // as a comment, and C tests the value, so an explicit 0 is "no data type" too.
         Long code = part.getIntIfSet("Typ" + n);
         int type = code == null ? AST__BADTYPE : (int) (long) code;
         if (type == AST__BADTYPE) {
             throw Ast.err(
-                    AstException.AST__BDFTS, "astLoadKeyMap(KeyMap): No data type code found whilst reading a KeyMap.");
+                    AstException.AST__BDFTS,
+                    "astLoadKeyMap(" + name + "): No data type code found whilst reading a " + name + ".");
         }
         if (!KeyMapEntry.isEntryType(type) || code != type) {
             throw Ast.err(
                     AstException.AST__BDFTS,
-                    "astLoadKeyMap(KeyMap): Unknown data type code (" + code
-                            + ") encountered whilst reading a KeyMap.");
+                    "astLoadKeyMap(" + name + "): Unknown data type code (" + code + ") encountered whilst reading a "
+                            + name + ".");
         }
         // C's read loop runs no times for a negative length, and reads no elements.
         int nel = Math.max(part.readInt("Nel" + n, 0), 0);
         // The elements are named V<n>_1 onward, so no dump can supply more than MXLOADEL of them.
         // A limit C does not have.
         if (nel > NativeNode.MXLOADEL) {
-            throw NativeNode.tooManyValues("astLoadKeyMap", "KeyMap", "Entry " + n + " read has " + nel + " elements");
+            throw NativeNode.tooManyValues("astLoadKeyMap", name, "Entry " + n + " read has " + nel + " elements");
         }
         List<String> names = new ArrayList<>();
         if (nel == 0) {

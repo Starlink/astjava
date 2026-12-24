@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -15,6 +16,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.CValues;
 import uk.ac.starlink.ast.testsupport.Fixtures;
@@ -471,6 +473,36 @@ class CorruptInputTest {
         }
     }
 
+    /** An IsA item that holds an Object does not end the part of a class, before it or after it. */
+    @Test
+    void theItemsBesideAnIsAItemGivenAnObjectAreRead() throws IOException {
+        String isA = " IsA =\n Begin UnitMap\n Nin = 1\n IsA Mapping\n End UnitMap\n";
+        for (String dump : new String[] {
+            " Begin ZoomMap\n Nin = 1\n IsA Mapping\n Zoom = 2\n" + isA + " End ZoomMap\n",
+            " Begin ZoomMap\n Nin = 1\n" + isA + " IsA Mapping\n Zoom = 2\n End ZoomMap\n"
+        }) {
+            Channel chan = ChannelText.reader(dump);
+            ZoomMap zoom = (ZoomMap) chan.read();
+            assertEquals(1, zoom.getNin());
+            assertEquals(2.0, zoom.getZoom());
+        }
+    }
+
+    /** The errors of the entries of a Table, a class of KeyMap, name the Table, as C's do. */
+    @Test
+    void anEntryOfATableWithNoUsableDataType() {
+        assertC(
+                readError(" Begin Table\n Key1 = \"A\"\n IsA KeyMap\n Nrow = 0\n End Table\n"),
+                AstException.AST__BDFTS,
+                "astLoadKeyMap(Table): No data type code found whilst reading a Table.",
+                "Error while reading a Table from a Channel.");
+        assertC(
+                readError(" Begin Table\n Key1 = \"A\"\n Typ1 = 99\n IsA KeyMap\n Nrow = 0\n End Table\n"),
+                AstException.AST__BDFTS,
+                "astLoadKeyMap(Table): Unknown data type code (99) encountered whilst reading a Table.",
+                "Error while reading a Table from a Channel.");
+    }
+
     /**
      * A Begin item whose value is an Object names no class, so it does not begin an Object, as in C
      * ({@code testchannel.c}, errors 11 and 12): as the first line of a dump, and as that of the
@@ -562,5 +594,76 @@ class CorruptInputTest {
     @Test
     void anStcDocumentWithALongStartTime() {
         assertStcRejected("stc-long-time");
+    }
+
+    // ------------------------------------------------------------------
+    // YamlChan documents
+    // ------------------------------------------------------------------
+
+    /** What a YamlChan in the NATIVE encoding writes for a CmpMap of a ZoomMap and a WinMap. */
+    private static String nativeYaml() {
+        WinMap win = new WinMap(
+                2, new double[] {0.0, 1.0}, new double[] {1.0, 2.0}, new double[] {2.0, 4.0}, new double[] {3.0, 5.0});
+        return YamlNativeOracleTest.writeNative(new CmpMap(new ZoomMap(2, 0.5), win, true), 0);
+    }
+
+    /**
+     * Every cut before the WinMap's IsA fails, the CmpMap then lacking a component or the WinMap its
+     * number of inputs; a later one leaves out only items with defaults, or the end of the document.
+     */
+    @Test
+    void aNativeYamlDocumentCutAtEachLine() throws IOException {
+        List<String> lines = CValues.lines(nativeYaml());
+        int lastIsA = lines.lastIndexOf("    IsA: Mapping");
+        assertTrue(lastIsA > 0, String.join("\n", lines));
+        for (int k = 0; k < lines.size(); k++) {
+            YamlChan chan = new MemoryYamlChan(
+                    lines.subList(0, k).stream().map(l -> l + "\n").collect(Collectors.joining()));
+            if (k <= lastIsA) {
+                assertThrows(AstException.class, chan::read, "cut after " + k + " lines");
+            } else {
+                assertInstanceOf(CmpMap.class, chan.read(), "cut after " + k + " lines");
+            }
+        }
+    }
+
+    /** YAML indicators, quotes, white space, control characters, a letter and a digit. */
+    private static final String REPLACEMENTS = ":{}[]-!&*#%|>,?@'\" \t\n\r\0\u000b\u007fx9";
+
+    private static void readOrRefuse(String document) throws IOException {
+        try {
+            assertNotNull(new MemoryYamlChan(document).read());
+        } catch (AstException e) {
+            assertNotEquals(AstException.AST__INTER, e.getStatus(), document);
+        }
+    }
+
+    /** A document cut at a character, or with one replaced, is read or refused, whatever it gives. */
+    @Test
+    void aNativeYamlDocumentCorruptedAtEachCharacter() {
+        String text = nativeYaml();
+        for (int i = 0; i < text.length(); i++) {
+            int at = i;
+            assertTimeoutPreemptively(
+                    Duration.ofSeconds(10),
+                    () -> {
+                        readOrRefuse(text.substring(0, at));
+                        for (int r = 0; r < REPLACEMENTS.length(); r++) {
+                            readOrRefuse(text.substring(0, at) + REPLACEMENTS.charAt(r) + text.substring(at + 1));
+                        }
+                    },
+                    "character " + at);
+        }
+    }
+
+    /** C's loader crashes on this dump ({@code docs/c-library-bugs/xmlchan_bad_xmllen.c}). */
+    @Test
+    void anXmlChanDumpWithAnXmlLenThatIsNotAnInteger() {
+        AstException e = readError(" Begin XmlChan\n IsA Object\n IsA Channel\n XmlLen = 6!\n End XmlChan\n");
+        assertC(
+                e,
+                AstException.AST__BADIN,
+                "astRead(Channel): The value \"xmllen = 6!\" cannot be read as an integer.",
+                "Error while reading a XmlChan from a Channel.");
     }
 }

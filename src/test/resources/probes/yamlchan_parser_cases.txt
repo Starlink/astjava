@@ -1,0 +1,587 @@
+# Documents that yamlchan_parser_probe.c and YamlParserTest read, each a small
+# NATIVE document with one change. A case is a line "== <name>" and lines of
+# which the first letter says where the rest goes, after a space:
+#   D  in place of the directives and the "---" line
+#   T  after them, before the Object
+#   I  in the Object, before its other items
+#   E  in place of the "..." line
+# "\xHH" is a byte and "\\" a backslash; these are the only escapes.
+== control
+== directive-unknown
+D %YAML 1.1
+D %TAG ! tag:starlink.ac.uk:ast/
+D %FOO bar
+D ---
+== yaml-none
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== yaml-0.0
+D %YAML 0.0
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== yaml-1.0
+D %YAML 1.0
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== yaml-1.2
+D %YAML 1.2
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== yaml-1.3
+D %YAML 1.3
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== yaml-1.9
+D %YAML 1.9
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== yaml-2.0
+D %YAML 2.0
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== yaml-1
+D %YAML 1
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== yaml-1.1x
+D %YAML 1.1x
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== yaml-11.1
+D %YAML 11.1
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== yaml-twice
+D %YAML 1.1
+D %YAML 1.1
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== tag-twice
+D %YAML 1.1
+D %TAG ! tag:starlink.ac.uk:ast/
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== tag-twice-other-prefix
+D %YAML 1.1
+D %TAG ! tag:example.org:
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== tag-other-handle
+D %YAML 1.1
+D %TAG ! tag:starlink.ac.uk:ast/
+D %TAG !e! tag:example.org:
+D ---
+== tag-secondary-handle
+D %YAML 1.1
+D %TAG ! tag:starlink.ac.uk:ast/
+D %TAG !! tag:example.org:
+D ---
+== tag-no-prefix
+D %YAML 1.1
+D %TAG ! tag:starlink.ac.uk:ast/
+D %TAG !e!
+D ---
+== directive-comment
+D %YAML 1.1 # one
+D %TAG ! tag:starlink.ac.uk:ast/ # two
+D ---
+== directives-without-start
+D %YAML 1.1
+D %TAG ! tag:starlink.ac.uk:ast/
+== comment-before
+D # a comment
+D %YAML 1.1
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== mapping-before
+D x: 1
+D %YAML 1.1
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== document-before
+D x: 1
+D ...
+D %YAML 1.1
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== byte-order-mark
+D \xef\xbb\xbf%YAML 1.1
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== start-with-comment
+D %YAML 1.1
+D %TAG ! tag:starlink.ac.uk:ast/
+D --- # comment
+== no-end
+E
+== end-with-comment
+E ... # comment
+== end-with-text
+E ... text
+== text-after-end
+E ...
+E x: 1
+== garbage-after-end
+E ...
+E ]
+== start-after
+E ---
+== flow-sequence
+T x: [a, b]
+== flow-folded
+T x: [a, >, b]
+== flow-folded-text
+T x: [a, >b]
+== flow-literal
+T x: [a, |, b]
+== flow-trailing-comma
+T x: [a, b, ]
+== flow-two-commas
+T x: [a, , b]
+== flow-colon
+T x: [a:b]
+== flow-pair
+T x: [a: b]
+== flow-question
+T x: [a?b, http://a/b?c=d&e]
+== flow-question-first
+T x: [?a]
+== flow-colon-first
+T x: [:a]
+== flow-mapping-key-only
+T x: {a}
+== flow-mapping-no-space
+T x: {a:1}
+== flow-mapping-url
+T x: {a: http://b/c}
+== flow-mapping-json
+T x: {"a":1}
+== flow-single-json
+T x: ['a':1]
+== flow-lines
+T x: [a,
+T   b]
+== flow-lines-unindented
+T x: [a,
+T b]
+== flow-comment
+T x: [a, # comment
+T   b]
+== flow-tab
+T x: [a,\x09b]
+== flow-dash
+T x: [-, a]
+== flow-dash-text
+T x: [-a]
+== flow-unterminated
+T x: [a, b
+== anchor
+T x: &a b
+== anchor-colon-value
+T x: &a: b
+== anchor-colon-inside
+T x: &a:b c
+== anchor-colon-key
+T &a: x: 1
+== anchor-key
+T &a x: 1
+== anchor-dot
+T x: &a.b c
+== anchor-slash
+T x: &a/b c
+== anchor-accent
+T x: &\xc3\xa9 c
+== anchor-dash-underscore
+T x: &a-b_9 c
+== anchor-empty
+T x: & c
+== anchor-twice
+T x: &a &b c
+== anchor-comma
+T x: [&a, b]
+== alias
+T x: &a b
+T y: *a
+== alias-key
+T x: &a b
+T *a : c
+== alias-colon
+T x: &a b
+T y: [*a: c]
+== alias-undefined
+T y: *a
+== alias-anchored
+T x: &a b
+T y: &c *a
+== tab-indent
+T x:
+T \x09y: 1
+== tab-in-indent
+T x:
+T   y: 1
+T   \x09z: 1
+== tab-after-colon
+T x:\x09abc
+== tab-after-colon-flow
+T x:\x09[a,\x09b]
+== tab-and-spaces-after-colon
+T x: \x09 \x09 a
+== tab-after-dash-space
+T x:
+T - \x09a
+== tab-after-tag
+T x: !a\x09b
+== tab-after-anchor
+T x: &a\x09b
+== tab-before-colon
+T x\x09: a
+== tab-after-question
+T ?\x09x
+T : 1
+== tab-before-comment
+T x: a\x09# b
+== tab-line
+T x: 1
+T \x09
+T y: 2
+== tab-after-dash
+T x:
+T -\x09a
+== key-1000
+T aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: 1
+== key-1024
+T aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: 1
+== key-1025
+T aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: 1
+== key-1100
+T aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: 1
+== key-1100-explicit
+T ? aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+T : 1
+== key-1100-flow
+T x: {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: 1}
+== key-1000-accented
+T \xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9: 1
+== key-explicit
+T ? x
+T : 1
+== key-explicit-no-value
+T ? x
+== key-empty
+T : 1
+== key-two-lines
+T x
+T   y: 1
+== key-quoted-two-lines
+T "x
+T   y": 1
+== key-quoted
+T "x": 1
+== sequence-unindented
+T x:
+T - a
+T - b
+== sequence-indented
+T x:
+T   - a
+T   - b
+== sequence-nested
+T x:
+T   - - a
+T     - b
+== sequence-mapping
+T x:
+T   - a: 1
+T     b: 2
+== sequence-same-line
+T x: - a
+== mapping-same-line
+T x: y: 1
+== mapping-badly-indented
+T x:
+T     a: 1
+T   b: 2
+== tag-undefined-handle
+T x: !e!a b
+== tag-verbatim-empty
+T x: !<> b
+== tag-verbatim-bang
+T x: !<!> b
+== tag-secondary
+T x: !!str b
+== tag-percent
+T x: !a%20b c
+== tag-percent-bad
+T x: !a%zz c
+== tag-percent-not-utf-8
+T x: !a%ff c
+== tag-bar
+T x: !a|b c
+== tag-accent
+T x: !\xc3\xa9 c
+== tag-flow-comma
+T x: [!a, b]
+== tag-flow-bracket
+T x: [!a[b] c]
+== tag-after-anchor
+T x: &a !b c
+== tag-before-anchor
+T x: !b &a c
+== tag-two-on-a-value
+T x: !a !b c
+== control-comment
+T x: 1 # \x01
+== not-utf-8-comment
+T x: 1 # \xff
+== astral-key
+T \xf0\x9f\x98\x80: 1
+== plain
+I   Ident: abc def
+== plain-hash
+I   Ident: a#b
+== plain-comment
+I   Ident: a #b
+== plain-colon
+I   Ident: a:b
+== plain-colon-end
+I   Ident: a:
+== plain-colon-first
+I   Ident: :a
+== plain-dash-first
+I   Ident: -a
+== plain-question-first
+I   Ident: ?a
+== plain-at
+I   Ident: @a
+== plain-backquote
+I   Ident: `a`
+== plain-percent
+I   Ident: %a
+== plain-bracket-inside
+I   Ident: a]b}c[d{e,f
+== plain-two-lines
+I   Ident: a
+I     b
+== plain-document-marker
+I   Ident: a
+I ---
+== plain-spaces
+I   Ident:   a  b \x20
+== plain-accent
+I   Ident: \xc3\xa9
+== plain-astral
+I   Ident: \xf0\x9f\x98\x80
+== plain-control
+I   Ident: a\x01b
+== plain-escape
+I   Ident: a\x1bb
+== plain-delete
+I   Ident: a\x7fb
+== plain-c1
+I   Ident: a\xc2\x80b
+== plain-next-line
+I   Ident: a\xc2\x85b
+== plain-next-line-indented
+I   Ident: a\xc2\x85    b
+== plain-line-separator
+I   Ident: a\xe2\x80\xa8b
+== plain-line-separator-indented
+I   Ident: a\xe2\x80\xa8    b
+== plain-no-break-space
+I   Ident: a\xc2\xa0b
+== plain-mark-inside
+I   Ident: a\xef\xbb\xbfb
+== plain-not-a-character
+I   Ident: a\xef\xbf\xbeb
+== plain-replacement
+I   Ident: a\xef\xbf\xbdb
+== plain-carriage-return
+I   Ident: a\x0d    b
+== plain-crlf
+I   Ident: a\x0d
+== plain-tab
+I   Ident: a\x09b
+== not-utf-8
+I   Ident: a\xffb
+== not-utf-8-cut
+I   Ident: a\xc3
+== not-utf-8-surrogate
+I   Ident: a\xed\xa0\x80b
+== not-utf-8-overlong
+I   Ident: a\xc0\xafb
+== empty
+I   Ident: \x20
+== single
+I   Ident: 'a ''b'' c'
+== single-text-after
+I   Ident: 'a'b
+== single-comment-after
+I   Ident: 'a'#b
+== single-two-lines
+I   Ident: 'a
+I   b'
+== single-unindented
+I   Ident: 'a
+I b'
+== single-document-marker
+I   Ident: 'a
+I ---
+I b'
+== single-unterminated
+I   Ident: 'a
+== single-next-line
+I   Ident: 'a\xc2\x85b'
+== single-line-separator
+I   Ident: 'a\xe2\x80\xa8b'
+== single-tab
+I   Ident: 'a\x09b'
+== double-hex
+I   Ident: "a\\x41b"
+== double-hex-bad
+I   Ident: "a\\x4gb"
+== double-u
+I   Ident: "a\\u00e9b"
+== double-u-pair
+I   Ident: "a\\ud83d\\ude00b"
+== double-big-u
+I   Ident: "a\\U0001F600b"
+== double-big-u-large
+I   Ident: "a\\U00110000b"
+== double-big-u-huge
+I   Ident: "a\\UFFFFFFFFb"
+== double-escape
+I   Ident: "a\\eb"
+== double-bell
+I   Ident: "a\\ab"
+== double-null
+I   Ident: "a\\0b"
+== double-high-surrogate
+I   Ident: "a\\ud83db"
+== double-low-surrogate
+I   Ident: "a\\ude00b"
+== double-last
+I   Ident: "a\\U0010FFFFb"
+== double-noncharacter
+I   Ident: "a\\uFFFEb"
+== double-hex-control
+I   Ident: "a\\x01b"
+== double-u-null
+I   Ident: "a\\u0000b"
+== double-space
+I   Ident: "a\\ b"
+== double-slash
+I   Ident: "a\\/b"
+== double-tab
+I   Ident: "a\\tb"
+== double-tab-itself
+I   Ident: "a\\\x09b"
+== double-no-break
+I   Ident: "a\\_b"
+== double-next-line
+I   Ident: "a\\Nb"
+== double-line-separator
+I   Ident: "a\\Lb"
+== double-paragraph-separator
+I   Ident: "a\\Pb"
+== double-single-quote
+I   Ident: "a\\'b"
+== double-double-quote
+I   Ident: "a\\"b"
+== double-backslash
+I   Ident: "a\\\\b"
+== double-unknown
+I   Ident: "a\\qb"
+== double-escaped-line-end
+I   Ident: "a\\
+I     b"
+== double-two-lines
+I   Ident: "a
+I     b"
+== double-control
+I   Ident: "a\x01b"
+== double-astral
+I   Ident: "\xf0\x9f\x98\x80"
+== double-text-after
+I   Ident: "a"b
+== double-comment-after
+I   Ident: "a"#b
+== literal
+I   Ident: |
+I     a
+I     b
+== literal-strip
+I   Ident: |-
+I     a
+I     b
+== literal-keep
+I   Ident: |+
+I     a
+I     b
+== literal-indent
+I   Ident: |1
+I     a
+I     b
+== literal-indent-zero
+I   Ident: |0
+I     a
+== literal-indent-ten
+I   Ident: |10
+I     a
+== literal-indent-strip
+I   Ident: |2-
+I     a
+== literal-strip-indent
+I   Ident: |-2
+I     a
+== literal-comment
+I   Ident: | # comment
+I     a
+== literal-comment-no-space
+I   Ident: |# comment
+I     a
+== literal-text
+I   Ident: |a
+I     a
+== literal-tab
+I   Ident: |
+I \x09a
+== literal-tab-inside
+I   Ident: |
+I     a
+I     \x09b
+== literal-less-indented
+I   Ident: |
+I       a
+I     b
+== literal-spaces-first
+I   Ident: |
+I        \x20
+I     a
+== literal-empty
+I   Ident: |
+== literal-next-line
+I   Ident: |
+I     a\xc2\x85    b
+== literal-line-separator
+I   Ident: |
+I     a\xe2\x80\xa8    b
+== folded
+I   Ident: >
+I     a
+I     b
+== folded-more-indented
+I   Ident: >
+I     a
+I       b
+I     c
+== folded-strip
+I   Ident: >-
+I     a
+I     b
+== anchor-percent
+I   Ident: &a%1% X
+== alias-percent
+I   Ident: &a X
+I   Unk: *a%
+== anchor-plus
+I   Ident: &a+b X

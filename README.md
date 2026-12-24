@@ -6,11 +6,13 @@ Its behaviour follows the C library.
 
 The library runs on Java 8 and later, and has no dependencies beyond the JDK.
 It is licensed under the GNU Lesser General Public License, version 3 or later (see `LICENSE`).
+It embeds part of [SnakeYAML](https://bitbucket.org/snakeyaml/snakeyaml), under the Apache License, version 2.0, in a package of its own (see `src/snakeyaml/README.md`).
 
 ## Status
 
-The first phase is in progress: reading native AST dumps and FITS-WCS headers (including SIP distortions) into FrameSets, and transforming between pixel and sky coordinates.
-The design is in `docs/superpowers/specs/2026-11-02-pure-java-ast-design.md`.
+The classes of jniast are ported, and `docs/reports` has a report on each phase of the work.
+`YamlChan`, which jniast lacks, reads and writes any Object in AST's own YAML encoding, NATIVE; its ASDF encoding cannot yet be read or written.
+The design is in `docs/superpowers/specs/2026-11-02-pure-java-ast-design.md`, with those of later phases beside it.
 
 ## Building and testing
 
