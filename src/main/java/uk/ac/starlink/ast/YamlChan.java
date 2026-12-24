@@ -280,23 +280,34 @@ public class YamlChan extends Channel {
      * called before it is written, and its {@code unChannelize} method after, as for a Channel.
      *
      * @param obj the Object to write
-     * @return the number of Objects written: 1
+     * <p>In the ASDF encoding the document holds a FrameSet as a GWCS {@code wcs}, any other Frame as a
+     * GWCS {@code frame} and any other Mapping as a {@code transform}. An Object with a part that ASDF
+     * cannot hold writes nothing.
+     *
+     * @return the number of Objects written: 1, or 0 if ASDF cannot hold the Object
      * @throws IOException if {@link #sink} throws it
-     * @throws AstException with status {@code AST__NOYAML} if YamlEncoding is ASDF, in which nothing
-     *     can yet be written, or {@code AST__WRERR} if the SinkFile cannot be opened
+     * @throws AstException with status {@code AST__WRERR} if the SinkFile cannot be opened
      */
     // C: yamlchan.c Write (:2333).
     @Override
     public int write(AstObject obj) throws IOException {
-        if (encoding() == Encoding.ASDF) {
-            throw Ast.err(AstException.AST__NOYAML, "astWrite(YamlChan): The ASDF encoding cannot yet be written.");
-        }
         channelize(obj);
         clearWarnings();
-        YamlNativeWriter.write(NativeNode.of(obj), new YamlEmitter(this::writeLine, getIndent()), getFull());
+        YamlEmitter out = new YamlEmitter(this::writeLine, getIndent());
+        int written = 1;
+        if (encoding() == Encoding.ASDF) {
+            KeyMap tree = new YamlAsdfWriter(getPreserveName()).tree(obj);
+            if (tree == null) {
+                written = 0;
+            } else {
+                YamlAsdfEmitter.write(out, YamlAsdfWriter.rootKey(obj), tree);
+            }
+        } else {
+            YamlNativeWriter.write(NativeNode.of(obj), out, getFull());
+        }
         flushSinkFile();
         unChannelize(obj);
-        return 1;
+        return written;
     }
 
     /** The Indent attribute, whose default for a YamlChan is 2 (yamlchan.c {@code GetIndent}). */

@@ -261,13 +261,41 @@ class YamlChanTest {
     // Reading and writing
     // ------------------------------------------------------------------
 
+    /** What ASDF cannot hold, and an Object that is not a Mapping, writes nothing. */
     @Test
-    void anAsdfWriteIsNotYetSupported() {
-        MemoryYamlChan chan = new MemoryYamlChan();
-        AstException e = assertThrows(AstException.class, () -> chan.write(new ZoomMap(1, 2.0)));
-        assertEquals(AstException.AST__NOYAML, e.getStatus());
-        assertEquals("astWrite(YamlChan): The ASDF encoding cannot yet be written.", e.getMsgText());
-        assertEquals("", chan.text());
+    void anAsdfWriteOfWhatAsdfCannotHoldWritesNothing() throws IOException {
+        for (AstObject obj : new AstObject[] {new KeyMap(), new SpecFrame()}) {
+            MemoryYamlChan chan = new MemoryYamlChan();
+            assertEquals(0, chan.write(obj));
+            assertEquals("", chan.text());
+        }
+    }
+
+    /** An error of the sink in an ASDF write is the caller's, and the next write is as any other. */
+    @Test
+    void aSinkFailureLeavesTheChannelUsable() throws IOException {
+        Frame frame = new Frame(2);
+        MemoryYamlChan good = new MemoryYamlChan();
+        assertEquals(1, good.write(frame));
+        int lines = good.text().split("\n", 0).length;
+        for (int failing = 0; failing < lines; failing++) {
+            int[] left = {failing};
+            StringBuilder sb = new StringBuilder();
+            YamlChan chan = new YamlChan() {
+                @Override
+                protected void sink(String line) throws IOException {
+                    if (left[0]-- == 0) {
+                        throw new IOException("sink failure");
+                    }
+                    sb.append(line).append('\n');
+                }
+            };
+            IOException e = assertThrows(IOException.class, () -> chan.write(frame));
+            assertEquals("sink failure", e.getMessage());
+            sb.setLength(0);
+            assertEquals(1, chan.write(frame));
+            assertEquals(good.text(), sb.toString());
+        }
     }
 
     /** What a YamlChan in the NATIVE encoding reads back from what another writes for {@code obj}. */
