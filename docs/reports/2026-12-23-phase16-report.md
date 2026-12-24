@@ -7,7 +7,7 @@ The references moved: C from `25a8d20c` to `68ece4ad`, Rust from `f152fb0f` to `
 [`2026-12-23-phase16-survey.md`](2026-12-23-phase16-survey.md) gives the outcome of every upstream commit between the pins.
 The one wide change is that an infinite coordinate is a number, as it is in C: only the bad value and a NaN are bad, and a result that is a NaN is made bad where it is computed.
 No public API was added.
-`mvn verify` passes on JDK 21 with 6,117 tests, and the 6,116 there were before the last was added pass on the JDK 27 runtime too.
+`mvn verify` passes on JDK 21 with 6,120 tests, which pass on the JDK 27 runtime too.
 Java 8 and x86-64 have not been run; CI covers both once the branch is pushed.
 
 ## What was done
@@ -40,7 +40,8 @@ Transformations of one point, up to 21% slower in a single run, were not measure
 ## C library bugs
 
 `docs/c-library-bugs.md` loses three entries, whose bugs upstream fixed and Java now follows: an `IsA` or `End` item that holds an Object, a `Begin` item that does, and the bounding box of an empty label.
-It gains two: `SkyAxis` `AxisIn` never returns for an infinite angle, and a PolyMap's iterative inverse gives minus infinity for a bad target.
+It gains three: `SkyAxis` `AxisIn` never returns for an infinite angle, a PolyMap's iterative inverse gives minus infinity for a bad target, and a linear fit whose error is NaN is accepted.
+The entry for `IsMapLinear` now also covers an output range that is infinite.
 Every reproducer was run against the sanitiser build of `68ece4ad`, and shows its bug there.
 None of the open entries has been sent upstream by this work.
 
@@ -54,6 +55,15 @@ None of the open entries has been sent upstream by this work.
 - `astMtrGet`'s null result for a matrix that does not exist, `astFrameChain`'s use of each Mapping's own direction, and `astMtrEuler`.
 - Rust's limits on the nesting and number of Mappings a YAML document may build, with their tests.
 - The 99 native fixtures under `ast_tester/fixtures/yaml` are read already; the documents beside them are not.
+
+## The review of the branch
+
+A review of the whole branch found nothing critical and two things that were fixed.
+
+- A PolyMap's iterative inverse of an infinite target gave an infinity of the wrong sign, or left the other axes good, where C gives NaN on every axis; it is now bad on every axis.
+- `tranGrid`, `resample` and `rebin` with a tolerance took every position to be NaN where the Mapping overflows inside the grid, as C does; a linear fit whose error is NaN is now refused.
+
+Two minor points are left: `transformNanProtocol`, which only tests use, does not always equal `transform` for some spherical Mappings and a CmpFrame that holds a Region, and GrismMap's forward transformation is 11 to 17% slower.
 
 ## Rulings
 
@@ -79,3 +89,16 @@ None of the open entries has been sent upstream by this work.
 - Task 8: the Latin-1 test found a Java bug (a line ending in such a byte was joined to the next), fixed in its own commit; the start of a character that text ends in, cut by a line end, now stays on its line, as C's bytes do, where a test pinned a line of its own — if wrong, only undecodable text is affected.
 - Task 9: the cases beyond merge_rules are in a probe of my own, mapping_state_probe; every item already agreed with C, so no main source changed and no test was seen to fail first — if wrong, nothing.
 - Task 10: anErrorInAPooledThread.. is four tests, one per operation, with a grid added since the escape flag is kept for a thread; the stale-registry check looks at IntraRegistry.lookup, as every Channel read sets its own registry and would hide it — if wrong, nothing.
+- After the review: PolyMap's iterative inverse carries a NaN as C does and makes it bad at the end, where Rust makes it bad at every step — an infinite target is then bad on every axis, C's NaN — if wrong, Java differs from Rust for infinite targets alone.
+- After the review: the reviewer's Minor 2 (grids with a tolerance give NaN on overflow) was raised to Important, and a linear fit whose error is NaN is refused, where C and Rust accept it — C's result copies one input pixel over the whole output — if wrong, linearApprox returns null where C returns NaN coefficients.
+- After the review: IsMapLinear's infinite range is now in docs/c-library-bugs.md, in the entry for that function, reversing Task 5's ruling, but with no reproducer of its own — if wrong, one program to write.
+- After the review: a NaN made bad in one stage is seen as bad by the next stage, where C carries it on as NaN — this is the design's rule and Rust's — if wrong, a compound Mapping gives bad or a value where C gives NaN.
+- After the review: MathMap overflow and SlaMap J2000H stay as documented before this phase — not changed by the sync — if wrong, old differences remain.
+- After the review: last-bit differences of the maths functions at singular points stay — Java's Math and the C library's differ there — if wrong, a different large number or sign at a pole.
+- After the review: SkyAxis's reduction of a huge finite angle (1e15 and up) can in effect never return, as in C and before this phase; only the infinite angle is handled — if wrong, such an input hangs the caller.
+- After the review: SplineMap's inverse of one point can depend on the others in the call, as in C and its oracle — if wrong, results vary with batching.
+- After the review: YamlChan, C commits after the pin and starjava's jar are outside this phase — if wrong, work to schedule.
+- After the review: Java 8 and x86-64 are left to CI, which runs once the branch is pushed — if wrong, a last-bit failure shows there first.
+- After the review: the reviewer did not run the lint checks, ThreadsTest or the Plot fixes; mvn verify and the commit hooks run them here — if wrong, nothing.
+- After the review: an associated KeyMap through XmlChan and FitsChan was not examined by the reviewer; AssocKeyMapTest covers it — if wrong, an association lost in a dump.
+- After the review: the speed figures were not measured again by the reviewer nor after the fix pass — GrismMap forward is 11 to 17% slower, the rest within 5% — if wrong, a slower inverse PolyMap.
