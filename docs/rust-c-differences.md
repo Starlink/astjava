@@ -3240,6 +3240,30 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - Rust: as C.
 - Java: as C (`YamlTree.storeSequence`; `YamlMutationTest`).
 
+### The size of what an ASDF document describes
+
+- C: has no limit, so a small document of nested aliases can keep the simplifier busy for minutes, and one of many steps make many Frames of 65536 axes.
+- Rust: refuses with `AST__YAML` Mappings nested more than 129 deep, a Mapping that combines more than 129 others, simplifications that count more than 20,000 values in one read, and a frame that takes more than 10,000 axes from its transform or its `naxes`.
+- Java: as Rust (`YamlAsdfReader`; `YamlAsdfLimitsTest`).
+
+### An axis in radians beside one in other units
+
+- C: scales the axis in radians by a value it never sets, a bug of `docs/c-library-bugs.md`.
+- Rust: refuses the document with `AST__BASDF`.
+- Java: as Rust (`YamlAsdfTest`, `sky-rad-deg` and `sky-deg-rad`).
+
+### A newline in the name of a `wcs`
+
+- C: sets the name with `astFrameSet( frame, "ID=%s", name )`, so what follows a newline in it is another attribute setting.
+- Rust: refuses such a name if what follows is a setting, `AST__INTER`.
+- Java: as C (`YamlAsdfFrames.readWcs`; `YamlAsdfTest`, `name-newline`).
+
+### Messages after the first error of an ASDF read
+
+- C: goes on after a missing `scale` in a time, and after a `window` it cannot read in a polynomial, and can add a message about the time's format or the polynomial's `domain` to the first.
+- Rust: stops at the first error.
+- Java: as Rust; the status, the first message and the context that follows are C's.
+
 ## Test harness
 
 ### Box corners of the STC-X rows

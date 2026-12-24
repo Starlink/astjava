@@ -63,6 +63,15 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `xml_outputtext_overread` | none, `XmlLength=7`, `XmlLength=24` or `Indent=1,XmlLength=12` | `OutputText` reads past the end of its text when a cut falls there |
 | `xmlchan_bad_xmllen` | none | The XmlChan loader crashes on an `XmlLen` that is not an integer |
 | `yamlchan_source_text_object` | none | A YamlChan crashes on an Object in an entry called `SOURCE_TEXT` |
+| `yamlchan_asdf_read` | `arcsec` | A YamlChan scales an `arcsec` celestial axis as `arcmin` |
+| `yamlchan_asdf_read` | `rad` | A YamlChan scales a `rad` axis beside a scaled one by an unset value |
+| `yamlchan_asdf_read` | `time-number` | A YamlChan reads a Julian or Besselian epoch or a Julian date given as a number as an MJD |
+| `yamlchan_asdf_read` | `time-no-scale` | A YamlChan names a time format wrongly after another error |
+| `yamlchan_asdf_read` | `minor-version` | A YamlChan reports a minor version that is too new as one that is too old |
+| `yamlchan_asdf_read` | `wrong-length` | A YamlChan swaps the two numbers when a property has the wrong length |
+| `yamlchan_asdf_read` | `rotate3d` | A YamlChan refuses a `rotate3d` that does not rotate |
+| `yamlchan_asdf_read` | `ortho-window` | A YamlChan loses the domain of an `ortho_polynomial` that has a window |
+| `yamlchan_asdf_read` | `ortho-legendre` | A YamlChan reads every `ortho_polynomial` as a Chebyshev polynomial |
 | `teststc_undeclared_reg.sh` | none, or the C library's `ast_tester/fixtures` | Five teststc STC-X documents use the prefix `reg` without declaring it |
 | `../../src/test/resources/probes/stcx_refpos_probe.c` | none (built and run by `tools/probes.sh`) | STC-X `AstroCoordAreaReader` formats the reference position with the value and axis of `astFormat` swapped |
 | `../../src/test/resources/probes/stcx_unit_list_probe.c` | the corpus's `teststc-eg7.xml` and `teststc-eg8.xml` (built and run by `tools/probes.sh`) | The STC-X readers give a per-axis unit list such as `deg deg` to the unit mapper whole |
