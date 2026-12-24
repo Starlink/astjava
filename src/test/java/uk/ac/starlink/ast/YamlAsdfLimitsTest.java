@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.Collections;
+import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 /** The limits on what a YamlChan builds from an ASDF document, and the time that large ones take. */
@@ -215,6 +216,27 @@ class YamlAsdfLimitsTest {
         String row = "[" + String.join(", ", Collections.nCopies(1000, "1.0")) + "]";
         String rows = "[" + String.join(", ", Collections.nCopies(1000, row)) + "]";
         String text = document("!transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: " + rows + "}}");
+        assertTimeoutPreemptively(
+                LARGE_READ,
+                () -> assertRefused(
+                        text, "Transforms whose simplifications count more than 20000 values cannot be read."));
+    }
+
+    /** A matrix too large to simplify is refused before its inverse is found. */
+    @Test
+    void aLargeMatrixIsRefusedQuickly() {
+        int n = 2000;
+        Random random = new Random(1);
+        StringBuilder rows = new StringBuilder();
+        for (int i = 0; i < n; i++) {
+            rows.append(i == 0 ? "[" : ", [").append(random.nextInt(10));
+            for (int j = 1; j < n; j++) {
+                rows.append(", ").append(random.nextInt(10));
+            }
+            rows.append(']');
+        }
+        String text = document("!transform/affine-1.3.0 {matrix: !core/ndarray-1.0.0 {data: [" + rows
+                + "]}, translation: !core/ndarray-1.0.0 {data: [0.0]}}");
         assertTimeoutPreemptively(
                 LARGE_READ,
                 () -> assertRefused(

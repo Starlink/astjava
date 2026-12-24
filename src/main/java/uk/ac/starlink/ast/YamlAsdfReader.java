@@ -82,21 +82,34 @@ final class YamlAsdfReader {
      * @throws AstException with status {@code AST__YAML} if the read's simplifications count too many
      */
     void simplifying(KeyMap km, Mapping map) {
-        int budget = MAX_YAML_SIMPLIFIED_VALUES - simplified;
-        long count = YamlTree.countValues(km, budget);
-        if (count <= budget) {
-            Walk walk = new Walk(map);
-            while (walk.next()) {
-                count += walk.leaf ? (long) walk.map.getNin() + walk.map.getNout() : 0;
-            }
+        long count = checkSimplifiable(km);
+        Walk walk = new Walk(map);
+        while (walk.next()) {
+            count += walk.leaf ? (long) walk.map.getNin() + walk.map.getNout() : 0;
         }
-        if (count > budget) {
+        checkCount(count);
+        simplified += (int) count;
+    }
+
+    /**
+     * Refuses the transform {@code km} if its values alone are more than its simplification may count,
+     * before the Mapping to simplify is made, and gives their number.
+     *
+     * @throws AstException with status {@code AST__YAML} if they are too many
+     */
+    long checkSimplifiable(KeyMap km) {
+        long count = YamlTree.countValues(km, MAX_YAML_SIMPLIFIED_VALUES - simplified);
+        checkCount(count);
+        return count;
+    }
+
+    private void checkCount(long count) {
+        if (count > MAX_YAML_SIMPLIFIED_VALUES - simplified) {
             throw error(
                     AstException.AST__YAML,
                     "Transforms whose simplifications count more than " + MAX_YAML_SIMPLIFIED_VALUES
                             + " values cannot be read.");
         }
-        simplified += (int) count;
     }
 
     /**

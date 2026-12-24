@@ -345,6 +345,8 @@ final class YamlAsdfSimple {
                         "The matrix inside an ASDF affine transform has dimensions (" + n + "," + matrix.dims[1]
                                 + ") - matrices must be square.");
             }
+            // The MatrixMap finds the inverse of the matrix, in a time that grows as the cube of n.
+            reader.checkSimplifiable(km);
             Mapping mm = new MatrixMap(n, n, MatrixMap.FULL, matrix.values);
             Mapping total = series(mm, new ShiftMap(translation(km, n)));
             reader.simplifying(km, total);
