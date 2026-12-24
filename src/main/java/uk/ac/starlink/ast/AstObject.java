@@ -197,6 +197,16 @@ public class AstObject implements Cloneable {
      * @return the copy
      */
     public AstObject copy() {
+        AstObject copy = withSameParts();
+        copy.deepCopy();
+        return copy;
+    }
+
+    /**
+     * An Object with this one's attributes, its ID included, that holds the same Objects and arrays as
+     * this one, not copies of them. A change to one of those is a change to both.
+     */
+    final AstObject withSameParts() {
         AstObject copy;
         try {
             copy = (AstObject) super.clone();
@@ -205,7 +215,7 @@ public class AstObject implements Cloneable {
             err.initCause(e);
             throw err;
         }
-        copy.deepCopy();
+        copy.shared = false;
         return copy;
     }
 
