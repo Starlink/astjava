@@ -347,4 +347,51 @@ class ThreadsTest {
                     return frame.getTitle();
                 });
     }
+
+    // ------------------------------------------------------------------
+    // YamlChans
+    // ------------------------------------------------------------------
+
+    /**
+     * What writing each Object of {@code YamlNativeOracleTest} as YAML and reading it back gives: each
+     * text, and what the read gave.
+     */
+    private static List<String> yamlRoundTrips() {
+        List<String> out = new ArrayList<>();
+        for (YamlNativeOracleTest.Case c : YamlNativeOracleTest.writeCases()) {
+            String yaml = YamlNativeOracleTest.writeNative(YamlNativeOracleTest.input(c.name), c.full);
+            out.add(yaml);
+            out.add(YamlNativeOracleTest.outcome(new MemoryYamlChan(yaml)));
+        }
+        return out;
+    }
+
+    @Test
+    // ExecutorService is not AutoCloseable before Java 19; the pool is shut down in the finally block.
+    @SuppressWarnings("PMD.CloseResource")
+    void yamlChansOnThreadsGiveWhatOneThreadGives() throws Exception {
+        List<String> want = yamlRoundTrips();
+        CountDownLatch go = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(NTHREAD);
+        try {
+            List<Future<List<String>>> runs = new ArrayList<>();
+            for (int i = 0; i < NTHREAD; i++) {
+                runs.add(pool.submit(() -> {
+                    go.await();
+                    List<String> last = null;
+                    for (int k = 0; k < 5; k++) {
+                        last = yamlRoundTrips();
+                        assertEquals(want, last);
+                    }
+                    return last;
+                }));
+            }
+            go.countDown();
+            for (Future<List<String>> run : runs) {
+                assertEquals(want, run.get(LIMIT, TimeUnit.SECONDS));
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }

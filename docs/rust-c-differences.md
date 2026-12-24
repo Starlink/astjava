@@ -171,6 +171,7 @@ The entries are grouped by area, in the order the Java classes were ported.
 - C: loads every nested Object as it reads it, so an error loading one that no loader then reads fails the read, after "Failed to read the "<item>" Object value.".
 - Rust: failed the read only for an Object of a class with no loader until `82310b7e`; as C now.
 - Java: as C (`Channel.load`); an Object of a class this library cannot load is left, as before.
+  When a dump has two faults the first reported can differ: Java loads an Object no loader reads after the loaders have run, so a CmpRegion with a damaged Frame and no `IsA Region` item is refused for its missing component, where C reports the Frame.
 
 ### An unset value beside a set one, and a number read as a string
 
@@ -3171,6 +3172,18 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
   Java reads eleven that libyaml refuses: an unknown directive, versions 1.0, 1.3 and 1.9, an anchor with an accented letter, the tag `!a[b]` in a flow sequence, and five texts that are not UTF-8, which every Channel decodes with U+FFFD for each fault.
   It refuses one that libyaml reads, a comment straight after the `|` of a block scalar, which YAML does not allow.
   `YamlParserTest` lists them.
+
+### Directives with no document after them
+
+- C: libyaml refuses a text, or the rest of one, that ends after a `%YAML` or `%TAG` line, `AST__LYAML`.
+- Rust: not compared.
+- Java: SnakeYAML takes the end of the text as the end of the stream, so a text of directives alone is refused with `AST__YAML`, "Cannot interpret the supplied YAML text: expected a document-start event.", and an Object followed by such lines is read.
+
+### A key repeated with a sequence
+
+- **C quirk**: a second entry of the same key whose value is a sequence is refused with `AST__INTER`, "The container for the nested YAML sequence named '<key>' should be a KeyMap but has type <n> (internal AST programming error).", though the fault is the document's (`yamlchan.c` 13153).
+- Rust: as C.
+- Java: as C (`YamlTree.storeSequence`; `YamlMutationTest`).
 
 ## Test harness
 
