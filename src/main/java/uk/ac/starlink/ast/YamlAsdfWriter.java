@@ -6,7 +6,7 @@ package uk.ac.starlink.ast;
  * <p>A writer describes part of an Object as the KeyMap of an ASDF object ({@link YamlAsdfTree}), or
  * gives null for what ASDF cannot hold, so that an Object with any such part writes nothing.
  *
- * <p>Nothing in the Object is changed. What the writers know about a Mapping beyond the Mapping itself
+ * <p>Nothing in the Object is changed, though a Mapping may be marked as simplified. What the writers know about a Mapping beyond the Mapping itself
  * goes beside it, as the {@link Proxy} of a {@link MapRef}.
  */
 // C: yamlchan.c, whose writers set a Mapping's Proxy attribute, and its Invert for the time it takes
