@@ -1465,7 +1465,7 @@ public final class ScannerImpl implements Scanner {
    */
   private String scanTagDirectivePrefix(Mark startMark) {
     // See the specification for details.
-    String value = scanTagUri("directive", startMark);
+    String value = scanTagUri("directive", startMark, true);
     int c = reader.peek();
     if (Constant.NULL_BL_LINEBR.hasNo(c)) {
       final String s = String.valueOf(Character.toChars(c));
@@ -1582,7 +1582,7 @@ public final class ScannerImpl implements Scanner {
       // Skip the exclamation mark and &gt;, then read the tag suffix (as
       // a URI).
       reader.forward(2);
-      suffix = scanTagUri("tag", startMark);
+      suffix = scanTagUri("tag", startMark, true);
       c = reader.peek();
       if (c != '>') {
         // If there are any characters between the end of the tag-suffix
@@ -1602,16 +1602,14 @@ public final class ScannerImpl implements Scanner {
 
       // Look ahead in the stream to determine whether this tag property
       // is of the form !foo or !foo!bar.
+      // Modified for astjava: only a "!" straight after the characters of a handle ends one, as in
+      // libyaml's yaml_parser_scan_tag, so that a later one is part of the suffix or of another tag.
       int length = 1;
-      boolean useHandle = false;
-      while (Constant.NULL_BL_LINEBR.hasNo(c)) {
-        if (c == '!') {
-          useHandle = true;
-          break;
-        }
+      while (Constant.ALPHA.has(c)) {
         length++;
         c = reader.peek(length);
       }
+      boolean useHandle = c == '!';
       // If we need to use a handle, scan it in; otherwise, the handle is
       // presumed to be '!'.
       if (useHandle) {
@@ -1620,13 +1618,14 @@ public final class ScannerImpl implements Scanner {
         handle = "!";
         reader.forward();
       }
-      suffix = scanTagUri("tag", startMark);
+      suffix = scanTagUri("tag", startMark, false);
     }
     c = reader.peek();
     // Check that the next character is allowed to follow a tag-property;
     // if it is not, raise the error.
-    // Modified for astjava: a tab may follow, as in libyaml's yaml_parser_scan_tag.
-    if (Constant.NULL_BL_T_LINEBR.hasNo(c)) {
+    // Modified for astjava: a tab may follow, and in a flow collection a comma, as in libyaml's
+    // yaml_parser_scan_tag.
+    if (Constant.NULL_BL_T_LINEBR.hasNo(c) && (this.flowLevel == 0 || c != ',')) {
       final String s = String.valueOf(Character.toChars(c));
       throw new ScannerException("while scanning a tag", startMark,
           "expected ' ', but found '" + s + "' (" + (c) + ")", reader.getMark());
@@ -2257,7 +2256,9 @@ public final class ScannerImpl implements Scanner {
    *
    * @see <a href="http://www.yaml.org/spec/1.1/#ns-uri-char"></a>
    */
-  private String scanTagUri(String name, Mark startMark) {
+  // Modified for astjava: ",", "[" and "]" are part of a tag only if flowIndicators, for a verbatim tag
+  // or the prefix of a directive, as in libyaml's yaml_parser_scan_tag_uri.
+  private String scanTagUri(String name, Mark startMark, boolean flowIndicators) {
     // See the specification for details.
     // Note: we do not check if URI is well-formed.
     StringBuilder chunks = new StringBuilder();
@@ -2266,7 +2267,7 @@ public final class ScannerImpl implements Scanner {
     // to a start-escape, scan the escaped sequence, then return.
     int length = 0;
     int c = reader.peek(length);
-    while (Constant.URI_CHARS.has(c)) {
+    while (Constant.URI_CHARS.has(c) && (flowIndicators || c != ',' && c != '[' && c != ']')) {
       if (c == '%') {
         chunks.append(reader.prefixForward(length));
         length = 0;
