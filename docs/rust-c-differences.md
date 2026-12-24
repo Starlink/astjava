@@ -2020,6 +2020,12 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: `fitschan/wcs_keywords.rs` looks each keyword up and takes the first card, so that header reads as FK5.
 - Java: as C; of the cards for one keyword the last whose value converts gives the value, and a later card that does not convert is passed over (`fitschan.c:37357-37373`).
 
+### A WCS keyword that holds the bad value
+
+- C: a FitsStore holds `AST__BAD` for a keyword that is not there, so a card whose value is `AST__BAD` is read as no card: a CRVAL is zero, and a CRPIX does not count as a pixel axis.
+- Rust: keeps the value as a number (`get_float_marked` in `fitschan/card_list.rs`), so the sky rotation of a bad CRVAL is that of an angle of about -1.8E308 degrees.
+- Java: as C (`FitsCardList.getStoredFloat`, `FitsWcsMark.wcsVersions`; `FitsBadValueTest`).
+
 ### SpecTrans translations of a keyword the header repeats
 
 - C: `SpecTrans` writes each translation into a new FitsChan, which `WcsToStore` reads after every card of the header, so a translation outranks every card with its keyword: `CDELT1 = 0.0` then `CDELT1 = 0.25` reads with CDELT1 1.0E-6 of CRVAL1 (1.0 when CRVAL1 is zero or absent), and a CD matrix gives CDELTj 1.0 however many CDELTj cards the header has (C probe).

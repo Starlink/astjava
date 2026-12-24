@@ -363,10 +363,13 @@ final class FitsCardList {
         return got;
     }
 
-    /** The floating value C's {@code WcsFcRead} stores for {@code keyword}, or null. */
+    /**
+     * The floating value C's {@code WcsFcRead} stores for {@code keyword}, or null. A bad value is
+     * null too, as C's {@code GetItem} gives {@code AST__BAD} for a keyword that is not stored.
+     */
     Double getStoredFloat(String keyword) {
         FitsCardValue.Got g = lastConverted(keyword, FitsCardValue.Want.FLOAT, 0);
-        return g == null ? null : g.d;
+        return g == null || g.d == AstObject.AST__BAD ? null : g.d;
     }
 
     /**
@@ -378,13 +381,12 @@ final class FitsCardList {
         return g == null ? null : g.s;
     }
 
-    /** {@link #getStoredFloat}, recording the keyword as consumed when a value is stored. */
+    /** {@link #getStoredFloat}, recording the keyword as consumed when it has a value, even a bad one. */
     Double getStoredFloatMarked(String keyword) {
-        Double v = getStoredFloat(keyword);
-        if (v != null) {
+        if (lastConverted(keyword, FitsCardValue.Want.FLOAT, 0) != null) {
             recordConsumed(keyword);
         }
-        return v;
+        return getStoredFloat(keyword);
     }
 
     /** {@link #getStoredString}, recording the keyword as consumed when a value is stored. */
