@@ -1070,34 +1070,30 @@ public class MatrixMap extends Mapping {
      * current orientation, as C's {@code astMtrGet} (matrixmap.c {@code MtrGet}) gives them: every
      * element if {@code expand}, otherwise as the compressed form stores them, which {@code
      * form[0]} receives ({@link #FULL}, {@link #DIAGONAL} or {@link #UNIT}, which stores none).
-     * The matrix is left compressed.
+     * This MatrixMap is unchanged if {@code expand}, and otherwise left compressed.
      *
      * @return the elements, or null if there is no such matrix
      */
+    // C expands the matrix of the MatrixMap itself, and compresses it again.
     double[] mtrGet(boolean fwd, boolean expand, int[] formOut) {
+        MatrixMap map = this;
         if (expand) {
-            expandMatrix();
+            map = (MatrixMap) copy();
+            map.expandMatrix();
         } else {
             compressMatrix();
         }
-        double[] matrix;
-        if (getInvert()) {
-            matrix = fwd ? iMatrix : fMatrix;
-        } else {
-            matrix = fwd ? fMatrix : iMatrix;
-        }
-        formOut[0] = form;
+        double[] matrix = getInvert() == fwd ? map.iMatrix : map.fMatrix;
+        formOut[0] = map.form;
         int nel;
-        if (form == FULL) {
+        if (map.form == FULL) {
             nel = getNin() * getNout();
-        } else if (form == DIAGONAL) {
+        } else if (map.form == DIAGONAL) {
             nel = Math.min(getNin(), getNout());
         } else {
             nel = 0;
         }
-        double[] result = matrix == null ? null : Arrays.copyOf(matrix, nel);
-        compressMatrix();
-        return result;
+        return matrix == null ? null : Arrays.copyOf(matrix, nel);
     }
 
     /** The determinant of the matrix the MatrixMap was made with, or NaN if it is not square or is singular. */
