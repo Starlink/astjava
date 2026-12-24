@@ -159,12 +159,18 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: reported the missing End first until `29bac25a`; as C now.
 - Java: as C: the reader reads the whole Object before loading it, so it loads what it read before it reports the missing End (`NativeStream`).
 
+### The class named by the errors of a KeyMap's entries
+
+- C: `astLoadKeyMap` names the class of the Object being read, such as Table, in "No data type code found whilst reading a Table." and "Unknown data type code (99) encountered whilst reading a Table.".
+- Rust: names the class KeyMap in the first (`keymap/serial.rs`).
+- Java: as C (`KeyMap.loadEntry`; `CorruptInputTest.anEntryOfATableWithNoUsableDataType`).
+
 ### An IsA, End or Begin item whose value is an Object
 
 - C: a line `IsA =`, `End =` or `Begin =` reads as an item of that name whose value is an Object.
   Since 9.6.0 an `IsA` or `End` item is an item like any other, and a `Begin` item, which names no class, does not begin an Object, so the read fails with AST__BADIN, "Missing "Begin" when expecting an Object."; before, each crashed the reader.
 - Rust: as C.
-- Java: as C (`NativeStream`; `CorruptInputTest.anIsAOrEndItemGivenAnObjectIsAnItem`, `CorruptInputTest.aBeginItemGivenAnObjectIsAMissingBegin`).
+- Java: as C (`NativeStream`; `CorruptInputTest.anIsAOrEndItemGivenAnObjectIsAnItem`, `CorruptInputTest.theItemsBesideAnIsAItemGivenAnObjectAreRead`, `CorruptInputTest.aBeginItemGivenAnObjectIsAMissingBegin`).
 
 ### An Object no loader reads
 

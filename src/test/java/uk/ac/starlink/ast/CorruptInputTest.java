@@ -473,6 +473,36 @@ class CorruptInputTest {
         }
     }
 
+    /** An IsA item that holds an Object does not end the part of a class, before it or after it. */
+    @Test
+    void theItemsBesideAnIsAItemGivenAnObjectAreRead() throws IOException {
+        String isA = " IsA =\n Begin UnitMap\n Nin = 1\n IsA Mapping\n End UnitMap\n";
+        for (String dump : new String[] {
+            " Begin ZoomMap\n Nin = 1\n IsA Mapping\n Zoom = 2\n" + isA + " End ZoomMap\n",
+            " Begin ZoomMap\n Nin = 1\n" + isA + " IsA Mapping\n Zoom = 2\n End ZoomMap\n"
+        }) {
+            Channel chan = ChannelText.reader(dump);
+            ZoomMap zoom = (ZoomMap) chan.read();
+            assertEquals(1, zoom.getNin());
+            assertEquals(2.0, zoom.getZoom());
+        }
+    }
+
+    /** The errors of the entries of a Table, a class of KeyMap, name the Table, as C's do. */
+    @Test
+    void anEntryOfATableWithNoUsableDataType() {
+        assertC(
+                readError(" Begin Table\n Key1 = \"A\"\n IsA KeyMap\n Nrow = 0\n End Table\n"),
+                AstException.AST__BDFTS,
+                "astLoadKeyMap(Table): No data type code found whilst reading a Table.",
+                "Error while reading a Table from a Channel.");
+        assertC(
+                readError(" Begin Table\n Key1 = \"A\"\n Typ1 = 99\n IsA KeyMap\n Nrow = 0\n End Table\n"),
+                AstException.AST__BDFTS,
+                "astLoadKeyMap(Table): Unknown data type code (99) encountered whilst reading a Table.",
+                "Error while reading a Table from a Channel.");
+    }
+
     /**
      * A Begin item whose value is an Object names no class, so it does not begin an Object, as in C
      * ({@code testchannel.c}, errors 11 and 12): as the first line of a dump, and as that of the

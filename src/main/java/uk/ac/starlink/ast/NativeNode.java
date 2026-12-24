@@ -175,8 +175,9 @@ final class NativeNode {
             this.helpful = helpful;
         }
 
+        /** Whether this is an {@code IsA} marker, and not an item of that name that holds an Object. */
         boolean isIsA() {
-            return ISA.equals(key);
+            return ISA.equals(key) && value.kind == Kind.STRING;
         }
 
         /** Items compare by key, value, setting, comment and helpfulness; read flags take no part. */
@@ -754,7 +755,7 @@ final class NativeNode {
         List<Item> current = new ArrayList<>();
         for (Item item : items) {
             if (item.isIsA()) {
-                if (item.value.kind == Kind.STRING && item.value.stringValue.equals(cls)) {
+                if (item.value.stringValue.equals(cls)) {
                     node.items.addAll(current);
                     return node;
                 }
