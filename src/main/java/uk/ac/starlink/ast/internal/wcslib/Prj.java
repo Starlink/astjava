@@ -220,8 +220,9 @@ public final class Prj {
      * {@link #fwdRaw} in place for each of the first {@code n} pairs ({@code a[i]}, {@code b[i]}),
      * in one pass over the arrays: {@code prep} gives the native (phi, theta) in degrees to project
      * from the pair on entry, and {@code finish} the pair to store from the projected (x, y). A pair
-     * that {@code prep} gives as {@code AST__BAD} or NaN, and a point the projection cannot project,
-     * give {@code finish(AST__BAD, AST__BAD)}.
+     * that {@code prep} gives as {@code AST__BAD}, and a point the projection cannot project, give
+     * {@code finish(AST__BAD, AST__BAD)}. A pair holding a NaN, which {@code prep} makes of an infinite
+     * coordinate, is projected, as C projects it.
      *
      * @param a the first values
      * @param b the second values
@@ -255,7 +256,7 @@ public final class Prj {
     /**
      * Applies the projection in direction {@code forward} in place to each pair ({@code a[i]},
      * {@code b[i]}), in one pass: {@code prep} gives the pair to project, a pair holding {@code
-     * AST__BAD} or NaN and a point the projection cannot project give ({@code AST__BAD}, {@code
+     * AST__BAD} and a point the projection cannot project give ({@code AST__BAD}, {@code
      * AST__BAD}), and {@code finish} gives the pair stored from the result.
      */
     private boolean sliceApply(double[] a, double[] b, int n, PairFunction prep, boolean forward, PairFunction finish) {
@@ -266,7 +267,7 @@ public final class Prj {
             prep.apply(a[i], b[i], uv);
             double u = uv[0];
             double v = uv[1];
-            if (u == BAD || v == BAD || Double.isNaN(u) || Double.isNaN(v)) {
+            if (u == BAD || v == BAD) {
                 pq[0] = BAD;
                 pq[1] = BAD;
             } else {

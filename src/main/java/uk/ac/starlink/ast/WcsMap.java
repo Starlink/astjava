@@ -1070,7 +1070,13 @@ public class WcsMap extends Mapping {
     void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
         validateTransformInto(in, npoint, forward, out);
         for (int i = 0; i < in.length; i++) {
-            System.arraycopy(in[i], 0, out[i], 0, npoint);
+            if (proj != WcsProjection.UNKNOWN && (i == axes[0] || i == axes[1])) {
+                System.arraycopy(in[i], 0, out[i], 0, npoint);
+            } else {
+                for (int p = 0; p < npoint; p++) {
+                    out[i][p] = nanToBad(in[i][p]);
+                }
+            }
         }
         if (proj == WcsProjection.UNKNOWN) {
             return;
@@ -1097,7 +1103,7 @@ public class WcsMap extends Mapping {
                     lat,
                     npoint,
                     (in0, in1, o) -> {
-                        if (isBadOrNonFinite(in0) || isBadOrNonFinite(in1)) {
+                        if (isBad(in0) || isBad(in1)) {
                             o[0] = AST__BAD;
                             o[1] = AST__BAD;
                         } else {
@@ -1109,8 +1115,8 @@ public class WcsMap extends Mapping {
                             o[0] = AST__BAD;
                             o[1] = AST__BAD;
                         } else {
-                            o[0] = x * toOutput;
-                            o[1] = y * toOutput;
+                            o[0] = nanToBad(x * toOutput);
+                            o[1] = nanToBad(y * toOutput);
                         }
                     });
         } else {
@@ -1121,7 +1127,7 @@ public class WcsMap extends Mapping {
                     lat,
                     npoint,
                     (x, y, o) -> {
-                        if (isBadOrNonFinite(x) || isBadOrNonFinite(y)) {
+                        if (isBad(x) || isBad(y)) {
                             o[0] = AST__BAD;
                             o[1] = AST__BAD;
                         } else {
@@ -1216,7 +1222,9 @@ public class WcsMap extends Mapping {
          * tolerance, is set to the pole first, as wcslib's bounds check {@code prjbchk} does, and
          * so is a longitude a little below the lower limit; the accepted longitude range is
          * half-open, so a value at or above the upper limit, the wrap of the lower one, is
-         * rejected (wcsmap.c {@code Map}).
+         * rejected (wcsmap.c {@code Map}). A NaN longitude, which an infinite coordinate can give, is
+         * rejected where longitudes are tested; elsewhere it is bad beside its latitude, as C keeps the
+         * point. A NaN latitude is always rejected.
          */
         void finish(double toOutput, double longitude, double latitude, double[] out) {
             if (longitude == AST__BAD && latitude == AST__BAD) {
@@ -1235,7 +1243,7 @@ public class WcsMap extends Mapping {
                 lon = lo;
             }
             if ((!tested || (lon < hi && lon >= lo)) && abslat <= 90.0) {
-                out[0] = toOutput * lon;
+                out[0] = nanToBad(toOutput * lon);
                 out[1] = toOutput * lat;
             } else {
                 out[0] = AST__BAD;

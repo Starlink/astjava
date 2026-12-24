@@ -842,4 +842,24 @@ class WcsMapTest {
         WcsMap loaded = (WcsMap) ChannelText.read(ChannelText.dump(cleared));
         assertTrue(cancels.test(loaded, plain));
     }
+
+    /**
+     * A NaN longitude from the inverse projection keeps its point, bad beside a good latitude, where
+     * longitudes are not tested, and makes it bad where they are; a NaN latitude always makes the
+     * point bad. C's {@code Map} stores a point that passes {@code !docheck || cyclic || (longitude <
+     * longhi && longitude >= longlo)}, which a NaN passes only by its first two terms.
+     */
+    @Test
+    void inverseTakesANanLongitudeAsCDoes() {
+        WcsMap.LonRange untested = new WcsMap.LonRange(false, -180.0, 180.0, 1.0e-10);
+        WcsMap.LonRange tested = new WcsMap.LonRange(true, -180.0, 180.0, 1.0e-10);
+        double bad = AstObject.AST__BAD;
+        double[] out = new double[2];
+        untested.finish(0.5, Double.NaN, 30.0, out);
+        assertArrayEquals(new double[] {bad, 15.0}, out);
+        tested.finish(0.5, Double.NaN, 30.0, out);
+        assertArrayEquals(new double[] {bad, bad}, out);
+        untested.finish(0.5, 10.0, Double.NaN, out);
+        assertArrayEquals(new double[] {bad, bad}, out);
+    }
 }

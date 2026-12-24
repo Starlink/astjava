@@ -385,7 +385,8 @@ public class SphMap extends Mapping {
     /**
      * Transforms as C's {@code Transform} (sphmap.c) does: forward, each vector to its longitude
      * and latitude, the PolarLong attribute at a pole; inverse, each longitude and latitude to a
-     * unit vector. A bad input coordinate gives bad outputs.
+     * unit vector. A bad input coordinate gives bad outputs, and an output that infinite inputs make a
+     * NaN is bad.
      */
     @Override
     void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
@@ -401,7 +402,7 @@ public class SphMap extends Mapping {
                 double x = p0[i];
                 double y = p1[i];
                 double z = p2[i];
-                if (isBadOrNonFinite(x) || isBadOrNonFinite(y) || isBadOrNonFinite(z)) {
+                if (isBad(x) || isBad(y) || isBad(z)) {
                     q0[i] = AST__BAD;
                     q1[i] = AST__BAD;
                 } else if (atPole(x, y, z)) {
@@ -410,8 +411,8 @@ public class SphMap extends Mapping {
                     q1[i] = lat;
                 } else {
                     double[] ab = Pal.dcc2s(new double[] {x, y, z});
-                    q0[i] = ab[0];
-                    q1[i] = ab[1];
+                    q0[i] = nanToBad(ab[0]);
+                    q1[i] = nanToBad(ab[1]);
                 }
             }
         } else {
@@ -421,15 +422,15 @@ public class SphMap extends Mapping {
             double[] p1 = out[1];
             double[] p2 = out[2];
             for (int i = 0; i < npoint; i++) {
-                if (isBadOrNonFinite(q0[i]) || isBadOrNonFinite(q1[i])) {
+                if (isBad(q0[i]) || isBad(q1[i])) {
                     p0[i] = AST__BAD;
                     p1[i] = AST__BAD;
                     p2[i] = AST__BAD;
                 } else {
                     double[] v = Pal.dcs2c(q0[i], q1[i]);
-                    p0[i] = v[0];
-                    p1[i] = v[1];
-                    p2[i] = v[2];
+                    p0[i] = nanToBad(v[0]);
+                    p1[i] = nanToBad(v[1]);
+                    p2[i] = nanToBad(v[2]);
                 }
             }
         }

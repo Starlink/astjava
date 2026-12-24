@@ -692,7 +692,7 @@ public class SlaMap extends Mapping {
      */
     private static void tranArray(double[] alpha, double[] delta, int npoint, PointConversion f) {
         for (int i = 0; i < npoint; i++) {
-            if (isBadOrNonFinite(alpha[i]) || isBadOrNonFinite(delta[i])) {
+            if (isBad(alpha[i]) || isBad(delta[i])) {
                 alpha[i] = AST__BAD;
                 delta[i] = AST__BAD;
             } else {
@@ -748,7 +748,8 @@ public class SlaMap extends Mapping {
      * Applies the conversions as C's {@code Transform} (slamap.c) does: the output starts as a copy
      * of the input, and each conversion in turn (the inverse of each in reverse order for the
      * inverse transformation) updates it in place. A point with either coordinate bad is bad in
-     * both, and a conversion with a bad argument makes every point bad.
+     * both, a conversion with a bad argument makes every point bad, and an infinite coordinate is a
+     * number, whose arithmetic may give a NaN, which is bad.
      */
     @Override
     void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
@@ -770,6 +771,11 @@ public class SlaMap extends Mapping {
             }
             applyStep(s, fwd, alpha, delta, npoint);
         }
+        // One pass after the last conversion: each conversion takes the NaNs of the one before to be bad.
+        for (int i = 0; i < npoint; i++) {
+            alpha[i] = nanToBad(alpha[i]);
+            delta[i] = nanToBad(delta[i]);
+        }
     }
 
     /**
@@ -778,7 +784,7 @@ public class SlaMap extends Mapping {
      */
     private static boolean hasBadArgument(Step s) {
         for (int i = 0; i < s.cvt.nargs(); i++) {
-            if (isBadOrNonFinite(s.args[i])) {
+            if (isBad(s.args[i])) {
                 return true;
             }
         }

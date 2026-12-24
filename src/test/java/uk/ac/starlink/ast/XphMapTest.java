@@ -165,8 +165,8 @@ class XphMapTest {
     }
 
     /**
-     * A NaN or infinite input is bad, as for every Mapping, in both directions and for every
-     * projection; it is not taken as a position in a cell.
+     * A NaN input gives bad outputs, as for every Mapping, and so does an infinite one, which is in
+     * no cell, in both directions and for every projection.
      */
     @Test
     void aNonFiniteInputGivesBadOutputs() {

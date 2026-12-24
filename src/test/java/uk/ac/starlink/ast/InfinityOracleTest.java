@@ -4,14 +4,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import uk.ac.starlink.ast.testsupport.CValues;
 import uk.ac.starlink.ast.testsupport.Fixtures;
 import uk.ac.starlink.ast.testsupport.ProbeData;
 
@@ -37,19 +43,6 @@ class InfinityOracleTest {
         {0.5, -INF, 1.0, INF},
         {-2.0, 3.0, INF, 0.25},
     };
-
-    private static final Set<String> LATER = new HashSet<>(Arrays.asList(
-            "wcs_tan",
-            "wcs_car",
-            "wcs_cea",
-            "sph",
-            "sla_fk45z",
-            "time_mjdtojd",
-            "pcd",
-            "grism",
-            "spec_frtowv",
-            "dss_zoom",
-            "spline"));
 
     private static Mapping shift(double... s) {
         return new ShiftMap(s);
@@ -193,8 +186,30 @@ class InfinityOracleTest {
         return Arrays.copyOf(POINTS, forward ? map.getNin() : map.getNout());
     }
 
+    /** The cases whose arithmetic uses the maths library, which is not the same library as C's. */
+    private static final Set<String> LIBM =
+            new HashSet<>(Arrays.asList("grism", "sph", "sla_fk45z", "wcs_tan", "wcs_car", "wcs_cea"));
+
+    /** Whether each value is C's, bit for bit, or, for {@link #LIBM} cases, a non-zero one to within its rounding. */
+    private static boolean matches(String name, double[][] got, double[][] want) {
+        if (got.length != want.length) {
+            return false;
+        }
+        for (int k = 0; k < want.length; k++) {
+            for (int p = 0; p < want[k].length; p++) {
+                double w = want[k][p];
+                double g = got[k][p];
+                boolean rounding = LIBM.contains(name) && w != 0.0 && CValues.withinLibmRounding(g, w);
+                if (Double.compare(g, w) != 0 && !rounding) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     private static void check(List<String> failures, String what, double[][] got, double[][] want) {
-        if (!Arrays.deepEquals(got, want)) {
+        if (!matches(what.substring(0, what.indexOf(' ')), got, want)) {
             failures.add(what + ": got " + Arrays.deepToString(got) + ", C gives " + Arrays.deepToString(want));
         }
     }
@@ -213,9 +228,6 @@ class InfinityOracleTest {
         List<String> failures = new ArrayList<>();
         for (JsonNode c : cases) {
             String name = c.get("name").textValue();
-            if (LATER.contains(name)) {
-                continue;
-            }
             boolean forward = c.get("forward").booleanValue();
             String what = name + " forward=" + forward;
             Mapping map = build(name);
@@ -237,7 +249,8 @@ class InfinityOracleTest {
         for (JsonNode c : ProbeData.load("infinity").get("CASES")) {
             names.add(c.get("name").textValue());
         }
-        names.removeAll(LATER);
+        // Its inverse of a point depends on the others: see splineInverseDependsOnTheOtherPointsAsInC.
+        names.remove("spline");
         for (String name : names) {
             for (boolean forward : new boolean[] {true, false}) {
                 Mapping map = build(name);
@@ -281,6 +294,144 @@ class InfinityOracleTest {
         Mapping map = shift(INF, 1.0);
         assertRows(
                 consts.get("SHIFT_INF_GRID"), map.tranGrid(2, new int[] {1, 1}, new int[] {2, 3}, 0.0, 100, true, 2));
+    }
+
+    /**
+     * {@code astMapBox} of a TAN WcsMap over a box that reaches the native equator: the projection
+     * overflows there to an infinite coordinate, so the range of the first output is infinite.
+     */
+    @Test
+    void mapBoxReachesAnInfiniteProjectionAsInC() {
+        Mapping map = build("wcs_tan");
+        JsonNode want = ProbeData.load("infinity").get("TAN_MAP_BOX");
+        for (int k = 0; k < 2; k++) {
+            double[] got = map.mapBox(new double[] {-1.0, -1.0}, new double[] {1.0, 1.0}, true, k + 1, null, null);
+            assertEquals(
+                    Arrays.toString(new double[] {
+                        ProbeData.toDouble(want.get(k).get(0)),
+                        ProbeData.toDouble(want.get(k).get(1))
+                    }),
+                    Arrays.toString(got),
+                    "output " + (k + 1));
+        }
+    }
+
+    /**
+     * The inverse of a SplineMap gives an infinite target that converges at once a different value
+     * alone than among points that still iterate, as in C, which moves every guess into the domain
+     * of the knots at the start of each iteration.
+     */
+    @Test
+    void splineInverseDependsOnTheOtherPointsAsInC() {
+        JsonNode consts = ProbeData.load("infinity");
+        Mapping map = spline();
+        double[][] in = input(map, false);
+        assertRows(consts.get("SPLINE_INVERSE_TOGETHER"), map.transform(in, 4, false));
+        double[][] alone = new double[2][4];
+        for (int p = 0; p < 4; p++) {
+            double[][] out = map.transform(new double[][] {{in[0][p]}, {in[1][p]}}, 1, false);
+            alone[0][p] = out[0][0];
+            alone[1][p] = out[1][0];
+        }
+        assertRows(consts.get("SPLINE_INVERSE_ALONE"), alone);
+    }
+
+    /** Points of {@code nin} coordinates that mix both infinities with numbers, a NaN and the bad value. */
+    private static double[][] oddPoints(int nin) {
+        double[][] in = new double[nin][];
+        for (int k = 0; k < nin; k++) {
+            in[k] = new double[] {
+                INF,
+                -INF,
+                k % 2 == 0 ? INF : 0.3,
+                k % 2 == 1 ? -INF : 0.2,
+                k == 0 ? AstObject.AST__BAD : INF,
+                k == 0 ? Double.NaN : -INF,
+                0.25
+            };
+        }
+        return in;
+    }
+
+    /**
+     * The points of the simplification corpus whose transformation depends on the points given with
+     * them, as it does in C, as fixture, then the indices into {@link #oddPoints}: the inverses of
+     * SplineMaps ({@link #splineInverseDependsOnTheOtherPointsAsInC}).
+     */
+    private static final Set<String> TOGETHER = new HashSet<>(Arrays.asList(
+            "neg_spline_nonspline_neighbour.map 1",
+            "neg_spline_nonspline_neighbour.map 2",
+            "neg_spline_nonspline_neighbour.map 3",
+            "neg_spline_parallel.map 1",
+            "neg_spline_parallel.map 2",
+            "neg_spline_parallel.map 3",
+            "neg_spline_same_direction.map 1"));
+
+    /** The number of transformations the Mappings of the corpus define. */
+    private static final int CORPUS_TRANSFORMS = 1007;
+
+    /**
+     * Every Mapping of the simplification corpus takes infinite coordinates without giving a NaN,
+     * gives the same through the NaN protocol, inside its compound Mappings too, and gives each
+     * point the same alone as among the others.
+     */
+    @Test
+    void infiniteInputsKeepTheOutputContractForEveryClass() throws IOException {
+        List<Path> paths;
+        try (Stream<Path> files = Files.list(Fixtures.root().resolve("simplify"))) {
+            paths = files.filter(f -> f.toString().endsWith(".map")).sorted().collect(Collectors.toList());
+        }
+        List<String> failures = new ArrayList<>();
+        Set<String> dependent = new HashSet<>();
+        int checked = 0;
+        for (Path path : paths) {
+            String name = path.getFileName().toString();
+            Mapping map = (Mapping) ChannelText.read(Fixtures.read("simplify/" + name));
+            for (boolean forward : new boolean[] {true, false}) {
+                if (forward ? map.getTranForward() : map.getTranInverse()) {
+                    checkContract(failures, dependent, name, map, forward);
+                    checked++;
+                }
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+        assertEquals(TOGETHER, dependent);
+        assertEquals(CORPUS_TRANSFORMS, checked);
+    }
+
+    private static void checkContract(
+            List<String> failures, Set<String> dependent, String name, Mapping map, boolean forward) {
+        String what = name + " forward=" + forward;
+        double[][] in = oddPoints(forward ? map.getNin() : map.getNout());
+        int npoint = in[0].length;
+        double[][] direct = map.transform(in, npoint, forward);
+        for (double[] axis : direct) {
+            if (Arrays.stream(axis).anyMatch(Double::isNaN)) {
+                failures.add(what + ": a NaN output: " + Arrays.toString(axis));
+            }
+        }
+        double[][] nan = map.transformNanProtocol(in, npoint, forward);
+        if (!Arrays.deepEquals(direct, nan)) {
+            failures.add(
+                    what + ": transform " + Arrays.deepToString(direct) + ", NaN protocol " + Arrays.deepToString(nan));
+        }
+        for (int p = 0; p < npoint; p++) {
+            double[][] one = new double[in.length][];
+            for (int k = 0; k < in.length; k++) {
+                one[k] = new double[] {in[k][p]};
+            }
+            double[][] alone = map.transform(one, 1, forward);
+            for (int k = 0; k < direct.length; k++) {
+                if (Double.compare(alone[k][0], direct[k][p]) != 0) {
+                    String key = name + " " + p;
+                    dependent.add(key);
+                    if (forward || !TOGETHER.contains(key)) {
+                        failures.add(what + " point " + p + " axis " + (k + 1) + ": alone " + alone[k][0]
+                                + ", among others " + direct[k][p]);
+                    }
+                }
+            }
+        }
     }
 
     private static void assertRows(JsonNode want, double[][] got) {

@@ -830,9 +830,8 @@ public class MathMap extends Mapping {
     /**
      * C's {@code Transform} (mathmap.c): each function of the direction applied is evaluated in
      * turn, the intermediate ones into workspace and the last ones into the output, each having
-     * the inputs and the results of the functions before it to refer to. Where C tests an input
-     * for {@link #AST__BAD}, an input that is not finite is also bad, the library's rule for such
-     * values.
+     * the inputs and the results of the functions before it to refer to. A NaN input is bad, and
+     * so is a NaN output; a NaN that an intermediate function gives is passed on, as in C.
      */
     @Override
     void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
@@ -850,7 +849,7 @@ public class MathMap extends Mapping {
             double[] values = new double[npoint];
             for (int point = 0; point < npoint; point++) {
                 double v = in[idata][point];
-                values[point] = isBadOrNonFinite(v) ? AST__BAD : v;
+                values[point] = isBad(v) ? AST__BAD : v;
             }
             data[ndata++] = values;
         }
@@ -862,6 +861,11 @@ public class MathMap extends Mapping {
         }
         for (int ifun = 0; ifun < nfun; ifun++) {
             MathMapEvaluator.evaluate(rcontext, npoint, data, code[ifun], con[ifun], stacksize, data[ifun + ncoordIn]);
+        }
+        for (double[] values : out) {
+            for (int point = 0; point < npoint; point++) {
+                values[point] = nanToBad(values[point]);
+            }
         }
     }
 }

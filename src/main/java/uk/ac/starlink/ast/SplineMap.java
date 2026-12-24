@@ -729,30 +729,19 @@ public class SplineMap extends Mapping {
      * C's {@code Transform} (splinemap.c): forward, each output is the value of its spline at the
      * input position, or, outside the knots, bad or (with OutUnit set) the input value; inverse,
      * the iterative inverse ({@link #iterInverse}). A point bad on either input is bad on both
-     * outputs; a NaN or infinite input counts as bad, and a NaN output is bad.
+     * outputs. A NaN is bad, and an infinite input a position outside the knots.
      */
     @Override
     void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
         validateTransformInto(in, npoint, forward, out);
         if (effectiveForward(forward)) {
-            double[] xin = in[0];
-            double[] yin = in[1];
-            double[] x = new double[npoint];
-            double[] y = new double[npoint];
-            for (int point = 0; point < npoint; point++) {
-                x[point] = isBadOrNonFinite(xin[point]) ? AST__BAD : xin[point];
-                y[point] = isBadOrNonFinite(yin[point]) ? AST__BAD : yin[point];
-            }
-            forwardInto(x, y, npoint, out[0], out[1]);
+            forwardInto(in[0], in[1], npoint, out[0], out[1]);
         } else {
             iterInverse(in[0], in[1], npoint, out[0], out[1]);
-        }
-        for (int c = 0; c < 2; c++) {
-            double[] axis = out[c];
+            // One pass after the iteration, which carries a NaN on as C does.
             for (int point = 0; point < npoint; point++) {
-                if (Double.isNaN(axis[point])) {
-                    axis[point] = AST__BAD;
-                }
+                out[0][point] = nanToBad(out[0][point]);
+                out[1][point] = nanToBad(out[1][point]);
             }
         }
     }
@@ -770,9 +759,9 @@ public class SplineMap extends Mapping {
         for (int point = 0; point < npoint; point++) {
             double x = xin[point];
             double y = yin[point];
-            if (x != AST__BAD && y != AST__BAD) {
-                xout[point] = db2val(outunit ? x : AST__BAD, x, y, 0, 0, cu, work, iw);
-                yout[point] = db2val(outunit ? y : AST__BAD, x, y, 0, 0, cv, work, iw);
+            if (!isBad(x) && !isBad(y)) {
+                xout[point] = nanToBad(db2val(outunit ? x : AST__BAD, x, y, 0, 0, cu, work, iw));
+                yout[point] = nanToBad(db2val(outunit ? y : AST__BAD, x, y, 0, 0, cv, work, iw));
             } else {
                 xout[point] = AST__BAD;
                 yout[point] = AST__BAD;
@@ -801,13 +790,12 @@ public class SplineMap extends Mapping {
         for (int ipoint = 0; ipoint < npoint; ipoint++) {
             double u = pu[ipoint];
             double v = pv[ipoint];
-            // A NaN or infinite output counts as bad, where C tests for AST__BAD.
-            if (!isBadOrNonFinite(u) && !isBadOrNonFinite(v)) {
+            if (!isBad(u) && !isBad(v)) {
                 double a = db2val(outunit ? u : AST__BAD, u, v, 0, 0, cu, dwork, iw);
                 px[ipoint] = a != AST__BAD ? 2 * u - a : u;
                 a = db2val(outunit ? v : AST__BAD, u, v, 0, 0, cv, dwork, iw);
                 py[ipoint] = a != AST__BAD ? 2 * v - a : v;
-                if (px[ipoint] == AST__BAD || py[ipoint] == AST__BAD) {
+                if (isBad(px[ipoint]) || isBad(py[ipoint])) {
                     px[ipoint] = AST__BAD;
                     py[ipoint] = AST__BAD;
                     flags[ipoint] = true;
@@ -938,7 +926,7 @@ public class SplineMap extends Mapping {
         if (getInvert()) {
             return super.rateAt(at, ax1, ax2);
         }
-        if (isBadOrNonFinite(at[0]) || isBadOrNonFinite(at[1])) {
+        if (isBad(at[0]) || isBad(at[1])) {
             return AST__BAD;
         }
         double[] coef = ax1 == 0 ? cu : cv;

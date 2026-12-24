@@ -297,7 +297,7 @@ public class TimeMap extends Mapping {
             int[] order = s.cvt.order();
             for (int iarg = 0; iarg < s.cvt.szargs(); iarg++) {
                 int jarg = order == null ? iarg : order[iarg];
-                if (!isBadOrNonFinite(s.args[jarg])) {
+                if (!isBad(s.args[jarg])) {
                     node.writeDouble(key + argLetter(iarg), true, true, s.args[jarg], s.cvt.argdesc(jarg));
                 }
             }
@@ -745,26 +745,27 @@ public class TimeMap extends Mapping {
 
     /**
      * Applies the conversions as C's {@code Transform} (timemap.c) does: the output starts as a
-     * copy of the input, a NaN becoming {@link #AST__BAD}, and each conversion in turn (the inverse
-     * of each in reverse order for the inverse transformation) updates every good value in place.
+     * copy of the input, and each conversion in turn (the inverse of each in reverse order for the
+     * inverse transformation) updates every good value in place. A NaN is bad.
      */
     @Override
     void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
         validateTransformInto(in, npoint, forward, out);
         boolean fwd = effectiveForward(forward);
         double[] time = out[0];
-        double[] src = in[0];
-        for (int i = 0; i < npoint; i++) {
-            time[i] = isBadOrNonFinite(src[i]) ? AST__BAD : src[i];
-        }
+        System.arraycopy(in[0], 0, time, 0, npoint);
         int ncvt = steps.size();
         for (int k = 0; k < ncvt; k++) {
             Step s = steps.get(fwd ? k : ncvt - 1 - k);
             for (int i = 0; i < npoint; i++) {
-                if (!isBadOrNonFinite(time[i])) {
+                if (!isBad(time[i])) {
                     time[i] = apply(s, fwd, time[i]);
                 }
             }
+        }
+        // One pass after the last conversion: each conversion takes the NaNs of the one before to be bad.
+        for (int i = 0; i < npoint; i++) {
+            time[i] = nanToBad(time[i]);
         }
     }
 
@@ -836,12 +837,12 @@ public class TimeMap extends Mapping {
 
     /** TAI to UTC, using DTAI if it is given and the table of leap seconds otherwise. */
     private static double taiToUtc(double time, double[] args) {
-        return time + (isBadOrNonFinite(args[1]) ? astDat(time + args[0], false) : -args[1]) / SPD;
+        return time + (isBad(args[1]) ? astDat(time + args[0], false) : -args[1]) / SPD;
     }
 
     /** UTC to TAI, using DTAI if it is given and the table of leap seconds otherwise. */
     private static double utcToTai(double time, double[] args) {
-        return time + (isBadOrNonFinite(args[1]) ? astDat(time + args[0], true) : args[1]) / SPD;
+        return time + (isBad(args[1]) ? astDat(time + args[0], true) : args[1]) / SPD;
     }
 
     /**
@@ -851,7 +852,7 @@ public class TimeMap extends Mapping {
      */
     private static double approxUtc(double tt, double[] args) {
         double tai = tt - (TTOFF / SPD);
-        return tai + (isBadOrNonFinite(args[4]) ? astDat(tai, false) : -args[4]) / SPD;
+        return tai + (isBad(args[4]) ? astDat(tai, false) : -args[4]) / SPD;
     }
 
     private static double ttToTdb(double time, double[] args) {
@@ -948,7 +949,7 @@ public class TimeMap extends Mapping {
      * as the chain's last branch does.
      */
     static double astDat(double mjd, boolean forward) {
-        if (isBadOrNonFinite(mjd)) {
+        if (isBad(mjd)) {
             return AST__BAD;
         }
         double[] starts = forward ? UTC_STARTS : TAI_STARTS;
@@ -984,7 +985,7 @@ public class TimeMap extends Mapping {
      * the guess stops changing or after 10 iterations.
      */
     private static double gmsta(double in, double off, boolean forward) {
-        if (isBadOrNonFinite(in) || isBadOrNonFinite(off)) {
+        if (isBad(in) || isBad(off)) {
             return AST__BAD;
         }
         if (forward) {

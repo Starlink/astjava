@@ -1888,17 +1888,13 @@ public class PolyMap extends Mapping {
     }
 
     /**
-     * Replaces each value of the first {@code npoint} points that is not finite with bad. C's
-     * {@code astTransform} does this to its results only when the environment variable {@code
-     * AST_REPLACE_NAN} is set (mapping.c:24815, pointset.c:1896); by default it leaves them.
+     * Replaces each NaN of the first {@code npoint} points with bad, as every transformation does.
      */
     private static void replaceNaN(double[][] pts, int ncoord, int npoint) {
         for (int c = 0; c < ncoord; c++) {
             double[] axis = pts[c];
             for (int p = 0; p < npoint; p++) {
-                if (!Double.isFinite(axis[p])) {
-                    axis[p] = AST__BAD;
-                }
+                axis[p] = nanToBad(axis[p]);
             }
         }
     }
@@ -1922,11 +1918,10 @@ public class PolyMap extends Mapping {
      * {@code palDmat}; a singular Jacobian makes the position bad. A position has converged when its
      * step {@code dx} satisfies {@code |dx|^2 <= tol^2 |x|^2}; one that has not converged after
      * NiterInverse iterations keeps its last position. Bad values are carried through the
-     * arithmetic as C carries them, so a position bad on one axis
-     * can keep a value on another. Each set of values C gets from {@code astTransform}, and the
-     * result, has its values that are not finite replaced by bad ones here ({@link #replaceNaN}),
-     * which C's {@code astTransform} does only when {@code AST_REPLACE_NAN} is set; by default C
-     * carries an infinity or a NaN that arises in the iteration on through it.
+     * arithmetic as C carries them, so a position bad on one axis can keep a value on another, and
+     * the bad axis can become minus infinity, the sum of two bad values. Each set of values C gets
+     * from {@code astTransform}, and the result, has its NaNs made bad ({@link #replaceNaN}), where
+     * C carries them on through the iteration.
      */
     void iterInverse(double[][] target, int npoint, double[][] result) {
         int ncoord = createdNin();

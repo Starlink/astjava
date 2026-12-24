@@ -653,7 +653,7 @@ public class SpecMap extends Mapping {
 
     /**
      * Applies the conversions as C's {@code Transform} (specmap.c) does: the output starts as a
-     * copy of the input, a value that is not finite becoming {@link #AST__BAD}, and each conversion
+     * copy of the input, a NaN becoming {@link #AST__BAD}, and each conversion
      * in turn (the inverse of each in reverse order for the inverse transformation) updates the
      * spectral values in place. A 3-dimensional SpecMap copies its second and third axes, which
      * give each point's source position for the changes of rest frame.
@@ -678,7 +678,7 @@ public class SpecMap extends Mapping {
     /** Copies the first {@code npoint} values of {@code src} to {@code dst}, each bad value as {@link #AST__BAD}. */
     private static double[] copyAxis(double[] src, int npoint, double[] dst) {
         for (int i = 0; i < npoint; i++) {
-            dst[i] = isBadOrNonFinite(src[i]) ? AST__BAD : src[i];
+            dst[i] = isBad(src[i]) ? AST__BAD : src[i];
         }
         return dst;
     }
@@ -1137,6 +1137,6 @@ public class SpecMap extends Mapping {
         if (getNin() != 1 || steps.size() != 1 || (cvt != Cvt.WVTOFR && cvt != Cvt.FRTOWV)) {
             return super.rateAt(at, ax1, ax2);
         }
-        return at[0] != AST__BAD ? -AST__C / (at[0] * at[0]) : AST__BAD;
+        return isBad(at[0]) ? AST__BAD : -AST__C / (at[0] * at[0]);
     }
 }

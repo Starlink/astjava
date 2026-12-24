@@ -84,7 +84,7 @@ final class LinearApprox {
                 double in2 = inF[coordIn][face2];
                 double out1 = outF[coordOut][face1];
                 double out2 = outF[coordOut][face2];
-                if (Mapping.isBadOrNonFinite(out1) || Mapping.isBadOrNonFinite(out2)) {
+                if (Mapping.isBad(out1) || Mapping.isBad(out2)) {
                     badOutput = true;
                     break;
                 }
@@ -128,7 +128,7 @@ final class LinearApprox {
             ii = 0;
             for (int coordOut = 0; coordOut < ndimOut; coordOut++) {
                 double y = outT[coordOut][point];
-                if (Mapping.isBadOrNonFinite(y) || zero[coordOut] == AstObject.AST__BAD) {
+                if (Mapping.isBad(y) || zero[coordOut] == AstObject.AST__BAD) {
                     // As in C, the rest of this point's outputs are not checked, and the gradients
                     // marked bad are those at the current position in the matrix.
                     zero[coordOut] = AstObject.AST__BAD;

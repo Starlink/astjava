@@ -54,7 +54,7 @@ final class Rate {
                     "astRate(" + cls + "): The supplied Mapping does not have a defined forward transformation.");
         }
         double x0 = at[ax2];
-        if (Mapping.isBadOrNonFinite(x0)) {
+        if (Mapping.isBad(x0)) {
             return AstObject.AST__BAD;
         }
 
@@ -68,11 +68,11 @@ final class Rate {
             h0 = Double.MIN_NORMAL;
         }
         double[] found = {AstObject.AST__BAD, 0.0};
-        while (Mapping.isBadOrNonFinite(found[0]) && h0 < 1.0e-10 * Double.MAX_VALUE) {
+        while (Mapping.isBad(found[0]) && h0 < 1.0e-10 * Double.MAX_VALUE) {
             h0 *= 10.0;
             found = findGradient(map, at, ax1, ax2, x0, h0);
         }
-        if (Mapping.isBadOrNonFinite(found[0])) {
+        if (Mapping.isBad(found[0])) {
             return AstObject.AST__BAD;
         }
         double range0 = found[1];
@@ -92,7 +92,7 @@ final class Rate {
         for (int iin = NN + 1; iin <= 2 * NN; iin++) {
             h *= 4.0;
             double[] g = findGradient(map, at, ax1, ax2, x0, h);
-            if (Mapping.isBadOrNonFinite(g[0])) {
+            if (Mapping.isBad(g[0])) {
                 continue;
             }
             itop++;
@@ -121,7 +121,7 @@ final class Rate {
         for (int iin = NN - 1; iin >= 0; iin--) {
             h /= 4.0;
             double[] g = findGradient(map, at, ax1, ax2, x0, h);
-            if (Mapping.isBadOrNonFinite(g[0])) {
+            if (Mapping.isBad(g[0])) {
                 continue;
             }
             ibot--;
@@ -188,7 +188,7 @@ final class Rate {
         double x2 = 0.0;
         double y2 = AstObject.AST__BAD;
         for (int i = 0; i < RATE_ORDER; i++) {
-            if (!Mapping.isBadOrNonFinite(y[i + 1]) && !Mapping.isBadOrNonFinite(y[i]) && x[i + 1] != x[i]) {
+            if (!Mapping.isBad(y[i + 1]) && !Mapping.isBad(y[i]) && x[i + 1] != x[i]) {
                 ngood++;
                 double g = (y[i + 1] - y[i]) / (x[i + 1] - x[i]);
                 if (ngood == 1) {
@@ -199,7 +199,7 @@ final class Rate {
                 } else if (g > gmax) {
                     gmax = g;
                 }
-                if (Mapping.isBadOrNonFinite(y1)) {
+                if (Mapping.isBad(y1)) {
                     y1 = y[i];
                     x1 = x[i];
                 }
