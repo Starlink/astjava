@@ -535,6 +535,17 @@ public class PolyMap extends Mapping {
             mxpow = new int[nvar];
         }
 
+        /** Cuts the arrays of each output, which {@link #addCoeff} leaves room in, to its coefficients. */
+        Coeffs trimmed() {
+            for (int i = 0; i < nco.length; i++) {
+                if (cof[i].length != nco[i]) {
+                    cof[i] = Arrays.copyOf(cof[i], nco[i]);
+                    pow[i] = Arrays.copyOf(pow[i], nco[i]);
+                }
+            }
+            return this;
+        }
+
         /**
          * The arrays C's {@code StoreArrays} makes from {@code ncoeff} coefficients of the original
          * forward ({@code origForward}) or inverse transformation of a PolyMap of class {@code cls}
@@ -584,13 +595,14 @@ public class PolyMap extends Mapping {
                 }
                 addCoeff(iout - 1, coeff[group], pows, c.nco, c.cof, c.pow, c.mxpow);
             }
-            return c;
+            return c.trimmed();
         }
     }
 
     /**
      * C's {@code AddCoeff}: appends a coefficient for output {@code iout} unless it is zero, and
-     * raises the maximum powers to its powers.
+     * raises the maximum powers to its powers. The arrays of an output grow by half when full, so that
+     * adding many takes a time in proportion to their number, and {@link Coeffs#trimmed} cuts them.
      */
     // The loop takes maxima, which PMD mistakes for a copy.
     @SuppressWarnings("PMD.AvoidArrayLoops")
@@ -598,9 +610,12 @@ public class PolyMap extends Mapping {
             int iout, double c, int[] pows, int[] nco, double[][] cof, int[][][] pow, int[] mxpow) {
         if (c != 0.0) {
             int n = ++nco[iout];
-            cof[iout] = Arrays.copyOf(cof[iout], n);
+            if (n > cof[iout].length) {
+                int room = n + (n >> 1);
+                cof[iout] = Arrays.copyOf(cof[iout], room);
+                pow[iout] = Arrays.copyOf(pow[iout], room);
+            }
             cof[iout][n - 1] = c;
-            pow[iout] = Arrays.copyOf(pow[iout], n);
             pow[iout][n - 1] = pows.clone();
             for (int i = 0; i < pows.length; i++) {
                 if (pows[i] > mxpow[i]) {
@@ -837,7 +852,7 @@ public class PolyMap extends Mapping {
                 }
             }
         }
-        return c;
+        return c.trimmed();
     }
 
     /** Whether every power of a term is zero. */

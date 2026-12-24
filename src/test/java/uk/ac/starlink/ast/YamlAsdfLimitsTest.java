@@ -208,4 +208,16 @@ class YamlAsdfLimitsTest {
     void aLongInlineArrayIsReadQuickly() {
         assertReadInTime("data: [" + String.join(", ", Collections.nCopies(1_000_000, "1.5")) + "]\n");
     }
+
+    /** A polynomial of a million coefficients is built before its simplification is refused. */
+    @Test
+    void aLargePolynomialIsBuiltQuickly() {
+        String row = "[" + String.join(", ", Collections.nCopies(1000, "1.0")) + "]";
+        String rows = "[" + String.join(", ", Collections.nCopies(1000, row)) + "]";
+        String text = document("!transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: " + rows + "}}");
+        assertTimeoutPreemptively(
+                LARGE_READ,
+                () -> assertRefused(
+                        text, "Transforms whose simplifications count more than 20000 values cannot be read."));
+    }
 }
