@@ -75,6 +75,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [STC-X `AstroCoordsReader` crashes on a name that is not on the first axis](#stc-x-astrocoordsreader-crashes-on-a-name-that-is-not-on-the-first-axis)
 - [SkyAxis `AxisIn` never returns for an infinite angle](#skyaxis-axisin-never-returns-for-an-infinite-angle)
 - [A PolyMap's iterative inverse gives minus infinity for a bad target](#a-polymaps-iterative-inverse-gives-minus-infinity-for-a-bad-target)
+- [A linear fit whose error is NaN is accepted](#a-linear-fit-whose-error-is-nan-is-accepted)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -423,10 +424,12 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - What happens: the values of an axis carry its units, so they may all be far below the absolute floor of 1e-12 that `astEQUAL` applies, as the energies of a spectral axis in joules are (about 9e-25 J).
   `IsMapLinear` then finds the lowest and highest values of the axis equal, and, their mean being below 1e-15, tests the range -1 to 1 in place of the axis's own; there the inverse of a velocity-sampled energy axis gives the same pixel coordinate everywhere, so the pixel axis is taken to be independent of the axis and the axis to be linear.
   Upstream `39f2484b`, `2c2d387a` and `7530e827` (`astEQUALREL`) made the same correction in the Mapping classes, but not here.
+  An infinite range is taken to have no width in the same way: `astEQUAL` finds minus and plus infinity equal, its tolerance being infinite, and their mean is NaN, so the range -1 to 1 is tested instead.
 - Consequence: FITS-WCS describes an energy axis in joules sampled linearly in velocity (`CTYPE1 = 'ENER-VEL'`) as a linear `ENER` axis, with CRPIX 1 and the rate at pixel 1, so the header written gives energies that differ from those of the header read by up to 1.1e-27 J, more than ten pixels, at the reference pixel (`wcsconv/inputs/ener-vel.head`).
-- Java: as C (`FitsIsMapLinear`); `FitsChanWriteTest.everyInScopeHeaderRoundTrips` lists `ener-vel.head` as not round-tripped.
-- Rust: compares as C does (`fset_to_store/is_map_linear.rs`); not in its quirks file.
-- Reproducer: `ismaplinear_small_units`: `CTYPE1  = 'ENER    '`, and at pixel 512.5 `header 9.425e-25 J, read back 9.413835505e-25 J`.
+  The first output of a TAN WcsMap over a box that reaches the native equator, where the projection is infinite, is found linear.
+- Java: as C (`FitsIsMapLinear`); `FitsChanWriteTest.everyInScopeHeaderRoundTrips` lists `ener-vel.head` as not round-tripped, and `FitsIsMapLinearTest.tanReachingTheNativeEquatorIsFoundLinearAsInC` holds the infinite range.
+- Rust: compares as C does (`fset_to_store/is_map_linear.rs`); its quirks file has the infinite range ("`IsMapLinear` takes an infinite output range to have zero width"), not the small values.
+- Reproducer, for the small values: `ismaplinear_small_units`: `CTYPE1  = 'ENER    '`, and at pixel 512.5 `header 9.425e-25 J, read back 9.413835505e-25 J`.
 
 ### A dump of a few kilobytes of large LutMaps needs gigabytes of memory
 
@@ -909,6 +912,17 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as C (`PolyMapTest.polymapBulkNrInverseBadValues`; `docs/rust-c-differences.md`, "Values that are not finite in a PolyMap").
 - Rust: as C; its quirks file records the bug under the same title.
 - Reproducer: `polymap_bad_target`: `(3, -inf) bad 0 0` and `(-inf, 4) bad 0 0` for the inverse of (4, bad) and (bad, 6) through `x + 1`, `y + 2`.
+
+### A linear fit whose error is NaN is accepted
+
+- C location: `mapping.c` `LinearApprox`, whose test of the fit at 6992 (at `68ece4ad`) is `if ( sqrt( err ) > (tol*(ndim_out - bad_output))/ndim_out )`; used by `astLinearApprox`, `astTranGrid`, `astResample<X>` and `astRebin<X>`.
+- What happens: where the Mapping overflows at the centre of a face of the box, or at a test point, the coefficients of the fit are infinite or NaN and its error is NaN.
+  A comparison with NaN is false, so the fit is taken to be within the tolerance.
+- Consequence: `astLinearApprox` returns 1 with NaN coefficients, and `astTranGrid` gives NaN for every point of the grid, where many are finite without a tolerance.
+  `astResample<X>` with nearest-neighbour interpolation converts the NaN positions to pixel indices, gives every output pixel the value of one input pixel and reports none bad; `astRebin<X>` adds every input pixel to one output pixel.
+- Java: a fit whose error is NaN is refused, so the section is divided or transformed exactly (`LinearApprox`; `OverflowStepsCTest`).
+- Rust: tests as C does (`mappings/linear_approx.rs` 326); not in its quirks file.
+- Reproducer: `linear_fit_nan`: `astLinearApprox returns 1`, and `tolerance 0.5: 0 bad pixels, 3721 with the value of input pixel 1240` where the tolerance 0 gives 3720 bad pixels.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

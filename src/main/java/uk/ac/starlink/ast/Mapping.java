@@ -845,6 +845,17 @@ public abstract class Mapping extends AstObject {
     }
 
     /**
+     * Makes bad each NaN among the first {@code npoint} positions of {@code pts}.
+     */
+    static void nanToBad(double[][] pts, int npoint) {
+        for (double[] axis : pts) {
+            for (int p = 0; p < npoint; p++) {
+                axis[p] = nanToBad(axis[p]);
+            }
+        }
+    }
+
+    /**
      * C's {@code astISBAD}: whether a value is {@link #AST__BAD} or not finite. C makes this test
      * of values that define a Mapping, such as the elements of a matrix or of a lookup table, and
      * of values that become integers; a coordinate is tested with {@link #isBad}.

@@ -1,0 +1,91 @@
+== separate_1
+-100 -inf -> nan nan
+-100 inf -> nan nan
+inf 3 -> nan nan
+-inf 3 -> nan nan
+inf -inf -> nan nan
+-1.7976931348623157e+308 6 -> -inf 2
+4 6 -> 1.25 2
+-1.7976931348623157e+308 inf -> nan nan
+== mixed_1
+-100 -inf -> nan nan
+-100 inf -> nan nan
+inf 3 -> nan nan
+-inf 3 -> nan nan
+inf -inf -> nan nan
+-1.7976931348623157e+308 6 -> -inf 2.8999999999999999
+4 6 -> 0.76485148514851486 1.9405940594059405
+-1.7976931348623157e+308 inf -> nan nan
+== square_1
+-inf -> nan
+inf -> nan
+-1.7976931348623157e+308 -> -1.7976931348623157e+308
+8 -> 2.3999999999999999
+1 -> 0.41666666666666669
+== cheby_1
+-inf -> -1.7976931348623157e+308
+inf -> -1.7976931348623157e+308
+-1.7976931348623157e+308 -> -1.7976931348623157e+308
+8 -> -1.7976931348623157e+308
+1 -> 6.25
+== separate_20
+-100 -inf -> nan nan
+-100 inf -> nan nan
+inf 3 -> nan nan
+-inf 3 -> nan nan
+inf -inf -> nan nan
+-1.7976931348623157e+308 6 -> -inf 2
+4 6 -> 1.25 2
+-1.7976931348623157e+308 inf -> nan nan
+== mixed_20
+-100 -inf -> nan nan
+-100 inf -> nan nan
+inf 3 -> nan nan
+-inf 3 -> nan nan
+inf -inf -> nan nan
+-1.7976931348623157e+308 6 -> -inf 2.8999999999999999
+4 6 -> 0.76484276009792762 1.9406289596082893
+-1.7976931348623157e+308 inf -> nan nan
+== square_20
+-inf -> nan
+inf -> nan
+-1.7976931348623157e+308 -> -1.7976931348623157e+308
+8 -> 2
+1 -> 0.41421356237309503
+== cheby_20
+-inf -> -1.7976931348623157e+308
+inf -> -1.7976931348623157e+308
+-1.7976931348623157e+308 -> -1.7976931348623157e+308
+8 -> -1.7976931348623157e+308
+1 -> 6.25
+== trangrid_exact
+nan 0 bad 0 inf 3172 other 4270
+== resample_nearest_exact
+nan 0 bad 3720 inf 0 other 1
+nbad 3720
+== rebin_nearest_exact
+nan 0 bad 0 inf 0 other 3721
+first not zero 1240 value 1
+== resample_linear_exact
+nan 0 bad 3720 inf 0 other 1
+nbad 3720
+== rebin_linear_exact
+nan 0 bad 0 inf 0 other 3721
+first not zero 1240 value 1
+== linearapprox
+nan 2 bad 0 inf 2 other 2
+result 1
+== trangrid_fit
+nan 7442 bad 0 inf 0 other 0
+== resample_nearest_fit
+nan 0 bad 0 inf 0 other 3721
+nbad 0
+== rebin_nearest_fit
+nan 0 bad 0 inf 0 other 3721
+first not zero 1240 value 3721
+== resample_linear_fit
+nan 3721 bad 0 inf 0 other 0
+nbad 0
+== rebin_linear_fit
+nan 4 bad 0 inf 0 other 3717
+first not zero 1240 value nan

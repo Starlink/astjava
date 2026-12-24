@@ -145,8 +145,10 @@ final class LinearApprox {
                 double diff = y - yfit;
                 err += diff * diff;
             }
-            // The tolerance is reduced in proportion to the number of bad outputs.
-            if (Math.sqrt(err) > (tol * (ndimOut - badOutput)) / ndimOut) {
+            // The tolerance is reduced in proportion to the number of bad outputs. An error that is
+            // NaN, as where the Mapping overflows in the box, fails the test, where C lets it pass
+            // (docs/c-library-bugs.md, "A linear fit whose error is NaN is accepted").
+            if (Double.isNaN(err) || Math.sqrt(err) > (tol * (ndimOut - badOutput)) / ndimOut) {
                 return null;
             }
         }

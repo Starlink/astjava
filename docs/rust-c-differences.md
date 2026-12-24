@@ -298,6 +298,12 @@ The entries are grouped by area, in the order the Java classes were ported.
   The values that define a Mapping, such as the elements of a MatrixMap or a LutMap, are tested as C's `astISBAD` tests them, which takes an infinity as bad (`Mapping.isBadOrNonFinite`).
   Formatting gives `<bad>` for a value that is not finite, as Rust's does ("An axis value that is not finite").
 
+### A linear fit whose error is NaN
+
+- C: `LinearApprox` accepts a fit whose error is NaN, as where the Mapping overflows in the box, so `astTranGrid`, `astResample<X>` and `astRebin<X>` with a tolerance take every position in the grid to be NaN (**C bug**, `docs/c-library-bugs.md`, "A linear fit whose error is NaN is accepted").
+- Rust: as C.
+- Java: refuses the fit, so a grid gives with a tolerance what it gives without, but for the rounding of the fits to its finite sections (`LinearApprox`; `OverflowStepsCTest`).
+
 ### PermMap with a null forward permutation and more outputs than inputs
 
 - C: since `e7cb7d95`, `PERMVAL` gives the number of inputs for the surplus outputs, which is neither an input nor a constant, so they are bad, constants or not; before, it gave -1, the first constant.
@@ -547,7 +553,8 @@ The entries are grouped by area, in the order the Java classes were ported.
 - C: `astTransform` replaces values that are not finite in its result with AST__BAD only when the environment variable `AST_REPLACE_NAN` is set (`mapping.c:24815`, `pointset.c:1896`); by default a NaN or an infinity a polynomial makes, including one inside `IterInverse`, is kept.
 - C: in `IterInverse` a bad target runs through the arithmetic as a number, so where each output depends on one input the bad axis comes out as minus infinity, `-DBL_MAX` twice, and the other axis keeps its value.
 - Rust: `mappings/polymap.rs` writes a NaN output of a polynomial as bad, and replaces each NaN in each set of values inside the iterative inverse with bad (`substitute_nan_to_bad_in_place`); an infinity is kept as C keeps it, a bad target's minus infinity included (its quirks entry "A PolyMap's iterative inverse gives minus infinity for a bad target").
-- Java: as Rust, for a NaN alone unlike C's default (`PolyMap.replaceNaN`; `PolyMapTest.polymapBulkNrInverseBadValues`, and the C values of `poly_iter_inverse.json`).
+  A NaN inside the iterative inverse is therefore a bad value there, which runs on as a number: the inverse of an infinite target can come out as an infinity of either sign, and leaves the other axes good, where C gives NaN on every axis.
+- Java: a NaN output is bad, as in Rust, but the iterative inverse carries a NaN on through its arithmetic as C does and makes it bad in the result, so an infinite target is bad on every axis (`PolyMap.iterInverse`; `OverflowStepsCTest`, `PolyMapTest.polymapBulkNrInverseBadValues`, and the C values of `poly_iter_inverse.json`).
 
 ### PolyMap `StoreArrays` caches
 
