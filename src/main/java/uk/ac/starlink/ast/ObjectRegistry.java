@@ -142,6 +142,8 @@ final class ObjectRegistry {
                 return XphMap::new;
             case "XmlChan":
                 return XmlChan::new;
+            case "YamlChan":
+                return YamlChan::new;
             case "ZoomMap":
                 return ZoomMap::new;
             default:
