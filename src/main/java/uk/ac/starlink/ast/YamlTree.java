@@ -99,11 +99,24 @@ final class YamlTree {
         return shownEncoding;
     }
 
+    /**
+     * Whether {@code key} is one under which the KeyMap of a mapping holds something other than an
+     * entry of the mapping. C also has the keys of the pointers its reader keeps in the KeyMap.
+     */
+    // C: the keys yamlchan.c GetNextData skips.
+    static boolean isBookkeeping(String key) {
+        return ASDF_CLASS.equals(key)
+                || PREVIOUS_KEY.equals(key)
+                || SOURCE_TEXT.equals(key)
+                || "PARENT_KM".equals(key)
+                || "PARENT_INDEX".equals(key);
+    }
+
     private static AstException error(int status, String text) {
         return Ast.err(status, "astRead(YamlChan): " + text);
     }
 
-    private static AstException internal(String text) {
+    static AstException internal(String text) {
         return error(AstException.AST__INTER, text + " (internal AST programming error).");
     }
 

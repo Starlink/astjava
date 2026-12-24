@@ -175,15 +175,82 @@ public class YamlChan extends Channel {
     }
 
     /**
-     * Reads the next Object from this YamlChan. It is not yet able to.
+     * Reads an Object from this YamlChan. The warnings of the previous read or write are discarded.
      *
-     * @return the Object read
+     * <p>The source must hold one YAML document, whose top level is a mapping, and is read to its end.
+     * In the NATIVE encoding the Object is the first entry of that mapping tagged with an AST class.
+     *
+     * <p>If the YamlEncoding attribute is not set, the read sets it to the encoding that the tags of
+     * the document show, and it stays set for later reads and writes, even if the read then fails.
+     *
+     * <p>An Object that implements {@link NeedsChannelizing} has its {@code unChannelize} method
+     * called after it is read, as for a Channel.
+     *
+     * @return the Object read, never null
      * @throws IOException if {@link #source} throws it
-     * @throws AstException with status {@code AST__NOYAML}
+     * @throws AstException with status {@code AST__LYAML} if the text is not YAML; {@code AST__YAML}
+     *     if it is not a single document whose top level is a mapping, or nests more than 131 deep, or
+     *     has anchors and aliases that copy more than 100000 values; {@code AST__BASDF} for an alias to
+     *     an anchor that names no entry; {@code AST__BADAT} if YamlEncoding is not set and no tag
+     *     shows an encoding; {@code AST__NOTMP} if the document holds no Object; {@code AST__NOYAML}
+     *     if the encoding is ASDF, in which nothing can yet be read; {@code AST__BADIN} for an item
+     *     holding a mapping or sequence that is not tagged with an AST class; or an error that a
+     *     Channel gives in reading the Object's description
      */
+    // C: yamlchan.c Read (:1729) and YamlToAst (:21249).
     @Override
     public AstObject read() throws IOException {
-        throw Ast.err(AstException.AST__NOYAML, "astRead(YamlChan): The ASDF encoding cannot yet be read.");
+        clearWarnings();
+        YamlTree tree = new YamlTree(new YamlEventReader(this::readLine, getVerboseRead()));
+        KeyMap km = tree.build();
+        if (yamlEncoding == null) {
+            Encoding shown = tree.defaultEncoding();
+            if (shown == null) {
+                // C sets the attribute to its unknown encoding, which the setter refuses.
+                throw Ast.err(
+                        AstException.AST__BADAT, "astSetYamlEncoding: Unknown YAML formatting system -1 supplied.");
+            }
+            yamlEncoding = shown;
+        }
+        if (yamlEncoding == Encoding.ASDF) {
+            throw Ast.err(AstException.AST__NOYAML, "astRead(YamlChan): The ASDF encoding cannot yet be read.");
+        }
+        for (String key : km.sortedKeys()) {
+            // A kept text is not an entry of the document.
+            if (km.mapType(key) == KeyMap.AST__OBJECTTYPE && !YamlTree.SOURCE_TEXT.equals(key)) {
+                for (AstObject entry : km.mapGet1A(key)) {
+                    AstObject obj = readNative((KeyMap) entry);
+                    if (obj != null) {
+                        unChannelize(obj);
+                        return obj;
+                    }
+                }
+            }
+        }
+        throw Ast.err(
+                AstException.AST__NOTMP, "astRead(YamlChan): No suitable object was found in the supplied YAML text");
+    }
+
+    /** The Object the mapping {@code km} describes, or null if it is not tagged with an AST class. */
+    // C: yamlchan.c ReadNative (:9428).
+    private AstObject readNative(KeyMap km) throws IOException {
+        try {
+            String cls = YamlNativeReader.nativeClass(km);
+            if (cls == null) {
+                return null;
+            }
+            NativeStream reader =
+                    new NativeStream(new YamlNativeReader(km, cls), "YamlChan", getStrict(), getReportLevel());
+            try {
+                return readObject(reader, mark -> {});
+            } finally {
+                for (String w : reader.warnings) {
+                    addWarning(w);
+                }
+            }
+        } catch (AstException e) {
+            throw Ast.withContext(e, "Error occurred when reading a native AST object.");
+        }
     }
 
     /**

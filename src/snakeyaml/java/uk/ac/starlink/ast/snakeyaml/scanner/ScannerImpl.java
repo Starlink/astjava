@@ -11,6 +11,7 @@
  * or implied. See the License for the specific language governing permissions and limitations under
  * the License.
  */
+// This file is modified for astjava; see src/snakeyaml/README.md and the comments below.
 package uk.ac.starlink.ast.snakeyaml.scanner;
 
 import java.nio.ByteBuffer;
@@ -1228,10 +1229,10 @@ public final class ScannerImpl implements Scanner {
       int ff = 0;
       // Peek ahead until we find the first non-space character, then
       // move forward directly to that character.
-      while (reader.peek(ff) == ' ') {
-        ff++;
-      }
-      while (reader.peek(ff) == '\t' && this.flowLevel > 0) {
+      // Modified for astjava: a tab may also separate tokens where no simple key can start, as in
+      // libyaml's yaml_parser_scan_to_next_token.
+      while (reader.peek(ff) == ' ' || (reader.peek(ff) == '\t'
+          && (this.flowLevel > 0 || !this.allowSimpleKey))) {
         ff++;
       }
       if (ff > 0) {
@@ -1511,7 +1512,9 @@ public final class ScannerImpl implements Scanner {
     reader.forward();
     int length = 0;
     int c = reader.peek(length);
-    while (Constant.NULL_BL_T_LINEBR.hasNo(c, ":,[]{}/.*&")) {
+    // Modified for astjava: a name has only the characters that libyaml allows in one.
+    while (c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c == '_'
+        || c == '-') {
       length++;
       c = reader.peek(length);
     }
@@ -1622,7 +1625,8 @@ public final class ScannerImpl implements Scanner {
     c = reader.peek();
     // Check that the next character is allowed to follow a tag-property;
     // if it is not, raise the error.
-    if (Constant.NULL_BL_LINEBR.hasNo(c)) {
+    // Modified for astjava: a tab may follow, as in libyaml's yaml_parser_scan_tag.
+    if (Constant.NULL_BL_T_LINEBR.hasNo(c)) {
       final String s = String.valueOf(Character.toChars(c));
       throw new ScannerException("while scanning a tag", startMark,
           "expected ' ', but found '" + s + "' (" + (c) + ")", reader.getMark());
@@ -1953,14 +1957,20 @@ public final class ScannerImpl implements Scanner {
                 "expected escape sequence of " + length + " hexadecimal numbers, but found: " + hex,
                 reader.getMark());
           }
-          int decimal = Integer.parseInt(hex, 16);
-          try {
-            chunks.appendCodePoint(decimal);
-            reader.forward(length);
-          } catch (IllegalArgumentException e) {
+          // Modified for astjava: a code above that of the last character, however large, and that of
+          // a surrogate are refused, as in libyaml's yaml_parser_scan_flow_scalar.
+          long decimal = Long.parseLong(hex, 16);
+          if (decimal > Character.MAX_CODE_POINT
+              || (decimal >= Character.MIN_SURROGATE && decimal <= Character.MAX_SURROGATE)) {
             throw new ScannerException("while scanning a double-quoted scalar", startMark,
                 "found unknown escape character " + hex, reader.getMark());
           }
+          chunks.appendCodePoint((int) decimal);
+          reader.forward(length);
+        } else if (c == '/' || c == '\t') {
+          // Modified for astjava: these may be escaped, as in libyaml's yaml_parser_scan_flow_scalar.
+          chunks.append((char) c);
+          reader.forward();
         } else if (!scanLineBreak().isEmpty()) {
           chunks.append(scanFlowScalarBreaks(startMark));
         } else {
@@ -2057,10 +2067,12 @@ public final class ScannerImpl implements Scanner {
       }
       while (true) {
         c = reader.peek(length);
+        // Modified for astjava: a question mark does not end the scalar in a flow context, as in
+        // libyaml's yaml_parser_scan_plain_scalar.
         if (Constant.NULL_BL_T_LINEBR.has(c)
             || (c == ':' && Constant.NULL_BL_T_LINEBR.has(reader.peek(length + 1),
                 flowLevel != 0 ? ",[]{}" : ""))
-            || (this.flowLevel != 0 && ",?[]{}".indexOf(c) != -1)) {
+            || (this.flowLevel != 0 && ",[]{}".indexOf(c) != -1)) {
           break;
         }
         length++;

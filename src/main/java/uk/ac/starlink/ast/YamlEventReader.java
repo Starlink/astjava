@@ -171,7 +171,8 @@ final class YamlEventReader {
                         YamlEvent.Kind.SCALAR,
                         scalar.getAnchor(),
                         scalar.getTag(),
-                        scalar.getValue(),
+                        // C reads the text as a C string, which ends at a NUL.
+                        Channel.endAtNul(scalar.getValue()),
                         style == DumperOptions.ScalarStyle.SINGLE_QUOTED
                                 || style == DumperOptions.ScalarStyle.DOUBLE_QUOTED);
             case Alias:

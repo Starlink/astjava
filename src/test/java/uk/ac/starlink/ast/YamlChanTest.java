@@ -2,10 +2,18 @@ package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Collections;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import uk.ac.starlink.ast.testsupport.Fixtures;
 
 /** Tests of {@link YamlChan}, translated from C's {@code testyamlchan.c} as Rust's {@code test_yamlchan.rs} has it. */
 class YamlChanTest {
@@ -238,5 +246,189 @@ class YamlChanTest {
         assertEquals(AstException.AST__NOYAML, e.getStatus());
         assertEquals("astWrite(YamlChan): The ASDF encoding cannot yet be written.", e.getMsgText());
         assertEquals("", chan.text());
+    }
+
+    /** What a YamlChan in the NATIVE encoding reads back from what another writes for {@code obj}. */
+    private static AstObject nativeRoundTrip(AstObject obj) throws IOException {
+        MemoryYamlChan chan = new MemoryYamlChan(YamlNativeOracleTest.writeNative(obj, 0));
+        chan.setYamlEncoding("NATIVE");
+        return chan.read();
+    }
+
+    private static String zoomMapDocument(String items) {
+        return "%YAML 1.1\n%TAG ! tag:starlink.ac.uk:ast/\n---\nZoomMap: !ZoomMap\n" + items + "...\n";
+    }
+
+    private static AstException readError(String text) {
+        return assertThrows(AstException.class, () -> new MemoryYamlChan(text).read());
+    }
+
+    @Test
+    void nativeEncodingRoundTripsThroughFiles(@TempDir Path dir) throws IOException {
+        FrameSet fs = (FrameSet) ChannelText.read(new String(
+                Files.readAllBytes(Fixtures.root().resolve("programs/testyamlchan/lsst_wcs.txt")),
+                StandardCharsets.UTF_8));
+        String file = dir.resolve("nativetest.yaml").toString();
+        YamlChan chan = new YamlChan();
+        chan.setYamlEncoding("NATIVE");
+        chan.setSinkFile(file);
+        assertEquals(1, chan.write(fs));
+        chan.clear("YamlEncoding");
+        chan.clear("SinkFile");
+        chan.setSourceFile(file);
+        AstObject back = chan.read();
+        chan.clear("SourceFile");
+        assertEquals(ChannelText.dump(fs), ChannelText.dump(back));
+        assertTrue(chan.test("YamlEncoding"));
+        assertEquals("NATIVE", chan.getYamlEncoding());
+    }
+
+    /** The SoR item follows the second IsA, and has a name as long as IsA's. */
+    @Test
+    void anItemAfterASecondIsAIsRead() throws IOException {
+        SpecFrame spec = new SpecFrame();
+        spec.setIdent("spec");
+        spec.setStdOfRest("Barycentric");
+        spec.setRestFreq(1.4204e9);
+        SpecFrame back = (SpecFrame) nativeRoundTrip(spec);
+        assertTrue(back.test("StdOfRest"));
+        assertEquals(spec.getStdOfRest(), back.getStdOfRest());
+        assertEquals("spec", back.getIdent());
+        assertEquals(spec.getRestFreq(), back.getRestFreq());
+    }
+
+    @Test
+    void quotedText() throws IOException {
+        Frame frame = new Frame(2);
+        frame.setTitle("2300.0");
+        frame.setLabel(1, "1.0");
+        frame.setLabel(2, "1e3");
+        Frame back = (Frame) nativeRoundTrip(frame);
+        assertEquals("2300.0", back.getTitle());
+        assertEquals("1.0", back.getLabel(1));
+        assertEquals("1e3", back.getLabel(2));
+
+        ZoomMap zoom =
+                (ZoomMap) new MemoryYamlChan(zoomMapDocument("  Nin: '2'\n  IsA: Mapping\n  Zoom: '3.0'\n")).read();
+        assertEquals(2, zoom.getNin());
+        assertEquals(3.0, zoom.getZoom());
+
+        // A repeated item is read from its first value.
+        zoom = (ZoomMap)
+                new MemoryYamlChan(zoomMapDocument("  Nin: 2\n  IsA: Mapping\n  Zoom: 3.0\n  Zoom: '4.0'\n")).read();
+        assertEquals(3.0, zoom.getZoom());
+    }
+
+    @Test
+    void everyDigitOfADoubleIsKept() throws IOException {
+        double[] values = {
+            Math.nextUp(0.5), Math.nextDown(0.17), Math.nextUp(20.0), Math.nextUp(1.0e-26), -Math.nextDown(50.0)
+        };
+        for (double value : values) {
+            assertEquals(value, ((ZoomMap) nativeRoundTrip(new ZoomMap(2, value))).getZoom());
+        }
+    }
+
+    @Test
+    void anItemThatIsNotTaggedAsAnObjectIsAnError() {
+        String[] documents = {
+            zoomMapDocument("  Nin: 1\n  IsA: Mapping\n  Zoom:\n    value: 2.5\n"),
+            "%YAML 1.1\n%TAG ! tag:starlink.ac.uk:ast/\n---\nCmpMap: !CmpMap\n  Nin: 1\n  IsA: Mapping\n"
+                    + "  MapA: !<tag:stsci.edu:asdf/transform/shift-1.2.0>\n    offset: 4.0\n"
+                    + "  MapB: !ZoomMap\n    Nin: 1\n    IsA: Mapping\n    Zoom: 2.0\n...\n"
+        };
+        for (String document : documents) {
+            AstException e = readError(document);
+            assertEquals(AstException.AST__BADIN, e.getStatus());
+            assertTrue(
+                    e.getMsgText().contains("is a YAML mapping or sequence that is not tagged as an AST Object"),
+                    e.getMsgText());
+        }
+    }
+
+    @Test
+    void everyDigitOfALargeIntegerIsKept() throws IOException {
+        long[] values = {9_007_199_254_740_993L, Long.MAX_VALUE, Long.MIN_VALUE, 3_000_000_000L};
+        KeyMap km = new KeyMap();
+        for (int i = 0; i < values.length; i++) {
+            km.mapPut0K("k" + i, values[i], null);
+        }
+        KeyMap back = (KeyMap) nativeRoundTrip(km);
+        for (int i = 0; i < values.length; i++) {
+            assertEquals(values[i], back.mapGet0K("k" + i));
+        }
+    }
+
+    @Test
+    void anObjectUnderIsAOrEndIsAnItem() {
+        String[] items = {"  IsA: !ZoomMap\n", "  IsA: Mapping\n  End: !ZoomMap\n"};
+        for (String item : items) {
+            AstException e = readError("%YAML 1.1\n%TAG ! tag:starlink.ac.uk:ast/\n---\nCmpMap: !CmpMap\n  Nin: 1\n"
+                    + item + "    Nin: 1\n    IsA: Mapping\n    Zoom: 2.0\n...\n");
+            assertEquals(AstException.AST__LDERR, e.getStatus());
+            assertTrue(e.getMsgText().contains("The first component Mapping is missing"), e.getMsgText());
+        }
+    }
+
+    /** With an item of its own named as the key of the kept texts, a mapping keeps none. */
+    @Test
+    void anItemNamedAsTheKeptTexts() throws IOException {
+        ZoomMap zoom = (ZoomMap) new MemoryYamlChan(zoomMapDocument("  SOURCE_TEXT: 5\n  Ident: '1.0'\n"
+                        + "  IsA: Object\n  Nin: 1\n  IsA: Mapping\n  Zoom: '2.5'\n"))
+                .read();
+        assertEquals(2.5, zoom.getZoom());
+        assertEquals("1", zoom.getIdent());
+    }
+
+    /** C crashes on this document ({@code docs/c-library-bugs/yamlchan_source_text_object.c}). */
+    @Test
+    void anObjectAmongTheKeptTextsIsAnError() {
+        AstException e = assertThrows(
+                AstException.class,
+                () -> new MemoryYamlChan(zoomMapDocument(
+                                "  Nin: 1\n  IsA: Mapping\n  SOURCE_TEXT: {Zoom: !UnitMap {Nin: 1}}\n  Zoom: 2.0\n"))
+                        .read());
+        assertEquals(AstException.AST__MPGER, e.getStatus());
+    }
+
+    @Test
+    void aReadAfterAFailedReadStartsAfresh() throws IOException {
+        MemoryYamlChan chan =
+                new MemoryYamlChan(zoomMapDocument("  Nin: 1\n  Extra: 3\n  IsA: Mapping\n  Zoom: 2.0\n"));
+        assertEquals(2.0, ((ZoomMap) chan.read()).getZoom());
+        assertEquals(
+                Collections.singletonList("The value \"extra = 3\" was not recognised as valid input."),
+                chan.warningTexts());
+        for (int i = 0; i < 2; i++) {
+            AstException e = assertThrows(AstException.class, chan::read);
+            assertEquals(AstException.AST__YAML, e.getStatus());
+            assertEquals(
+                    "astRead(YamlChan): Cannot interpret the supplied YAML text: expected a document-start event.",
+                    e.getMsgText());
+            assertEquals(Collections.emptyList(), chan.warningTexts());
+        }
+    }
+
+    @Test
+    void anAsdfReadIsNotYetSupported() {
+        YamlChan chan = new YamlChan();
+        chan.setSourceFile(Fixtures.root().resolve("yaml/shift.asdf").toString());
+        AstException e = assertThrows(AstException.class, chan::read);
+        assertEquals(AstException.AST__NOYAML, e.getStatus());
+        assertEquals("astRead(YamlChan): The ASDF encoding cannot yet be read.", e.getMsgText());
+        assertTrue(chan.test("YamlEncoding"));
+        assertEquals("ASDF", chan.getYamlEncoding());
+    }
+
+    @Test
+    void aSourceFailureReachesTheCaller() {
+        IOException failure = new IOException("the connection is lost");
+        YamlChan chan = new YamlChan() {
+            @Override
+            protected String source() throws IOException {
+                throw failure;
+            }
+        };
+        assertSame(failure, assertThrows(IOException.class, chan::read));
     }
 }

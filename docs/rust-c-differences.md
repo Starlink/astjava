@@ -3160,6 +3160,18 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - Rust: no test reads back the Objects of the `ivoa` rows.
 - Java: as C: `XmlChanCorpusTest.everyIvoaRowRoundTripsThroughAChannel` compares each row's round trip with C's, line by line, within libm rounding or the row's corner licence ("Box corners of the STC-X rows" below).
 
+## YamlChan
+
+### Which YAML the parser accepts
+
+- C: libyaml, or libfyaml if it is built with that; an error of the parser is `AST__LYAML` with the parser's own message.
+- Rust: saphyr-parser, with messages starting "saphyr parse error:"; what it accepts beside libyaml has not been compared here.
+- Java: an embedded SnakeYAML 2.7, with messages starting "SnakeYAML parse error:", changed to read or refuse a few forms as libyaml does (`src/snakeyaml/README.md`).
+  Of the 223 documents of `yamlchan_parser_cases.txt`, which `yamlchan_parser_probe.c` reads through C with libyaml 0.2.7, 211 are read alike.
+  Java reads eleven that libyaml refuses: an unknown directive, versions 1.0, 1.3 and 1.9, an anchor with an accented letter, the tag `!a[b]` in a flow sequence, and five texts that are not UTF-8, which every Channel decodes with U+FFFD for each fault.
+  It refuses one that libyaml reads, a comment straight after the `|` of a block scalar, which YAML does not allow.
+  `YamlParserTest` lists them.
+
 ## Test harness
 
 ### Box corners of the STC-X rows
