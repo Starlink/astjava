@@ -19,6 +19,12 @@
       <url>https://www.gnu.org/licenses/lgpl-3.0.html</url>
       <distribution>repo</distribution>
     </license>
+    <license>
+      <name>Apache-2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+      <distribution>repo</distribution>
+      <comments>The embedded part of SnakeYAML, package uk.ac.starlink.ast.snakeyaml.</comments>
+    </license>
   </licenses>
 
   <properties>
@@ -205,6 +211,33 @@
             </path>
           </annotationProcessorPaths>
         </configuration>
+        <executions>
+          <!--
+            The embedded SnakeYAML (src/snakeyaml/README.md), compiled first and
+            without the checks. Its root is not one of the project's source roots,
+            so Checkstyle, PMD and Spotless do not see it.
+          -->
+          <execution>
+            <id>compile-snakeyaml</id>
+            <phase>process-resources</phase>
+            <goals>
+              <goal>compile</goal>
+            </goals>
+            <configuration>
+              <compileSourceRoots>
+                <compileSourceRoot>${project.basedir}/src/snakeyaml/java</compileSourceRoot>
+              </compileSourceRoots>
+              <compilerArgs combine.self="override">
+                <arg>-Xlint:none</arg>
+                <arg>-nowarn</arg>
+              </compilerArgs>
+              <annotationProcessorPaths combine.self="override"/>
+              <showWarnings>false</showWarnings>
+              <useIncrementalCompilation>false</useIncrementalCompilation>
+              <proc>none</proc>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
 
       <plugin>

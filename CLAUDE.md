@@ -55,6 +55,7 @@ When the formatter rewrites a file the commit fails; stage the result and commit
 Fix the code rather than silence a check.
 When a finding is wrong for a specific line, suppress it there and say why beside it: `@SuppressWarnings("PMD.RuleName")`, `@SuppressWarnings("ErrorProneCheckName")`, or `// CHECKSTYLE.OFF: CheckName` with `// CHECKSTYLE.ON: CheckName`.
 Do not relax the shared configuration without asking.
+The checks and the formatter do not cover `src/snakeyaml`, part of SnakeYAML embedded as package `uk.ac.starlink.ast.snakeyaml`: do not reformat it, and change it only as `src/snakeyaml/README.md` says.
 
 ## Rules that are easy to miss
 

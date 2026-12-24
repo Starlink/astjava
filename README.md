@@ -6,6 +6,7 @@ Its behaviour follows the C library.
 
 The library runs on Java 8 and later, and has no dependencies beyond the JDK.
 It is licensed under the GNU Lesser General Public License, version 3 or later (see `LICENSE`).
+It embeds part of [SnakeYAML](https://bitbucket.org/snakeyaml/snakeyaml), under the Apache License, version 2.0, in a package of its own (see `src/snakeyaml/README.md`).
 
 ## Status
 
