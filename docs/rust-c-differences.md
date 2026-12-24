@@ -616,6 +616,12 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: keeps nothing, so each transformation uses the current LutInterp (`lutmap_interp_change_applies_to_a_repeated_value`).
 - Java: as C.
 
+### A LutMap index that is NaN
+
+- C: an infinite input to a LutMap whose start is infinite, or whose increment is infinite, gives an index that is NaN, which `Transform` (`lutmap.c`) takes to lie past the end of the table: bad for nearest-neighbour interpolation, and NaN for linear interpolation.
+- Rust: converts the NaN index with `as i64`, which gives 0, so nearest-neighbour interpolation gives the first entry of the table (`mappings/lutmap.rs`).
+- Java: bad for both, as C but for its NaN (`LutMap.forwardInto`).
+
 ### Cancelling a LutMap with its inverse
 
 - **C quirk**: `MapMerge` (`lutmap.c`) compares the nominated LutMap, with its own Invert attribute, with the inverse of its neighbour applied as the list says; it does not use the Invert value the list gives the nominated LutMap.
@@ -1113,6 +1119,13 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: as C since `2473e407`.
 - Java: as C (`SplineMap.db2val`; `SplineMapEdgeCTest`).
 
+### The iterative inverse of a SplineMap depends on the other points
+
+- **C quirk**: `IterInverse` (`splinemap.c`) moves every guess into the domain of the knots at the start of each iteration, those already converged included, and stops when every point has converged.
+  A point whose first guess is outside the domain and counts as converged at once, as an infinite target's does, is therefore moved only if another point in the same call still iterates, so it has a different inverse alone than among others.
+- Rust: as C (`iter_inverse` in `mappings/splinemap.rs`).
+- Java: as C (`InfinityOracleTest.splineInverseDependsOnTheOtherPointsAsInC`).
+
 ### SplineMaps compared without their attributes
 
 - C: `Equal` (`splinemap.c`) compares the Invert attributes, orders, knots and coefficients, but not InvNiter, InvTol or OutUnit, so `MapMerge` cancels a SplineMap with the inverse of one that differs only in those, though OutUnit changes the transformation outside the knots and InvNiter and InvTol the inverse (probe cases `equal` and `simp_outunit_differs`).
@@ -1190,6 +1203,13 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: compares the Domain without upper-casing it.
 - Rust: upper-cases it.
 - Java: as C; the difference is invisible while Domain is stored in upper case.
+
+### SkyAxis `AxisIn` with an infinite or very large angle
+
+- **C bug**: `AxisIn` (`skyaxis.c`) adds or subtracts one turn at a time until the angle is in the interval, so it never returns for an infinite angle or one too large for a turn to change it, about 1e17 and more (`docs/c-library-bugs.md`, "SkyAxis `AxisIn` never returns for an infinite angle").
+  For a smaller angle it returns after as many steps as there are turns, which for 1e15 is in effect never.
+- Rust: takes an infinite angle to be in no interval, and is as C for a finite one (`axis_in` in `frames/skyaxis.rs`).
+- Java: takes any angle outside the interval that a turn does not change to be in no interval, and steps as C does for a smaller one (`SkyAxis.axisIn`; `RegionInfinitePointTest.anAngleThatATurnDoesNotChangeIsInNoInterval`).
 
 ### SkyFrame `Offset` with a bad offset
 
