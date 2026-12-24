@@ -19,7 +19,7 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * xphmap.c}): an XphMap of each projection type loads, is written and read back and compares
  * equal, an HPX12 XphMap's inverse recovers every point its forward transformation accepts, an
  * unknown projection type is refused, only an HPX12 XphMap is linear, a value that is not finite
- * is bad, and each type's transformations match C's bit for bit over the half-pixel grid of the
+ * gives bad outputs, and each type's transformations match C's bit for bit over the half-pixel grid of the
  * {@code xphmap} oracle ({@code oracle/xphmap.json}). The tests from {@code probes/xphmap_probe.c}
  * hold C's dumps, comparisons and simplifications; the others check the constructor's and the
  * loader's refusals.

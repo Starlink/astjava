@@ -564,24 +564,38 @@ public class SkyAxis extends Axis {
     /**
      * Whether {@code val} lies between {@code lo} and {@code hi}, the limits included when {@code
      * closed} (C's {@code AxisIn}). The limits are not cyclic, but whole turns are added to or
-     * subtracted from {@code val} to bring it into the interval if possible.
+     * subtracted from {@code val} to bring it into the interval if possible. A value
+     * outside the interval that a turn does not change, infinite or too large, is not in it; C never
+     * returns for one.
      */
     @Override
     boolean axisIn(double lo, double hi, double val, boolean closed) {
         double v = val;
         if (closed) {
             while (v > hi) {
+                if (v - 2 * PI == v) {
+                    return false;
+                }
                 v -= 2 * PI;
             }
             while (v < lo) {
+                if (v + 2 * PI == v) {
+                    return false;
+                }
                 v += 2 * PI;
             }
             return v <= hi;
         }
         while (v >= hi) {
+            if (v - 2 * PI == v) {
+                return false;
+            }
             v -= 2 * PI;
         }
         while (v <= lo) {
+            if (v + 2 * PI == v) {
+                return false;
+            }
             v += 2 * PI;
         }
         return v < hi;

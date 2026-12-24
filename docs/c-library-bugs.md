@@ -76,6 +76,8 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [STC-X `AstronTimeReader` takes an `<MJDTime>` or `<JDTime>` in the unit of the `<Time>` that holds it](#stc-x-astrontimereader-takes-an-mjdtime-or-jdtime-in-the-unit-of-the-time-that-holds-it)
 - [STC-X `PolygonReader` reads a Polygon across longitude zero as the rest of the band](#stc-x-polygonreader-reads-a-polygon-across-longitude-zero-as-the-rest-of-the-band)
 - [STC-X `AstroCoordsReader` crashes on a name that is not on the first axis](#stc-x-astrocoordsreader-crashes-on-a-name-that-is-not-on-the-first-axis)
+- [SkyAxis `AxisIn` never returns for an infinite angle](#skyaxis-axisin-never-returns-for-an-infinite-angle)
+- [A PolyMap's iterative inverse gives minus infinity for a bad target](#a-polymaps-iterative-inverse-gives-minus-infinity-for-a-bad-target)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -474,7 +476,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - C location: `box.c` `RegBaseMesh` (2256 at `8f08a9bd`, the newest upstream commit checked), which shares MeshSize among the edges in proportion to their lengths only when the total length is greater than zero (2504) and otherwise reports `AST__INTER` "Distance around box perimeter is zero (internal AST programming error)" (2521); `region.c` `Overlap` (7222), whose `OverlapX` (7306) reports `AST__INTER` "The current implementation of astOverlap cannot determine the overlap between the supplied Regions" when `astBndBaseMesh` finds no mesh (7670), and "Neither of the two supplied Regions ... has a finite boundary" when neither Region gives a usable mesh (7489).
 - What happens: `astInitBox`, `astInitCircle` and `astInitEllipse` refuse only `AST__BAD`, so a Region with an infinite coordinate is made; the length round a Box with an infinite side is infinite or NaN, not greater than zero, so its mesh is reported as an internal error, and so is every overlap, mask or CmpRegion that needs it; and overlaps of such Regions with each other or with finite ones that `OverlapX` cannot settle end at its two `AST__INTER`s.
 - Consequence: public input reaches the status AST keeps for its own programming errors, with a message that blames AST (and that calls an infinite length zero); in the review's sweep of 336 calls on twelve such Regions, C gives `AST__INTER` in 47.
-- Java: as C for these 47, except 6 where its Mappings make the infinite values bad first and it gives `AST__NODEF`; it reaches `AST__INTER` in 52 more calls, overlaps of two such Regions where C answers 1 (`docs/rust-c-differences.md`, "Regions with a coordinate at infinity").
+- Java: as C for most of these 47; where its Mappings make a NaN bad first it gives `AST__NODEF` (6 calls in that sweep, made while its Mappings took an infinite value to be bad too), and it reaches `AST__INTER` in 52 more calls, overlaps of two such Regions where C answers 1 (`docs/rust-c-differences.md`, "Regions with a coordinate at infinity").
 - Rust: refuses most such Circles and every such Ellipse; for the Boxes it gives C's `AST__INTER`s, and also the mesh error for the Box from (-inf, -inf) to (inf, inf), where C makes a mesh.
 - Reproducer: `infinite_region_inter`: with no argument the mesh of the Box from (0, 0) to (inf, 1), `mesh 0 points status 233933410` after the "perimeter is zero" report; `cannot`, its overlap with the Circle of infinite radius about (0, 0), `overlap 0 status 233933410` after "cannot determine the overlap"; `neither`, its overlap with the Box centred on (0, 0) with a corner at (inf, 1), `overlap 0 status 233933410` after "Neither of the two supplied Regions ... has a finite boundary"; the same against the default and sanitiser builds.
 
@@ -919,6 +921,26 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: stores the names, those of the axes with none being blank (`IvoaCoords`; `IvoaStcTest.aNameOnALaterAxisOnlyIsRead`; `docs/rust-c-differences.md`, "C defects the STC-X readers do not mirror").
 - Rust: its quirks file does not record it.
 - Reproducer: `stcx_reader_values name`: AddressSanitizer reports a SEGV in `strlen` called from `MapPut1C` (`keymap.c:5260`), from `AstroCoordsReader` (`xmlchan.c:1626`).
+
+### SkyAxis `AxisIn` never returns for an infinite angle
+
+- C location: `skyaxis.c` `AxisIn` (1005), at the pin, `68ece4ad`, the newest upstream commit checked.
+- What happens: the function subtracts or adds whole turns until the angle is within the interval; an infinite angle, or a finite one too large for a turn to change it (about 1e17 and more), is the same after each step, so the loop never ends.
+- Consequence: transforming a position with such a longitude or latitude through a Box or an Interval in a SkyFrame hangs the caller.
+  The fix: test the angle with `astISFINITE` first, and reduce it with `fmod`.
+- Java: takes an angle outside the interval that a turn does not change not to be in it (`SkyAxis.axisIn`; `RegionInfinitePointTest.anAngleThatATurnDoesNotChangeIsInNoInterval`).
+- Rust: takes an infinite angle to be in no interval, and hangs as C does for a large finite one; its quirks file records the bug under the same title.
+- Reproducer: `skyaxis_infinite_angle`, and `skyaxis_infinite_angle large` for an angle of 1e300: `still in astTran2 after 5 seconds`, where the program stops itself.
+
+### A PolyMap's iterative inverse gives minus infinity for a bad target
+
+- C location: `polymap.c` `IterInverse` (2559), at the pin, `68ece4ad`, the newest upstream commit checked.
+- What happens: an offset whose target or current output is bad is set to `AST__BAD`, and is then given to `palDmat` as the number `-DBL_MAX`; where each output of the PolyMap depends on one input, the step on that axis is `-DBL_MAX`, which added to a guess of `AST__BAD` is minus infinity, and the test for convergence, of one infinity against another, passes.
+- Consequence: the inverse of a position that is bad on one axis has minus infinity on that axis and a value on the other, where every other Mapping gives `AST__BAD`, so a caller testing for `AST__BAD` takes it to be good.
+  The fix: take a position with a bad target to be converged, and bad, before the iteration.
+- Java: as C (`PolyMapTest.polymapBulkNrInverseBadValues`; `docs/rust-c-differences.md`, "Values that are not finite in a PolyMap").
+- Rust: as C; its quirks file records the bug under the same title.
+- Reproducer: `polymap_bad_target`: `(3, -inf) bad 0 0` and `(-inf, 4) bad 0 0` for the inverse of (4, bad) and (bad, 6) through `x + 1`, `y + 2`.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

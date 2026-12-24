@@ -24,6 +24,8 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `switchmap_selector` | none | SwitchMap converts selector values outside the `int` range to `int` |
 | `unitnormmap_bad_centre` | none | A UnitNormMap with a bad centre writes outside its output |
 | `chebymap_polymap_cancel` | none | A ChebyMap cancels with a PolyMap of the same coefficients |
+| `skyaxis_infinite_angle` | none, or `large` | SkyAxis `AxisIn` never returns for an infinite angle |
+| `polymap_bad_target` | none | A PolyMap's iterative inverse gives minus infinity for a bad target |
 | `polymap_empty_jacobian` | none | The Jacobian of a PolyMap whose forward transformation has no terms is written through a null pointer |
 | `merge_invert` | none | Simplifying a CmpMap changes the Invert attribute of a component it holds |
 | `cmpmap_equal_shared` | none | Comparing two CmpMaps that share a component gives a wrong answer and changes the component |

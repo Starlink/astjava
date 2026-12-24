@@ -45,8 +45,7 @@ import java.util.Objects;
  * that the C library, depending on how it was built, can report a direction derived from a
  * rounding residue where this class, which never fuses them, reports none.
  *
- * <p>A bad (or non-finite) centre coordinate makes every output bad, and so does any input value
- * that is bad or not finite, except that in the inverse transformation a zero norm gives the
+ * <p>A bad centre coordinate makes every output bad, and so does any bad input value, except that in the inverse transformation a zero norm gives the
  * centre whatever the other inputs are, and a bad component of the unit vector makes only its own
  * output bad.
  *

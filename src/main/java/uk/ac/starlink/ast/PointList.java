@@ -27,7 +27,7 @@ public class PointList extends Region {
      *     Region, its current Frame
      * @param npnt the number of points
      * @param points the coordinates of the points, {@code points[axis][point]}: an array for each
-     *     axis of {@code frame}, each holding a value for each point. A value that is not finite
+     *     axis of {@code frame}, each holding a value for each point. A NaN
      *     is bad
      * @param unc the uncertainty of each point, such as a Box, Circle or Ellipse; a copy is held.
      *     Null for the default, a Box one millionth of the size of the bounding box of the points
@@ -40,7 +40,7 @@ public class PointList extends Region {
         super(frame, listPoints(frame, npnt, points), unc);
     }
 
-    /** The defining points of a PointList: those given, a value that is not finite being bad. */
+    /** The defining points of a PointList: those given, a NaN being bad. */
     private static double[][] listPoints(Frame frame, int npnt, double[][] points) {
         Objects.requireNonNull(frame, "frame");
         Objects.requireNonNull(points, "points");
@@ -71,7 +71,7 @@ public class PointList extends Region {
                                 + " values.\nThis should not be less than " + npnt + ".");
             }
             for (int j = 0; j < npnt; j++) {
-                pts[i][j] = isBadOrNonFinite(axis[j]) ? AST__BAD : axis[j];
+                pts[i][j] = isBad(axis[j]) ? AST__BAD : axis[j];
             }
         }
         return pts;

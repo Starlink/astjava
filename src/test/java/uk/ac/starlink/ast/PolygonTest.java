@@ -563,12 +563,12 @@ class PolygonTest {
      * value as {@code inf}, which its reader refuses.
      *
      * <p>Its overlap with another Region is C's ({@code astOverlap( polygon, other )}, the first
-     * value of the probe's {@code _overlap_*} cases), but the overlap of the other Region with it,
-     * and its mapping by a ZoomMap, fail with {@code AST__NODEF}, where C goes on with the
-     * infinities and the NaNs they make (the second value, and the {@code _mapped_zoom} case): the
-     * Mappings of this library, like the Rust port's, take a value that is not finite to be bad,
-     * so a vertex at infinity, or the Polygon's default uncertainty, whose centre is then not a
-     * number, maps to a bad value ({@code docs/rust-c-differences.md}, "Bad and non-finite
+     * value of the probe's {@code _overlap_*} cases), and so are the points, bounds and membership of
+     * the Polygon mapped by a ZoomMap, but the overlap of the other Region with it fails with {@code
+     * AST__NODEF}, and the mapped Polygon is not simplified, where C goes on with NaNs (the second
+     * value, and the {@code _mapped_zoom} case): the Mappings of this library, like the Rust port's,
+     * take a NaN to be bad, so the Polygon's default uncertainty, whose centre is then not a number,
+     * maps to a bad value ({@code docs/rust-c-differences.md}, "Bad and non-finite
      * vertices of a Polygon").
      */
     private static void checkInfinite(String name, double... xy) {

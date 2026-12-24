@@ -362,7 +362,7 @@ final class RegionMask {
             for (int j = 0; j < ndim && ii >= 0; j++) {
                 double v = ptr2[j][i];
                 double gpix = CMath.roundHalfAway(v);
-                if (Mapping.isBadOrNonFinite(v) || gpix < lbnd[j] || gpix > ubnd[j]) {
+                if (Mapping.isBad(v) || gpix < lbnd[j] || gpix > ubnd[j]) {
                     ii = -1;
                 } else {
                     ii += stride * ((int) gpix - lbnd[j]);

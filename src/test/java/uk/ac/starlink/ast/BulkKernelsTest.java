@@ -10,8 +10,8 @@ import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 /**
- * Translation of Rust {@code tests/test_bulk_kernels.rs}: the whole-axis kernels take every
- * non-finite input as bad, and write only the points they are given into outputs longer than the
+ * Translation of Rust {@code tests/test_bulk_kernels.rs}: the whole-axis kernels take a
+ * NaN input as bad, and write only the points they are given into outputs longer than the
  * input.
  *
  * <p>Rust's NaN-path entry point is {@link Mapping#transformIntoNan}.

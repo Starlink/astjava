@@ -415,10 +415,9 @@ class IntervalTest {
     }
 
     @Test
-    void nonFiniteLimitsAreBad() {
+    void nanLimitsAreBad() {
         double nan = Double.NaN;
-        double inf = Double.POSITIVE_INFINITY;
-        Interval r = interval2(nan, -inf, inf, nan);
+        Interval r = interval2(nan, nan, nan, nan);
         double[] test = {0.0, 0.0, 1.0e30, -1.0e30, BAD, 0.0, 0.5, BAD, -5.0, 7.0};
         check("interval_no_limits", tran(r, 2, test) + bounded(r) + bounds(r) + points(r));
     }

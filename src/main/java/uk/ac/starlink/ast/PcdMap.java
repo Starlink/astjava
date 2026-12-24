@@ -122,8 +122,8 @@ public class PcdMap extends Mapping {
      * C's {@code Transform} (pcdmap.c): the forward transformation moves each point along the line
      * from the centre by the factor {@code 1 + C * R * R}; the inverse moves it back by the
      * approximate inverse factor of SLALIB's {@code sla_UNPCD}. A point with a bad coordinate
-     * gives bad values on both axes; an output that infinite inputs make a NaN is
-     * bad.
+     * gives bad values on both axes; an output that is a NaN, as a NaN input or
+     * infinite ones give, is bad.
      */
     @Override
     void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
@@ -137,7 +137,7 @@ public class PcdMap extends Mapping {
         double[] yo = out[1];
         if (effectiveForward(forward)) {
             for (int p = 0; p < npoint; p++) {
-                if (!isBad(x[p]) && !isBad(y[p])) {
+                if (x[p] != AST__BAD && y[p] != AST__BAD) {
                     double dx = x[p] - cen0;
                     double dy = y[p] - cen1;
                     double f = 1.0 + c * (dx * dx + dy * dy);
@@ -150,7 +150,7 @@ public class PcdMap extends Mapping {
             }
         } else {
             for (int p = 0; p < npoint; p++) {
-                if (!isBad(x[p]) && !isBad(y[p])) {
+                if (x[p] != AST__BAD && y[p] != AST__BAD) {
                     double dxp = x[p] - cen0;
                     double dyp = y[p] - cen1;
                     double f = unpcdFactor(c * (dxp * dxp + dyp * dyp));
