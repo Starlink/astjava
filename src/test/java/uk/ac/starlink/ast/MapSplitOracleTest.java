@@ -22,9 +22,8 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * it applies: an inverted series of three, a series holding a series CmpMap with {@code Ident}
  * set, which is split as one Mapping, and a nested parallel CmpMap split on unsorted inputs.
  *
- * <p>Rust compares {@code tranmap_full_permuted}
- * and {@code ratemap_full_permuted} without their {@code IsSimp} cards, for one card C writes on a
- * component and the port does not. Here a case whose dump differs from C's only in those cards is
+ * <p>Rust compares {@code ratemap_full_permuted} without its {@code IsSimp} cards, for one card C
+ * writes on a component and the port does not. Here a case whose dump differs from C's only in those cards is
  * listed in {@link #ISSIMP_COMPONENT_EXCLUDED}, and {@code
  * issimpComponentExclusionsStillDiffer} fails when it matches; their dumps match C's whole, so
  * the list is empty.

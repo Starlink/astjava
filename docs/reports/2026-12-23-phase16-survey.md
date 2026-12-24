@@ -30,7 +30,7 @@ Subjects are given in this repository's spelling.
 | `2a29d9ab` | Add the implementation plan for the compiler warnings gate | Not applicable: compiler warnings, build or notes; no result changes |
 | `b0cc78eb` | Remove variables that are set but never read | Not applicable: compiler warnings, build or notes; no result changes |
 | `2c253dbd` | Fix format-string warnings and guard a null %s argument | Not applicable: warnings; the `SpecTrans` ZPN read gives the same value |
-| `7fd12f07` | Unit: astUnitAnalyser returns ten powers, not nine | Task 9: check; `testunit.c` |
+| `7fd12f07` | Unit: astUnitAnalyser returns ten powers, not nine | Java already as C: `UnitsTest.dimAnalGivesTenPowers` |
 | `4f168ed3` | Fix string-operation warnings | Not applicable: warnings; output unchanged |
 | `9c91c803` | Fix defects exposed by the uninitialised-variable warnings | Not applicable: Moc and MocChan |
 | `bf232f65` | Initialise variables the compilers cannot prove assigned | Task 7: `Overlap` already so in Java, checked by a test; the other initialisations have no effect on a result |
@@ -123,7 +123,7 @@ Subjects are given in this repository's spelling.
 | `d819f35a` | Correct two YamlChan news fragments | YamlChan phase |
 | `90f49376` | Mark the unused input YamlChan in Copy | YamlChan phase |
 | `a58d9e63` | Say what gwcs does with an ASDF frame's naxes | YamlChan phase |
-| `1b2e691f` | Round-trip the Native fixtures through XmlChan and YamlChan | Task 9 for the XmlChan half, which `XmlRoundTripCorpusTest` already holds; YamlChan phase for the rest |
+| `1b2e691f` | Round-trip the Native fixtures through XmlChan and YamlChan | XmlChan half held by `XmlRoundTripCorpusTest`; the rest is for the YamlChan phase |
 | `9207be24` | Keep the item after a NATIVE Object's second IsA | YamlChan phase |
 | `1244193a` | Read a NATIVE item from its quoted text or at full precision | YamlChan phase |
 | `91e1655f` | Write a NATIVE double with all its significant digits | YamlChan phase |
@@ -203,12 +203,12 @@ Subjects are given in this repository's spelling.
 | `3e3da374` | Move the C reference to the null-transform fix and mirror its corpus rows | YamlChan phase |
 | `00716213` | Read the ASDF wcs, its frames and identity transforms in YamlChan | YamlChan phase |
 | `ab150596` | Check YamlChan reads against the YAML corpus | YamlChan phase |
-| `b6aeabc1` | Write a PermMap entry naming a missing coordinate as bad in its dump | Task 9: check, and fix if it differs |
+| `b6aeabc1` | Write a PermMap entry naming a missing coordinate as bad in its dump | Java already as C: `MappingStateCTest.permMapsWithoutACoordinate` |
 | `3dd77449` | Read the ASDF transforms that hold no other transform in YamlChan | YamlChan phase |
-| `5e8018e1` | Report C's messages when add_frame's Mapping does not fit | Task 9: check, and fix if it differs |
+| `5e8018e1` | Report C's messages when add_frame's Mapping does not fit | Java already as C: `MappingStateCTest.refusalsHaveTheMessagesOfC` |
 | `c4c94b2f` | Check the YamlChan transform readers' other branches against C | YamlChan phase |
-| `083973cc` | Keep a MatrixMap's simplified record when a ZoomMap merges into it | Task 9: check, and fix if it differs |
-| `a7820cb8` | Leave Nin out of the dump of a Mapping with no inputs | Task 9: check, and fix if it differs |
+| `083973cc` | Keep a MatrixMap's simplified record when a ZoomMap merges into it | Java already as C: `MappingStateCTest.aZoomedMatrixMapKeepsItsState` |
+| `a7820cb8` | Leave Nin out of the dump of a Mapping with no inputs | Java already as C: `MappingStateCTest.permMapsWithoutACoordinate` |
 | `8bfe3250` | Read the ASDF compose, concatenate, fix_inputs and polynomial transforms | YamlChan phase |
 | `841e76a1` | Check the new YamlChan readers' other branches against C | YamlChan phase |
 | `dd74d04f` | Port the remaining read checks of testyamlchan.c and bound compose's stack | YamlChan phase |
@@ -244,7 +244,7 @@ Subjects are given in this repository's spelling.
 | `a564b96c` | Ask whether YamlChan should read a celestial frame of mixed units | YamlChan phase |
 | `495ac530` | Read the ASDF the C library writes for the hand-built FrameSets | YamlChan phase |
 | `fd1976ea` | Bound the work and memory of a YamlChan read | YamlChan phase |
-| `223f604b` | Record the WinMap merge's choice of neighbouring CmpMap as a question for C | Task 9: check, and fix if it differs |
+| `223f604b` | Record the WinMap merge's choice of neighbouring CmpMap as a question for C | Java already as C, whose choice of neighbour `WinMapMerge` follows |
 | `1d41319b` | Leave the YAML corpus out of the crate archive, as the C distribution does | Not applicable: plans, records, dependencies or a pin move |
 | `c5a1592d` | Design and plan writing ASDF with YamlChan | YamlChan phase |
 | `5dae3c15` | Capture what the C library writes as ASDF through a YamlChan | YamlChan phase |
@@ -262,29 +262,29 @@ Subjects are given in this repository's spelling.
 | `0bc90703` | Write every Mapping a YamlChan read admits within a 512 KiB stack | YamlChan phase |
 | `5dd55840` | Move the C reference to the YamlChan MatrixMap writer fix | YamlChan phase |
 | `e08a72b7` | Write CmpMaps matched as affine, rotate3d and divide transforms | YamlChan phase |
-| `ffe52902` | Store a MatrixMap's infinite elements as bad, as C does | Task 9: check, and fix if it differs |
+| `ffe52902` | Store a MatrixMap's infinite elements as bad, as C does | Java already as C: `MappingStateCTest.infiniteMatrixElementsAreStoredAsBad` |
 | `87c70a67` | Write Frames and FrameSets as ASDF, as C's YamlChan does | YamlChan phase |
 | `07aa9008` | Move the C reference to the YamlChan Frame axes and CmpMap error fixes | YamlChan phase |
 | `2ec7b6e6` | Add YamlChan write cases for FrameSet paths, variants and one-transform composes | YamlChan phase |
 | `8b85fe54` | Follow the reference branch's YamlChan defect fixes | YamlChan phase |
 | `92c16dc6` | Read the YamlChan write oracle back and port the C writing tests | YamlChan phase |
 | `12df1031` | Follow the reference branch's second round of YamlChan fixes | YamlChan phase |
-| `802fcf52` | Merge the run of PermMaps and UnitMaps as C's PermMap MapMerge does | Task 9: check, and fix if it differs |
+| `802fcf52` | Merge the run of PermMaps and UnitMaps as C's PermMap MapMerge does | Java already as C: `MergeRulesOracleTest` |
 | `3f26dc94` | Treat an infinite WinMap term or coordinate as a number, as C does | Task 3: port |
-| `d43276b5` | Absorb a ZoomMap into its neighbour as C's ZoomMap MapMerge does | Task 9: check, and fix if it differs |
+| `d43276b5` | Absorb a ZoomMap into its neighbour as C's ZoomMap MapMerge does | Java already as C: `MergeRulesOracleTest` |
 | `90aa1321` | License the IsSimp card of a TranMap merge probe and pin each read-back difference | YamlChan phase |
 | `f1211f41` | Record the read-back after the PermMap, ZoomMap and WinMap fixes | YamlChan phase |
 | `0769c947` | Take an infinite value to be a number in every Mapping, as C does | Tasks 3, 4 and 5: port |
-| `b2ab9e0d` | Compare a PermMap merge's arrays as C does and drop its unreachable merges | Task 9: check, and fix if it differs |
-| `748110b7` | Carry the records a TranMap merge writes on its components, as C keeps them | Task 9: check, and fix if it differs |
-| `5da8796b` | Hold the ZoomMap absorption and PermMap run merges to C-captured dumps | Task 9: check, and fix if it differs |
+| `b2ab9e0d` | Compare a PermMap merge's arrays as C does and drop its unreachable merges | Java already as C: `MergeRulesOracleTest` |
+| `748110b7` | Carry the records a TranMap merge writes on its components, as C keeps them | Java already as C: `MappingStateCTest.componentsKeepTheRecordOfTheirSimplification` |
+| `5da8796b` | Hold the ZoomMap absorption and PermMap run merges to C-captured dumps | Converted: `MergeRulesOracleTest` |
 | `9efa97ff` | Make a NaN bad inside the WcsMap and UnitNormMap kernels, not in a pass after | Tasks 3 and 4: port |
 | `6a52d5cf` | Search a YamlChan CmpMap with an Ident for its sequences | YamlChan phase |
 | `47b2c5d8` | Bound the polynomial table a YamlChan writes | YamlChan phase |
 | `0d66d521` | Follow C for infinities in WcsMap, UnitNormMap, IntraMap and the grid fits | Task 4: port |
 | `a95f404e` | Audit the is_bad sites outside the Mappings against C | Task 5: port |
 | `cd6d6d87` | Fold the NaN-to-bad passes into the kernels that allow it | Tasks 3 and 4: port |
-| `667011b9` | Record the review's minor findings and give C's messages and docs | Task 9: check, and fix if it differs |
+| `667011b9` | Record the review's minor findings and give C's messages and docs | Java already as C: `MappingStateCTest.refusalsHaveTheMessagesOfC` |
 | `2038fb79` | Record the PolyMap iterative inverse of a bad target as an open quirk | Task 4: port |
 | `5113f691` | Compare the hex and quoted-special corpus rows in the write oracle | YamlChan phase |
 | `b59f098a` | Bring the YamlChan records up to the final review | YamlChan phase |

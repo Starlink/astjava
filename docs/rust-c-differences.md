@@ -749,7 +749,7 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### The split of a TranMap of all its inputs, permuted
 
 - C: the base `MapSplit` (`mapping.c`) simplifies a PermMap and the TranMap in series; the TranMap's equal components make it a ZoomMap, which `astSimplify` records as simplified, so its dump has `IsSimp = 1` (oracle `map_split.json`, case `tranmap_full_permuted`).
-- Rust: dumps the ZoomMap without that item, and its oracle test compares the case without `IsSimp` items.
+- Rust: as C since `748110b7`.
 - Java: as C.
 
 ### The orientation in which RateMaps compare their Mappings
