@@ -593,7 +593,11 @@ final class NativeStream {
                         return new Datum(name, null, key, null, comment);
                     }
                     String text = unquote(value);
-                    return new Datum(name, text, key, NativeReader.parseScalarValue(value), comment);
+                    // A value with quotes in it is a string, whatever it looks like without them.
+                    NativeNode.Value scalar = value.indexOf('"') < 0
+                            ? NativeReader.parseScalarValue(value)
+                            : NativeNode.Value.ofString(text);
+                    return new Datum(name, text, key, scalar, comment);
                 }
             }
             String begin = matchKeyword(line, "begin");

@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import uk.ac.starlink.ast.testsupport.Fixtures;
@@ -261,13 +262,99 @@ class YamlChanTest {
     // Reading and writing
     // ------------------------------------------------------------------
 
+    /** What ASDF cannot hold, and an Object that is not a Mapping, writes nothing. */
     @Test
-    void anAsdfWriteIsNotYetSupported() {
+    void anAsdfWriteOfWhatAsdfCannotHoldWritesNothing() throws IOException {
+        FrameSet spectrum = new FrameSet(new Frame(1));
+        spectrum.addFrame(FrameSet.AST__BASE, new ZoomMap(1, 2.0), new SpecFrame());
+        Circle circle = new Circle(new Frame(2), 1, new double[] {0.0, 0.0}, new double[] {1.0}, null);
+        for (AstObject obj : new AstObject[] {new KeyMap(), new SpecFrame(), spectrum, circle}) {
+            MemoryYamlChan chan = new MemoryYamlChan();
+            assertEquals(0, chan.write(obj));
+            assertEquals("", chan.text());
+        }
+    }
+
+    /** An error of the sink in an ASDF write is the caller's, and the next write is as any other. */
+    @Test
+    void aSinkFailureLeavesTheChannelUsable() throws IOException {
+        Frame frame = new Frame(2);
+        MemoryYamlChan good = new MemoryYamlChan();
+        assertEquals(1, good.write(frame));
+        int lines = good.text().split("\n", 0).length;
+        for (int failing = 0; failing < lines; failing++) {
+            int[] left = {failing};
+            StringBuilder sb = new StringBuilder();
+            YamlChan chan = new YamlChan() {
+                @Override
+                protected void sink(String line) throws IOException {
+                    if (left[0]-- == 0) {
+                        throw new IOException("sink failure");
+                    }
+                    sb.append(line).append('\n');
+                }
+            };
+            IOException e = assertThrows(IOException.class, () -> chan.write(frame));
+            assertEquals("sink failure", e.getMessage());
+            sb.setLength(0);
+            assertEquals(1, chan.write(frame));
+            assertEquals(good.text(), sb.toString());
+        }
+    }
+
+    /** The SinkFile is made by the first line written to it, so not by a write that writes nothing. */
+    @Test
+    void anAsdfWriteOfNothingMakesNoFile(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve("none.yaml");
+        YamlChan chan = new YamlChan();
+        chan.setSinkFile(file.toString());
+        assertEquals(0, chan.write(new KeyMap()));
+        assertFalse(Files.exists(file));
+        assertEquals(1, chan.write(new Frame(1)));
+        assertTrue(Files.exists(file));
+    }
+
+    /** Upper and lower case do not depend on the language of the user. */
+    @Test
+    void anAsdfDocumentDoesNotDependOnTheLocale() throws IOException {
+        Frame pixel = new Frame(2);
+        pixel.setDomain("PIXEL");
+        Frame world = new Frame(2);
+        world.setDomain("WORLDI");
+        FrameSet fs = new FrameSet(pixel);
+        fs.addFrame(FrameSet.AST__BASE, new ZoomMap(2, 1234.5), world);
+        MemoryYamlChan root = new MemoryYamlChan();
+        root.write(fs);
+        assertTrue(root.text().contains("name: pixel") && root.text().contains("name: worldi"), root.text());
+        Locale saved = Locale.getDefault();
+        try {
+            for (String language : new String[] {"tr", "de", "ar-EG-u-nu-arab"}) {
+                Locale.setDefault(Locale.forLanguageTag(language));
+                MemoryYamlChan chan = new MemoryYamlChan();
+                chan.write(fs);
+                assertEquals(root.text(), chan.text());
+            }
+        } finally {
+            Locale.setDefault(saved);
+        }
+    }
+
+    @Test
+    void theEncodingDecidesWhatIsWritten() throws IOException {
+        FrameSet fs = new FrameSet(new Frame(1));
         MemoryYamlChan chan = new MemoryYamlChan();
-        AstException e = assertThrows(AstException.class, () -> chan.write(new ZoomMap(1, 2.0)));
-        assertEquals(AstException.AST__NOYAML, e.getStatus());
-        assertEquals("astWrite(YamlChan): The ASDF encoding cannot yet be written.", e.getMsgText());
-        assertEquals("", chan.text());
+        chan.setYamlEncoding("NATIVE");
+        assertEquals(1, chan.write(fs));
+        assertEquals(YamlNativeOracleTest.writeNative(fs, 0), chan.text());
+        for (String encoding : new String[] {"ASDF", null}) {
+            MemoryYamlChan asdf = new MemoryYamlChan();
+            if (encoding != null) {
+                asdf.setYamlEncoding(encoding);
+            }
+            assertEquals(1, asdf.write(fs));
+            assertTrue(asdf.text().contains("wcs: !<tag:stsci.edu:gwcs/wcs-1.0.0>"), asdf.text());
+            assertEquals(encoding != null, asdf.test("YamlEncoding"));
+        }
     }
 
     /** What a YamlChan in the NATIVE encoding reads back from what another writes for {@code obj}. */

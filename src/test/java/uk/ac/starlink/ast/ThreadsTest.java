@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -354,7 +355,8 @@ class ThreadsTest {
 
     /**
      * What writing each Object of {@code YamlNativeOracleTest} as YAML and reading it back gives: each
-     * text, and what the read gave; and what reading each tenth ASDF document of the corpus gives.
+     * text, and what the read gave; what reading each tenth ASDF document of the corpus gives; and what
+     * writing each tenth Object of {@code YamlWriteOracleTest} as ASDF gives.
      */
     private static List<String> yamlRoundTrips() {
         List<String> out = new ArrayList<>();
@@ -366,6 +368,11 @@ class ThreadsTest {
         List<YamlCorpusTest.Row> corpus = YamlCorpusTest.corpus();
         for (int i = 0; i < corpus.size(); i += 10) {
             out.add(YamlNativeOracleTest.outcome(corpus.get(i).chan()));
+        }
+        List<YamlWriteOracleTest.Case> writes = YamlWriteOracleTest.cases(null);
+        for (int i = 0; i < writes.size(); i += 10) {
+            YamlWriteOracleTest.Case c = writes.get(i);
+            out.add(YamlWriteOracleTest.outcome(c.chan(), c.object()));
         }
         return out;
     }
@@ -393,6 +400,61 @@ class ThreadsTest {
             go.countDown();
             for (Future<List<String>> run : runs) {
                 assertEquals(want, run.get(LIMIT, TimeUnit.SECONDS));
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /**
+     * A write changes nothing in an Object, so threads may write the same one at once. What one thread
+     * writes is compared with C by {@code YamlWriteOracleTest}.
+     */
+    @Test
+    // ExecutorService is not AutoCloseable before Java 19; the pool is shut down in the finally block.
+    @SuppressWarnings("PMD.CloseResource")
+    void oneObjectIsWrittenByManyThreads() throws Exception {
+        List<String> names = Arrays.asList(
+                "corpus-imaging_wcs",
+                "corpus-divide",
+                "tyc-lsst",
+                // Mappings that hold others in the direction their Invert does not show.
+                "fitswcs-imaging-inverted",
+                "ident-affine-after-write",
+                "repeated-matrixmap");
+        List<YamlWriteOracleTest.Case> shared = new ArrayList<>();
+        List<AstObject> objects = new ArrayList<>();
+        List<String> want = new ArrayList<>();
+        for (YamlWriteOracleTest.Case c : YamlWriteOracleTest.cases(null)) {
+            if (names.contains(c.name)) {
+                shared.add(c);
+                objects.add(c.object());
+                want.add(YamlWriteOracleTest.outcome(c.chan(), c.object()));
+            }
+        }
+        assertEquals(names.size(), shared.size());
+        CountDownLatch go = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(NTHREAD);
+        try {
+            List<Future<Integer>> runs = new ArrayList<>();
+            for (int i = 0; i < NTHREAD; i++) {
+                runs.add(pool.submit(() -> {
+                    go.await();
+                    int written = 0;
+                    for (int k = 0; k < 20; k++) {
+                        for (int j = 0; j < shared.size(); j++) {
+                            assertEquals(
+                                    want.get(j),
+                                    YamlWriteOracleTest.outcome(shared.get(j).chan(), objects.get(j)));
+                            written++;
+                        }
+                    }
+                    return written;
+                }));
+            }
+            go.countDown();
+            for (Future<Integer> run : runs) {
+                assertEquals(20 * names.size(), run.get(LIMIT, TimeUnit.SECONDS));
             }
         } finally {
             pool.shutdownNow();

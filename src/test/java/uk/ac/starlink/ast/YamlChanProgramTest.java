@@ -24,24 +24,24 @@ import uk.ac.starlink.ast.testsupport.Fixtures;
  */
 class YamlChanProgramTest {
 
-    private static final double DEG = Math.PI / 180.0;
+    static final double DEG = Math.PI / 180.0;
 
     /** The start of the documents the program writes out itself, up to the first transform. */
-    private static final String HEAD = "#ASDF 1.0.0\n%YAML 1.1\n%TAG ! tag:stsci.edu:asdf/\n--- !core/asdf-1.1.0\n"
+    static final String HEAD = "#ASDF 1.0.0\n%YAML 1.1\n%TAG ! tag:stsci.edu:asdf/\n--- !core/asdf-1.1.0\n"
             + "wcs: !<tag:stsci.edu:gwcs/wcs-1.0.0>\n  name: ''\n  steps:\n"
             + "  - !<tag:stsci.edu:gwcs/step-1.0.0>\n    frame: !<tag:stsci.edu:gwcs/frame-1.0.0>\n"
             + "      name: pixel\n    transform: ";
 
     /** What follows that transform, up to the name of the second frame. */
-    private static final String TAIL =
+    static final String TAIL =
             "  - !<tag:stsci.edu:gwcs/step-1.0.0>\n" + "    frame: !<tag:stsci.edu:gwcs/frame-1.0.0>\n      name: ";
 
-    private static Path fixture(String name) {
+    static Path fixture(String name) {
         return Fixtures.root().resolve("programs/testyamlchan").resolve(name);
     }
 
     /** The FrameSet that a YamlChan reads from the file {@code path}. */
-    private static FrameSet read(Path path) throws IOException {
+    static FrameSet read(Path path) throws IOException {
         YamlChan chan = new YamlChan();
         chan.setSourceFile(path.toString());
         return (FrameSet) chan.read();
@@ -53,7 +53,7 @@ class YamlChanProgramTest {
     }
 
     /** Transforms the positions with C's coordinates, and checks each result within {@code tol} of C's. */
-    private static void assertSky(FrameSet fs, double[][] in, double[] lon, double[] lat, double tol) {
+    static void assertSky(FrameSet fs, double[][] in, double[] lon, double[] lat, double tol) {
         double[][] out = fs.tran2(in[0].length, in[0], in[1], true);
         for (int i = 0; i < lon.length; i++) {
             assertEquals(0.0, Math.IEEEremainder(out[0][i] - lon[i], 2 * Math.PI), tol, "longitude " + i);
@@ -61,7 +61,7 @@ class YamlChanProgramTest {
         }
     }
 
-    private static void assertImagingWcs(FrameSet fs) {
+    static void assertImagingWcs(FrameSet fs) {
         double[][] in = {{-0.25, -2.0, -1.0, 0.1, 1.5, 1.0}, {0.0, 0.0, -2.5, -0.2, 2.5, 2.5}};
         double[] lon = {0.0964300052, 0.0964301088, 0.0964301532, 0.0964299927, 0.0964297983, 0.0964298276};
         double[] lat = {-1.2575438634, -1.25754399404, -1.25754387354, -1.25754383357, -1.25754377796, -1.25754381562};
@@ -73,8 +73,7 @@ class YamlChanProgramTest {
         assertImagingWcs(read(fixture("imaging_wcs.asdf")));
     }
 
-    @Test
-    void fitswcsImagingRoundtrip() throws IOException {
+    static void assertFitswcsImaging(FrameSet fs) {
         double[][] in = {{0.0, 100.0, 2499.5, 1234.5, 4000.0, 4999.0}, {0.0, 4000.0, 2499.5, 678.25, 1000.0, 4999.0}};
         double[] lon = {
             4.704472459148153,
@@ -92,7 +91,22 @@ class YamlChanProgramTest {
             1.1514327418783765,
             1.1524996269399377
         };
-        assertSky(read(fixture("fitswcs_imaging.asdf")), in, lon, lat, 1.0E-9);
+        assertSky(fs, in, lon, lat, 1.0E-9);
+    }
+
+    @Test
+    void fitswcsImagingRoundtrip() throws IOException {
+        assertFitswcsImaging(read(fixture("fitswcs_imaging.asdf")));
+    }
+
+    @Test
+    void rotateSequence3dRoundtrip() throws IOException {
+        double[][] in = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+        double[][] want = {{1.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, {0.0, -1.0, 0.0}};
+        double[][] out = read(fixture("rotate_seq3d_cartesian.asdf")).tranP(3, 3, in, true, 3);
+        for (int i = 0; i < 3; i++) {
+            assertArrayEquals(want[i], out[i], 1.0E-10);
+        }
     }
 
     @Test
@@ -148,7 +162,7 @@ class YamlChanProgramTest {
     }
 
     /** The first WcsMap in the CmpMaps that make up {@code map}, or null. */
-    private static WcsMap findWcsMap(Mapping map) {
+    static WcsMap findWcsMap(Mapping map) {
         if (map instanceof CmpMap) {
             WcsMap first = findWcsMap(((CmpMap) map).getMap1());
             return first == null ? findWcsMap(((CmpMap) map).getMap2()) : first;

@@ -18,7 +18,8 @@ import java.io.OutputStream;
  * Native encoding with its attributes, as any Object is.
  *
  * <p>In the NATIVE encoding any Object can be written, and read back without loss. In the
- * ASDF encoding a FrameSet can be read from the GWCS object of a document; ASDF cannot yet be written.
+ * ASDF encoding a FrameSet is written as a GWCS object, and read from one. ASDF cannot hold every Frame
+ * and Mapping, and does not keep the attributes of those it can.
  *
  * @see <a href='http://star-www.rl.ac.uk/cgi-bin/htxserver/sun211.htx/?xref_YamlChan'>AST YamlChan</a>
  */
@@ -279,24 +280,43 @@ public class YamlChan extends Channel {
      * <p>An Object that implements {@link NeedsChannelizing} has its {@code channelize} method
      * called before it is written, and its {@code unChannelize} method after, as for a Channel.
      *
+     * <p>In the ASDF encoding the document holds a FrameSet as a GWCS {@code wcs}, any other Frame as a
+     * GWCS {@code frame} and any other Mapping as a {@code transform}. Of a FrameSet, only the Frames on
+     * the path from its base to its current Frame are written. Nothing is written, and 0 is returned, for
+     * an Object that is none of these, or has a part that ASDF cannot hold: a Frame other than a
+     * SkyFrame and a basic Frame, a SkyFrame whose System has no equivalent in astropy, and a Mapping
+     * whose class, or whose inverse, has none in ASDF.
+     *
+     * <p>Mappings nested more deeply than {@link #read} allows can be written as ASDF: a CmpMap made by
+     * joining more than 64 Mappings in series one at a time is written, but its document is not read back.
+     *
      * @param obj the Object to write
-     * @return the number of Objects written: 1
+     * @return the number of Objects written: 1, or 0 if ASDF cannot hold the Object
      * @throws IOException if {@link #sink} throws it
-     * @throws AstException with status {@code AST__NOYAML} if YamlEncoding is ASDF, in which nothing
-     *     can yet be written, or {@code AST__WRERR} if the SinkFile cannot be opened
+     * @throws AstException with status {@code AST__WRERR} if the SinkFile cannot be opened; and in the
+     *     ASDF encoding with status {@code AST__YAML} for Mappings nested too deeply, or a polynomial
+     *     whose table of coefficients would be too large
      */
     // C: yamlchan.c Write (:2333).
     @Override
     public int write(AstObject obj) throws IOException {
-        if (encoding() == Encoding.ASDF) {
-            throw Ast.err(AstException.AST__NOYAML, "astWrite(YamlChan): The ASDF encoding cannot yet be written.");
-        }
         channelize(obj);
         clearWarnings();
-        YamlNativeWriter.write(NativeNode.of(obj), new YamlEmitter(this::writeLine, getIndent()), getFull());
+        YamlEmitter out = new YamlEmitter(this::writeLine, getIndent());
+        int written = 1;
+        if (encoding() == Encoding.ASDF) {
+            KeyMap tree = new YamlAsdfWriter(getPreserveName()).tree(obj);
+            if (tree == null) {
+                written = 0;
+            } else {
+                YamlAsdfEmitter.write(out, YamlAsdfWriter.rootKey(obj), tree);
+            }
+        } else {
+            YamlNativeWriter.write(NativeNode.of(obj), out, getFull());
+        }
         flushSinkFile();
         unChannelize(obj);
-        return 1;
+        return written;
     }
 
     /** The Indent attribute, whose default for a YamlChan is 2 (yamlchan.c {@code GetIndent}). */

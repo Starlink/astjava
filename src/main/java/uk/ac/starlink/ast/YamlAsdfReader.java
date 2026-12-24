@@ -2,6 +2,7 @@ package uk.ac.starlink.ast;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.IdentityHashMap;
 
 /**
  * One read of an ASDF document: the state its readers share, the limits on what they build, and the
@@ -113,10 +114,26 @@ final class YamlAsdfReader {
     }
 
     /**
+     * Whether Mappings nest more than {@code limit} deep in {@code map}. A Mapping that others share is
+     * gone to again only where it is deeper, so the time does not grow with the number of ways to it.
+     */
+    static boolean nestsBeyond(Mapping map, int limit) {
+        Walk walk = new Walk(map, new IdentityHashMap<>());
+        while (walk.next()) {
+            if (walk.depth > limit) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * A walk of the Mappings in a Mapping, which does not recurse: the components of each CmpMap and
      * TranMap, and the Mappings held in the KeyMap of associated data of any, such as the operands a
      * {@code divide} keeps. The readers build no other class that holds a Mapping.
      */
+    // A Map would hide that the keys are compared by identity, which Error Prone does not allow.
+    @SuppressWarnings("PMD.LooseCoupling")
     private static final class Walk {
         private final Deque<Mapping> maps = new ArrayDeque<>();
         private final Deque<Integer> depths = new ArrayDeque<>();
@@ -127,11 +144,28 @@ final class YamlAsdfReader {
         int depth;
         boolean leaf;
 
+        /** The depth each Mapping was last gone to at, or null to go to it by every way there is. */
+        private final IdentityHashMap<Mapping, Integer> deepest;
+
+        /** A walk that goes to a Mapping by every way there is to it. */
         Walk(Mapping root) {
+            this(root, null);
+        }
+
+        /** A walk that goes to a Mapping again only where it is deeper than {@code deepest} has it. */
+        Walk(Mapping root, IdentityHashMap<Mapping, Integer> deepest) {
+            this.deepest = deepest;
             add(root, 1);
         }
 
         private void add(Mapping m, int at) {
+            if (deepest != null) {
+                Integer before = deepest.get(m);
+                if (before != null && before >= at) {
+                    return;
+                }
+                deepest.put(m, at);
+            }
             maps.push(m);
             depths.push(at);
         }

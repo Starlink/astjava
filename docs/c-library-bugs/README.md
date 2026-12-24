@@ -72,6 +72,17 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `yamlchan_asdf_read` | `rotate3d` | A YamlChan refuses a `rotate3d` that does not rotate |
 | `yamlchan_asdf_read` | `ortho-window` | A YamlChan loses the domain of an `ortho_polynomial` that has a window |
 | `yamlchan_asdf_read` | `ortho-legendre` | A YamlChan reads every `ortho_polynomial` as a Chebyshev polynomial |
+| `yamlchan_asdf_write` | `same-mapping` | A YamlChan writes a TranMap of one Mapping twice with its forward transformation inverted |
+| `yamlchan_asdf_write` | `wcs-name` | A YamlChan names every `wcs` with an empty string |
+| `yamlchan_asdf_write` | `proxy` | A YamlChan overwrites the Proxy of what it writes, and takes any Proxy for its own mark |
+| `yamlchan_asdf_write` | `many-axes`, or `many-axes 1000` | A YamlChan overflows the stack writing a Mapping of many axes |
+| `yamlchan_asdf_write` | `inverse-in-degrees` | A YamlChan writes the inverse of a projection or a SphMap between scalings to degrees |
+| `yamlchan_asdf_write` | `named-scaling` | A YamlChan loses a factor when it merges two scalings between degrees and radians |
+| `yamlchan_asdf_write` | `affine-axes` | A YamlChan writes a matrix that is not 2 by 2 as an `affine` |
+| `yamlchan_asdf_write` | `unwritable-inverse` | A YamlChan reports a null pointer for a SphMap whose inverse it cannot write |
+| `yamlchan_asdf_write` | `empty-output` | A YamlChan reads a ChebyMap with an output of no terms with the wrong domain |
+| `yamlchan_asdf_write` | `shared-tranmap`, or `shared-tranmap 20` | Checking the lock of a TranMap or CmpMap takes twice as long for each one that holds one Mapping twice |
+| `yamlchan_asdf_write` | `bad-element` | A YamlChan writes a bad element of a matrix as a number |
 | `teststc_undeclared_reg.sh` | none, or the C library's `ast_tester/fixtures` | Five teststc STC-X documents use the prefix `reg` without declaring it |
 | `../../src/test/resources/probes/stcx_refpos_probe.c` | none (built and run by `tools/probes.sh`) | STC-X `AstroCoordAreaReader` formats the reference position with the value and axis of `astFormat` swapped |
 | `../../src/test/resources/probes/stcx_unit_list_probe.c` | the corpus's `teststc-eg7.xml` and `teststc-eg8.xml` (built and run by `tools/probes.sh`) | The STC-X readers give a per-axis unit list such as `deg deg` to the unit mapper whole |

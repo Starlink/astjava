@@ -51,7 +51,7 @@ jobs:
         id: runtime
         uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: ${{ matrix.runtime }}
 
       # Set up last, so JAVA_HOME (which runs Maven) is JDK 21.

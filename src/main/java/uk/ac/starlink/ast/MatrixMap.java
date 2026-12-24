@@ -1070,34 +1070,82 @@ public class MatrixMap extends Mapping {
      * current orientation, as C's {@code astMtrGet} (matrixmap.c {@code MtrGet}) gives them: every
      * element if {@code expand}, otherwise as the compressed form stores them, which {@code
      * form[0]} receives ({@link #FULL}, {@link #DIAGONAL} or {@link #UNIT}, which stores none).
-     * The matrix is left compressed.
+     * This MatrixMap is unchanged if {@code expand}, and otherwise left compressed.
      *
      * @return the elements, or null if there is no such matrix
      */
+    // C expands the matrix of the MatrixMap itself, and compresses it again.
     double[] mtrGet(boolean fwd, boolean expand, int[] formOut) {
+        MatrixMap map = this;
         if (expand) {
-            expandMatrix();
+            map = (MatrixMap) copy();
+            map.expandMatrix();
         } else {
             compressMatrix();
         }
-        double[] matrix;
-        if (getInvert()) {
-            matrix = fwd ? iMatrix : fMatrix;
-        } else {
-            matrix = fwd ? fMatrix : iMatrix;
-        }
-        formOut[0] = form;
+        double[] matrix = getInvert() == fwd ? map.iMatrix : map.fMatrix;
+        formOut[0] = map.form;
         int nel;
-        if (form == FULL) {
+        if (map.form == FULL) {
             nel = getNin() * getNout();
-        } else if (form == DIAGONAL) {
+        } else if (map.form == DIAGONAL) {
             nel = Math.min(getNin(), getNout());
         } else {
             nel = 0;
         }
-        double[] result = matrix == null ? null : Arrays.copyOf(matrix, nel);
-        compressMatrix();
-        return result;
+        return matrix == null ? null : Arrays.copyOf(matrix, nel);
+    }
+
+    /** The determinant of the matrix the MatrixMap was made with, or NaN if it is not square or is singular. */
+    // C: matrixmap.c GetDet, which uses the determinant that InvertMatrix finds for each form.
+    private double determinant() {
+        if (form == UNIT) {
+            return 1.0;
+        } else if (form == DIAGONAL) {
+            return Arrays.stream(fMatrix).reduce(1.0, (a, b) -> a * b);
+        } else if (createdNin() != createdNout() || Arrays.stream(fMatrix).anyMatch(v -> v == AST__BAD)) {
+            return Double.NaN;
+        } else {
+            double det = Dmat.dmat(createdNin(), fMatrix.clone(), new double[createdNin()]);
+            return det == 0.0 ? Double.NaN : det;
+        }
+    }
+
+    /**
+     * The Euler angles of the rotation this MatrixMap applies in its current orientation, in radians, as
+     * C's {@code astMtrEuler} gives them for the order 1: the rotations of the coordinate system about the
+     * x, z and x axes in turn, each positive if it is anti-clockwise seen from the positive end of its
+     * axis.
+     *
+     * @return the three angles, or null if this is not a rotation of three axes: a matrix whose
+     *     determinant is 1 and whose rows are orthonormal, each to within 1e-5
+     */
+    // C: matrixmap.c MtrEuler.
+    double[] mtrEuler() {
+        // C's test, which a NaN fails.
+        boolean unitDeterminant = getNin() == 3 && getNout() == 3 && Math.abs(determinant() - 1.0) < 1.0E-5;
+        double[] m = unitDeterminant ? mtrGet(true, true, new int[1]) : null;
+        if (m == null) {
+            return null;
+        }
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 3; col++) {
+                double sum = 0.0;
+                for (int i = 0; i < 3; i++) {
+                    sum += m[3 * row + i] * m[3 * col + i];
+                }
+                if (Math.abs(row == col ? sum - 1.0 : sum) > 1.0E-5) {
+                    return null;
+                }
+            }
+        }
+        if (m[0] >= 1.0) {
+            return new double[] {Math.atan2(m[5], m[8]), 0.0, 0.0};
+        } else if (m[0] > -1.0) {
+            return new double[] {Math.atan2(m[2], m[1]), Math.acos(m[0]), Math.atan2(m[6], -m[3])};
+        } else {
+            return new double[] {-Math.atan2(m[5], m[8]), Math.PI, 0.0};
+        }
     }
 
     /**

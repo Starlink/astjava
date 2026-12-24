@@ -604,18 +604,8 @@ public class FrameSet extends Frame {
         int i1 = validateFrameIndex(iframe1, "astGetMapping");
         int i2 = validateFrameIndex(iframe2, "astGetMapping");
         Mapping[] path = new Mapping[nnode - 1 + nframe];
-        boolean[] forward = new boolean[nnode - 1 + nframe];
-        Frame[] byNode = new Frame[nnode];
-        for (int ifr = 0; ifr < nframe; ifr++) {
-            byNode[nodes[ifr]] = frames[ifr];
-        }
-        int npath = span(byNode, nodes[i1 - 1], nodes[i2 - 1], path, forward) - 1;
-        if (npath < 0) {
-            throw Ast.err(
-                    AstException.AST__FRSIN,
-                    "astGetMapping(" + astClass() + "): Invalid or corrupt " + astClass()
-                            + " - could not find conversion path between Frames " + i1 + " and " + i2 + ".");
-        }
+        boolean[] forward = new boolean[path.length];
+        int npath = span(i1, i2, path, forward, new Frame[path.length]);
         if (npath == 0) {
             Frame fr = frames[i1 - 1];
             if (fr.isUnitFrame()) {
@@ -637,6 +627,36 @@ public class FrameSet extends Frame {
             // clones are their only references once the local pointers are annulled, they are not
             // marked shared.
             result = CmpMap.transientCmpMap(result, copy, true);
+        }
+        return result;
+    }
+
+    /**
+     * A new FrameSet of copies of the Frames on the path from the base to the current Frame, each joined
+     * to the next by the Mapping between them, as C's {@code astFrameChain} gives. Its base Frame is the
+     * first and its current Frame the last, and it has neither the ID nor the Ident of this one.
+     *
+     * <p>A Frame on the path that is not equivalent to a UnitMap, such as a Region, is part of the
+     * Mapping to the next Frame too.
+     */
+    FrameSet frameChain() {
+        Mapping[] path = new Mapping[nnode - 1 + nframe];
+        boolean[] forward = new boolean[path.length];
+        Frame[] outputs = new Frame[path.length];
+        int npath = span(getBase(), getCurrent(), path, forward, outputs);
+        FrameSet result = new FrameSet(frames[getBase() - 1]);
+        Mapping total = null;
+        for (int ipath = 0; ipath < npath; ipath++) {
+            // C joins the Mapping itself, inverted for the time that takes; addFrame copies it.
+            Mapping map = (Mapping) path[ipath].copy();
+            if (!forward[ipath]) {
+                map.invert();
+            }
+            total = total == null ? map : CmpMap.transientCmpMap(total, map, true);
+            if (outputs[ipath] != null) {
+                result.addFrame(AST__CURRENT, total, outputs[ipath]);
+                total = null;
+            }
         }
         return result;
     }
@@ -707,18 +727,26 @@ public class FrameSet extends Frame {
     }
 
     /**
-     * Finds the path from node {@code inode1} to node {@code inode2} (C's {@code Span}), storing
-     * in {@code map} and {@code forward} each Mapping on it, with whether its forward
-     * transformation is used. A Frame at a node on the path that is not equivalent to a UnitMap is
-     * included as a Mapping, before the link that leaves the node.
+     * Finds the path from the Frame {@code iframe1} to the Frame {@code iframe2} (C's {@code Span}),
+     * storing in {@code map} and {@code forward} each Mapping on it, with whether its forward
+     * transformation is used, and in {@code outputs} the Frame that describes its outputs, or null. A
+     * Frame at a node on the path that is not equivalent to a UnitMap is included as a Mapping, before
+     * the link that leaves the node, and leads to no Frame.
      *
-     * @param byNode the Frame at each node, or null
-     * @return one more than the number of Mappings stored, or 0 if there is no path
+     * @return the number of Mappings stored
+     * @throws AstException with status {@code AST__FRSIN} if there is no path
      */
-    private int span(Frame[] byNode, int inode1, int inode2, Mapping[] map, boolean[] forward) {
-        int[] path = findPath(inode1, inode2);
+    private int span(int iframe1, int iframe2, Mapping[] map, boolean[] forward, Frame[] outputs) {
+        Frame[] byNode = new Frame[nnode];
+        for (int ifr = 0; ifr < nframe; ifr++) {
+            byNode[nodes[ifr]] = frames[ifr];
+        }
+        int[] path = findPath(nodes[iframe1 - 1], nodes[iframe2 - 1]);
         if (path == null) {
-            return 0;
+            throw Ast.err(
+                    AstException.AST__FRSIN,
+                    "astGetMapping(" + astClass() + "): Invalid or corrupt " + astClass()
+                            + " - could not find conversion path between Frames " + iframe1 + " and " + iframe2 + ".");
         }
         int n = 0;
         for (int i = 0; i < path.length; i++) {
@@ -735,10 +763,11 @@ public class FrameSet extends Frame {
                 map[n] = maps[k];
                 // A Mapping inverted since it was stored is used the other way.
                 forward[n] = fwd != ((inverts[k] != 0) != maps[k].getInvert());
+                outputs[n] = byNode[path[i + 1]];
                 n++;
             }
         }
-        return n + 1;
+        return n;
     }
 
     /**
