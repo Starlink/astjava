@@ -196,8 +196,7 @@ final class XphMap extends Mapping {
      * that cell is not used, to a used cell on another side of it; so a pole, which is four
      * positions in an HPX grid, is transformed by one of the cells it bounds. The indices of cells
      * and facets are whole numbers held in doubles, since a position can be any distance from the
-     * grid. A bad input value gives bad outputs; so does a value that is not finite, which C also
-     * finds to be in no cell.
+     * grid. A bad input value gives bad outputs; so does an infinite one, which is in no cell.
      */
     @Override
     void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {

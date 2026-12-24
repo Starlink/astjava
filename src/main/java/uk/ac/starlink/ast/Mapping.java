@@ -28,8 +28,8 @@ import java.util.Objects;
  *
  * <p>Coordinates are held as {@code double[ncoord][npoint]}: element {@code [coord][point]} is
  * coordinate {@code coord} of point {@code point}. A coordinate that is missing or undefined has
- * the value {@link #AST__BAD}; a NaN or infinite input coordinate is taken to be bad too, and no
- * transformation gives a NaN output.
+ * the value {@link #AST__BAD}; a NaN input coordinate is taken to be bad too, and no transformation
+ * gives a NaN output. An infinite coordinate is a number.
  *
  * <p>Inverting a Mapping exchanges its forward and inverse transformations. As in C, the
  * inversion is a property of each Mapping object: its {@code Invert} attribute, held here, which
@@ -817,11 +817,52 @@ public abstract class Mapping extends AstObject {
     // ------------------------------------------------------------------
 
     /**
-     * Whether a coordinate value is bad: {@link #AST__BAD} or any value that is not finite.
+     * Whether a coordinate value is bad: {@link #AST__BAD}, C's test in a transformation, or NaN,
+     * which marks a bad value under the NaN protocol and which C's arithmetic would pass on. An
+     * infinite value is a number.
      *
      * @param v the value
      */
     static boolean isBad(double v) {
+        return v == AST__BAD || Double.isNaN(v);
+    }
+
+    /**
+     * The value a transformation gives for the coordinate {@code v}, for which its arithmetic gives
+     * {@code result}: bad if {@code v} is bad, or if the arithmetic made a NaN, as it does of a NaN
+     * or of infinite values.
+     *
+     * @param v the coordinate
+     * @param result what the arithmetic gives for it
+     */
+    static double goodResult(double v, double result) {
+        return v == AST__BAD || Double.isNaN(result) ? AST__BAD : result;
+    }
+
+    /** {@code v}, with a NaN made bad. */
+    static double nanToBad(double v) {
+        return Double.isNaN(v) ? AST__BAD : v;
+    }
+
+    /**
+     * Makes bad each NaN among the first {@code npoint} positions of {@code pts}.
+     */
+    static void nanToBad(double[][] pts, int npoint) {
+        for (double[] axis : pts) {
+            for (int p = 0; p < npoint; p++) {
+                axis[p] = nanToBad(axis[p]);
+            }
+        }
+    }
+
+    /**
+     * C's {@code astISBAD}: whether a value is {@link #AST__BAD} or not finite. C makes this test
+     * of values that define a Mapping, such as the elements of a matrix or of a lookup table, and
+     * of values that become integers; a coordinate is tested with {@link #isBad}.
+     *
+     * @param v the value
+     */
+    static boolean isBadOrNonFinite(double v) {
         return v == AST__BAD || !Double.isFinite(v);
     }
 
@@ -868,18 +909,12 @@ public abstract class Mapping extends AstObject {
     }
 
     /**
-     * Transforms {@code npoint} points under the NaN protocol: bad input values (and any that are
-     * not finite) are turned into NaN once, the transformation runs through {@link
-     * #transformIntoNan}, and NaN and infinite outputs are turned into {@link #AST__BAD} once at
-     * the end.
+     * Transforms {@code npoint} points under the NaN protocol: bad input values are turned into NaN
+     * once, the transformation runs through {@link #transformIntoNan}, and NaN outputs are turned
+     * into {@link #AST__BAD} once at the end.
      *
-     * <p>The result is that of {@link #transform} except where the transformation makes a value
-     * that is not finite from finite inputs, such as an overflow: {@link #transform} returns that
-     * value as it is, as C's {@code astTransform} does by default, where this returns {@link
-     * #AST__BAD}, as C does only when the environment variable {@code AST_REPLACE_NAN} is set to 1
-     * (mapping.c:24815, pointset.c:1896). A ZoomMap with factor 1.0e300 applied to 1.0e300 gives Infinity
-     * through {@link #transform} and in C by default, and {@link #AST__BAD} here. The public
-     * transformation methods use {@link #transform}, not this.
+     * <p>The result is that of {@link #transform}: a NaN made by the arithmetic is bad in both, and
+     * an infinite value is a number in both.
      *
      * @return the transformed points, {@code [ncoord][npoint]}
      */
@@ -896,7 +931,7 @@ public abstract class Mapping extends AstObject {
         transformIntoNan(nan, npoint, forward, out);
         for (double[] axis : out) {
             for (int p = 0; p < npoint; p++) {
-                if (!Double.isFinite(axis[p])) {
+                if (Double.isNaN(axis[p])) {
                     axis[p] = AST__BAD;
                 }
             }

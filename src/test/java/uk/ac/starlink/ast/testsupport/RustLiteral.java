@@ -40,6 +40,9 @@ public final class RustLiteral {
 
     private static final Pattern BAD_ALIAS = Pattern.compile("(?s).*\\bBAD_VALUE\\s+as\\s+(\\w+)\\s*");
 
+    /** An import of the name {@code BAD}, which Rust's test modules define as {@code BAD_VALUE}. */
+    private static final Pattern BAD_IMPORT = Pattern.compile("(?s).*\\bsuper::(\\{[^}]*)?\\bBAD\\b.*");
+
     private final String src;
     private int pos;
     private final Map<String, Object> consts = new LinkedHashMap<>();
@@ -585,13 +588,15 @@ public final class RustLiteral {
         } while (depth > 0 && pos < src.length());
     }
 
-    /** A {@code use} item: skipped, except that {@code BAD_VALUE as NAME} makes NAME the bad value. */
+    /** A {@code use} item: skipped, except that {@code BAD_VALUE as NAME} makes NAME, and {@code super::BAD} makes BAD, the bad value. */
     private void useItem() {
         int start = pos;
         skipItem();
         Matcher m = BAD_ALIAS.matcher(src.substring(start, pos - 1));
         if (m.matches()) {
             all.put(m.group(1), CValues.BAD);
+        } else if (BAD_IMPORT.matcher(src.substring(start, pos - 1)).matches()) {
+            all.put("BAD", CValues.BAD);
         }
     }
 

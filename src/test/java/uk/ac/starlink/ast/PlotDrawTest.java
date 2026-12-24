@@ -1,5 +1,6 @@
 package uk.ac.starlink.ast;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -10,14 +11,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.awt.Graphics;
 import java.awt.geom.Rectangle2D;
-import java.io.IOException;
 import java.io.StringWriter;
-import java.io.UncheckedIOException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -30,6 +26,7 @@ import uk.ac.starlink.ast.grf.SvgGrf;
 import uk.ac.starlink.ast.testsupport.CValues;
 import uk.ac.starlink.ast.testsupport.Fixtures;
 import uk.ac.starlink.ast.testsupport.ProbeData;
+import uk.ac.starlink.ast.testsupport.ProbeOutput;
 
 /**
  * The curves, borders and text a Plot draws, checked call for call against the C library: a
@@ -559,7 +556,7 @@ class PlotDrawTest {
     /** A Grf that fails every call of {@code line} and otherwise does what a LogGrf does. */
     // The methods of Grf are declared to throw Exception, so a Grf that fails throws one.
     @SuppressWarnings("PMD.AvoidThrowingRawExceptionTypes")
-    private static final class FailingGrf implements Grf {
+    static final class FailingGrf implements Grf {
         private final LogGrf inner = new LogGrf(new StringWriter());
 
         @Override
@@ -720,37 +717,65 @@ class PlotDrawTest {
     }
 
     /**
-     * A grid whose axis 1 has empty numerical labels is drawn as C draws it (the entry "{@code
-     * Overlap} reads the bounding box of an empty label that {@code DrawText} never set" of {@code
-     * docs/c-library-bugs.md}): the labels are left out, and the ticks and the labels of axis 2 are
-     * those of C's call log, captured with {@code docs/c-library-bugs/plot_empty_label.c} on the
-     * builds at the pin. The axis labels and the title are not compared: C places them from a
-     * bounding box that holds an uninitialised value, so the title differs from run to run.
+     * A grid whose axis 1 has empty numerical labels has C's call log ({@code
+     * probes/plot_empty_label_probe.c}): the labels are left out, and take no room in the bounding
+     * box from which the axis labels and the title are placed.
      */
     @Test
     void anEmptyNumericalLabelIsLeftOut() {
         Frame frame = new Frame(2);
         frame.set("Format(1)=");
         Plot plot = new Plot(frame, UNIT_BOX, new double[] {0.0, 0.0, 10.0, 10.0});
-        String log = logOf(plot, Plot::grid);
-        String want;
-        try {
-            Path file = Paths.get(
-                    System.getProperty("basedir", System.getProperty("user.dir")),
-                    "src",
-                    "test",
-                    "resources",
-                    "oracle",
-                    "plot_empty_label_head.log");
-            want = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+        assertEquals(ProbeOutput.load("plot_empty_label_probe").get("grid"), logOf(plot, Plot::grid));
+    }
+
+    /**
+     * A label that is not drawn, having no text or a zero up vector, overlaps nothing, and neither
+     * its box nor its extent is kept. No {@code float} equals {@code AST__BAD}, so a label cannot be
+     * given a bad position.
+     */
+    @Test
+    void aLabelThatIsNotDrawnOverlapsNothing() {
+        Plot plot = plotOf(UNIT_BOX, SQUARE);
+        try (LogGrf grf = new LogGrf(new StringWriter())) {
+            plot.setGrf(grf);
+            char[] just = {'C', 'C'};
+            List<float[]> boxes = new ArrayList<>();
+            assertFalse(PlotLabels.overlap(plot, false, "1", 0.5f, 0.5f, just, 0.0f, 1.0f, boxes));
+            assertEquals(1, boxes.size());
+            float[] stored = boxes.get(0).clone();
+            float[] lbnd = plot.draw.boxLbnd.clone();
+            float[] ubnd = plot.draw.boxUbnd.clone();
+            assertFalse(PlotLabels.overlap(plot, false, "", 0.5f, 0.5f, just, 0.0f, 1.0f, boxes));
+            assertFalse(PlotLabels.overlap(plot, false, "2", 0.5f, 0.5f, just, 0.0f, 0.0f, boxes));
+            assertEquals(1, boxes.size());
+            assertArrayEquals(stored, boxes.get(0));
+            assertArrayEquals(lbnd, plot.draw.boxLbnd);
+            assertArrayEquals(ubnd, plot.draw.boxUbnd);
+            assertTrue(PlotLabels.overlap(plot, false, "2", 0.5f, 0.5f, just, 0.0f, 1.0f, boxes));
         }
-        assertEquals(want, log.substring(0, Math.min(want.length(), log.length())));
-        String rest = log.substring(want.length());
-        assertTrue(rest.contains("GText \"Axis 1\"") && rest.contains("GText \"Axis 2\""), rest);
-        assertTrue(rest.contains("GText \"2-d coordinate system\""), rest);
-        assertFalse(log.contains("GText \"\""), log);
+    }
+
+    /**
+     * A supplied tangent with one bad component does not choose between the two estimates: the
+     * shorter is taken. The Mapping from physical to graphics coordinates is (u, v + u*u), so the
+     * estimates either side of u = -1 are (0.1, -0.19), ahead, and (0.1, -0.21).
+     */
+    @Test
+    void gvecNeedsBothTangentComponents() {
+        double[] forward = {1.0, 1, 1, 0, 1.0, 2, 0, 1, -1.0, 2, 2, 0};
+        double[] inverse = {1.0, 1, 1, 0, 1.0, 2, 0, 1, 1.0, 2, 2, 0};
+        FrameSet fs = new FrameSet(new Frame(2));
+        fs.addFrame(FrameSet.AST__BASE, new PolyMap(2, 2, 3, forward, 3, inverse), new Frame(2));
+        Plot plot = new Plot(fs, new float[] {0.0f, 0.0f, 1.0f, 1.0f}, new double[] {0.0, 0.0, 1.0, 1.0});
+        double length = Math.sqrt(0.1 * 0.1 + 0.19 * 0.19);
+        double bad = AstObject.AST__BAD;
+        for (double[] d : new double[][] {{1.0, bad}, {bad, 1.0}, {bad, bad}}) {
+            double[] g = new double[2];
+            PlotLabels.gvec(plot, new double[] {-1.0, 0.0}, 0, 0.1, g, d);
+            assertArrayEquals(new double[] {-1.0, 1.0}, g, 1.0e-12);
+            assertArrayEquals(new double[] {0.1 / length, -0.19 / length}, d, 1.0e-9);
+        }
     }
 
     private static Plot styled() {

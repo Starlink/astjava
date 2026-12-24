@@ -289,13 +289,13 @@ public class Plot extends FrameSet {
             throw badBox("The plotting area has zero size in the graphics world coordinate system.");
         }
         for (int i = 0; i < 4; i++) {
-            if (isBad(graphbox[i])) {
+            if (isBadOrNonFinite(graphbox[i])) {
                 throw badBox("The plotting area has undefined limits in the graphics world coordinate system.");
             }
         }
-        if (isBad(basebox[2]) || isBad(basebox[0])) {
+        if (isBadOrNonFinite(basebox[2]) || isBadOrNonFinite(basebox[0])) {
             throw badBox("The limits of the horizontal axis of the Plot are undefined or bad.");
-        } else if (isBad(basebox[3]) || isBad(basebox[1])) {
+        } else if (isBadOrNonFinite(basebox[3]) || isBadOrNonFinite(basebox[1])) {
             throw badBox("The limits of the vertical axis of the Plot are undefined or bad.");
         }
 

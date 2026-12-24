@@ -1,0 +1,421 @@
+== tranmap_unreduced
+ Begin TranMap 	# Compound Transformation Mapping
+    Nin = 1 	# Number of input coordinates
+ IsA Mapping 	# Mapping between coordinate systems
+    MapA = 	# Mapping for forward transformation
+       Begin ZoomMap 	# Zoom about the origin
+          Nin = 1 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+          Zoom = 6 	# Zoom factor
+       End ZoomMap
+    MapB = 	# Mapping for inverse transformation
+       Begin ZoomMap 	# Zoom about the origin
+          Nin = 1 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+          Zoom = 7 	# Zoom factor
+       End ZoomMap
+ End TranMap
+== tranmap_unreduced_simplified
+ Begin TranMap 	# Compound Transformation Mapping
+    Nin = 1 	# Number of input coordinates
+    IsSimp = 1 	# Mapping has been simplified
+ IsA Mapping 	# Mapping between coordinate systems
+    MapA = 	# Mapping for forward transformation
+       Begin ZoomMap 	# Zoom about the origin
+          Nin = 1 	# Number of input coordinates
+          IsSimp = 1 	# Mapping has been simplified
+       IsA Mapping 	# Mapping between coordinate systems
+          Zoom = 6 	# Zoom factor
+       End ZoomMap
+    MapB = 	# Mapping for inverse transformation
+       Begin ZoomMap 	# Zoom about the origin
+          Nin = 1 	# Number of input coordinates
+          IsSimp = 1 	# Mapping has been simplified
+       IsA Mapping 	# Mapping between coordinate systems
+          Zoom = 7 	# Zoom factor
+       End ZoomMap
+ End TranMap
+== tranmap_first_reduced
+ Begin TranMap 	# Compound Transformation Mapping
+    Nin = 1 	# Number of input coordinates
+ IsA Mapping 	# Mapping between coordinate systems
+    MapA = 	# Mapping for forward transformation
+       Begin CmpMap 	# Compound Mapping
+          Nin = 1 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+          MapA = 	# First component Mapping
+             Begin ZoomMap 	# Zoom about the origin
+                Nin = 1 	# Number of input coordinates
+             IsA Mapping 	# Mapping between coordinate systems
+                Zoom = 2 	# Zoom factor
+             End ZoomMap
+          MapB = 	# Second component Mapping
+             Begin ZoomMap 	# Zoom about the origin
+                Nin = 1 	# Number of input coordinates
+             IsA Mapping 	# Mapping between coordinate systems
+                Zoom = 3 	# Zoom factor
+             End ZoomMap
+       End CmpMap
+    MapB = 	# Mapping for inverse transformation
+       Begin ZoomMap 	# Zoom about the origin
+          Nin = 1 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+          Zoom = 7 	# Zoom factor
+       End ZoomMap
+ End TranMap
+== tranmap_first_reduced_simplified
+ Begin TranMap 	# Compound Transformation Mapping
+    Nin = 1 	# Number of input coordinates
+    IsSimp = 1 	# Mapping has been simplified
+ IsA Mapping 	# Mapping between coordinate systems
+    MapA = 	# Mapping for forward transformation
+       Begin ZoomMap 	# Zoom about the origin
+          Nin = 1 	# Number of input coordinates
+          IsSimp = 1 	# Mapping has been simplified
+       IsA Mapping 	# Mapping between coordinate systems
+          Zoom = 6 	# Zoom factor
+       End ZoomMap
+    MapB = 	# Mapping for inverse transformation
+       Begin ZoomMap 	# Zoom about the origin
+          Nin = 1 	# Number of input coordinates
+          IsSimp = 1 	# Mapping has been simplified
+       IsA Mapping 	# Mapping between coordinate systems
+          Zoom = 7 	# Zoom factor
+       End ZoomMap
+ End TranMap
+== tranmap_second_reduced
+ Begin TranMap 	# Compound Transformation Mapping
+    Nin = 1 	# Number of input coordinates
+ IsA Mapping 	# Mapping between coordinate systems
+    MapA = 	# Mapping for forward transformation
+       Begin ZoomMap 	# Zoom about the origin
+          Nin = 1 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+          Zoom = 7 	# Zoom factor
+       End ZoomMap
+    MapB = 	# Mapping for inverse transformation
+       Begin CmpMap 	# Compound Mapping
+          Nin = 1 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+          MapA = 	# First component Mapping
+             Begin ZoomMap 	# Zoom about the origin
+                Nin = 1 	# Number of input coordinates
+             IsA Mapping 	# Mapping between coordinate systems
+                Zoom = 2 	# Zoom factor
+             End ZoomMap
+          MapB = 	# Second component Mapping
+             Begin ZoomMap 	# Zoom about the origin
+                Nin = 1 	# Number of input coordinates
+             IsA Mapping 	# Mapping between coordinate systems
+                Zoom = 3 	# Zoom factor
+             End ZoomMap
+       End CmpMap
+ End TranMap
+== tranmap_second_reduced_simplified
+ Begin TranMap 	# Compound Transformation Mapping
+    Nin = 1 	# Number of input coordinates
+    IsSimp = 1 	# Mapping has been simplified
+ IsA Mapping 	# Mapping between coordinate systems
+    MapA = 	# Mapping for forward transformation
+       Begin ZoomMap 	# Zoom about the origin
+          Nin = 1 	# Number of input coordinates
+          IsSimp = 1 	# Mapping has been simplified
+       IsA Mapping 	# Mapping between coordinate systems
+          Zoom = 7 	# Zoom factor
+       End ZoomMap
+    MapB = 	# Mapping for inverse transformation
+       Begin ZoomMap 	# Zoom about the origin
+          Nin = 1 	# Number of input coordinates
+          IsSimp = 1 	# Mapping has been simplified
+       IsA Mapping 	# Mapping between coordinate systems
+          Zoom = 6 	# Zoom factor
+       End ZoomMap
+ End TranMap
+== tranmap_in_parallel
+ Begin CmpMap 	# Compound Mapping
+    Nin = 3 	# Number of input coordinates
+ IsA Mapping 	# Mapping between coordinate systems
+    Series = 0 	# Component Mappings applied in parallel
+    MapA = 	# First component Mapping
+       Begin TranMap 	# Compound Transformation Mapping
+          Nin = 1 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+          MapA = 	# Mapping for forward transformation
+             Begin ZoomMap 	# Zoom about the origin
+                Nin = 1 	# Number of input coordinates
+             IsA Mapping 	# Mapping between coordinate systems
+                Zoom = 6 	# Zoom factor
+             End ZoomMap
+          MapB = 	# Mapping for inverse transformation
+             Begin ZoomMap 	# Zoom about the origin
+                Nin = 1 	# Number of input coordinates
+             IsA Mapping 	# Mapping between coordinate systems
+                Zoom = 7 	# Zoom factor
+             End ZoomMap
+       End TranMap
+    MapB = 	# Second component Mapping
+       Begin PcdMap 	# Apply pincushion distortion
+          Nin = 2 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+          PcdCn0 = 0 	# Distortion centre on first axis
+          PcdCn1 = 0 	# Distortion centre on second axis
+          Disco = 0.20000000000000001 	# Distortion coefficient
+       End PcdMap
+ End CmpMap
+== tranmap_in_parallel_simplified
+ Begin CmpMap 	# Compound Mapping
+    Nin = 3 	# Number of input coordinates
+    IsSimp = 1 	# Mapping has been simplified
+ IsA Mapping 	# Mapping between coordinate systems
+    Series = 0 	# Component Mappings applied in parallel
+    MapA = 	# First component Mapping
+       Begin TranMap 	# Compound Transformation Mapping
+          Nin = 1 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+          MapA = 	# Mapping for forward transformation
+             Begin ZoomMap 	# Zoom about the origin
+                Nin = 1 	# Number of input coordinates
+                IsSimp = 1 	# Mapping has been simplified
+             IsA Mapping 	# Mapping between coordinate systems
+                Zoom = 6 	# Zoom factor
+             End ZoomMap
+          MapB = 	# Mapping for inverse transformation
+             Begin ZoomMap 	# Zoom about the origin
+                Nin = 1 	# Number of input coordinates
+                IsSimp = 1 	# Mapping has been simplified
+             IsA Mapping 	# Mapping between coordinate systems
+                Zoom = 7 	# Zoom factor
+             End ZoomMap
+       End TranMap
+    MapB = 	# Second component Mapping
+       Begin PcdMap 	# Apply pincushion distortion
+          Nin = 2 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+          PcdCn0 = 0 	# Distortion centre on first axis
+          PcdCn1 = 0 	# Distortion centre on second axis
+          Disco = 0.20000000000000001 	# Distortion coefficient
+       End PcdMap
+ End CmpMap
+== ratemap
+ Begin RateMap 	# Differential Mapping
+    Nin = 2 	# Number of input coordinates
+    Nout = 1 	# Number of output coordinates
+    Inv = 0 	# Inverse transformation not defined
+ IsA Mapping 	# Mapping between coordinate systems
+    Map = 	# Mapping to be differentiated
+       Begin ZoomMap 	# Zoom about the origin
+          Nin = 2 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+          Zoom = 6 	# Zoom factor
+       End ZoomMap
+ End RateMap
+== ratemap_simplified
+ Begin RateMap 	# Differential Mapping
+    Nin = 2 	# Number of input coordinates
+    Nout = 1 	# Number of output coordinates
+    IsSimp = 1 	# Mapping has been simplified
+    Inv = 0 	# Inverse transformation not defined
+ IsA Mapping 	# Mapping between coordinate systems
+    Map = 	# Mapping to be differentiated
+       Begin ZoomMap 	# Zoom about the origin
+          Nin = 2 	# Number of input coordinates
+          IsSimp = 1 	# Mapping has been simplified
+       IsA Mapping 	# Mapping between coordinate systems
+          Zoom = 6 	# Zoom factor
+       End ZoomMap
+ End RateMap
+== matrix_then_zoom
+ Begin CmpMap 	# Compound Mapping
+    Nin = 2 	# Number of input coordinates
+ IsA Mapping 	# Mapping between coordinate systems
+    MapA = 	# First component Mapping
+       Begin MatrixMap 	# Matrix transformation
+          Ident = "mtx" 	# Permanent Object identification string
+       IsA Object 	# AST Object
+          Nin = 2 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+          M0 = 1 	# Forward matrix value
+          M1 = 2 	# Forward matrix value
+          M2 = 3 	# Forward matrix value
+          M3 = 4 	# Forward matrix value
+          IM0 = -1.9999999999999996 	# Inverse matrix value
+          IM1 = 0.99999999999999978 	# Inverse matrix value
+          IM2 = 1.4999999999999998 	# Inverse matrix value
+          IM3 = -0.49999999999999989 	# Inverse matrix value
+          Form = "Full" 	# Matrix storage form
+       End MatrixMap
+    MapB = 	# Second component Mapping
+       Begin ZoomMap 	# Zoom about the origin
+          Nin = 2 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+          Zoom = 3 	# Zoom factor
+       End ZoomMap
+ End CmpMap
+== matrix_then_zoom_simplified
+ Begin MatrixMap 	# Matrix transformation
+    Ident = "mtx" 	# Permanent Object identification string
+ IsA Object 	# AST Object
+    Nin = 2 	# Number of input coordinates
+    IsSimp = 1 	# Mapping has been simplified
+ IsA Mapping 	# Mapping between coordinate systems
+    M0 = 3 	# Forward matrix value
+    M1 = 6 	# Forward matrix value
+    M2 = 9 	# Forward matrix value
+    M3 = 12 	# Forward matrix value
+    IM0 = -0.66666666666666652 	# Inverse matrix value
+    IM1 = 0.33333333333333326 	# Inverse matrix value
+    IM2 = 0.49999999999999994 	# Inverse matrix value
+    IM3 = -0.16666666666666663 	# Inverse matrix value
+    Form = "Full" 	# Matrix storage form
+ End MatrixMap
+== inverted_matrix_then_zoom
+ Begin CmpMap 	# Compound Mapping
+    Nin = 2 	# Number of input coordinates
+ IsA Mapping 	# Mapping between coordinate systems
+    InvA = 1 	# First Mapping used in inverse direction
+    MapA = 	# First component Mapping
+       Begin MatrixMap 	# Matrix transformation
+          Ident = "mtx" 	# Permanent Object identification string
+       IsA Object 	# AST Object
+          Nin = 2 	# Number of input coordinates
+          Invert = 1 	# Mapping inverted
+       IsA Mapping 	# Mapping between coordinate systems
+          M0 = 1 	# Forward matrix value
+          M1 = 2 	# Forward matrix value
+          M2 = 3 	# Forward matrix value
+          M3 = 4 	# Forward matrix value
+          IM0 = -1.9999999999999996 	# Inverse matrix value
+          IM1 = 0.99999999999999978 	# Inverse matrix value
+          IM2 = 1.4999999999999998 	# Inverse matrix value
+          IM3 = -0.49999999999999989 	# Inverse matrix value
+          Form = "Full" 	# Matrix storage form
+       End MatrixMap
+    MapB = 	# Second component Mapping
+       Begin ZoomMap 	# Zoom about the origin
+          Nin = 2 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+          Zoom = 3 	# Zoom factor
+       End ZoomMap
+ End CmpMap
+== inverted_matrix_then_zoom_simplified
+ Begin MatrixMap 	# Matrix transformation
+    Ident = "mtx" 	# Permanent Object identification string
+ IsA Object 	# AST Object
+    Nin = 2 	# Number of input coordinates
+    IsSimp = 1 	# Mapping has been simplified
+    Invert = 1 	# Mapping inverted
+ IsA Mapping 	# Mapping between coordinate systems
+    M0 = 0.33333333333333331 	# Forward matrix value
+    M1 = 0.66666666666666663 	# Forward matrix value
+    M2 = 1 	# Forward matrix value
+    M3 = 1.3333333333333333 	# Forward matrix value
+    IM0 = -5.9999999999999982 	# Inverse matrix value
+    IM1 = 2.9999999999999991 	# Inverse matrix value
+    IM2 = 4.4999999999999991 	# Inverse matrix value
+    IM3 = -1.4999999999999996 	# Inverse matrix value
+    Form = "Full" 	# Matrix storage form
+ End MatrixMap
+== simplified_diagonal_then_zoom
+ Begin CmpMap 	# Compound Mapping
+    Nin = 2 	# Number of input coordinates
+ IsA Mapping 	# Mapping between coordinate systems
+    MapA = 	# First component Mapping
+       Begin MatrixMap 	# Matrix transformation
+          Ident = "mtx" 	# Permanent Object identification string
+       IsA Object 	# AST Object
+          Nin = 2 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+          M0 = 2 	# Forward matrix value
+          M1 = 4 	# Forward matrix value
+          IM0 = 0.5 	# Inverse matrix value
+          IM1 = 0.25 	# Inverse matrix value
+          Form = "Diagonal" 	# Matrix storage form
+       End MatrixMap
+    MapB = 	# Second component Mapping
+       Begin ZoomMap 	# Zoom about the origin
+          Nin = 2 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+          Zoom = 3 	# Zoom factor
+       End ZoomMap
+ End CmpMap
+== simplified_diagonal_then_zoom_simplified
+ Begin MatrixMap 	# Matrix transformation
+    Ident = "mtx" 	# Permanent Object identification string
+ IsA Object 	# AST Object
+    Nin = 2 	# Number of input coordinates
+    IsSimp = 1 	# Mapping has been simplified
+ IsA Mapping 	# Mapping between coordinate systems
+    M0 = 6 	# Forward matrix value
+    M1 = 12 	# Forward matrix value
+    IM0 = 0.16666666666666666 	# Inverse matrix value
+    IM1 = 0.083333333333333329 	# Inverse matrix value
+    Form = "Diagonal" 	# Matrix storage form
+ End MatrixMap
+== permmap_missing
+ Begin PermMap 	# Coordinate permutation
+    Nin = 2 	# Number of input coordinates
+ IsA Mapping 	# Mapping between coordinate systems
+    Out1 = -1 	# Output coordinate 1 = constant no. 1
+    Out2 = 0 	# Output coordinate 2 is "bad"
+    In1 = 0 	# Input coordinate 1 is "bad"
+    In2 = 1 	# Input coordinate 2 = output coordinate 1
+    Nconst = 1 	# Number of constants
+    Con1 = 2.5 	# Constant number 1
+ End PermMap
+== permmap_missing_inverted
+ Begin PermMap 	# Coordinate permutation
+    Nin = 1 	# Number of input coordinates
+    Nout = 3 	# Number of output coordinates
+    Invert = 1 	# Mapping inverted
+ IsA Mapping 	# Mapping between coordinate systems
+    Out1 = 1 	# Output coordinate 1 = input coordinate 1
+    Out2 = 0 	# Output coordinate 2 is "bad"
+    Out3 = -1 	# Output coordinate 3 = constant no. 1
+    In1 = 0 	# Input coordinate 1 is "bad"
+    Nconst = 1 	# Number of constants
+    Con1 = 2.5 	# Constant number 1
+ End PermMap
+== permmap_no_inputs
+ Begin PermMap 	# Coordinate permutation
+    Nout = 1 	# Number of output coordinates
+ IsA Mapping 	# Mapping between coordinate systems
+    Out1 = -1 	# Output coordinate 1 = constant no. 1
+    InCpy = 1 	# Input coordinates = output coordinates
+    Nconst = 1 	# Number of constants
+    Con1 = 2.5 	# Constant number 1
+ End PermMap
+== matrix_infinite
+ Begin MatrixMap 	# Matrix transformation
+    Nin = 2 	# Number of input coordinates
+ IsA Mapping 	# Mapping between coordinate systems
+    M1 = 1 	# Forward matrix value
+    M2 = -1 	# Forward matrix value
+    M3 = 2 	# Forward matrix value
+    Form = "Full" 	# Matrix storage form
+ End MatrixMap
+== matrix_infinite_diagonal
+ Begin MatrixMap 	# Matrix transformation
+    Nin = 2 	# Number of input coordinates
+ IsA Mapping 	# Mapping between coordinate systems
+    M1 = 2 	# Forward matrix value
+    IM1 = 0.5 	# Inverse matrix value
+    Form = "Diagonal" 	# Matrix storage form
+ End MatrixMap
+== addframe_inputs
+astAddFrame(FrameSet): Bad number of ZoomMap input coordinate values (1).
+The ZoomMap given should accept 2 coordinate values for each input point.
+status 233933522
+== addframe_outputs
+astAddFrame(FrameSet): Bad number of ZoomMap output coordinate values (2).
+The ZoomMap given should generate 1 coordinate value for each output point.
+status 233933522
+== zoom_zero
+astInitZoomMap(ZoomMap): A zoom factor of zero is not allowed.
+status 233933762
+== zoom_set_zero
+astSetZoom(ZoomMap): A zoom factor of zero is not allowed.
+status 233933762
+== failed_append
+astMapPutElemA(KeyMap): The supplied value cannot be converted to the data type of KeyMap key "S".
+status 233934258
+length 1

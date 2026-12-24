@@ -10,8 +10,8 @@ import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 /**
- * Translation of Rust {@code tests/test_bulk_kernels.rs}: the whole-axis kernels take every
- * non-finite input as bad, and write only the points they are given into outputs longer than the
+ * Translation of Rust {@code tests/test_bulk_kernels.rs}: the whole-axis kernels take a
+ * NaN input as bad, and write only the points they are given into outputs longer than the
  * input.
  *
  * <p>Rust's NaN-path entry point is {@link Mapping#transformIntoNan}.
@@ -20,7 +20,7 @@ class BulkKernelsTest {
 
     private static final double BAD = AstObject.AST__BAD;
 
-    /** Every non-finite input is bad: BAD, NaN, and both infinities. */
+    /** A bad value and a NaN, which are bad, both infinities, which are numbers, and a finite value. */
     private static final double[] ODD = {BAD, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, 2.0};
 
     /** Transforms {@link #ODD} on both axes into outputs one point longer, which must keep their last value. */
@@ -32,10 +32,12 @@ class BulkKernelsTest {
         return out;
     }
 
-    private static void assertBadThen(double[] axis, double good) {
-        for (int i = 0; i < 4; i++) {
-            assertEquals(BAD, axis[i], Arrays.toString(axis));
-        }
+    /** The transform of {@link #ODD} on one axis by a scale of the sign {@code sign}: bad, infinite, {@code good}. */
+    private static void assertBadThen(double[] axis, double sign, double good) {
+        assertEquals(BAD, axis[0], Arrays.toString(axis));
+        assertEquals(BAD, axis[1], Arrays.toString(axis));
+        assertEquals(sign * Double.POSITIVE_INFINITY, axis[2], Arrays.toString(axis));
+        assertEquals(sign * Double.NEGATIVE_INFINITY, axis[3], Arrays.toString(axis));
         assertEquals(good, axis[4]);
         assertEquals(7.0, axis[5], "a point past the input was written");
     }
@@ -44,10 +46,10 @@ class BulkKernelsTest {
     void zoommapKernel() {
         ZoomMap m = new ZoomMap(2, 4.0);
         for (double[] axis : run(m, true)) {
-            assertBadThen(axis, 8.0);
+            assertBadThen(axis, 1.0, 8.0);
         }
         for (double[] axis : run(m, false)) {
-            assertBadThen(axis, 0.5);
+            assertBadThen(axis, 1.0, 0.5);
         }
     }
 
@@ -55,8 +57,8 @@ class BulkKernelsTest {
     void shiftmapKernel() {
         ShiftMap m = new ShiftMap(new double[] {1.0, -1.0});
         double[][] out = run(m, true);
-        assertBadThen(out[0], 3.0);
-        assertBadThen(out[1], 1.0);
+        assertBadThen(out[0], 1.0, 3.0);
+        assertBadThen(out[1], 1.0, 1.0);
     }
 
     @Test
@@ -74,11 +76,11 @@ class BulkKernelsTest {
         // Axis 1 is scaled by 2; axis 2 is shifted by 1.
         WinMap m = new WinMap(new double[] {0.0, 1.0}, new double[] {2.0, 1.0});
         double[][] out = run(m, true);
-        assertBadThen(out[0], 4.0);
-        assertBadThen(out[1], 3.0);
+        assertBadThen(out[0], 1.0, 4.0);
+        assertBadThen(out[1], 1.0, 3.0);
         out = run(m, false);
-        assertBadThen(out[0], 1.0);
-        assertBadThen(out[1], 1.0);
+        assertBadThen(out[0], 1.0, 1.0);
+        assertBadThen(out[1], 1.0, 1.0);
     }
 
     @Test
@@ -86,7 +88,7 @@ class BulkKernelsTest {
         // Output 1 is input 2, output 2 is the constant 5.
         PermMap m = new PermMap(2, new int[] {2, 1}, 2, new int[] {2, -1}, new double[] {5.0});
         double[][] out = run(m, true);
-        assertBadThen(out[0], 2.0);
+        assertBadThen(out[0], 1.0, 2.0);
         for (int i = 0; i < 5; i++) {
             assertEquals(5.0, out[1][i], Arrays.toString(out[1]));
         }
@@ -97,8 +99,8 @@ class BulkKernelsTest {
     void diagonalMatrixmapKernel() {
         MatrixMap m = new MatrixMap(2, 2, new double[] {2.0, -1.0});
         double[][] out = run(m, true);
-        assertBadThen(out[0], 4.0);
-        assertBadThen(out[1], -2.0);
+        assertBadThen(out[0], 1.0, 4.0);
+        assertBadThen(out[1], -1.0, -2.0);
     }
 
     @Test
@@ -165,21 +167,21 @@ class BulkKernelsTest {
     /**
      * One output of a full MatrixMap (matrixmap.c Transform): bad if any input with a non-zero
      * coefficient is bad, otherwise the sum, in input order, of coefficient times value over the
-     * good inputs.
+     * good inputs, or bad if that is NaN, as it is for an infinite input with a zero coefficient.
      */
     private static double matrixRow(double[] coeffs, double[] p) {
         for (int k = 0; k < coeffs.length; k++) {
-            if (coeffs[k] != 0.0 && (!Double.isFinite(p[k]) || p[k] == BAD)) {
+            if (coeffs[k] != 0.0 && badInput(p[k])) {
                 return BAD;
             }
         }
         double sum = 0.0;
         for (int k = 0; k < coeffs.length; k++) {
-            if (Double.isFinite(p[k]) && p[k] != BAD) {
+            if (!badInput(p[k])) {
                 sum += coeffs[k] * p[k];
             }
         }
-        return sum;
+        return Double.isNaN(sum) ? BAD : sum;
     }
 
     @Test
@@ -261,7 +263,7 @@ class BulkKernelsTest {
     private static final double[] CENTRE = {1.0, -2.0};
 
     private static boolean badInput(double v) {
-        return !Double.isFinite(v) || v == BAD;
+        return Double.isNaN(v) || v == BAD;
     }
 
     /** One point of UnitNormMap's forward transformation about {@code centre} (unitnormmap.c). */
@@ -291,6 +293,9 @@ class BulkKernelsTest {
             sum += (r / max) * (r / max);
         }
         double norm = max * Math.sqrt(sum);
+        if (Double.isNaN(norm)) {
+            return out;
+        }
         for (int k = 0; k < n; k++) {
             out[k] = rel[k] / norm;
         }

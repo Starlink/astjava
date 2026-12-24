@@ -64,6 +64,9 @@ import uk.ac.starlink.ast.internal.pal.Pal;
  */
 public class ChebyMap extends PolyMap {
 
+    /** C's {@code DBL_EPSILON}. */
+    private static final double DBL_EPSILON = Math.ulp(1.0);
+
     /**
      * C's {@code SINGULAR_SLOPE} (chebymap.c): a Jacobian row whose entries, scaled by the box
      * half-widths, sum to no more than this fraction of the sum of the absolute values of the
@@ -424,7 +427,8 @@ public class ChebyMap extends PolyMap {
      * C's {@code AxisBounds} (chebymap.c, since {@code 38114d58}): the range of axis values over
      * which a Chebyshev series with the given normalisation can be evaluated, as the positions whose
      * normalised coordinates are -1 and +1, in that order, each moved inwards by {@link
-     * #nudgeIntoDomain} if necessary so that the forward evaluator accepts it. A negative scale
+     * #nudgeIntoDomain} if necessary so that it normalises within [-1, 1] without the allowance
+     * {@link #clampRoundOff} makes, and the evaluator therefore accepts it. A negative scale
      * therefore gives a lower bound above the upper bound, the box having been supplied that way
      * round. Null if the normalisation describes no interval at all: a zero or non-finite scale or
      * offset, bounds that overflow, or bounds that cannot be moved to positions the evaluator
@@ -503,8 +507,8 @@ public class ChebyMap extends PolyMap {
      * C's {@code PolyPowers} (chebymap.c): for a transformation with a bounding box, the Chebyshev
      * polynomials of the first kind of each input normalised into [-1, 1] by the box, {@code x' =
      * x * scale + offset}, in place of its powers, by the recurrence {@code Tn+1(x') = 2.x'.Tn(x') -
-     * Tn-1(x')}. An input that is bad, or whose normalised value is outside [-1, 1] (a NaN among
-     * them), has bad values above degree zero. A transformation without a box is an ordinary
+     * Tn-1(x')}. An input that is bad, or whose normalised value is outside [-1, 1] by more than
+     * rounding ({@link #clampRoundOff}; a NaN is), has bad values above degree zero. A transformation without a box is an ordinary
      * polynomial, PolyMap's.
      */
     @Override
@@ -522,7 +526,7 @@ public class ChebyMap extends PolyMap {
             double x = input[coord];
             boolean inside = false;
             if (x != AST__BAD) {
-                x = x * scales[coord] + offsets[coord];
+                x = clampRoundOff(x * scales[coord] + offsets[coord], offsets[coord]);
                 inside = Math.abs(x) <= 1.0;
             }
             if (inside) {
@@ -536,6 +540,23 @@ public class ChebyMap extends PolyMap {
             }
         }
         return allGood;
+    }
+
+    /**
+     * The normalised coordinate {@code x}, or the end of [-1, 1] it lies just outside of if no more
+     * than rounding put it there (C's {@code PolyPowers}, chebymap.c, since {@code 45bce9c9}). At an
+     * end of the box the product of bound and scale is at most {@code 1 + |offset|} in magnitude, so
+     * rounding it, and the stored scale and offset, can move the end outside the range, most of all
+     * where the two terms nearly cancel. A position further out is left outside, so the series is
+     * never evaluated beyond the range.
+     */
+    private static double clampRoundOff(double x, double offset) {
+        double ax = Math.abs(x);
+        // C: 2.0*DBL_EPSILON*( 1.0 + fabs( offset ) )
+        if (ax > 1.0 && Double.isFinite(x) && ax - 1.0 <= 2.0 * DBL_EPSILON * (1.0 + Math.abs(offset))) {
+            return Math.copySign(1.0, x);
+        }
+        return x;
     }
 
     /** The values {@link #polyPowers} gives are not plain powers. */

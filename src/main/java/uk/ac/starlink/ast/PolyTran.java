@@ -125,19 +125,6 @@ final class PolyTran {
         return false;
     }
 
-    /** {@code map}'s transformation of the points, with C's {@code astTransform} replacing values that are not finite with bad. */
-    private static double[][] transform(PolyMap map, double[][] in, int npoint, boolean forward) {
-        double[][] out = map.transform(in, npoint, forward);
-        for (double[] axis : out) {
-            for (int p = 0; p < npoint; p++) {
-                if (!Double.isFinite(axis[p])) {
-                    axis[p] = Mapping.AST__BAD;
-                }
-            }
-        }
-        return out;
-    }
-
     /** Divides each value of the columns by their joint RMS, which it returns. */
     private static double normalise(double[]... cols) {
         double sum = 0.0;
@@ -173,7 +160,7 @@ final class PolyTran {
             val0 += delta0;
         }
         grid[npoint - 1] = ubnd;
-        double[][] table = {transform(map, new double[][] {grid}, npoint, forward)[0], grid};
+        double[][] table = {map.transform(new double[][] {grid}, npoint, forward)[0], grid};
         scales[0] = normalise(table[0]);
         scales[1] = normalise(table[1]);
         return table;
@@ -217,7 +204,7 @@ final class PolyTran {
         }
         p0[k] = ubnd[0];
         p1[k] = ubnd[1];
-        double[][] out = transform(map, new double[][] {p0, p1}, nsamp, forward);
+        double[][] out = map.transform(new double[][] {p0, p1}, nsamp, forward);
         double[][] table = {out[0], out[1], p0, p1};
         scales[0] = normalise(table[0], table[1]);
         scales[1] = scales[0];

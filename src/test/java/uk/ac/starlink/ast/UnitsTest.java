@@ -1,5 +1,6 @@
 package uk.ac.starlink.ast;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -436,6 +437,15 @@ class UnitsTest {
         assertNotNull(r);
         assertEquals(1.0, r.powers[quantIndex("m")]);
         assertEquals(1.0, r.scale);
+    }
+
+    /** One power for each of the ten basic units, pixel being the tenth (C's {@code testunit.c}). */
+    @Test
+    void dimAnalGivesTenPowers() {
+        UnitsDimAnal.Result r = UnitsDimAnal.dimAnal(UnitsParser.createTree("m/s**2", true));
+        assertArrayEquals(new double[] {0.0, 1.0, -2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, r.powers);
+        r = UnitsDimAnal.dimAnal(UnitsParser.createTree("pixel", true));
+        assertArrayEquals(new double[] {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0}, r.powers);
     }
 
     @Test

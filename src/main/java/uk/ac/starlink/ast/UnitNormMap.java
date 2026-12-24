@@ -45,8 +45,7 @@ import java.util.Objects;
  * that the C library, depending on how it was built, can report a direction derived from a
  * rounding residue where this class, which never fuses them, reports none.
  *
- * <p>A bad (or non-finite) centre coordinate makes every output bad, and so does any input value
- * that is bad or not finite, except that in the inverse transformation a zero norm gives the
+ * <p>A bad centre coordinate makes every output bad, and so does any bad input value, except that in the inverse transformation a zero norm gives the
  * centre whatever the other inputs are, and a bad component of the unit vector makes only its own
  * output bad.
  *
@@ -164,7 +163,10 @@ public class UnitNormMap extends Mapping {
      * of the squares of the differences scaled by it, which cannot overflow, and the unit vector is
      * the differences divided by the norm. Inverse, a bad norm makes the point bad, a zero norm
      * gives the centre, and otherwise each output is its component times the norm plus the centre,
-     * bad where the component is bad. Any value that is not finite counts as bad.
+     * bad where the component is bad. An infinite value is a number: an offset that is infinite, or
+     * NaN beside one that is not zero, gives a NaN norm, and every output is then bad. A NaN offset,
+     * which an infinite coordinate at an infinite centre has, is never the largest, so with every
+     * other offset zero the norm is zero.
      */
     @Override
     void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
@@ -223,6 +225,12 @@ public class UnitNormMap extends Mapping {
                 scaledSum += scaledIn * scaledIn;
             }
             double norm = maxRelin * Math.sqrt(scaledSum);
+            if (Double.isNaN(norm)) {
+                for (int k = 0; k <= ncoord; k++) {
+                    out[k][p] = AST__BAD;
+                }
+                continue;
+            }
             for (int c = 0; c < ncoord; c++) {
                 out[c][p] = (in[c][p] - centre[c]) / norm;
             }
@@ -247,7 +255,7 @@ public class UnitNormMap extends Mapping {
             } else {
                 for (int c = 0; c < ncoord; c++) {
                     double v = in[c][p];
-                    out[c][p] = isBad(v) ? AST__BAD : v * norm + centre[c];
+                    out[c][p] = goodResult(v, v * norm + centre[c]);
                 }
             }
         }

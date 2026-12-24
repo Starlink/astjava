@@ -1483,7 +1483,7 @@ public class PolyMap extends Mapping {
         if (!fwd && getIterInverse()) {
             iterInverse(in, npoint, out);
         } else {
-            polyTransform(fwd, in, npoint, out, AST__BAD);
+            polyTransform(fwd, in, npoint, out, AST__BAD, AST__BAD);
         }
     }
 
@@ -1515,7 +1515,7 @@ public class PolyMap extends Mapping {
                 }
             }
         } else {
-            polyTransform(fwd, in, npoint, out, Double.NaN);
+            polyTransform(fwd, in, npoint, out, Double.NaN, Double.NaN);
         }
     }
 
@@ -1574,14 +1574,14 @@ public class PolyMap extends Mapping {
 
     /**
      * Transforms {@code npoint} points through the original forward ({@code fwd}) or inverse
-     * polynomials, as C's {@code Transform} (polymap.c) does, writing {@code bad} (bad or NaN) for
-     * an output that is bad, as C does, or NaN, which C leaves as NaN unless the environment
+     * polynomials, as C's {@code Transform} (polymap.c) does, writing {@code bad} for an output that
+     * is bad and {@code nan} for one that is NaN, which C leaves as NaN unless the environment
      * variable {@code AST_REPLACE_NAN} is set (its {@code astTransform} then makes it bad,
-     * mapping.c:24815, pointset.c:1896). An infinite output is kept. With plain powers, good coefficients and enough points, the
-     * points are evaluated a block at a time ({@link #polyTransformBlocked}), which gives the same
-     * values.
+     * mapping.c:24815, pointset.c:1896). An infinite output is kept. With plain powers, good
+     * coefficients and enough points, the points are evaluated a block at a time ({@link
+     * #polyTransformBlocked}), which gives the same values.
      */
-    private void polyTransform(boolean fwd, double[][] in, int npoint, double[][] out, double bad) {
+    private void polyTransform(boolean fwd, double[][] in, int npoint, double[][] out, double bad, double nan) {
         Terms t = new Terms(fwd);
         double[][] work = new double[t.maxPows.length][];
         for (int a = 0; a < work.length; a++) {
@@ -1591,10 +1591,10 @@ public class PolyMap extends Mapping {
         }
         double[] inp = new double[in.length];
         if (isMonomial() && !t.badCoeff && npoint >= BLOCKED_MIN) {
-            polyTransformBlocked(t, in, npoint, out, bad, work, inp);
+            polyTransformBlocked(t, in, npoint, out, bad, nan, work, inp);
         } else {
             for (int i = 0; i < npoint; i++) {
-                evalPoint(t, in, out, work, inp, i, bad);
+                evalPoint(t, in, out, work, inp, i, bad, nan);
             }
         }
     }
@@ -1625,7 +1625,8 @@ public class PolyMap extends Mapping {
     }
 
     /** One point of {@link #polyTransform}: polymap.c {@code Transform} for point {@code i}. */
-    private void evalPoint(Terms t, double[][] in, double[][] out, double[][] work, double[] inp, int i, double bad) {
+    private void evalPoint(
+            Terms t, double[][] in, double[][] out, double[][] work, double[] inp, int i, double bad, double nan) {
         for (int a = 0; a < inp.length; a++) {
             inp[a] = in[a][i];
         }
@@ -1643,7 +1644,7 @@ public class PolyMap extends Mapping {
                     }
                     outval += term;
                 }
-                out[o][i] = Double.isNaN(outval) ? bad : outval;
+                out[o][i] = Double.isNaN(outval) ? nan : outval;
             }
             return;
         }
@@ -1670,7 +1671,11 @@ public class PolyMap extends Mapping {
                     outval += term;
                 }
             }
-            out[o][i] = outval == AST__BAD || Double.isNaN(outval) ? bad : outval;
+            if (outval == AST__BAD) {
+                out[o][i] = bad;
+            } else {
+                out[o][i] = Double.isNaN(outval) ? nan : outval;
+            }
         }
     }
 
@@ -1685,7 +1690,7 @@ public class PolyMap extends Mapping {
     // MODERN-JAVA(16): the Vector API could evaluate a block several points at a time, as Rust's
     // polymap_simd.rs does with fused multiply-adds.
     private void polyTransformBlocked(
-            Terms t, double[][] in, int npoint, double[][] out, double bad, double[][] work, double[] inp) {
+            Terms t, double[][] in, int npoint, double[][] out, double bad, double nan, double[][] work, double[] inp) {
         int blen = Math.min(BLOCK, npoint);
         int naxes = t.maxPows.length;
         // Row first[a] + p of powers holds the block's values of axis a to the power p.
@@ -1730,13 +1735,13 @@ public class PolyMap extends Mapping {
                 }
                 double[] dest = out[o];
                 for (int k = 0; k < len; k++) {
-                    dest[lo + k] = Double.isNaN(acc[k]) ? bad : acc[k];
+                    dest[lo + k] = Double.isNaN(acc[k]) ? nan : acc[k];
                 }
             }
             for (int i = lo; i < lo + len; i++) {
                 for (int a = 0; a < naxes; a++) {
                     if (in[a][i] == AST__BAD) {
-                        evalPoint(t, in, out, work, inp, i, bad);
+                        evalPoint(t, in, out, work, inp, i, bad, nan);
                         break;
                     }
                 }
@@ -1888,16 +1893,19 @@ public class PolyMap extends Mapping {
     }
 
     /**
-     * Replaces each value of the first {@code npoint} points that is not finite with bad. C's
-     * {@code astTransform} does this to its results only when the environment variable {@code
-     * AST_REPLACE_NAN} is set (mapping.c:24815, pointset.c:1896); by default it leaves them.
+     * Makes NaN each bad value of the guesses {@code res} at a position whose target is good on every
+     * axis: with no bad coefficient the linear guess has no bad element, so such a value is a NaN of
+     * its arithmetic, which its Mappings make bad.
      */
-    private static void replaceNaN(double[][] pts, int ncoord, int npoint) {
-        for (int c = 0; c < ncoord; c++) {
-            double[] axis = pts[c];
-            for (int p = 0; p < npoint; p++) {
-                if (!Double.isFinite(axis[p])) {
-                    axis[p] = AST__BAD;
+    private static void badToNaN(double[][] target, double[][] res, int ncoord, int npoint) {
+        for (int p = 0; p < npoint; p++) {
+            boolean good = true;
+            for (int c = 0; c < ncoord; c++) {
+                good &= !isBad(target[c][p]);
+            }
+            for (int c = 0; good && c < ncoord; c++) {
+                if (res[c][p] == AST__BAD) {
+                    res[c][p] = Double.NaN;
                 }
             }
         }
@@ -1914,7 +1922,8 @@ public class PolyMap extends Mapping {
      *
      * <p>{@code target} holds the original outputs, an array of at least {@code npoint} values per
      * output, and is not modified; {@code result} receives the original inputs, at least {@code
-     * npoint} values per input. Bad values are AST__BAD on the way in and out.
+     * npoint} values per input. Bad values are AST__BAD on the way in and out, and a NaN in {@code
+     * target} is bad.
      *
      * <p>The first guess is the inverse transformation of {@link #linearGuess}. Each iteration
      * transforms the guesses with the forward transformation and with the PolyMaps of {@link
@@ -1922,11 +1931,10 @@ public class PolyMap extends Mapping {
      * {@code palDmat}; a singular Jacobian makes the position bad. A position has converged when its
      * step {@code dx} satisfies {@code |dx|^2 <= tol^2 |x|^2}; one that has not converged after
      * NiterInverse iterations keeps its last position. Bad values are carried through the
-     * arithmetic as C carries them, so a position bad on one axis
-     * can keep a value on another. Each set of values C gets from {@code astTransform}, and the
-     * result, has its values that are not finite replaced by bad ones here ({@link #replaceNaN}),
-     * which C's {@code astTransform} does only when {@code AST_REPLACE_NAN} is set; by default C
-     * carries an infinity or a NaN that arises in the iteration on through it.
+     * arithmetic as C carries them, so a position bad on one axis can keep a value on another, and
+     * the bad axis can become minus infinity, the sum of two bad values. A NaN, such as the offset of
+     * an infinite target from an infinite guess, is carried through the iteration as C carries it,
+     * which spreads it to every axis of the position, and is made bad in the result.
      */
     void iterInverse(double[][] target, int npoint, double[][] result) {
         int ncoord = createdNin();
@@ -1945,7 +1953,9 @@ public class PolyMap extends Mapping {
         PolyMap[] jacob = getJacobian();
         double[][] res = result.length == ncoord ? result : Arrays.copyOf(result, ncoord);
         linearGuess().transformInto(target, npoint, false, res);
-        replaceNaN(res, ncoord, npoint);
+        if (!new Terms(true).badCoeff) {
+            badToNaN(target, res, ncoord, npoint);
+        }
 
         int maxiter = getNiterInverse();
         double maxerr = getTolInverse();
@@ -1957,13 +1967,12 @@ public class PolyMap extends Mapping {
         double[] vec = new double[ncoord];
         int nconv = 0;
         for (int iter = 0; iter < maxiter && nconv < npoint; iter++) {
-            polyTransform(true, res, npoint, work, AST__BAD);
-            replaceNaN(work, ncoord, npoint);
+            polyTransform(true, res, npoint, work, AST__BAD, Double.NaN);
             for (int ic = 0; ic < ncoord; ic++) {
                 double[] pa = target[ic];
                 double[] pb = work[ic];
                 for (int ip = 0; ip < npoint; ip++) {
-                    if (pa[ip] != AST__BAD && pb[ip] != AST__BAD) {
+                    if (!isBad(pa[ip]) && pb[ip] != AST__BAD) {
                         pb[ip] = pa[ip] - pb[ip];
                     } else {
                         pb[ip] = AST__BAD;
@@ -1971,8 +1980,7 @@ public class PolyMap extends Mapping {
                 }
             }
             for (int ic = 0; ic < ncoord; ic++) {
-                jacob[ic].transformInto(res, npoint, true, psJac[ic]);
-                replaceNaN(psJac[ic], ncoord, npoint);
+                jacob[ic].polyTransform(true, res, npoint, psJac[ic], AST__BAD, Double.NaN);
             }
             for (int ip = 0; ip < npoint; ip++) {
                 if (flags[ip]) {
@@ -2006,6 +2014,6 @@ public class PolyMap extends Mapping {
                 }
             }
         }
-        replaceNaN(res, ncoord, npoint);
+        nanToBad(res, npoint);
     }
 }

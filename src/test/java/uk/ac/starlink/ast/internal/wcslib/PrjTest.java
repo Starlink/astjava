@@ -203,7 +203,7 @@ class PrjTest {
         for (int i = 0; i < pairs.size(); i++) {
             double u = pairs.get(i)[0];
             double v = pairs.get(i)[1];
-            boolean badIn = u == BAD || v == BAD || Double.isNaN(u) || Double.isNaN(v);
+            boolean badIn = u == BAD || v == BAD;
             Prj.Status status = fwd ? p.fwdRaw(u, v, w) : p.revRaw(u, v, w);
             double wx;
             double wy;

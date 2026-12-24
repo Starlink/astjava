@@ -23,9 +23,8 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  *
  * <p>Where Java differs from C, the case's status is pinned ({@link #DIFFERS}; {@code
  * docs/rust-c-differences.md}, "Regions whose extent overflows"): mapping the default
- * uncertainty, whose centre is not a number, or a Box whose corners are infinite, gives {@code
- * AST__NODEF}, since Java's Mappings take a value that is not finite to be bad ("Infinite input
- * coordinates"); and the bounds of the Ellipse mapped by a ZoomMap are bad where C's are NaN
+ * uncertainty, whose centre is not a number, gives {@code AST__NODEF}, since Java's Mappings take a
+ * NaN to be bad ("Infinite input coordinates"); and the bounds of the Ellipse mapped by a ZoomMap are bad where C's are NaN
  * ({@link #JAVA_TEXT}). The Ellipse whose axes overflow is remade as C remakes it, by the Circles
  * and Ellipses the library makes for itself ({@link Ellipse#internal}), which refuse only {@code
  * AST__BAD}. No case gives {@code AST__INTER} or another exception.
@@ -50,8 +49,7 @@ class RegionOverflowTest {
             "polygon_unit_overlap",
             "prism_unc",
             "prism_overlap_self",
-            "zoomed_unit_overlap",
-            "zoomed_mapped"
+            "zoomed_unit_overlap"
         }) {
             DIFFERS.put(name, AstException.AST__NODEF);
         }

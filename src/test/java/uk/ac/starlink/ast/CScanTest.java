@@ -197,4 +197,18 @@ class CScanTest {
                     t);
         }
     }
+
+    /** The numbers C's {@code astChr2Double} (memory.c) reads, and the text it refuses. */
+    @Test
+    void scanDoubleReadsWhatChr2DoubleReads() {
+        String[] numbers = {"1.5", "  -3  ", "1e3", "1.", " 7. ", "0x10", "inf", "1.5\t\n"};
+        double[] values = {1.5, -3.0, 1000.0, 1.0, 7.0, 16.0, Double.POSITIVE_INFINITY, 1.5};
+        for (int i = 0; i < numbers.length; i++) {
+            assertEquals(values[i], CScan.scanDouble(numbers[i]), 0.0, numbers[i]);
+        }
+        assertEquals(Double.NaN, CScan.scanDouble("nan"), 0.0);
+        for (String text : new String[] {"", "   ", "abc", "1.5 x", "3m", "1.2.3", "<bad>", ".inf"}) {
+            assertNull(CScan.scanDouble(text), text);
+        }
+    }
 }

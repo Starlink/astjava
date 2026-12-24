@@ -28,11 +28,11 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * a Box with an infinite side has no length round its edges; region.c {@code Overlap}: an overlap
  * it cannot determine), Java gives the same status and message.
  *
- * <p>Java differs from C, by the rule that its Mappings take a value that is not finite to be bad
+ * <p>Java differs from C, by the rule that a NaN is bad
  * ("Infinite input coordinates", {@code docs/rust-c-differences.md}), in these ways, each pinned:
  * a defining point that is not a number, such as the point on the circumference found from an
  * infinite radius, is given by {@code getRegionPoints} as {@code AST__BAD} ({@link #BAD_POINTS});
- * mapping the Region by a ZoomMap, masking through a Mapping, making a Prism of it, and another
+ * mapping such a Region by a ZoomMap, masking through a Mapping, making a Prism of it, and another
  * Region's overlap with a Circle whose default uncertainty is centred on a NaN give {@code
  * AST__NODEF} ({@link #NODEF}, {@link #JAVA}), where C answers or gives its own {@code
  * AST__INTER}; and the overlap of two such Regions ends at region.c's {@code AST__INTER} "Neither
@@ -56,21 +56,16 @@ class RegionInfiniteTest {
             "ellipse_axis",
             "ellipse_axis_simplify"));
 
-    /** The cases that give {@code AST__NODEF} where C goes on, with the classes the message names. */
+    /** The cases whose bounds in C are all NaN, those of a mesh the Mapping back makes bad: Java's are bad. */
+    private static final Set<String> BAD_BOUNDS = new HashSet<>(
+            Arrays.asList("box_negative_mapped_zoom", "ellipse_point_mapped_zoom", "ellipse_centre_mapped_zoom"));
+
+    /**
+     * The cases that give {@code AST__NODEF} where C goes on, a defining point being NaN, with the classes the message names. */
     private static final Map<String, String[]> NODEF = new HashMap<>();
 
     static {
-        for (String name : new String[] {
-            "box_corners",
-            "box_centre",
-            "box_negative",
-            "circle_radius",
-            "circle_centre",
-            "circle_point",
-            "ellipse_axis",
-            "ellipse_point",
-            "ellipse_centre"
-        }) {
+        for (String name : new String[] {"circle_radius", "circle_centre", "ellipse_axis"}) {
             String cls = name.substring(0, 1).toUpperCase(Locale.ROOT) + name.substring(1, name.indexOf('_'));
             NODEF.put(name + "_mapped_zoom", new String[] {cls, "ZoomMap"});
         }
@@ -134,20 +129,21 @@ class RegionInfiniteTest {
 
     /**
      * Checks a case against C, or, for a case in {@link #NODEF}, against the error Java gives, and
-     * for one in {@link #BAD_POINTS}, against C's text with each NaN of a {@code points} line
-     * written as {@code AST__BAD}.
+     * for one in {@link #BAD_POINTS} or {@link #BAD_BOUNDS}, against C's text with each NaN of a
+     * {@code points} or a {@code bounds} line written as {@code AST__BAD}.
      */
     private static void checkCase(String name, String actual) {
         String[] nodef = NODEF.get(name);
         if (nodef != null) {
             checkText(nodefText(nodef[0], nodef[1]), actual, name);
-        } else if (BAD_POINTS.contains(name)) {
+        } else if (BAD_POINTS.contains(name) || BAD_BOUNDS.contains(name)) {
+            String nans = BAD_POINTS.contains(name) ? "points " : "bounds ";
             StringBuilder want = new StringBuilder();
             for (String line : PROBE.get(name).split("\n", -1)) {
                 if (line.isEmpty() || line.startsWith("!! ")) {
                     continue;
                 }
-                want.append(line.startsWith("points ") ? line.replace(" nan", " " + g(AstObject.AST__BAD)) : line)
+                want.append(line.startsWith(nans) ? line.replace(" nan", " " + g(AstObject.AST__BAD)) : line)
                         .append('\n');
             }
             checkText(want.toString(), actual, name);
@@ -158,7 +154,7 @@ class RegionInfiniteTest {
         }
     }
 
-    /** The error Java gives where its Mapping makes a value that is not finite bad. */
+    /** The error Java gives where its Mapping makes a NaN bad. */
     private static String nodefText(String cls, String map) {
         return "!  astMapRegion(" + cls + "): The region which results from using the supplied " + map
                 + " to transform the supplied " + cls + " is undefined.\nstatus " + AstException.AST__NODEF + "\n";
@@ -178,8 +174,8 @@ class RegionInfiniteTest {
 
     /**
      * The cases where Java gives another result than C's, with Java's text, each a consequence of
-     * "Infinite input coordinates" ({@code docs/rust-c-differences.md}): the meshes of two Regions
-     * at infinity, carried into each other's Frame, are bad, so their overlap ends at region.c's
+     * "Infinite input coordinates" ({@code docs/rust-c-differences.md}), by which a NaN is bad: the
+     * NaN meshes of two Regions at infinity, carried into each other's Frame, are bad, so their overlap ends at region.c's
      * "Neither ... has a finite boundary" ({@code AST__INTER}) where C answers 1 or reaches its
      * other {@code AST__INTER}, "cannot determine the overlap"; and a Box or a Circle carried by a
      * Mapping, in a mask, a Prism or an overlap, is {@code AST__NODEF}, where C answers, or gives
@@ -193,10 +189,13 @@ class RegionInfiniteTest {
         JAVA.put("pair_box_corners_circle_radius", neither("Box", "Circle") + neither("Circle", "Box"));
         JAVA.put("pair_box_corners_circle_point", nodefText("Box", "CmpMap") + nodefText("Box", "CmpMap"));
         JAVA.put("maskzoom_box_whole", nodefText("Box", "ZoomMap"));
-        JAVA.put("maskzoom_box_corners", nodefText("Box", "ZoomMap"));
         JAVA.put("maskzoom_circle_radius", nodefText("Circle", "ZoomMap"));
         JAVA.put("prism_circle_radius", nodefText("Circle", "UnitMap"));
         JAVA.put("prism_box_whole", nodefText("Box", "UnitMap"));
+        // A mesh point that is NaN on the first axis in C is bad in Java, and left out of the bounds.
+        JAVA.put(
+                "circle_point_mapped_zoom",
+                PROBE.get("circle_point_mapped_zoom").replace("bounds nan -inf", "bounds -inf -inf"));
     }
 
     /** Every case of the probe for the Region {@code make} gives. */
@@ -299,7 +298,7 @@ class RegionInfiniteTest {
      * and C part ({@link #JAVA}), and one where they agree (two Boxes, C's own {@code AST__INTER}).
      */
     @Test
-    void pairsMasksAndPrismsMatchCOrTheInfiniteInputRule() {
+    void pairsMasksAndPrismsMatchCOrTheBadNanRule() {
         Region ellipseAxis = new Ellipse(
                 new Frame(2), 1, new double[] {0.0, 0.0}, new double[] {INF, 1.0}, new double[] {0.0}, null);
         Region corners = box2(0.0, 0.0, INF, 1.0);

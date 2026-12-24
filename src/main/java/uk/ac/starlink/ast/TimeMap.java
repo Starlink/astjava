@@ -745,18 +745,15 @@ public class TimeMap extends Mapping {
 
     /**
      * Applies the conversions as C's {@code Transform} (timemap.c) does: the output starts as a
-     * copy of the input, a NaN becoming {@link #AST__BAD}, and each conversion in turn (the inverse
-     * of each in reverse order for the inverse transformation) updates every good value in place.
+     * copy of the input, and each conversion in turn (the inverse of each in reverse order for the
+     * inverse transformation) updates every good value in place. A NaN is bad.
      */
     @Override
     void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
         validateTransformInto(in, npoint, forward, out);
         boolean fwd = effectiveForward(forward);
         double[] time = out[0];
-        double[] src = in[0];
-        for (int i = 0; i < npoint; i++) {
-            time[i] = isBad(src[i]) ? AST__BAD : src[i];
-        }
+        System.arraycopy(in[0], 0, time, 0, npoint);
         int ncvt = steps.size();
         for (int k = 0; k < ncvt; k++) {
             Step s = steps.get(fwd ? k : ncvt - 1 - k);
@@ -765,6 +762,10 @@ public class TimeMap extends Mapping {
                     time[i] = apply(s, fwd, time[i]);
                 }
             }
+        }
+        // One pass after the last conversion: each conversion takes the NaNs of the one before to be bad.
+        for (int i = 0; i < npoint; i++) {
+            time[i] = nanToBad(time[i]);
         }
     }
 

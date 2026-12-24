@@ -55,7 +55,7 @@ These were found by `FuzzDriverTest`, and minimised by hand:
 
 | Here | What it holds | Recorded in |
 | --- | --- | --- |
-| `regressions/native_read/begin-item-given-an-object` | A `Begin` line written as an item with an Object value, which crashed this library as it crashes C | `docs/c-library-bugs.md` |
+| `regressions/native_read/begin-item-given-an-object` | A `Begin` line written as an item with an Object value, which once crashed this library | `docs/rust-c-differences.md` |
 | `regressions/native_read/wcsmap-of-a-bad-type-with-one-axis-and-a-parameter` | A WcsMap with no projection whose latitude axis lies outside it, given a parameter: this library indexed outside its parameters, as C reads outside them | `docs/c-library-bugs.md` |
 | `regressions/fitschan_read_write/a-character-across-column-8` | A keyword name ending inside a character of two bytes, which this library read as a value card where C and the Rust port read a commentary card | `docs/rust-c-differences.md` |
 | `regressions/fitschan_read_write/a-character-across-column-8-of-99-axes` | The header of 99 axes in which it was found, which this library read and then wrote slowly; C refuses it at once, and so does this library now, though with another error: column 8 holds a lone byte `0xF0`, which the harness gives this library as U+FFFD, three bytes, so `CDELT2` becomes a commentary card and the read fails with AST__FTCNV, where C reads one byte, finds no `CDELT1` and fails with AST__BDFTS | `docs/rust-c-differences.md` |

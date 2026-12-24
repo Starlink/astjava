@@ -1,9 +1,9 @@
 # Open bugs in the C library
 
 Bugs in the C AST library (`reference/starlink-ast`) found while porting it to Java, each a candidate for an upstream fix.
-Line numbers are at the commit an entry names, which for most entries is `8f08a9bd`, a pin before the present one, `25a8d20c`.
+Line numbers are at the commit an entry names, which for most entries is `8f08a9bd`, a pin before the present one, `68ece4ad`.
 Where an entry names no commit, they are those of `3d3f255f`, an earlier pin, and, after a semicolon or in parentheses, of `1d0714fb`, the tip of the upstream pull request that hardens the library (Starlink/ast PR #104).
-Every reproducer here was rerun against the sanitiser build of `8f08a9bd`, those of the XmlChan entries against that of `bd21b6d2`, and those of the STC-X entries against that of `25a8d20c`, except the timing entries, whose times are measured on the build with the default flags: each bug is still present at the commit its reproducer was rerun against, except where an entry says that commit fixes it.
+Every reproducer here was rerun against the sanitiser build of the pin, `68ece4ad`, and shows its bug there; the times and sizes in an entry were measured on the build with the default flags of the commit the entry names.
 Bugs that PR #104 fixes are not listed.
 
 Each entry gives the C location, what happens, the consequence for a caller, what Java does, and a reproducer in [`c-library-bugs/`](c-library-bugs/), whose [`README.md`](c-library-bugs/README.md) says how to build and run them.
@@ -32,7 +32,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A ChebyMap cancels with a PolyMap of the same coefficients](#a-chebymap-cancels-with-a-polymap-of-the-same-coefficients)
 - [Simplifying a CmpMap changes the Invert attribute of a component it holds](#simplifying-a-cmpmap-changes-the-invert-attribute-of-a-component-it-holds)
 - [Comparing two CmpMaps that share a component gives a wrong answer and changes the component](#comparing-two-cmpmaps-that-share-a-component-gives-a-wrong-answer-and-changes-the-component)
-- [An IsA or End item whose value is an Object crashes the reader](#an-isa-or-end-item-whose-value-is-an-object-crashes-the-reader)
 - [A FitsDigits of `INT_MIN` overflows `int`](#a-fitsdigits-of-int_min-overflows-int)
 - [A Top, Bottom or Direction that is not a number set on a SpecFrame or TimeFrame recurses without end](#a-top-bottom-or-direction-that-is-not-a-number-set-on-a-specframe-or-timeframe-recurses-without-end)
 - [Writing a FITS header takes about eight times as long for each axis WCSAXES adds](#writing-a-fits-header-takes-about-eight-times-as-long-for-each-axis-wcsaxes-adds)
@@ -40,7 +39,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [The Jacobian of a PolyMap whose forward transformation has no terms is written through a null pointer](#the-jacobian-of-a-polymap-whose-forward-transformation-has-no-terms-is-written-through-a-null-pointer)
 - [Writing a FITS header with a spectral axis takes minutes for some tens of WCS axes](#writing-a-fits-header-with-a-spectral-axis-takes-minutes-for-some-tens-of-wcs-axes)
 - [The last index of one CD keyword sets the size of the CD matrix a FITS read translates](#the-last-index-of-one-cd-keyword-sets-the-size-of-the-cd-matrix-a-fits-read-translates)
-- [A Begin item whose value is an Object crashes the reader](#a-begin-item-whose-value-is-an-object-crashes-the-reader)
 - [A WcsMap with no projection whose latitude axis lies outside it reads past its parameters](#a-wcsmap-with-no-projection-whose-latitude-axis-lies-outside-it-reads-past-its-parameters)
 - [A QV card with a string value crashes `SpecTrans`](#a-qv-card-with-a-string-value-crashes-spectrans)
 - [A FrameSet whose nodes form a long chain overflows the stack](#a-frameset-whose-nodes-form-a-long-chain-overflows-the-stack)
@@ -52,7 +50,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [The PLplot and logging graphics modules draw a Colour index in colours other than PGPLOT's](#the-plplot-and-logging-graphics-modules-draw-a-colour-index-in-colours-other-than-pgplots)
 - [A grid whose MajTickLen or MinTickLen is not a finite number never ends](#a-grid-whose-majticklen-or-minticklen-is-not-a-finite-number-never-ends)
 - [`AxisGap` converts a NaN to an `int` and reads its table before the start](#axisgap-converts-a-nan-to-an-int-and-reads-its-table-before-the-start)
-- [`Overlap` reads the bounding box of an empty label that `DrawText` never set](#overlap-reads-the-bounding-box-of-an-empty-label-that-drawtext-never-set)
 - [CmpRegion `RegTrace` tests its first component twice](#cmpregion-regtrace-tests-its-first-component-twice)
 - [CmpRegion `RegSplit` maps an unsplit CmpRegion into its own Frame again](#cmpregion-regsplit-maps-an-unsplit-cmpregion-into-its-own-frame-again)
 - [CmpRegion `RegSplit` ignores the CmpRegion's own Negated](#cmpregion-regsplit-ignores-the-cmpregions-own-negated)
@@ -76,6 +73,9 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [STC-X `AstronTimeReader` takes an `<MJDTime>` or `<JDTime>` in the unit of the `<Time>` that holds it](#stc-x-astrontimereader-takes-an-mjdtime-or-jdtime-in-the-unit-of-the-time-that-holds-it)
 - [STC-X `PolygonReader` reads a Polygon across longitude zero as the rest of the band](#stc-x-polygonreader-reads-a-polygon-across-longitude-zero-as-the-rest-of-the-band)
 - [STC-X `AstroCoordsReader` crashes on a name that is not on the first axis](#stc-x-astrocoordsreader-crashes-on-a-name-that-is-not-on-the-first-axis)
+- [SkyAxis `AxisIn` never returns for an infinite angle](#skyaxis-axisin-never-returns-for-an-infinite-angle)
+- [A PolyMap's iterative inverse gives minus infinity for a bad target](#a-polymaps-iterative-inverse-gives-minus-infinity-for-a-bad-target)
+- [A linear fit whose error is NaN is accepted](#a-linear-fit-whose-error-is-nan-is-accepted)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -285,16 +285,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Rust: compares owned copies in their list orientations, so nothing changes; not in its quirks file.
 - Reproducer: `cmpmap_equal_shared`: `before: c1(1) = 2, c2(1) = 0.5, a Invert 0, set 0`, `astEqual(c1, c2) = 1`, `after: a Invert 0, set 1`.
 
-### An IsA or End item whose value is an Object crashes the reader
-
-- C location: `channel.c` `ReadClassData`, the `isa` test at 2848 and its `strcmp( val, class )` at 2850, and the `end` test with its `strcmp( val, object_class[ nest ] )` at 2875 (at `8f08a9bd`, the newest upstream commit checked).
-- What happens: a line `IsA =` or `End =` in a dump is an item named `isa` or `end` whose value is an Object, read from the lines that follow, so `GetNextData` gives it no value string.
-  `ReadClassData` tests the name before the value, takes the item for the keyword, and passes the null value to `strcmp`.
-- Consequence: reading such a dump crashes (SEGV in `strcmp`).
-- Java: reads the line as the item it is, as the Rust port does, so the dump fails with AST__BADIN (`NativeStream`; `CorruptInputTest`); `docs/rust-c-differences.md`, "An IsA or End item whose value is an Object".
-- Rust: the same; its `docs/issues/c-library-quirks.md` records the bug as "An IsA or End item written as an Object value crashes the reader", with the inputs `native_read/isa-item-given-an-object` and `end-item-given-an-object` among its regressions.
-- Reproducer: `isa_end_object_item`, and `isa_end_object_item isa`: AddressSanitizer reports a SEGV in `strcmp` called from `ReadClassData` at `channel.c:2875`, and at `channel.c:2850`.
-
 ### A FitsDigits of `INT_MIN` overflows `int`
 
 - C location: `fitschan.c` `EncodeFloat` (10209 at `8f08a9bd`, the newest upstream commit checked), which takes the number of digits as `-digits` for a negative FitsDigits at 10287, and uses `ldigits - 1` as the precision of a value between -0.001 and -0.0001 at 10307.
@@ -397,15 +387,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Rust: the same, as its translation sizes the matrix by the larger of the two indices (`fitschan/spec_trans.rs`, since `2b973903`); not in its quirks file.
 - Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/cd-keyword-with-a-last-index-of-300`, run from this directory: `read 319.370 s`, and the read fails.
 
-### A Begin item whose value is an Object crashes the reader
-
-- C location: `channel.c` `Read`, which passes the class name of the `Begin` item it reads to `astGetLoader` (2629 at `8f08a9bd`, the newest upstream commit checked); `loader.c` `astGetLoader`, which compares it with each class name with `strcmp` (131).
-- What happens: a line `Begin =` reads as an item named `begin` whose value is an Object, so `GetNextData` gives it no class name; `Read` checks only the name, and passes the missing class name to `astGetLoader`.
-- Consequence: reading such a dump crashes (SEGV in `strcmp`).
-- Java: takes the class name to be empty, as the Rust port does, so the read fails with AST__OCLUK, "astGetLoader: Object of unknown class "" cannot be loaded." (`NativeStream.read`; `CorruptInputTest.aBeginItemGivenAnObjectNamesNoClass`); `docs/rust-c-differences.md`, "A Begin item whose value is an Object".
-- Rust: the same (`serial/native_stream.rs`); not in its quirks file.
-- Reproducer: `fuzz_entry native ../../src/test/resources/fuzz/regressions/native_read/begin-item-given-an-object`, run from this directory: AddressSanitizer reports a SEGV in `strcmp` called from `astGetLoader` at `loader.c:131`, from `Read` at `channel.c:2629`.
-
 ### A WcsMap with no projection whose latitude axis lies outside it reads past its parameters
 
 - C location: `wcsmap.c` `InitPrjPrm`, which takes the number of parameters of the latitude axis, `(this->np)[ latax ]` (2429 at `8f08a9bd`, the newest upstream commit checked), called by `SetPV` (4112) as `astLoadWcsMap` reads a parameter (6284).
@@ -443,10 +424,12 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - What happens: the values of an axis carry its units, so they may all be far below the absolute floor of 1e-12 that `astEQUAL` applies, as the energies of a spectral axis in joules are (about 9e-25 J).
   `IsMapLinear` then finds the lowest and highest values of the axis equal, and, their mean being below 1e-15, tests the range -1 to 1 in place of the axis's own; there the inverse of a velocity-sampled energy axis gives the same pixel coordinate everywhere, so the pixel axis is taken to be independent of the axis and the axis to be linear.
   Upstream `39f2484b`, `2c2d387a` and `7530e827` (`astEQUALREL`) made the same correction in the Mapping classes, but not here.
+  An infinite range is taken to have no width in the same way: `astEQUAL` finds minus and plus infinity equal, its tolerance being infinite, and their mean is NaN, so the range -1 to 1 is tested instead.
 - Consequence: FITS-WCS describes an energy axis in joules sampled linearly in velocity (`CTYPE1 = 'ENER-VEL'`) as a linear `ENER` axis, with CRPIX 1 and the rate at pixel 1, so the header written gives energies that differ from those of the header read by up to 1.1e-27 J, more than ten pixels, at the reference pixel (`wcsconv/inputs/ener-vel.head`).
-- Java: as C (`FitsIsMapLinear`); `FitsChanWriteTest.everyInScopeHeaderRoundTrips` lists `ener-vel.head` as not round-tripped.
-- Rust: compares as C does (`fset_to_store/is_map_linear.rs`); not in its quirks file.
-- Reproducer: `ismaplinear_small_units`: `CTYPE1  = 'ENER    '`, and at pixel 512.5 `header 9.425e-25 J, read back 9.413835505e-25 J`.
+  The first output of a TAN WcsMap over a box that reaches the native equator, where the projection is infinite, is found linear.
+- Java: as C (`FitsIsMapLinear`); `FitsChanWriteTest.everyInScopeHeaderRoundTrips` lists `ener-vel.head` as not round-tripped, and `FitsIsMapLinearTest.tanReachingTheNativeEquatorIsFoundLinearAsInC` holds the infinite range.
+- Rust: compares as C does (`fset_to_store/is_map_linear.rs`); its quirks file has the infinite range ("`IsMapLinear` takes an infinite output range to have zero width"), not the small values.
+- Reproducer, for the small values: `ismaplinear_small_units`: `CTYPE1  = 'ENER    '`, and at pixel 512.5 `header 9.425e-25 J, read back 9.413835505e-25 J`.
 
 ### A dump of a few kilobytes of large LutMaps needs gigabytes of memory
 
@@ -474,7 +457,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - C location: `box.c` `RegBaseMesh` (2256 at `8f08a9bd`, the newest upstream commit checked), which shares MeshSize among the edges in proportion to their lengths only when the total length is greater than zero (2504) and otherwise reports `AST__INTER` "Distance around box perimeter is zero (internal AST programming error)" (2521); `region.c` `Overlap` (7222), whose `OverlapX` (7306) reports `AST__INTER` "The current implementation of astOverlap cannot determine the overlap between the supplied Regions" when `astBndBaseMesh` finds no mesh (7670), and "Neither of the two supplied Regions ... has a finite boundary" when neither Region gives a usable mesh (7489).
 - What happens: `astInitBox`, `astInitCircle` and `astInitEllipse` refuse only `AST__BAD`, so a Region with an infinite coordinate is made; the length round a Box with an infinite side is infinite or NaN, not greater than zero, so its mesh is reported as an internal error, and so is every overlap, mask or CmpRegion that needs it; and overlaps of such Regions with each other or with finite ones that `OverlapX` cannot settle end at its two `AST__INTER`s.
 - Consequence: public input reaches the status AST keeps for its own programming errors, with a message that blames AST (and that calls an infinite length zero); in the review's sweep of 336 calls on twelve such Regions, C gives `AST__INTER` in 47.
-- Java: as C for these 47, except 6 where its Mappings make the infinite values bad first and it gives `AST__NODEF`; it reaches `AST__INTER` in 52 more calls, overlaps of two such Regions where C answers 1 (`docs/rust-c-differences.md`, "Regions with a coordinate at infinity").
+- Java: as C for most of these 47; where its Mappings make a NaN bad first it gives `AST__NODEF` (6 calls in that sweep, made while its Mappings took an infinite value to be bad too), and it reaches `AST__INTER` in 52 more calls, overlaps of two such Regions where C answers 1 (`docs/rust-c-differences.md`, "Regions with a coordinate at infinity").
 - Rust: refuses most such Circles and every such Ellipse; for the Boxes it gives C's `AST__INTER`s, and also the mesh error for the Box from (-inf, -inf) to (inf, inf), where C makes a mesh.
 - Reproducer: `infinite_region_inter`: with no argument the mesh of the Box from (0, 0) to (inf, 1), `mesh 0 points status 233933410` after the "perimeter is zero" report; `cannot`, its overlap with the Circle of infinite radius about (0, 0), `overlap 0 status 233933410` after "cannot determine the overlap"; `neither`, its overlap with the Box centred on (0, 0) with a corner at (inf, 1), `overlap 0 status 233933410` after "Neither of the two supplied Regions ... has a finite boundary"; the same against the default and sanitiser builds.
 
@@ -567,16 +550,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: reports `AST__BDPAR` for a gap that cannot be made nice (`Axis.axisGap`), and for the box above the drawing fails with `AST__VSMAL`; `docs/rust-c-differences.md`, "A gap that cannot be made nice".
 - Rust: reports `AST__BDPAR` for such a gap.
 - Reproducer: `axisgap_nan_gap`: against the sanitiser build `axis.c:1026:15: runtime error: nan is outside the range of representable values of type 'int'`, `axis.c:1027:20` and `axis.c:1033:29` `index -1 out of bounds`, then an AddressSanitizer `global-buffer-overflow` in `AxisGap`; the build with the default flags reports `astGrid(Plot): No grid curves can be drawn for axis 1.` with status 233933410.
-
-### `Overlap` reads the bounding box of an empty label that `DrawText` never set
-
-- C location: `plot.c` `Overlap` (23432 at `8f08a9bd`), which calls `DrawText( this, 0, esc, text, ..., xbn, ybn, NULL, ... )` (23583) and then compares `xbn` and `ybn` (23594-23622) with the boxes of the labels already placed; `DrawText` (9907) returns at once for empty text (10046), before it sets the box.
-- What happens: an axis whose formatted values are empty (a Plot of a plain Frame with `Format(1)=`) gives an empty numerical label for each tick, and `Overlap` reads two arrays of four uninitialised `float`s as that label's box.
-  Neither AddressSanitizer nor UndefinedBehaviorSanitizer reports a read of uninitialised memory; MemorySanitizer, not available on macOS, would.
-- Consequence: undefined behaviour in ordinary use; the pinned library draws the grid with status 0 and no text call for the empty labels, but the garbage box extends the grid's bounding box, from which the axis labels and the title are placed: the title's y is 0.95 on the sanitiser build and 4e26 and the like, different on each run, on the default builds (`plot_empty_label`).
-- Java: draws the grid as C does for the ticks and the other labels, leaving out the empty labels, and adds no box for them, so the axis labels and the title are placed from the boxes that exist (`PlotLabels.overlap`; `PlotDrawTest.anEmptyNumericalLabelIsLeftOut`); `docs/rust-c-differences.md`, "An empty numerical label".
-- Rust: reports `AST__INTER` (`text.rs` 632-638).
-- Reproducer: `plot_empty_label` (`plot_empty_label [FORMAT]`): `astGrid status 0` and a log with the labels of axis 2, the axis labels and the title and no text for axis 1.
 
 ### CmpRegion `RegTrace` tests its first component twice
 
@@ -826,7 +799,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### Five teststc STC-X documents use the prefix `reg` without declaring it
 
-- C location: the test documents `ast_tester/fixtures/programs/teststc/teststc_eg6.xml` to `teststc_eg10.xml`, which `teststc.c` reads in `misc` (195-237), and their copies `ast_tester/fixtures/xml/ivoa/teststc-eg6.xml` to `teststc-eg10.xml`, rows of the XML corpus (`8ddbfbcc`), at the pin, `25a8d20c`.
+- C location: the test documents `ast_tester/fixtures/programs/teststc/teststc_eg6.xml` to `teststc_eg10.xml`, which `teststc.c` reads in `misc` (195-237), and their copies `ast_tester/fixtures/xml/ivoa/teststc-eg6.xml` to `teststc-eg10.xml`, rows of the XML corpus (`8ddbfbcc`), at `25a8d20c` and the same at the pin, `68ece4ad`.
   Each root element is `<STCResourceProfile xmlns="http://www.ivoa.net/xml/STC/stc-v1.20.xsd">`, declaring no other namespace, and the documents use `reg:AllSky` (eg6 and eg9, line 42), `reg:Circle` (eg7 and eg8, line 42) and `reg:Box` (eg10, from line 12).
 - What happens: Namespaces in XML 1.0 (Third Edition) §5, Namespace constraint: Prefix Declared, says that a prefix other than `xml` and `xmlns` must have been declared in the start tag of the element that uses it or of an element around it, so the ten documents are not namespace-well-formed, and a conforming parser refuses them: `xmllint` gives `namespace error : Namespace prefix reg on AllSky is not defined` for eg6, and the like for the others.
   C's reader takes an element with an unbound prefix as having no namespace (`xml.c` `ResolvePrefix`), and the STC-X readers match elements by their local names, so C reads the documents, and reads each to the same Object with `reg` declared.
@@ -840,7 +813,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### STC-X `AstroCoordAreaReader` formats the reference position with the value and axis of `astFormat` swapped
 
-- C location: `xmlchan.c` `AstroCoordAreaReader` (562) at the pin, `25a8d20c`, the same at `9b7bba62`: `astFormat( fs, raref, 0 )` (964) and `astFormat( fs, decref, 1 )` (969), where `frame.h` declares `astFormat(this,axis,value)` (1178).
+- C location: `xmlchan.c` `AstroCoordAreaReader` (562) at `25a8d20c`, the same at `9b7bba62` and, each a line earlier, at the pin, `68ece4ad`: `astFormat( fs, raref, 0 )` (964) and `astFormat( fs, decref, 1 )` (969), where `frame.h` declares `astFormat(this,axis,value)` (1178).
 - What happens: when the spatial intervals of an `AstroCoordArea` cover one position, the reader converts it to FK5 J2000 and formats it for the `refra=` and `refdec=` settings with the axis and value swapped, so it formats the value 0.0 on axis `(int)raref` and the value 1.0 on axis `(int)decref`.
   The settings go to the spectral, redshift and ancillary Regions through `astRegSetAttrib`, while the coordinate system's SpecFrames get the true `raref` and `decref` through `astSetRefRA` and `astSetRefDec` (985-986, 998-999).
 - Consequence: an RA of 2 rad or more fails the read with AST__AXIIN, `astFormat(FrameSet): Axis index (3) invalid - it should be in the range 1 to 2.`, and an RA below 2 rad with a Dec of -1 rad or less with `Axis index (0)`; any other position gives every Region's base Frame a RefRA of 0 and a RefDec of 1/15 rad (or 1 rad for a Dec of 1 rad or more), so the Region's FrameSet holds a SpecMap from the garbled position to the true one, which moves a spectral interval of 1 to 2 GHz by 22 parts per million at RA 30, Dec 40 degrees and by 41 at RA 80, Dec 70, while `astGetRegionFrame` reports the true position.
@@ -852,7 +825,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### The STC-X readers give a per-axis unit list such as `deg deg` to the unit mapper whole
 
-- C location: `xmlchan.c` `BoxReader` (2599, 2622), `CircleReader` (2772, 2783), `Coord2VecIntervalReader` (3216), `EllipseReader` (3834, 3845) and `PolygonReader` (6284, 6310), and `unit.c` `astUnitMapper` (its prologue, 5420-5423) and `MakeTree` (3846-3847), at the pin, `25a8d20c`, the same at `9b7bba62`.
+- C location: `xmlchan.c` `BoxReader` (2599, 2622), `CircleReader` (2772, 2783), `Coord2VecIntervalReader` (3216), `EllipseReader` (3834, 3845) and `PolygonReader` (6284, 6310), and `unit.c` `astUnitMapper` (its prologue, 5420-5423) and `MakeTree` (3846-3847), at `25a8d20c`, the same at `9b7bba62`; at the pin, `68ece4ad`, each line of `xmlchan.c` is one earlier, and those of `unit.c` are 5427-5430 and 3852-3853.
 - What happens: in a SkyFrame each of these readers gives the element's whole `unit` attribute to `astUnitMapper( unit, "rad", NULL, NULL )`, where `Position2DReader` (6664-6694) splits it into a unit per axis with `astChrSplit` first; the unit grammar takes a space between two units as multiplication, so `deg deg` is deg squared, and its mapping to radians is the square root of the area conversion, a MathMap `output_units=sqrt(0.00030461741978670857*input_units)`.
 - Consequence: a Circle in a SkyFrame whose `unit` lists a unit per axis, `unit="deg deg"` as in `teststc_eg7.xml` and `teststc_eg8.xml`, is read with its centre and radius converted wrongly: a centre at 90 degrees becomes 0.16557647109660167 rad rather than pi/2, and a radius of 2 degrees 0.024682682989768698 rad rather than 0.034906585039886591; the two conversions agree only at 1.
   The corpus's `teststc-eg7.native` and `teststc-eg8.native` hold these values.
@@ -864,7 +837,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### The STC-X readers crash on a `<Name>` with no character data and on an `<Error2PA>` without a `<PosAngle>`
 
-- C location: `xmlchan.c` at the pin, `25a8d20c`, the same at `9b7bba62`: `SpaceFrameReader` (9687), `SpectralFrameReader` (10220) and `RedshiftFrameReader` (8242) call `astSetTitle( new, astXmlGetValue( name, 0 ) )`, which `frame.c` `SetTitle` (14147) passes to `strlen`; `Position2DReader` (6661), `RedshiftReader` (8500), `SpectralReader` (9915) and `TimeReader` (11415) store `astXmlGetValue( scan->el[0][0], 0 )` under `AST__STCNAME` with `astMapPut0C`, and `MakePos2D` (5634) passes the same value to `astXmlAddCharData`; `Error2PAReader` passes `scan->el[1][0]` to `PosAngleReader` (3974), its scan allowing no `<PosAngle>`.
+- C location: `xmlchan.c` at `25a8d20c`, the same at `9b7bba62` and, each a line earlier, at the pin, `68ece4ad`: `SpaceFrameReader` (9687), `SpectralFrameReader` (10220) and `RedshiftFrameReader` (8242) call `astSetTitle( new, astXmlGetValue( name, 0 ) )`, which `frame.c` `SetTitle` (14147) passes to `strlen`; `Position2DReader` (6661), `RedshiftReader` (8500), `SpectralReader` (9915) and `TimeReader` (11415) store `astXmlGetValue( scan->el[0][0], 0 )` under `AST__STCNAME` with `astMapPut0C`, and `MakePos2D` (5634) passes the same value to `astXmlAddCharData`; `Error2PAReader` passes `scan->el[1][0]` to `PosAngleReader` (3974), its scan allowing no `<PosAngle>`.
 - What happens: `astXmlGetValue` gives NULL for a `<Name>` that is empty or holds anything but one item of character data, such as `<Name/>`, and the readers pass it on to `strlen` unchecked; `TimeFrameReader` (11183-11186) tests the value first.
   An `<Error2PA>` without a `<PosAngle>` passes the NULL element on, and it is dereferenced.
 - Consequence: a document holding such an element crashes the program, where it should be read or fail with an error.
@@ -879,7 +852,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### STC-X `RedshiftSys` tests for an angular unit with its `strstr` arguments the other way round
 
-- C location: `xmlchan.c` `RedshiftSys` (8701), the test at 8770-8780, at the pin, `25a8d20c`, the same at `9b7bba62`.
+- C location: `xmlchan.c` `RedshiftSys` (8701), the test at 8770-8780, at `25a8d20c`, the same at `9b7bba62` and, each a line earlier, at the pin, `68ece4ad`.
 - What happens: `RedshiftSys` means to report a `unit` attribute that is not a linear measure, and tests `strstr( "m", punit ) && strstr( "km", punit ) && ...` over `m`, `km`, `mm`, `AU`, `kpc`, `Mpc` and `lyr`; with the haystack and needle swapped the test holds only when the unit is a substring of all seven names, which only the empty string is.
 - Consequence: `unit="deg"` on a `RedshiftInterval` or `Redshift` is not reported as angular, and the read goes on until the unit fails elsewhere, while `unit=""` is reported as "contains an angular unit attribute".
   The fix: test that the unit is one of the seven names, with `strcmp`, and report it otherwise.
@@ -889,7 +862,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### STC-X `AstronTimeReader` takes an `<MJDTime>` or `<JDTime>` in the unit of the `<Time>` that holds it
 
-- C location: `xmlchan.c` `AstronTimeReader` (2054), at the pin, `25a8d20c`, the same at `68ece4ad` (2053), the newest upstream commit checked.
+- C location: `xmlchan.c` `AstronTimeReader` (2054), at `25a8d20c`, the same at the pin, `68ece4ad` (2053), the newest upstream commit checked.
 - What happens: the value of an `<MJDTime>` or `<JDTime>` is a number of days, and `AstronTimeReader` gives it to the TimeFrame with the public `astSetD( cfrm, "TimeOrigin", val )`, which takes it in the TimeFrame's current Unit; `TimeReader` has already given the TimeFrame the `unit` of the `<Time>`, so with `unit="s"` the days are taken as seconds.
   An `<ISOTime>` is not affected, as `astUnformat` gives its value in the current Unit.
 - Consequence: the time read is wrong, with no error or warning: MJD 53005 in a `<Time unit="s">` gives an Epoch of 1858.8788, and JD 2453005.5 one of -4712.0288, where both are 2003.9986.
@@ -901,7 +874,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### STC-X `PolygonReader` reads a Polygon across longitude zero as the rest of the band
 
-- C location: `xmlchan.c` `PolygonReader` (6369-6395), at the pin, `25a8d20c`, the same at `68ece4ad` (from 6368), the newest upstream commit checked.
+- C location: `xmlchan.c` `PolygonReader` (6369-6395), at `25a8d20c`, the same at the pin, `68ece4ad` (from 6368), the newest upstream commit checked.
 - What happens: a `<Polygon>` of four vertices whose edges follow constant longitude and constant latitude is made as a Box between the least and the greatest value on each axis, with no allowance for a longitude that passes 360 degrees.
 - Consequence: a Polygon across longitude zero is read as the rest of its band of latitude, with no error or warning: one with vertices (359,0), (1,0), (1,2) and (359,2) degrees does not hold (0,1) and holds (180,1).
   The same Polygon with -1 for 359 is read correctly.
@@ -912,13 +885,44 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### STC-X `AstroCoordsReader` crashes on a name that is not on the first axis
 
-- C location: `xmlchan.c` `AstroCoordsReader` (1624-1630), at the pin, `25a8d20c`, the same at `68ece4ad` (from 1623), the newest upstream commit checked.
+- C location: `xmlchan.c` `AstroCoordsReader` (1624-1630), at `25a8d20c`, the same at the pin, `68ece4ad` (from 1623), the newest upstream commit checked.
 - What happens: the loop that looks for the first axis with a name frees the name of each axis it passes, and then gives the whole array to `astMapPut1C`, so the names of the axes before the first named one are null pointers.
 - Consequence: an `<AstroCoords>` with a named `<Time>` or `<Spectral>` and no name on the first axis, such as one with no `<Position2D>` in a system that has a SpaceFrame, crashes (SEGV in `strlen`, called from `MapPut1C`).
   The fix: free the names in a loop of their own after the first loop.
 - Java: stores the names, those of the axes with none being blank (`IvoaCoords`; `IvoaStcTest.aNameOnALaterAxisOnlyIsRead`; `docs/rust-c-differences.md`, "C defects the STC-X readers do not mirror").
 - Rust: its quirks file does not record it.
 - Reproducer: `stcx_reader_values name`: AddressSanitizer reports a SEGV in `strlen` called from `MapPut1C` (`keymap.c:5260`), from `AstroCoordsReader` (`xmlchan.c:1626`).
+
+### SkyAxis `AxisIn` never returns for an infinite angle
+
+- C location: `skyaxis.c` `AxisIn` (1005), at the pin, `68ece4ad`, the newest upstream commit checked.
+- What happens: the function subtracts or adds whole turns until the angle is within the interval; an infinite angle, or a finite one too large for a turn to change it (about 1e17 and more), is the same after each step, so the loop never ends.
+- Consequence: transforming a position with such a longitude or latitude through a Box or an Interval in a SkyFrame hangs the caller.
+  The fix: test the angle with `astISFINITE` first, and reduce it with `fmod`.
+- Java: takes an angle outside the interval that a turn does not change not to be in it (`SkyAxis.axisIn`; `RegionInfinitePointTest.anAngleThatATurnDoesNotChangeIsInNoInterval`).
+- Rust: takes an infinite angle to be in no interval, and hangs as C does for a large finite one; its quirks file records the bug under the same title.
+- Reproducer: `skyaxis_infinite_angle`, and `skyaxis_infinite_angle large` for an angle of 1e300: `still in astTran2 after 5 seconds`, where the program stops itself.
+
+### A PolyMap's iterative inverse gives minus infinity for a bad target
+
+- C location: `polymap.c` `IterInverse` (2559), at the pin, `68ece4ad`, the newest upstream commit checked.
+- What happens: an offset whose target or current output is bad is set to `AST__BAD`, and is then given to `palDmat` as the number `-DBL_MAX`; where each output of the PolyMap depends on one input, the step on that axis is `-DBL_MAX`, which added to a guess of `AST__BAD` is minus infinity, and the test for convergence, of one infinity against another, passes.
+- Consequence: the inverse of a position that is bad on one axis has minus infinity on that axis and a value on the other, where every other Mapping gives `AST__BAD`, so a caller testing for `AST__BAD` takes it to be good.
+  The fix: take a position with a bad target to be converged, and bad, before the iteration.
+- Java: as C (`PolyMapTest.polymapBulkNrInverseBadValues`; `docs/rust-c-differences.md`, "Values that are not finite in a PolyMap").
+- Rust: as C; its quirks file records the bug under the same title.
+- Reproducer: `polymap_bad_target`: `(3, -inf) bad 0 0` and `(-inf, 4) bad 0 0` for the inverse of (4, bad) and (bad, 6) through `x + 1`, `y + 2`.
+
+### A linear fit whose error is NaN is accepted
+
+- C location: `mapping.c` `LinearApprox`, whose test of the fit at 6992 (at `68ece4ad`) is `if ( sqrt( err ) > (tol*(ndim_out - bad_output))/ndim_out )`; used by `astLinearApprox`, `astTranGrid`, `astResample<X>` and `astRebin<X>`.
+- What happens: where the Mapping overflows at the centre of a face of the box, or at a test point, the coefficients of the fit are infinite or NaN and its error is NaN.
+  A comparison with NaN is false, so the fit is taken to be within the tolerance.
+- Consequence: `astLinearApprox` returns 1 with NaN coefficients, and `astTranGrid` gives NaN for every point of the grid, where many are finite without a tolerance.
+  `astResample<X>` with nearest-neighbour interpolation converts the NaN positions to pixel indices, gives every output pixel the value of one input pixel and reports none bad; `astRebin<X>` adds every input pixel to one output pixel.
+- Java: a fit whose error is NaN is refused, so the section is divided or transformed exactly (`LinearApprox`; `OverflowStepsCTest`).
+- Rust: tests as C does (`mappings/linear_approx.rs` 326); not in its quirks file.
+- Reproducer: `linear_fit_nan`: `astLinearApprox returns 1`, and `tolerance 0.5: 0 bad pixels, 3721 with the value of input pixel 1240` where the tolerance 0 gives 3720 bad pixels.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

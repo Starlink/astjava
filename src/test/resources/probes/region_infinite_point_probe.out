@@ -1,0 +1,138 @@
+== box
+tran 1 0 0 0 0 0 0 0 0 0 0 0 1
+tran 1 0 0 0 0 0 0 0 0 0 0 0 1
+tran 0 1 1 1 1 1 1 1 1 1 0 0 0
+tran 0 1 1 1 1 1 1 1 1 1 0 0 0
+== circle
+tran 1 0 0 0 0 0 0 0 0 0 0 0 1
+tran 1 0 0 0 0 0 0 0 0 0 0 0 1
+tran 0 1 1 1 1 1 1 1 1 1 0 0 0
+tran 0 1 1 1 1 1 1 1 1 1 0 0 0
+== ellipse
+tran 1 0 0 0 0 0 0 0 0 0 0 0 1
+tran 1 0 0 0 0 0 0 0 0 0 0 0 1
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+== polygon
+tran 1 1 1 1 1 1 1 1 1 1 0 0 1
+tran 1 1 1 1 1 1 1 1 1 1 0 0 1
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+== pointlist
+tran 1 0 0 0 0 0 0 0 0 0 0 0 0
+tran 1 0 0 0 0 0 0 0 0 0 0 0 0
+tran 0 1 1 1 1 1 1 1 1 1 0 0 1
+tran 0 1 1 1 1 1 1 1 1 1 0 0 1
+== nullregion
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+tran 1 1 1 1 1 1 1 1 1 1 0 0 1
+tran 1 1 1 1 1 1 1 1 1 1 0 0 1
+== interval
+tran 1 0 0 0 0 0 0 0 0 0 0 0 1
+tran 1 0 0 0 0 0 0 0 0 0 0 0 1
+tran 0 1 1 1 1 1 1 1 1 1 0 0 0
+tran 0 1 1 1 1 1 1 1 1 1 0 0 0
+== interval_half
+tran 1 0 0 0 0 0 0 0 0 0 0 0 1
+tran 1 0 0 0 0 0 0 0 0 0 0 0 1
+tran 0 1 1 1 1 1 1 1 1 1 0 0 0
+tran 0 1 1 1 1 1 1 1 1 1 0 0 0
+== interval_excluded
+tran 0 1 1 0 0 0 0 0 0 0 0 0 0
+tran 0 1 1 0 0 0 0 0 0 0 0 0 0
+tran 1 0 0 1 1 1 1 1 1 1 0 0 1
+tran 1 0 0 1 1 1 1 1 1 1 0 0 1
+== interval_none
+tran 1 0 0 0 0 0 0 0 0 0 0 0 1
+tran 1 0 0 0 0 0 0 0 0 0 0 0 1
+tran 0 1 1 1 1 1 1 1 1 1 0 0 0
+tran 0 1 1 1 1 1 1 1 1 1 0 0 0
+== cmpregion_and
+tran 1 0 0 0 0 0 0 0 0 0 0 0 1
+tran 1 0 0 0 0 0 0 0 0 0 0 0 1
+tran 0 1 1 1 1 1 1 1 1 1 0 0 0
+tran 0 1 1 1 1 1 1 1 1 1 0 0 0
+== cmpregion_or
+tran 1 0 0 0 0 0 0 0 0 0 0 0 1
+tran 1 0 0 0 0 0 0 0 0 0 0 0 1
+tran 0 1 1 1 1 1 1 1 1 1 0 0 0
+tran 0 1 1 1 1 1 1 1 1 1 0 0 0
+== prism
+tran 1 0 0 0 0 0 0 0 0 0 0 0 0
+tran 1 0 0 0 0 0 0 0 0 0 0 0 0
+tran 0 1 1 1 1 1 1 1 1 1 0 0 1
+tran 0 1 1 1 1 1 1 1 1 1 0 0 1
+== sky_circle
+tran 1 0 0 0 0 0 0 0 0 0 0 0 1
+tran 1 0 0 0 0 0 0 0 0 0 0 0 1
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+== sky_polygon
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+tran 1 1 1 1 1 1 1 1 1 1 0 0 1
+tran 1 1 1 1 1 1 1 1 1 1 0 0 1
+== interval_upper_inf
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+tran 1 1 1 1 1 1 1 1 1 1 0 1 1
+tran 1 1 1 1 1 1 1 1 1 1 0 1 1
+== interval_upper_inf_attr
+bounded 1
+bounds 0 inf
+points 2 0 inf
+== interval_lower_inf
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+tran 1 1 1 1 1 1 1 1 1 1 0 1 1
+tran 1 1 1 1 1 1 1 1 1 1 0 1 1
+== interval_lower_inf_attr
+bounded 1
+bounds -inf 1
+points 2 -inf 1
+== interval_all_inf
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+tran 1 1 1 1 1 1 1 1 1 1 0 1 1
+tran 1 1 1 1 1 1 1 1 1 1 0 1 1
+== interval_all_inf_attr
+bounded 1
+bounds -inf inf
+points 2 -inf inf
+== interval_inf_and_missing
+tran 1 0 0 1 1 0 0 0 1 0 0 0 1
+tran 1 0 0 1 1 0 0 0 1 0 0 0 1
+tran 0 1 1 0 0 1 1 1 0 1 0 1 0
+tran 0 1 1 0 0 1 1 1 0 1 0 1 0
+== interval_inf_and_missing_attr
+bounded 0
+bounds 0 1.7976931348623157e+308
+points 2 0 -1.7976931348623157e+308
+== interval_missing_to_inf
+tran 1 1 0 1 1 1 0 1 1 1 0 1 1
+tran 1 0 0 1 1 0 0 0 1 0 0 0 1
+tran 0 1 1 0 0 1 1 1 0 1 0 1 0
+tran 0 0 1 0 0 0 1 0 0 0 0 0 0
+== interval_missing_to_inf_attr
+bounded 0
+bounds -1.7976931348623157e+308 inf
+points 2 -1.7976931348623157e+308 inf
+== interval_two_axes
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+tran 1 1 1 1 1 1 1 1 1 1 0 0 1
+tran 1 1 1 1 1 1 1 1 1 1 0 0 1
+== interval_two_axes_attr
+bounded 1
+bounds 0 0 inf 1
+points 2 0 inf 0 1
+== pointlist_inf
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+tran 0 0 0 0 0 0 0 0 0 0 0 0 0
+tran 1 1 1 1 1 1 1 1 1 1 0 0 1
+tran 1 1 1 1 1 1 1 1 1 1 0 0 1
+== pointlist_inf_attr
+bounded 1
+bounds 0.5 -inf inf 0.5
+points 3 0.5 inf 0.5 0.5 0.5 -inf

@@ -45,9 +45,9 @@ public class Interval extends Region {
      *
      * @param frame the Frame the Interval is defined in; a copy is held. For a FrameSet or a
      *     Region, its current Frame
-     * @param lbnd the lower limit on each axis; a bad value (or one that is not finite) means no
+     * @param lbnd the lower limit on each axis; a bad value (or a NaN) means no
      *     lower limit
-     * @param ubnd the upper limit on each axis; a bad value (or one that is not finite) means no
+     * @param ubnd the upper limit on each axis; a bad value (or a NaN) means no
      *     upper limit. A lower limit above its upper limit excludes the range between them
      * @param unc the uncertainty of positions on the boundary, such as a Box, Circle or Ellipse; a
      *     copy is held. Null for the default, a Box one millionth of the size of the Interval on
@@ -62,7 +62,7 @@ public class Interval extends Region {
 
     /**
      * The defining points of an Interval, as C's {@code astInitInterval} makes them: the lower
-     * limits, then the upper limits, a value that is not finite being bad.
+     * limits, then the upper limits, a NaN being bad.
      */
     private static double[][] intervalPoints(Frame frame, double[] lbnd, double[] ubnd) {
         Objects.requireNonNull(frame, "frame");

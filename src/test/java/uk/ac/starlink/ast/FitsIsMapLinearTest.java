@@ -48,10 +48,23 @@ class FitsIsMapLinearTest {
         assertTrue(FitsIsMapLinear.isMapLinear(m, new double[] {1, 1}, new double[] {100, 100}, 0, null));
     }
 
+    /** The box is clear of the native equator, where the range of a TAN projection is infinite. */
     @Test
     void tanOverLargeBoxIsNotLinear() {
         WcsMap wm = new WcsMap(2, WcsMap.AST__TAN, 1, 2);
-        assertFalse(FitsIsMapLinear.isMapLinear(wm, new double[] {-1, -1}, new double[] {1, 1}, 0, null));
+        assertFalse(FitsIsMapLinear.isMapLinear(wm, new double[] {-1, 0.5}, new double[] {1, 1.5}, 0, null));
+    }
+
+    /**
+     * The first output of a TAN projection runs from minus to plus infinity over a box that reaches
+     * the native equator. The bounds are equal by {@code astEQUAL}, whose tolerance is then infinite,
+     * so they become [-1, 1] as for a range of no width, over which the inverse gives inputs that do
+     * not vary: the output is found linear, as in C.
+     */
+    @Test
+    void tanReachingTheNativeEquatorIsFoundLinearAsInC() {
+        WcsMap wm = new WcsMap(2, WcsMap.AST__TAN, 1, 2);
+        assertTrue(FitsIsMapLinear.isMapLinear(wm, new double[] {-1, -1}, new double[] {1, 1}, 0, null));
     }
 
     /** C's {@code MapBox} reports an output that does not exist, and IsMapLinear clears the error. */

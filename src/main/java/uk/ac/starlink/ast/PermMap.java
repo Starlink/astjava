@@ -835,11 +835,10 @@ public class PermMap extends Mapping {
             if (p >= 0 && p < ncoordIn) {
                 double[] a = in[p];
                 for (int i = 0; i < npoint; i++) {
-                    double v = a[i];
-                    o[i] = isBad(v) ? AST__BAD : v;
+                    o[i] = nanToBad(a[i]);
                 }
             } else if (p < 0) {
-                Arrays.fill(o, 0, npoint, constantFor(p));
+                Arrays.fill(o, 0, npoint, nanToBad(constantFor(p)));
             } else {
                 Arrays.fill(o, 0, npoint, AST__BAD);
             }

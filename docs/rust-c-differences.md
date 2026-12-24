@@ -1,6 +1,6 @@
 # Differences between the C library and the Rust port
 
-The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `25a8d20c`, the commit the Rust port pins at `f152fb0f`).
+The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `68ece4ad`, the commit the Rust port pins at `5b504981`).
 Porting class by class, with the C source as the final reference, turns up places where the Rust port does not behave as C does.
 This document records each one, so that the Rust port can be brought into line with C, and so that the Java and Rust ports stay in agreement.
 
@@ -149,8 +149,9 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### A line cut inside a UTF-8 character
 
 - C: reads a line as bytes, from a SourceFile or standard input up to a line feed (`channel.c` `GetNextText`, 1379, the `getc` loop at 1521), and an XmlChan joins its lines with nothing between them (`xmlchan.c` `GetNextChar`, 4939), so the bytes of a character that C's own XmlChan cut at XmlLength (`OutputText`, 6031) meet again: C reads the Title of `frame-utf8-len10` back from its lines (`src/test/resources/probes/xmlchan_write_probe.json`).
-- Rust: decodes each line of a SourceFile or standard input on its own, reading the bytes of a cut character on either side of the line end as U+FFFD (`read_text_line`, `channel/base.rs:113-124`, through `String::from_utf8_lossy`), and its `FileSource` ends the text at the first line that is not UTF-8 (`channel/source_sink.rs:105-121`, `Err(_) => None`); Rust's own writer never cuts inside a character.
-- Java: the input stream's and the SourceFile's line readers decode UTF-8 across line ends, a line whose last bytes start a character it does not finish leaving them to the next line whatever line end follows them, for a SourceFile line ending in a carriage return the bytes before it, and each keeps its line ends, a line feed, a carriage return or both for the input stream, as `BufferedReader.readLine` has them, and a line feed alone for the SourceFile, as C (`Channel.Utf8Lines`): C's lines of `frame-utf8-len10` read back to the Title from either, with line feeds, carriage returns and line feeds, or, from the input stream, carriage returns between them (`XmlChanWriteTest.cLinesCutInsideACharacterReadBack`), and a Native dump reads as before (`ChannelTest.linesAreSplitAtTheirEndsAndJoinedInsideACharacter`, `aNativeDumpOutsideAsciiReadsBack`).
+- Rust: decodes each line of a SourceFile or standard input on its own, reading the bytes of a cut character on either side of the line end as U+FFFD (`read_text_line`, `channel/base.rs:113-124`, through `String::from_utf8_lossy`), and so does its `FileSource` since `97d35ce0`, which ended the text at such a line before; Rust's own writer never cuts inside a character.
+- Java: the input stream's and the SourceFile's line readers decode UTF-8 across line ends, a line whose last bytes start a character that the next line continues leaving them to that line whatever line end follows them, for a SourceFile line ending in a carriage return the bytes before it, and each keeps its line ends, a line feed, a carriage return or both for the input stream, as `BufferedReader.readLine` has them, and a line feed alone for the SourceFile, as C (`Channel.Utf8Lines`): C's lines of `frame-utf8-len10` read back to the Title from either, with line feeds, carriage returns and line feeds, or, from the input stream, carriage returns between them (`XmlChanWriteTest.cLinesCutInsideACharacterReadBack`), and a Native dump reads as before (`ChannelTest.linesAreSplitAtTheirEndsAndJoinedInsideACharacter`, `aNativeDumpOutsideAsciiReadsBack`).
+  Bytes that are not UTF-8, such as an accented letter of a Latin-1 comment, are read as U+FFFD, and the text after them is read as usual (`ChannelTest.aLatin1ByteInACommentDoesNotEndASourceFile`).
 
 ### An Object read without its End
 
@@ -158,17 +159,12 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: reported the missing End first until `29bac25a`; as C now.
 - Java: as C: the reader reads the whole Object before loading it, so it loads what it read before it reports the missing End (`NativeStream`).
 
-### An IsA or End item whose value is an Object
+### An IsA, End or Begin item whose value is an Object
 
-- C: a line `IsA =` or `End =` reads as an item named `isa` or `end` whose value is an Object, and `ReadClassData` (channel.c), which tests the name before the value, takes it for the keyword and passes its missing class name to `strcmp`, which crashes. **C bug** (the Rust port's `docs/issues/c-library-quirks.md`, "An IsA or End item written as an Object value crashes the reader").
-- Rust: reads the line as the item it is (regression inputs `native_read/isa-item-given-an-object` and `end-item-given-an-object`).
-- Java: as Rust (`NativeStream`); the dump then fails with AST__BADIN, as an Object value must begin with `Begin`.
-
-### A Begin item whose value is an Object
-
-- C: a line `Begin =` reads as an item named `begin` whose value is an Object, so it has no class name; `Read` (channel.c) checks only the name, and passes the missing class name to `astGetLoader` (loader.c), whose `strcmp` crashes. **C bug** (`docs/c-library-bugs.md`, "A Begin item whose value is an Object crashes the reader").
-- Rust: takes the class name to be empty (`serial/native_stream.rs`), so the read fails with AST__OCLUK, as for any class it does not know.
-- Java: as Rust (`NativeStream.read`; `CorruptInputTest.aBeginItemGivenAnObjectNamesNoClass`, with the messages C gives for a class it does not know; the fuzz regression input `native_read/begin-item-given-an-object`).
+- C: a line `IsA =`, `End =` or `Begin =` reads as an item of that name whose value is an Object.
+  Since 9.6.0 an `IsA` or `End` item is an item like any other, and a `Begin` item, which names no class, does not begin an Object, so the read fails with AST__BADIN, "Missing "Begin" when expecting an Object."; before, each crashed the reader.
+- Rust: as C.
+- Java: as C (`NativeStream`; `CorruptInputTest.anIsAOrEndItemGivenAnObjectIsAnItem`, `CorruptInputTest.aBeginItemGivenAnObjectIsAMissingBegin`).
 
 ### An Object no loader reads
 
@@ -188,7 +184,14 @@ The entries are grouped by area, in the order the Java classes were ported.
   Since `a247426e` and `1e1ae0fe` each is checked with `astCheckLoaded` (object.c), AST__LDERR, "astLoad(<class>): The <item> read for a <class> is a <class found>, which is not a <class needed>.", or, for a component the class needs, "The <item> is missing from the <class> read."
   A component of another class is loaded first, so an error loading it comes first.
 - Rust: as C.
-- Java: as C (`AstObject.checkLoaded`); the associated KeyMap, which this library does not keep, is read, checked and discarded.
+- Java: as C (`AstObject.checkLoaded`).
+
+### The KeyMap of associated data an Object carries
+
+- C: any Object can carry a KeyMap that the library keeps with it for its own use (object.c `astGetKeyMap`, protected), which is copied, cast and written with the Object, as the item `KeyMap` when it has an entry, and which `astEqual` ignores.
+- Rust: as C for the Objects of its public API (`keymap/assoc.rs`, `5f182d8b`); one on an Axis is dropped, and one that is a Table or a FitsTable is refused with AST__LDERR.
+- Java: as C (`AstObject.assocKeyMap`; `AssocKeyMapTest`, against the C values of Rust's probe and `probes/assoc_keymap_probe.c`), an Axis and a Table included; one on the PointSet of a Region is dropped, since a Region holds the coordinates of its points alone.
+  C never gives an Axis or a PointSet one, so only an edited dump has it.
 
 ### Objects nested deeply in a dump
 
@@ -287,11 +290,19 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### Infinite input coordinates
 
-- C: tests only for `AST__BAD`, so an infinite input propagates through ZoomMap, ShiftMap and the other arithmetic Mappings.
+- C: tests a coordinate only for `AST__BAD`, so an infinite input is a number to every Mapping and Region, and a NaN its arithmetic gives, such as infinity less infinity, is passed on.
   The geometry functions of frame.c, skyframe.c and cmpframe.c (axis distance, offset and norm, `astDistance`, `astAngle`, `astAxAngle`, `astOffset`, `astOffset2`, `astIntersect`, `astResolve`, `astNorm`, the line functions, `astNormBox` and `astFrameGrid`) do the same, so an infinite coordinate is a number there, and so is the NaN arithmetic on it gives.
-- Rust: treats any non-finite input to a transformation as bad; since `0573fd06` its Frame geometry tests only for `AST__BAD`, as C does.
-- Java: as Rust: a transformation takes a non-finite input as bad, by the plan's rule for bad values, a difference from C in both ports, for infinite inputs only; Frame geometry tests only for `AST__BAD` (`Mapping.isCBad`; `FrameInfinityTest`, whose values are those of `src/test/resources/probes/frame_checks_probe.c`).
+- Rust: as C for an infinity, since `0769c947`; a NaN given to a Mapping or made by one is bad, so no transformation gives a NaN.
+  Its Frame geometry tests only for `AST__BAD`, as C does, since `0573fd06`.
+- Java: as Rust: `Mapping.isBad` tests a coordinate for `AST__BAD` and NaN, and each Mapping makes a NaN result bad (`InfinityOracleTest`, whose values are those the Rust port's `infinity_probe.c` captured from C; `RegionInfinitePointTest`, against `src/test/resources/probes/region_infinite_point_probe.c`); Frame geometry tests only for `AST__BAD` (`Mapping.isCBad`; `FrameInfinityTest`, whose values are those of `src/test/resources/probes/frame_checks_probe.c`).
+  The values that define a Mapping, such as the elements of a MatrixMap or a LutMap, are tested as C's `astISBAD` tests them, which takes an infinity as bad (`Mapping.isBadOrNonFinite`).
   Formatting gives `<bad>` for a value that is not finite, as Rust's does ("An axis value that is not finite").
+
+### A linear fit whose error is NaN
+
+- C: `LinearApprox` accepts a fit whose error is NaN, as where the Mapping overflows in the box, so `astTranGrid`, `astResample<X>` and `astRebin<X>` with a tolerance take every position in the grid to be NaN (**C bug**, `docs/c-library-bugs.md`, "A linear fit whose error is NaN is accepted").
+- Rust: as C.
+- Java: refuses the fit, so a grid gives with a tolerance what it gives without, but for the rounding of the fits to its finite sections (`LinearApprox`; `OverflowStepsCTest`).
 
 ### PermMap with a null forward permutation and more outputs than inputs
 
@@ -400,9 +411,9 @@ The entries are grouped by area, in the order the Java classes were ported.
 - C: an inverted WinMap of scale 1e-320 has an inverse scale too large to represent; followed by a ZoomMap it merges into a WinMap of infinite scale and NaN shift (`WinTerms` gives 1/1e-320 and -0 times that, and `WinZoom`, `winmap.c`, tests only for `AST__BAD`).
   Since `7530e827` the WinMap stays a WinMap, which gives NaN in both directions, where the inverse of the original does not: the last step of WinMap's `MapMerge` compares the scale with one by `astEQUALREL`, which finds an infinite value equal to no finite one.
   Before, it compared by `astEQUAL`, whose tolerance an infinite operand made infinite, and turned the WinMap into a ShiftMap of NaN.
-- Rust: departs from C (`compose_linear_terms`, `mappings/winmap.rs`; its quirks entry "Simplifying an inverted WinMap with a subnormal scale gives a WinMap of NaN and infinity"): a term that is not finite is bad, so the merged WinMap holds bad terms, and gives bad values in both directions.
+- Rust: departed from C (`compose_linear_terms`, `mappings/winmap.rs`; its quirks entry "Simplifying an inverted WinMap with a subnormal scale gives a WinMap of NaN and infinity"): until `3f26dc94` a term that was not finite was bad, so the merged WinMap held bad terms; since then as Java.
 - Java: as C in the simplification: the series merges of a WinMap with a WinMap, ZoomMap, ShiftMap or diagonal MatrixMap make an axis bad only for a bad term, so the result is C's WinMap of NaN shift and infinite scale (`WinMapMerge.badTerm`; `WinMapTest.anInvertedWinMapWithASubnormalScaleKeepsCsTerms`).
-  A Java WinMap takes an axis with a term that is not finite as undefined, so the result gives bad values where C's gives NaN, as no Java transformation gives a NaN ("Infinite input coordinates").
+  The result gives bad values where C's gives NaN, as no Java transformation gives a NaN ("Infinite input coordinates").
 
 ### Terms that carry the units of an axis
 
@@ -540,8 +551,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### Values that are not finite in a PolyMap
 
 - C: `astTransform` replaces values that are not finite in its result with AST__BAD only when the environment variable `AST_REPLACE_NAN` is set (`mapping.c:24815`, `pointset.c:1896`); by default a NaN or an infinity a polynomial makes, including one inside `IterInverse`, is kept.
-- Rust: `mappings/polymap.rs` writes a NaN output of a polynomial as bad, and replaces the values that are not finite in each set of values inside the iterative inverse with bad (`substitute_nan_to_bad_in_place`), as C does with `AST_REPLACE_NAN=1`.
-- Java: as Rust; both ports differ from C's default here.
+- C: in `IterInverse` a bad target runs through the arithmetic as a number, so where each output depends on one input the bad axis comes out as minus infinity, `-DBL_MAX` twice, and the other axis keeps its value.
+- Rust: `mappings/polymap.rs` writes a NaN output of a polynomial as bad, and replaces each NaN in each set of values inside the iterative inverse with bad (`substitute_nan_to_bad_in_place`); an infinity is kept as C keeps it, a bad target's minus infinity included (its quirks entry "A PolyMap's iterative inverse gives minus infinity for a bad target").
+  A NaN inside the iterative inverse is therefore a bad value there, which runs on as a number: the inverse of an infinite target can come out as an infinity of either sign, and leaves the other axes good, where C gives NaN on every axis.
+- Java: a NaN output is bad, as in Rust, but the iterative inverse carries a NaN on through its arithmetic as C does and makes it bad in the result, so an infinite target is bad on every axis (`PolyMap.iterInverse`; `OverflowStepsCTest`, `PolyMapTest.polymapBulkNrInverseBadValues`, and the C values of `poly_iter_inverse.json`).
 
 ### PolyMap `StoreArrays` caches
 
@@ -583,7 +596,7 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 - C: each conversion that can make a value that is not finite tests for it and writes AST__BAD; ENTOFR, FRTOEN, WNTOFR, FRTOWN, BTTOVL and VLTOBT do not, so an overflow gives an infinity (`specmap.c` `SystemChange`).
 - Rust: also replaces every value that is not finite with AST__BAD after the last conversion.
-- Java: as C, apart from inputs that are not finite, which are bad (see "Infinite input coordinates").
+- Java: as C, except that a NaN is bad ("Infinite input coordinates").
 
 ### SpecMap load errors
 
@@ -602,6 +615,12 @@ The entries are grouped by area, in the order the Java classes were ported.
 - **C quirk**: `Transform` (`lutmap.c`) keeps the last input and output of each direction in the LutMap, and gives the kept output for the same input in a later call, even after LutInterp has changed; a copy keeps them too, and only the constructor and the loader reset them (probe `src/test/resources/probes/lutmap_probe.c`, cases `cache` and `cache_copy`).
 - Rust: keeps nothing, so each transformation uses the current LutInterp (`lutmap_interp_change_applies_to_a_repeated_value`).
 - Java: as C.
+
+### A LutMap index that is NaN
+
+- C: an infinite input to a LutMap whose start is infinite, or whose increment is infinite, gives an index that is NaN, which `Transform` (`lutmap.c`) takes to lie past the end of the table: bad for nearest-neighbour interpolation, and NaN for linear interpolation.
+- Rust: converts the NaN index with `as i64`, which gives 0, so nearest-neighbour interpolation gives the first entry of the table (`mappings/lutmap.rs`).
+- Java: bad for both, as C but for its NaN (`LutMap.forwardInto`).
 
 ### Cancelling a LutMap with its inverse
 
@@ -664,7 +683,7 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 - C: passes a NaN that an expression makes (such as `1e999-1e999`, whose constant overflows to infinity) to the output.
 - Rust: replaces a NaN output by AST__BAD.
-- Java: as C; an input that is not finite is bad, the rule for every Mapping.
+- Java: as Rust (`MathMapTest.everySymbolGivesCsValue`); an intermediate function passes its NaN on to the functions that use it, as in C.
 
 ### The second value of a Gaussian pair
 
@@ -743,7 +762,7 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### The split of a TranMap of all its inputs, permuted
 
 - C: the base `MapSplit` (`mapping.c`) simplifies a PermMap and the TranMap in series; the TranMap's equal components make it a ZoomMap, which `astSimplify` records as simplified, so its dump has `IsSimp = 1` (oracle `map_split.json`, case `tranmap_full_permuted`).
-- Rust: dumps the ZoomMap without that item, and its oracle test compares the case without `IsSimp` items.
+- Rust: as C since `748110b7`.
 - Java: as C.
 
 ### The orientation in which RateMaps compare their Mappings
@@ -998,7 +1017,7 @@ The entries are grouped by area, in the order the Java classes were ported.
 - C: at `3d3f255f` `Transform` (`xphmap.c`) converted each position's grid indices, `ceil( x - 1.5 )` and the like, to `int`, which is undefined beyond the range of an `int`, and formed their sums and differences in `int`; a NaN input, which is not `AST__BAD`, was converted in the same way.
   On AArch64 the conversion saturates, so (3e9, 5e9), in the north-polar gore 3 of an XPHN XphMap, had two equal indices and transformed to (4999999998, -2999999989).
   Since `7f917006` the indices are held in doubles, and since `65c31510` a position outside the grid, or not finite, is in no used cell, so every such position is bad (`testxphmap.c` `check_far_positions`).
-- Rust: as C (`4f27f0a8`), testing for a NaN or infinite input before it looks for a cell.
+- Rust: as C (`4f27f0a8`), testing for a NaN input before it looks for a cell.
 - Java: as C and Rust (`XphMap.transformInto`; `XphMapCTest.farPositionsGiveBadValues`, `XphMapTest.aPositionFarFromTheGridIsBad`).
 
 ### The cells of an XphMap grid that hold a position
@@ -1092,13 +1111,20 @@ The entries are grouped by area, in the order the Java classes were ported.
   Before, it tested only the range of the knots, combining bad values arithmetically outside the range covered along X, and reading beyond its arrays along Y and for a NaN.
 - C: when the range covered along X has zero width (knots k to n + 1 equal), `Dbvalu` (`splinemap.c`), since `9a598e55`, stops when it reaches the first knot interval and gives AST__BAD, as CMLIB's `DBVALU` does, so for order 2 with knots 0, 1, 1, 2 and order 1 with knots 1, 1 the transformation at x = 1 is bad, and so are the rates other than those of the order-1 spline with respect to x, which are zero without evaluating it (probe case `tran_zero_width_x`); before, it evaluated the first interval, of zero width, dividing 0 by 0.
 - Rust: as C since `2473e407`.
-- Java: as C (`SplineMap.db2val` and `SplineMap.dbvalu`; probe cases `tran_open_knots_x`, `tran_zero_width_x`, `open_knots_x` and `open_knots_y`; `SplineMapEdgeCTest`); a NaN or infinite input to `transform` or `rate` is bad, as for every Mapping.
+- Java: as C (`SplineMap.db2val` and `SplineMap.dbvalu`; probe cases `tran_open_knots_x`, `tran_zero_width_x`, `open_knots_x` and `open_knots_y`; `SplineMapEdgeCTest`); a NaN input to `transform` or `rate` is bad, as for every Mapping.
 
 ### A SplineMap on the upper limit of a single knot interval along Y
 
 - C: since `9a598e55`, `Db2val` (`splinemap.c`) searches only the knots up to the upper limit of the range covered along Y and steps back from that limit to the last knot interval of non-zero width, giving bad only when none remains, so a spline with a single interval along Y, such as the linear one over [0, 1] with knots 0, 0, 1, 1, gives its value along y = 1 (probe cases `tran_linear_edges` and `order1`); before, it gave bad there.
 - Rust: as C since `2473e407`.
 - Java: as C (`SplineMap.db2val`; `SplineMapEdgeCTest`).
+
+### The iterative inverse of a SplineMap depends on the other points
+
+- **C quirk**: `IterInverse` (`splinemap.c`) moves every guess into the domain of the knots at the start of each iteration, those already converged included, and stops when every point has converged.
+  A point whose first guess is outside the domain and counts as converged at once, as an infinite target's does, is therefore moved only if another point in the same call still iterates, so it has a different inverse alone than among others.
+- Rust: as C (`iter_inverse` in `mappings/splinemap.rs`).
+- Java: as C (`InfinityOracleTest.splineInverseDependsOnTheOtherPointsAsInC`).
 
 ### SplineMaps compared without their attributes
 
@@ -1177,6 +1203,13 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: compares the Domain without upper-casing it.
 - Rust: upper-cases it.
 - Java: as C; the difference is invisible while Domain is stored in upper case.
+
+### SkyAxis `AxisIn` with an infinite or very large angle
+
+- **C bug**: `AxisIn` (`skyaxis.c`) adds or subtracts one turn at a time until the angle is in the interval, so it never returns for an infinite angle or one too large for a turn to change it, about 1e17 and more (`docs/c-library-bugs.md`, "SkyAxis `AxisIn` never returns for an infinite angle").
+  For a smaller angle it returns after as many steps as there are turns, which for 1e15 is in effect never.
+- Rust: takes an infinite angle to be in no interval, and is as C for a finite one (`axis_in` in `frames/skyaxis.rs`).
+- Java: takes any angle outside the interval that a turn does not change to be in no interval, and steps as C does for a smaller one (`SkyAxis.axisIn`; `RegionInfinitePointTest.anAngleThatATurnDoesNotChangeIsInNoInterval`).
 
 ### SkyFrame `Offset` with a bad offset
 
@@ -1502,7 +1535,7 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: `astInitBox` rejects a coordinate equal to `AST__BAD` (`AST__BADIN`) and accepts NaN and the infinities.
 - Rust: rejects `AST__BAD` and NaN, and accepts the infinities.
   `check_box_points` (`box_region.rs` 83-90) refuses `v == BAD_VALUE || v.is_nan()`, under the port's rule that a NaN input is bad (its quirk "C treats a NaN input as a number, not as a bad value", `c-library-quirks.md` 2720-2728).
-- Java: as Rust: the public constructor rejects `AST__BAD` and NaN with C's message and accepts the infinities, by the user's decision (`RegionInfiniteTest`, against `probes/region_infinite_probe.c`); a position given to the Box with a value that is not finite is bad, as for every Region.
+- Java: as Rust: the public constructor rejects `AST__BAD` and NaN with C's message and accepts the infinities, by the user's decision (`RegionInfiniteTest`, against `probes/region_infinite_probe.c`); a position given to the Box with a NaN is bad, as for every Region.
   The Boxes the library makes for itself (`Box.internal`: a default uncertainty, a grid's or a mesh's Box, a Region mapped or simplified into a Box) reject only `AST__BAD`, as C's do, so a Box over NaN bounds can come from `getUnc`, `mapRegion` or `simplify` ("Regions whose extent overflows").
   What a Box with an infinite coordinate then gives, against C, is in "Regions with a coordinate at infinity".
 
@@ -1512,9 +1545,8 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
   Its overlaps with a unit Box both ways, its overlap with itself, its mapping by a ZoomMap of 2 (bounds -inf, -inf, NaN, NaN) and its simplification go on with those values (`probes/region_overflow_probe.c`).
 - Rust (a scratch program at `c767069a`): its Box and Interval give C's overlaps with a unit Box both ways (3 and 2) and with themselves, its PointList C's (1 both ways), its Polygon `AST__INTER` ("cannot determine the overlap") both ways where C gives 1, and mapping any of them by a ZoomMap of 2 gives `AST__NODEF`, where C gives the Region; its Box refuses a NaN coordinate (`box_region.rs` 89), but the Boxes here have finite corners; its Ellipse reaching 1.7e308 is made, but every use of it fails with `AST__BADIN` "The supplied points do not determine an ellipse", as its `cache` refuses a half-axis that is not finite (`ellipse.rs` 609), where C and Java use it.
 - Java: the internal Boxes accept those values as C's do, so the bounds, default uncertainty, the Region's overlap with another Region and with itself, its mapping and its simplification are C's (`RegionOverflowTest`), where before the default uncertainty was refused with `AST__BADIN` and every use of it failed.
-  Three uses still differ:
-  - the overlap of another Region with it (C gives 2 for the Box, Interval and mapped Box, 1 for the PointList and Polygon), the overlap of the Interval and of the Prism with themselves (C: 5), and the Prism's uncertainty, fail with `AST__NODEF`, since mapping the NaN-centred default uncertainty, even through a UnitMap, gives bad values ("Infinite input coordinates");
-  - the mapped Box mapped again by a ZoomMap fails with `AST__NODEF`, where C gives a Box, since its corners are infinite;
+  Two uses still differ:
+  - the overlap of another Region with it (C gives 2 for the Box, Interval and mapped Box, 1 for the PointList and Polygon), the overlap of the Interval and of the Prism with themselves (C: 5), and the Prism's uncertainty, fail with `AST__NODEF`, since mapping the default uncertainty, whose centre is a NaN, even through a UnitMap, gives bad values ("Infinite input coordinates");
   - mapped by a ZoomMap, the Ellipse's bounds are each `AST__BAD` (-1.797e308, the most negative double) where C's are NaN: the mapped Ellipse keeps the empty base Frame box it found from its mesh of NaN points (`DBL_MAX` below, `-DBL_MAX` above), which C maps through the ZoomMap of 2 to infinities and then NaN bounds, and which Java's Mapping makes bad ("The bounds of a mapped Interval with no limit on an axis").
   The Ellipse's overlaps and simplification, which remake it as a Circle or an Ellipse, are C's now that those the library makes for itself refuse only `AST__BAD` (they failed with `AST__BADIN` before).
   None gives `AST__INTER`, another exception or a hang.
@@ -1555,8 +1587,9 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 ### Non-finite limits of an Interval and coordinates of a PointList
 
 - C: `astInitInterval` takes `AST__BAD` as a missing limit and any other value as a limit, NaN and the infinities included; `astInitPointList` keeps every value as given.
-- Rust: takes a value that is not finite as bad (`is_bad`), a missing limit of an Interval.
-- Java: a value that is not finite is bad, by the library's rule, so a NaN or infinite limit is a missing one and a NaN or infinite coordinate of a PointList is `AST__BAD`, which C's code then handles as it handles `AST__BAD`.
+  An Interval with an infinite limit is a box whose centre is not a number, so it holds no position, and its bounds hold the infinite limit; with its other limit missing it holds what is within the infinite one.
+- Rust: as C for an infinity since `0769c947` (`test_interval.rs`); a NaN is bad.
+- Java: as Rust: an infinite value is kept (`RegionInfinitePointTest.anInfiniteValueOfAnIntervalOrPointListIsAValueAsInC`), and a NaN limit is a missing one and a NaN coordinate of a PointList is `AST__BAD`, which C's code then handles as it handles `AST__BAD`.
 
 ### A point with a bad value tested against a PointList
 
@@ -1618,7 +1651,7 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 - C: region.c `GetRegionBounds` maps the corners of the base Frame box, the largest double on an axis with no limit, through the Mapping; a ZoomMap of 2 makes them infinite, and the bounds come out infinite or NaN.
 - Rust: not examined.
-- Java: the Mapping makes an infinite value bad, so every corner is bad and so is every bound (`IntervalTest.mappedUnboundedIntervalMatchesC`).
+- Java: as C (`IntervalTest.mappedUnboundedIntervalMatchesC`).
 
 ### Moving an Ellipse (`RegCentre`)
 
@@ -1678,12 +1711,12 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: a Box, Circle, Ellipse or Polygon with an infinite coordinate is made and used with IEEE arithmetic on its infinities and NaNs; C itself gives `AST__INTER` for some uses (box.c `RegBaseMesh`, "Distance around box perimeter is zero (internal AST programming error)", for a Box with an infinite side; region.c `Overlap` 7529, "cannot determine the overlap", when `astBndBaseMesh` finds no mesh; region.c `OverlapX` 7348, "Neither of the two supplied Regions ... has a finite boundary"), recorded as C bugs in `docs/c-library-bugs.md`.
 - Rust: refuses most of these Regions (above); where it makes both Regions it parts from C as Java does, and two of its own bugs show (`docs/c-library-bugs.md`, the discussion note).
 - Java: each Region's points, Bounded, bounds, membership, uncertainty, boundary mesh, grid, masks without a Mapping, overlaps with finite Regions, simplification, dump and read-back error are C's, including C's own `AST__INTER`s for them (`RegionInfiniteTest`, `PolygonTest.infiniteVertexMatchesC`, against `probes/region_infinite_probe.c` and `probes/region_polygon_infinite_probe.c`).
-  Everything else that differs follows from "Infinite input coordinates", which makes a value that is not finite bad in every Mapping:
+  Everything else that differs follows from "Infinite input coordinates", which makes a NaN bad in every Mapping:
   - `getRegionPoints` gives a NaN defining point (the circumference point of an infinite radius) as `AST__BAD`;
-  - mapping the Region by a Mapping other than a UnitMap, masking through a Mapping, and making a Prism of it (whose bounds map each component through a UnitMap) give `AST__NODEF`, where C answers (a mask of 0 pixels, which for the Circle was 30 before `34af2037`, and the Prism's bounds), and so does another Region's overlap with a Region whose default uncertainty is centred on a NaN;
-  - the overlap of two such Regions ends at region.c's "Neither ... has a finite boundary" (`AST__INTER`), since each mesh, carried into the other's Frame, is all bad, where C, whose Mappings pass infinities, answers 1 or reaches its "cannot determine the overlap" (`AST__INTER`) by another path.
-  In a sweep of 28 calls on each of twelve such Regions and its overlaps with each (336 calls; the review's `Sweep.java` against `csweep/sweep.c` at `51123135`), C gives `AST__INTER` in 47 and Java in 93: 9 are C's status and message, 32 C's status with region.c's other message, and 52 are overlaps between two such Regions that C answers with 1; Java gives `AST__NODEF` in 6 calls where C gives `AST__INTER` (a mask through a ZoomMap of the Box with an infinite side, and that Box's overlaps with the Circle given by a circumference point at infinity), and in the masks and Prisms where C answers.
-  `RegionInfiniteTest.pairsMasksAndPrismsMatchCOrTheInfiniteInputRule` pins a case of each.
+  - mapping, by a Mapping other than a UnitMap, a Region with a NaN among its defining points or its corners, masking through a Mapping, and making a Prism of it (whose bounds map each component through a UnitMap) give `AST__NODEF`, where C answers (a mask of 0 pixels, which for the Circle was 30 before `34af2037`, and the Prism's bounds), and so does another Region's overlap with a Region whose default uncertainty is centred on a NaN;
+  - the overlap of two such Regions ends at region.c's "Neither ... has a finite boundary" (`AST__INTER`), since each mesh of NaN points, carried into the other's Frame, is all bad, where C, whose Mappings pass a NaN, answers 1 or reaches its "cannot determine the overlap" (`AST__INTER`) by another path.
+  In a sweep, made while an infinite value was bad in every Java Mapping, of 28 calls on each of twelve such Regions and its overlaps with each (336 calls; the review's `Sweep.java` against `csweep/sweep.c` at `51123135`), C gives `AST__INTER` in 47 and Java in 93: 9 are C's status and message, 32 C's status with region.c's other message, and 52 are overlaps between two such Regions that C answers with 1; Java gives `AST__NODEF` in 6 calls where C gives `AST__INTER` (a mask through a ZoomMap of the Box with an infinite side, and that Box's overlaps with the Circle given by a circumference point at infinity), and in the masks and Prisms where C answers.
+  `RegionInfiniteTest.pairsMasksAndPrismsMatchCOrTheBadNanRule` pins a case of each.
   So, once these Regions are accepted, public input reaches `AST__INTER` in calls where C answers; changing that would mean changing the rule for every Mapping.
 
 ### Bad and non-finite vertices of a Polygon
@@ -1692,12 +1725,11 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
   A vertex at infinity is a number to the Frame geometry, so the Polygon (0, 0), (inf, 0), (0, 1) is bounded, from (0, 0) to (inf, 1), and leaves out (0.1, 0.1), though it is inside it; its default uncertainty is centred on a NaN, `inf - inf`; its boundary mesh is its vertices, through a conversion of NaN to `int` (a C bug, `docs/c-library-bugs.md`); its grid is `AST__NPTIN`; and its dump holds `inf`, which C's reader refuses (a C bug).
 - Rust: `PolygonBuilder::new` rejects `AST__BAD` and NaN and accepts the infinities, since `982a58a0` (`polygon.rs` 1065-1070, tested in `test_regionhardening.rs` 598-599); `build` and the loader refuse `AST__BAD` alone.
   The NaN refusal is deliberate, resting on the port's documented rule that a NaN input is bad (its `CLAUDE.md`, and the quirk "C treats a NaN input as a number, not as a bad value", `c-library-quirks.md` 2720-2728), though `982a58a0`'s message says C refuses it too; since `0573fd06` its Frame geometry gives C's membership for a vertex at infinity.
-  Its Mappings take a value that is not finite to be bad, and it gives other answers than C once the Polygon is mapped: for the Polygon above, its overlap with the Box 0 to 1 is 2 (first inside) and the Box's with it 5 (the same), where C gives 4 both ways, and mapped by a ZoomMap of 2 its bounds are (0, 0) to (0, 1.99).
+  While its Mappings took a value that is not finite to be bad (until `0769c947`), it gave other answers than C once the Polygon was mapped: for the Polygon above, its overlap with the Box 0 to 1 is 2 (first inside) and the Box's with it 5 (the same), where C gives 4 both ways, and mapped by a ZoomMap of 2 its bounds were (0, 0) to (0, 1.99).
 - Java: as Rust at construction: `AST__BAD` and NaN are refused with C's message (`PolygonTest.nanVertexIsBad`), and an infinite value is a vertex.
   The Polygon's points, Bounded, bounds, membership (closed, open and negated), default uncertainty, boundary mesh, grid, masks, overlap with itself and with other Regions, simplification, dump and the error reading the dump back are C's, against `probes/region_polygon_infinite_probe.c` (`PolygonTest.infiniteVertexMatchesC`, and the Rust port's `infinite_vertex` in `RegionHardeningCTest.polygons`).
-  The overlap of another Region with the Polygon, and the Polygon mapped by a Mapping other than a UnitMap, fail with `AST__NODEF` ("The region which results from using the supplied ... is undefined"), where C goes on with the infinities and NaNs: Java's Mappings, like Rust's, take a value that is not finite to be bad, so the Polygon's default uncertainty, whose centre is a NaN, or a vertex at infinity maps to a bad value.
+  The Polygon mapped by a ZoomMap has C's points, bounds and membership, but the overlap of another Region with the Polygon fails with `AST__NODEF` ("The region which results from using the supplied ... is undefined"), and the mapped Polygon is left as it is by a simplification, where C goes on with the NaNs: Java's Mappings, like Rust's, take a NaN to be bad, so the Polygon's default uncertainty, whose centre is a NaN, maps to a bad value.
   The Boxes the library makes for its own use, such as the default uncertainty, refuse only `AST__BAD`, as C's `astInitBox` does (`Box.internal`); the public Box constructor still refuses every value that is not finite ("Bad and non-finite coordinates of a Box").
-  A position given to the Polygon with an infinite value is bad, as for every Region, where C tests it as a number.
 
 ### A Polygon whose edges have no length
 
@@ -2713,12 +2745,6 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Java: uses `Math`, whose last bits differ from the libm's at some arguments, so the call logs of those three grids differ from C's (`GridCTest.LOG_TIES`, with `theExcludedLogsStillDiffer`); the sorted `<text>` lines of `cobe` match C's references, and those of `hpxsky-gal` match the references drawn on Linux, which is where its capture on macOS differs.
   The geometry of every grid line still passes `GridGeomCTest`, which checks each segment against the Mapping.
 
-### An empty numerical label
-
-- C: `Overlap` measures a label with `DrawText`, which returns at once for empty text and leaves the box unset, and then reads the box; an axis with `Format(1)=` has empty labels, which are left out of the drawing, while their uninitialised boxes extend the bounding box from which the axis labels and the title are placed. **C bug.** (`docs/c-library-bugs.md`, "`Overlap` reads the bounding box of an empty label that `DrawText` never set".)
-- Rust: reports `AST__INTER` (`text.rs` 632-638), an internal error for an ordinary attribute string.
-- Java: an empty label (or one at a bad position, or with a zero up vector) does not overlap anything and adds no box, so the grid is drawn with the empty labels left out (`PlotLabels.overlap`, `PlotDrawTest.anEmptyNumericalLabelIsLeftOut`).
-
 ### What a grid does not do
 
 - Java does not record the positions of the tick marks a grid draws (C's `SaveTick`, which only a 3-D Plot reads), and does not write the minus signs of numerical labels as U+2212 where a Grf can draw any Unicode character, which Rust does and C cannot (the Java `Grf` has no such capability).
@@ -3034,8 +3060,8 @@ The Rust files are under `crates/starlink-ast/src/channel/xmlchan/`.
 
 ## XmlChan: STC-X
 
-Java reads STC-X V1.20 with a port of Rust's `channel/xmlchan/ivoa/` (`IvoaReader`, `IvoaFrames`, `IvoaRegions`, `IvoaCoordArea`, `IvoaCoords` and `IvoaStc`), and follows C at `25a8d20c` but for the departures Rust lists in its module documentation and its `docs/issues/c-library-quirks.md`, which Java follows unless an entry here says otherwise.
-The C line numbers are those of `xmlchan.c` at `25a8d20c`; Rust's quirks entries give the same lines at `9b7bba62`, between which `xmlchan.c` did not change.
+Java reads STC-X V1.20 with a port of Rust's `channel/xmlchan/ivoa/` (`IvoaReader`, `IvoaFrames`, `IvoaRegions`, `IvoaCoordArea`, `IvoaCoords` and `IvoaStc`), and follows C but for the departures Rust lists in its module documentation and its `docs/issues/c-library-quirks.md`, which Java follows unless an entry here says otherwise.
+The C line numbers are those of `xmlchan.c` at `25a8d20c`; Rust's quirks entries give the same lines at `9b7bba62`, between which `xmlchan.c` did not change, and at the pin, `68ece4ad`, each is a line earlier.
 C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with reproducers.
 
 ### STC-X 1.30

@@ -24,21 +24,22 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `switchmap_selector` | none | SwitchMap converts selector values outside the `int` range to `int` |
 | `unitnormmap_bad_centre` | none | A UnitNormMap with a bad centre writes outside its output |
 | `chebymap_polymap_cancel` | none | A ChebyMap cancels with a PolyMap of the same coefficients |
+| `skyaxis_infinite_angle` | none, or `large` | SkyAxis `AxisIn` never returns for an infinite angle |
+| `polymap_bad_target` | none | A PolyMap's iterative inverse gives minus infinity for a bad target |
 | `polymap_empty_jacobian` | none | The Jacobian of a PolyMap whose forward transformation has no terms is written through a null pointer |
 | `merge_invert` | none | Simplifying a CmpMap changes the Invert attribute of a component it holds |
 | `cmpmap_equal_shared` | none | Comparing two CmpMaps that share a component gives a wrong answer and changes the component |
-| `isa_end_object_item` | none, or `isa` | An IsA or End item whose value is an Object crashes the reader |
 | `fitsdigits_int_min` | none | A FitsDigits of `INT_MIN` overflows `int` |
 | `specframe_top_recursion` | none, or `time` | A Top, Bottom or Direction that is not a number set on a SpecFrame or TimeFrame recurses without end |
 | `fuzz_entry` | `fits ../../src/test/resources/fuzz/open/fitschan_read_write/slow-write-of-ten-axes` | Writing a FITS header takes about eight times as long for each axis WCSAXES adds |
 | `fuzz_entry` | `native ../../src/test/resources/fuzz/open/native_read/polymap-niterinverse-of-two-billion` | A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours |
 | `fuzz_entry` | `fits ../../src/test/resources/fuzz/open/fitschan_read_write/write-of-a-spectral-header-of-40-axes` | Writing a FITS header with a spectral axis takes minutes for some tens of WCS axes |
 | `fuzz_entry` | `fits ../../src/test/resources/fuzz/open/fitschan_read_write/cd-keyword-with-a-last-index-of-300` | The last index of one CD keyword sets the size of the CD matrix a FITS read translates |
-| `fuzz_entry` | `native ../../src/test/resources/fuzz/regressions/native_read/begin-item-given-an-object` | A Begin item whose value is an Object crashes the reader |
 | `fuzz_entry` | `native ../../src/test/resources/fuzz/regressions/native_read/wcsmap-of-a-bad-type-with-one-axis-and-a-parameter` | A WcsMap with no projection whose latitude axis lies outside it reads past its parameters |
 | `fuzz_entry` | `fits ../../src/test/resources/fuzz/regressions/fitschan_read_write/qv-card-with-a-string-value` | A QV card with a string value crashes `SpecTrans` |
 | `frameset_chain` | none, `40000`, or `cmpmap 50000` | A FrameSet whose nodes form a long chain overflows the stack |
 | `ismaplinear_small_units` | none | `IsMapLinear` takes an axis whose values are all below 1e-12 to be linear |
+| `linear_fit_nan` | none | A linear fit whose error is NaN is accepted |
 | `lutmap_tree` | none, or a depth such as `2` | A dump of a few kilobytes of large LutMaps needs gigabytes of memory |
 | `cmpframe_centre_format` | none | CmpFrame `Centre` lends the Format of the wrong axis |
 | `grf_colours` | none | The PLplot and logging graphics modules draw a Colour index in colours other than PGPLOT's |
@@ -48,7 +49,6 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `grid_huge_mintick` | `HEADER [MINTICK]`, with `car3.head` | A grid with a huge MinTick draws millions of tick marks and its time grows as the square of MinTick |
 | `grid_nonfinite_ticklen` | `HEADER [ATTRIBUTE [VALUE [SECONDS]]]`, with `car3.head` | A grid whose MajTickLen or MinTickLen is not a finite number never ends |
 | `axisgap_nan_gap` | none | `AxisGap` converts a NaN to an `int` and reads its table before the start |
-| `plot_empty_label` | none, or a FORMAT | `Overlap` reads the bounding box of an empty label that `DrawText` never set |
 | `table_purge_row_zero` | none | `PurgeRows` counts a value of row 0 before the start of its array |
 | `table_column_length_overflow` | none | The length of a Table column whose element count an `int` cannot hold overflows |
 | `table_put1a_bypass` | none | The public `astMapPut1A` skips a Table's checks of the cell |
@@ -76,7 +76,7 @@ For an entry about time or memory, which the sanitisers do not see, the times an
 
 ## Building
 
-Build the C library, at the pinned commit (`25a8d20c`, the `reference/starlink-ast` submodule) or at an upstream commit, with the sanitisers, so that they see inside the library (`tools/probes.sh build <commit> <dir>` makes this build as `<dir>/build-ast-san`, with the builds the probes use):
+Build the C library, at the pinned commit (`68ece4ad`, the `reference/starlink-ast` submodule) or at an upstream commit, with the sanitisers, so that they see inside the library (`tools/probes.sh build <commit> <dir>` makes this build as `<dir>/build-ast-san`, with the builds the probes use):
 
 ```sh
 cmake -S reference/starlink-ast -B /path/to/build-ast-san -DCMAKE_BUILD_TYPE=Debug -DAST_ENABLE_SANITIZERS=ON

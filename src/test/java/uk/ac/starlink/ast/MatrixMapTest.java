@@ -276,8 +276,9 @@ class MatrixMapTest {
     }
 
     /**
-     * A diagonal MatrixMap over a long array: a bad, NaN or infinite input gives a bad output, and
-     * a finite input whose product overflows gives the infinite product, wherever they fall.
+     * A diagonal MatrixMap over a long array: a bad or NaN input gives a bad output, an
+     * infinite input its product with the element (bad for a zero one, whose product is NaN), and a
+     * finite input whose product overflows gives the infinite product, wherever they fall.
      */
     @Test
     void matrixDiagonalLongArrayWithNonFiniteInputs() {
@@ -298,7 +299,7 @@ class MatrixMapTest {
         for (int i = 0; i < n; i++) {
             for (int a = 0; a < 3; a++) {
                 double v = in[a][i];
-                double want = v == BAD || !Double.isFinite(v) ? BAD : diag[a] * v;
+                double want = v == BAD || Double.isNaN(diag[a] * v) ? BAD : diag[a] * v;
                 assertEquals(
                         Double.doubleToRawLongBits(want),
                         Double.doubleToRawLongBits(out[a][i]),

@@ -4,11 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static uk.ac.starlink.ast.RegionProbeText.bounded;
 import static uk.ac.starlink.ast.RegionProbeText.bounds;
 import static uk.ac.starlink.ast.RegionProbeText.check;
+import static uk.ac.starlink.ast.RegionProbeText.checkText;
 import static uk.ac.starlink.ast.RegionProbeText.error;
 import static uk.ac.starlink.ast.RegionProbeText.overlap;
 import static uk.ac.starlink.ast.RegionProbeText.points;
@@ -561,12 +563,12 @@ class PolygonTest {
      * value as {@code inf}, which its reader refuses.
      *
      * <p>Its overlap with another Region is C's ({@code astOverlap( polygon, other )}, the first
-     * value of the probe's {@code _overlap_*} cases), but the overlap of the other Region with it,
-     * and its mapping by a ZoomMap, fail with {@code AST__NODEF}, where C goes on with the
-     * infinities and the NaNs they make (the second value, and the {@code _mapped_zoom} case): the
-     * Mappings of this library, like the Rust port's, take a value that is not finite to be bad,
-     * so a vertex at infinity, or the Polygon's default uncertainty, whose centre is then not a
-     * number, maps to a bad value ({@code docs/rust-c-differences.md}, "Bad and non-finite
+     * value of the probe's {@code _overlap_*} cases), and so are the points, bounds and membership of
+     * the Polygon mapped by a ZoomMap, but the overlap of the other Region with it fails with {@code
+     * AST__NODEF}, and the mapped Polygon is not simplified, where C goes on with NaNs (the second
+     * value, and the {@code _mapped_zoom} case): the Mappings of this library, like the Rust port's,
+     * take a NaN to be bad, so the Polygon's default uncertainty, whose centre is then not a number,
+     * maps to a bad value ({@code docs/rust-c-differences.md}, "Bad and non-finite
      * vertices of a Polygon").
      */
     private static void checkInfinite(String name, double... xy) {
@@ -596,13 +598,12 @@ class PolygonTest {
             AstException e = assertThrows(AstException.class, () -> other.overlap(p), name + cases[i]);
             assertEquals(AstException.AST__NODEF, e.getStatus(), name + cases[i]);
         }
-        AstException e =
-                assertThrows(AstException.class, () -> p.mapRegionInto(new ZoomMap(2, 2.0), new Frame(2)), name);
-        assertEquals(
-                "astMapRegion(Polygon): The region which results from using the supplied ZoomMap to transform the"
-                        + " supplied Polygon is undefined.",
-                e.getMsgText(),
-                name);
+        Region u = p.mapRegionInto(new ZoomMap(2, 2.0), new Frame(2));
+        // C goes on to remake the mapped Polygon in its current Frame. Java leaves it as it is, since
+        // its default uncertainty, whose centre is a NaN, has no mapped form.
+        String mapped = INFINITE.get(name + "_mapped_zoom");
+        checkText(mapped.substring(0, mapped.indexOf("class ")), tran(u, INF_TEST) + bounds(u) + points(u), name);
+        assertSame(u, u.simplify(), name);
     }
 
     /**

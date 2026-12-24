@@ -391,7 +391,7 @@ class PointListTest {
         PointList r = pointList(2, null, new double[] {1, 2}, new double[] {BAD, 3}, new double[] {5, 6});
         double[] bt = {1.0, 2.0, 5.0, 6.0, 1.0, 3.0, BAD, 3.0, 0.0, 0.0, 3.0, 3.0};
         check("pointlist_bad_point", tran(r, 2, bt) + bounded(r) + bounds(r) + points(r));
-        // A value that is not finite is bad.
+        // A NaN is bad.
         r = pointList(2, null, new double[] {1, 2}, new double[] {Double.NaN, 3}, new double[] {5, 6});
         check("pointlist_bad_point", tran(r, 2, bt) + bounded(r) + bounds(r) + points(r));
     }

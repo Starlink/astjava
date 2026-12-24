@@ -300,11 +300,11 @@ final class PlotLabels {
 
     /**
      * C's {@code Overlap} in mode -1: whether a label would overlap a label already in {@code
-     * boxes}, adding its box to them (and to the grid's bounding box) if not. Text that has no
-     * box (empty, at a bad position or with a zero up vector) does not overlap anything and adds
-     * none: C reads the box of such text uninitialised, and in practice leaves the text out.
+     * boxes}, adding its box to them (and to the grid's bounding box) if not. Text that is not
+     * drawn (empty, at a bad position or with a zero up vector) has no box, so it does not overlap
+     * anything and adds none.
      */
-    private static boolean overlap(
+    static boolean overlap(
             Plot p,
             boolean esc,
             String text,
@@ -614,7 +614,7 @@ final class PlotLabels {
      * either side. {@code g} receives the position; the tangent {@code d} is updated only when one
      * can be found.
      */
-    private static void gvec(Plot p, double[] phy, int axis, double delta, double[] g, double[] d) {
+    static void gvec(Plot p, double[] phy, int axis, double delta, double[] g, double[] d) {
         double[][] p1 = new double[2][3];
         for (int i = 0; i < 2; i++) {
             Arrays.fill(p1[i], phy[i]);
@@ -673,8 +673,7 @@ final class PlotLabels {
             first = true;
         } else if (dd1 > 100.0 * dd2) {
             first = false;
-        } else if (d[0] != BAD) {
-            // C tests *dx twice where it means *dx and *dy.
+        } else if (d[0] != BAD && d[1] != BAD) {
             first = (dx1 * d[0] + dy1 * d[1]) / dd1 > (dx2 * d[0] + dy2 * d[1]) / dd2;
         } else {
             first = dd1 < dd2;

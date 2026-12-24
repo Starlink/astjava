@@ -564,24 +564,38 @@ public class SkyAxis extends Axis {
     /**
      * Whether {@code val} lies between {@code lo} and {@code hi}, the limits included when {@code
      * closed} (C's {@code AxisIn}). The limits are not cyclic, but whole turns are added to or
-     * subtracted from {@code val} to bring it into the interval if possible.
+     * subtracted from {@code val} to bring it into the interval if possible. A value
+     * outside the interval that a turn does not change, infinite or too large, is not in it; C never
+     * returns for one.
      */
     @Override
     boolean axisIn(double lo, double hi, double val, boolean closed) {
         double v = val;
         if (closed) {
             while (v > hi) {
+                if (v - 2 * PI == v) {
+                    return false;
+                }
                 v -= 2 * PI;
             }
             while (v < lo) {
+                if (v + 2 * PI == v) {
+                    return false;
+                }
                 v += 2 * PI;
             }
             return v <= hi;
         }
         while (v >= hi) {
+            if (v - 2 * PI == v) {
+                return false;
+            }
             v -= 2 * PI;
         }
         while (v <= lo) {
+            if (v + 2 * PI == v) {
+                return false;
+            }
             v += 2 * PI;
         }
         return v < hi;
@@ -1192,11 +1206,11 @@ public class SkyAxis extends Axis {
      * being the Digits used by a {@code .*} precision. The value is split into the fields the
      * Format selects, the last rounded to its decimal places so that the text reads back as the
      * value, with any carry taken into the fields before it; the leading field is not reduced into
-     * any range. A bad value ({@link Mapping#isBad}), and one whose text would be longer than 70
+     * any range. A bad value ({@link Mapping#isBadOrNonFinite}), and one whose text would be longer than 70
      * characters, give {@code <bad>}.
      */
     static String dhmsFormat(String fmt, int digs, double value) {
-        if (Mapping.isBad(value)) {
+        if (Mapping.isBadOrNonFinite(value)) {
             return "<bad>";
         }
         DHmsFields f = parseDHmsFormat(fmt, digs);

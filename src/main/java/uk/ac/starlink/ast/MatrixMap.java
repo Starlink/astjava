@@ -1251,7 +1251,8 @@ public class MatrixMap extends Mapping {
      * Applies the matrix, as C's {@code Transform} (matrixmap.c) does. For a full matrix, each
      * output is the sum, over the inputs in order, of element times value; a bad element makes its
      * output bad, and a bad input makes bad the outputs whose element for it is not zero, so that
-     * a bad input does not reach an output that does not depend on it. For a unit or diagonal
+     * a bad input does not reach an output that does not depend on it. An infinite input is a number,
+     * whose product with a zero element is NaN, which makes the output bad. For a unit or diagonal
      * matrix, each output is its input times the diagonal element, bad for a bad input or a bad
      * element, and any output beyond the number of inputs is zero.
      */
@@ -1286,7 +1287,7 @@ public class MatrixMap extends Mapping {
                             break;
                         }
                     }
-                    o[p] = sum;
+                    o[p] = nanToBad(sum);
                 }
             }
             return;
@@ -1297,8 +1298,7 @@ public class MatrixMap extends Mapping {
             double[] o = out[j];
             if (form == UNIT) {
                 for (int p = 0; p < npoint; p++) {
-                    double v = a[p];
-                    o[p] = isBad(v) ? AST__BAD : v;
+                    o[p] = nanToBad(a[p]);
                 }
                 continue;
             }
@@ -1309,7 +1309,7 @@ public class MatrixMap extends Mapping {
             }
             for (int p = 0; p < npoint; p++) {
                 double v = a[p];
-                o[p] = isBad(v) ? AST__BAD : diag * v;
+                o[p] = goodResult(v, diag * v);
             }
         }
         for (int j = naxes; j < ncoordOut; j++) {
@@ -1320,7 +1320,7 @@ public class MatrixMap extends Mapping {
     /**
      * NaN protocol: the arithmetic of {@link #transformInto} without per-point checks. A NaN input
      * propagates through a non-zero element and is left out of a sum by a zero one, as a bad input
-     * is; a bad element makes its output NaN. The checks of the base class are still made, so an
+     * is, where an infinite one makes the sum NaN; a bad element makes its output NaN. The checks of the base class are still made, so an
      * undefined direction is an error even with no points.
      */
     @Override
@@ -1345,10 +1345,14 @@ public class MatrixMap extends Mapping {
                 Arrays.fill(sum, 0, npoint, 0.0);
                 for (int k = 0; k < ncoordIn; k++) {
                     double c = matrix[base + k];
+                    double[] a = in[k];
                     if (c == 0.0) {
+                        for (int p = 0; p < npoint; p++) {
+                            double v = a[p];
+                            sum[p] += Double.isNaN(v) ? 0.0 : c * v;
+                        }
                         continue;
                     }
-                    double[] a = in[k];
                     for (int p = 0; p < npoint; p++) {
                         sum[p] += c * a[p];
                     }

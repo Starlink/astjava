@@ -610,7 +610,8 @@ class MathMapTest {
     /**
      * Each expression of the probe's "evaluate" case at each argument gives C's value. Values of
      * the maths library functions may differ from C's in the last bits, as the two libraries
-     * round differently; every other value, and every bad value, is C's exactly.
+     * round differently; every other value, and every bad value, is C's exactly, except that a NaN is
+     * bad.
      */
     @Test
     void everySymbolGivesCsValue() {
@@ -627,6 +628,9 @@ class MathMapTest {
             String key = line.substring(0, eq);
             double x = parseC(line.substring(atSign + 3, eq));
             double expected = parseC(line.substring(eq + 3));
+            if (Double.isNaN(expected)) {
+                expected = BAD;
+            }
             double[] out = results.computeIfAbsent(expr, e -> map1(e).tran1(XS.length, XS, true));
             double got = out[indexOf(x)];
             boolean ok;
@@ -678,13 +682,20 @@ class MathMapTest {
         assertEquals(BAD, evalAt("<bad>", 0.0));
     }
 
-    /** An input that is not finite is bad, the library's rule for such values. */
+    /** A NaN input is bad. */
     @Test
-    void inputsThatAreNotFiniteAreBad() {
+    void nanInputIsBad() {
         assertEquals(1.0, evalAt("isbad(x)", Double.NaN));
-        assertEquals(1.0, evalAt("isbad(x)", Double.POSITIVE_INFINITY));
-        assertEquals(BAD, evalAt("x + 1", Double.NEGATIVE_INFINITY));
+        assertEquals(BAD, evalAt("x + 1", Double.NaN));
         assertEquals(1.0, evalAt("x || 1", Double.NaN));
+    }
+
+    /** An infinite input is a number, as in C, which tests an input only for {@code AST__BAD}. */
+    @Test
+    void infiniteInputIsANumber() {
+        assertEquals(0.0, evalAt("isbad(x)", Double.POSITIVE_INFINITY));
+        assertEquals(Double.NEGATIVE_INFINITY, evalAt("x + 1", Double.NEGATIVE_INFINITY));
+        assertEquals(BAD, evalAt("x - x", Double.POSITIVE_INFINITY));
     }
 
     // ------------------------------------------------------------------

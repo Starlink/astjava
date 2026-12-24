@@ -428,10 +428,7 @@ class WinMapTest {
      * ZoomMap, simplifies as C at {@code 8f08a9bd} simplifies it: to a WinMap whose shift is NaN and
      * whose scale is infinite (checked against the C library). C's {@code WinTerms} gives the
      * inverse terms, 1/1e-320 and -0 times that, and {@code WinZoom} keeps them, testing only for the
-     * bad value; Rust stores bad terms instead ({@code
-     * winmap_with_a_subnormal_scale_beside_a_zoommap_simplifies}). The WinMap gives NaN in both
-     * directions in C; a Java WinMap takes an axis with a term that is not finite as undefined, so
-     * it gives bad values, as no Java transformation gives a NaN.
+     * bad value. Its rate is infinite, and both its transformations give NaN, which is bad.
      */
     @Test
     void anInvertedWinMapWithASubnormalScaleKeepsCsTerms() {
@@ -442,6 +439,7 @@ class WinMapTest {
         assertFalse(win.getInvert());
         assertTrue(Double.isNaN(win.storedShifts()[0]), "shift " + win.storedShifts()[0]);
         assertEquals(Double.POSITIVE_INFINITY, win.storedScales()[0]);
+        assertEquals(Double.POSITIVE_INFINITY, win.rate(new double[] {0.5}, 1, 1));
         for (boolean forward : new boolean[] {true, false}) {
             double[] out = simp.tran1(2, new double[] {0.5, 2.0}, forward);
             assertArrayEquals(new double[] {BAD, BAD}, out, "forward " + forward);

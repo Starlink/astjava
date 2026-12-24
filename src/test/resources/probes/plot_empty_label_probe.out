@@ -1,3 +1,4 @@
+== grid
 GScales alpha=200.000 beta=200.000
 GLine from=(0.116,0.100) to=(0.116,0.106)
 GLine from=(0.100,0.116) to=(0.106,0.116)
@@ -153,3 +154,18 @@ GTxExt "10" x=0.092 y=0.900 just=BL box=(0.092,0.896)-(0.120,0.896)-(0.120,0.920
 GText "10" x=0.092 y=0.900 just=CR up=(0.000,1.000)
 GScales alpha=200.000 beta=200.000
 GTxExt "10" x=0.092 y=0.900 just=CR box=(0.064,0.886)-(0.092,0.886)-(0.092,0.910)-(0.064,0.910)
+GScales alpha=200.000 beta=200.000
+GTxExt "Axis 1" x=0.500 y=0.078 just=BL box=(0.500,0.074)-(0.576,0.074)-(0.576,0.098)-(0.500,0.098)
+GText "Axis 1" x=0.500 y=0.078 just=TC up=(0.000,1.000)
+GScales alpha=200.000 beta=200.000
+GTxExt "Axis 1" x=0.500 y=0.078 just=TC box=(0.462,0.054)-(0.538,0.054)-(0.538,0.078)-(0.462,0.078)
+GScales alpha=200.000 beta=200.000
+GTxExt "Axis 2" x=0.056 y=0.500 just=BL box=(0.060,0.500)-(0.060,0.576)-(0.036,0.576)-(0.036,0.500)
+GText "Axis 2" x=0.052 y=0.500 just=BC up=(-1.000,0.000)
+GScales alpha=200.000 beta=200.000
+GTxExt "Axis 2" x=0.052 y=0.500 just=BC box=(0.056,0.462)-(0.056,0.538)-(0.032,0.538)-(0.032,0.462)
+GScales alpha=200.000 beta=200.000
+GTxExt "2-d coordinate system" x=0.500 y=0.950 just=BL box=(0.500,0.946)-(0.756,0.946)-(0.756,0.970)-(0.500,0.970)
+GText "2-d coordinate system" x=0.500 y=0.954 just=BC up=(0.000,1.000)
+GScales alpha=200.000 beta=200.000
+GTxExt "2-d coordinate system" x=0.500 y=0.954 just=BC box=(0.372,0.950)-(0.628,0.950)-(0.628,0.974)-(0.372,0.974)
