@@ -666,4 +666,21 @@ class CorruptInputTest {
                 "astRead(Channel): The value \"xmllen = 6!\" cannot be read as an integer.",
                 "Error while reading a XmlChan from a Channel.");
     }
+
+    /** C removes the quotes of each quoted string in a value, wherever in it they are. */
+    @Test
+    void quotesWithinAValueAreRemoved() {
+        String[][] cases = {
+            {"Mid\"DLE\"", "MidDLE"},
+            {"\"A\" b \"C\"", "A b C"},
+            {"\"a\"\"b\"c", "a\"bc"},
+            {"\"2\"5", "25"},
+            {"\"<bad>\"", "<bad>"},
+            {"x\"\"y", "xy"}
+        };
+        for (String[] c : cases) {
+            String dump = " Begin Frame\n Naxes = 1\n Title = " + c[0] + "\n End Frame\n";
+            assertEquals(c[1], ((Frame) ChannelText.read(dump)).getTitle(), c[0]);
+        }
+    }
 }

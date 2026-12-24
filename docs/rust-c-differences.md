@@ -140,6 +140,13 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: ignored it until `8bec7bfb`; as C now.
 - Java: as C (`NativeStream.unquote`).
 
+### A dump value with quotes inside it
+
+- C: `Unquote` (channel.c) removes the quotes of every quoted string in a value, wherever they are, so `Mid"DLE"` is read as `MidDLE` and `"A" b "C"` as `A b C`.
+- Rust: `parse_scalar_value` (`serial/native_read.rs`) removes quotes only from the two ends of a value, so it reads `Mid"DLE"` and `A" b "C`.
+- Java: as C (`CorruptInputTest.quotesWithinAValueAreRemoved`).
+  No Channel writes such a value.
+
 ### A NUL in a line of a dump
 
 - C: reads each line of a Channel's source as a C string, which ends at its first NUL.
