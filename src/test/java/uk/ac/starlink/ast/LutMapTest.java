@@ -457,11 +457,34 @@ class LutMapTest {
     // Values that are not finite
     // ------------------------------------------------------------------
 
+    /**
+     * An infinite input is a number: linear interpolation extrapolates to an infinity, the inverse
+     * gives an infinity, and nearest-neighbour interpolation finds no entry and is bad.
+     */
     @Test
-    void lutmapTreatsInfAsBad() {
+    void lutmapTakesInfAsANumber() {
+        double inf = Double.POSITIVE_INFINITY;
         LutMap lm = new LutMap(new double[] {0.0, 1.0, 2.0, 3.0}, 0.0, 1.0);
-        assertEquals(BAD, at(lm, Double.POSITIVE_INFINITY, true));
-        assertEquals(BAD, at(lm, Double.NEGATIVE_INFINITY, true));
+        for (boolean forward : new boolean[] {true, false}) {
+            assertEquals(inf, at(lm, inf, forward));
+            assertEquals(-inf, at(lm, -inf, forward));
+        }
+        lm.setI("LutInterp", 1);
+        assertEquals(BAD, at(lm, inf, true));
+        assertEquals(BAD, at(lm, -inf, true));
+    }
+
+    /**
+     * An infinite input to a table that starts at infinity gives an index that is NaN, which C
+     * takes to lie beyond the table's last entry, so no entry is given.
+     */
+    @Test
+    void anIndexThatIsNanIsBeyondTheTable() {
+        double inf = Double.POSITIVE_INFINITY;
+        LutMap lm = new LutMap(new double[] {1.0, 2.0, 4.0, 8.0}, inf, 1.0);
+        assertEquals(BAD, at(lm, inf, true));
+        lm.setI("LutInterp", 1);
+        assertEquals(BAD, at(lm, inf, true));
     }
 
     /**
@@ -544,10 +567,10 @@ class LutMapTest {
         LutMap lm = new LutMap(new double[] {1.0, BAD, 3.0}, 1.0, 1.0);
         assertEquals(0.25, at(lm, -0.5, false), "Error 13");
         lm = new LutMap(new double[] {1.0, 2.0, 4.0, 8.0}, 1.0, 1.0);
-        lm.set("LutInterp=1");
+        lm.setI("LutInterp", 1);
         assertEquals(BAD, at(lm, -0.5, false), "Error 14");
         lm = new LutMap(new double[] {8.0, 4.0, 2.0, 1.0}, 1.0, 1.0);
-        lm.set("LutInterp=1");
+        lm.setI("LutInterp", 1);
         double[] out = lm.tran1(2, new double[] {8.0, 10.0}, false);
         assertEquals(1.0, out[0], "Error 15");
         assertEquals(BAD, out[1], "Error 16");

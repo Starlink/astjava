@@ -446,4 +446,87 @@ class UnitNormMapTest {
                         + "\nError while reading a UnitNormMap from a Channel.",
                 e.getMsgText());
     }
+
+    /** Checks the transform of {@code points}, one row per point, together and each alone, bit for bit. */
+    private static void assertTransforms(Mapping map, double[][] points, boolean forward, double[][] want) {
+        double[][] in = MappingTestData.fromRows(points);
+        double[][] got = map.transform(in, points.length, forward);
+        for (int i = 0; i < points.length; i++) {
+            double[] point = new double[got.length];
+            for (int k = 0; k < got.length; k++) {
+                point[k] = got[k][i];
+            }
+            assertArrayEquals(want[i], point, "forward=" + forward + " point " + i);
+            double[][] alone = map.transform(MappingTestData.fromRows(points[i]), 1, forward);
+            for (int k = 0; k < got.length; k++) {
+                assertEquals(point[k], alone[k][0], "forward=" + forward + " point " + i + " alone");
+            }
+        }
+    }
+
+    /** The first {@code ncoord} values of each row, and, if {@code norm}, its last. */
+    private static double[][] cut(double[][] rows, int ncoord, boolean norm) {
+        double[][] out = new double[rows.length][];
+        for (int i = 0; i < rows.length; i++) {
+            out[i] = Arrays.copyOf(rows[i], norm ? ncoord + 1 : ncoord);
+            if (norm) {
+                out[i][ncoord] = rows[i][4];
+            }
+        }
+        return out;
+    }
+
+    /**
+     * An infinite coordinate is a number, as in C: an infinite result is kept, and a NaN is bad.
+     * The values are those the C library gave for these points.
+     */
+    @Test
+    void infiniteCoordinatesFollowCArithmetic() {
+        double inf = Double.POSITIVE_INFINITY;
+        double[][] vectors = {
+            {inf, 1.0, 2.0, 3.0, 0.0},
+            {-inf, inf, 0.0, 0.0, 0.0},
+            {0.5, -1.0, 2.0, 0.0, 0.0},
+            {3.0, 4.0, 5.0, 6.0, 0.0},
+            {inf, inf, 1.0, 1.0, 0.0},
+            {0.5, inf, 2.0, 0.0, 0.0},
+        };
+        double[][] unitVectors = {
+            {0.6, 0.8, 0.0, 0.0, inf},
+            {inf, 0.0, 0.0, 0.0, 1.0},
+            {0.0, 1.0, 0.0, 0.0, 0.0},
+            {0.6, 0.8, 0.0, 0.0, -inf},
+            {0.0, 0.0, 0.0, 0.0, inf},
+            {inf, 1.0, 0.0, 0.0, inf},
+        };
+        UnitNormMap two = unm(0.5, -1.0);
+        assertTransforms(two, cut(vectors, 2, false), true, new double[][] {
+            {BAD, BAD, BAD},
+            {BAD, BAD, BAD},
+            {BAD, BAD, 0.0},
+            {0.4472135954999579, 0.8944271909999159, 5.5901699437494745},
+            {BAD, BAD, BAD},
+            {BAD, BAD, BAD},
+        });
+        assertTransforms(two, cut(unitVectors, 2, true), false, new double[][] {
+            {inf, inf}, {inf, -1.0}, {0.5, -1.0}, {-inf, -inf}, {BAD, BAD}, {inf, inf},
+        });
+        UnitNormMap four = unm(0.5, -1.0, 2.0, 0.0);
+        assertTransforms(four, cut(vectors, 4, false), true, new double[][] {
+            {BAD, BAD, BAD, BAD, BAD},
+            {BAD, BAD, BAD, BAD, BAD},
+            {BAD, BAD, BAD, BAD, 0.0},
+            {0.2862991671569341, 0.5725983343138682, 0.3435590005883209, 0.6871180011766418, 8.732124598286491},
+            {BAD, BAD, BAD, BAD, BAD},
+            {BAD, BAD, BAD, BAD, BAD},
+        });
+        assertTransforms(four, cut(unitVectors, 4, true), false, new double[][] {
+            {inf, inf, BAD, BAD},
+            {inf, -1.0, 2.0, 0.0},
+            {0.5, -1.0, 2.0, 0.0},
+            {-inf, -inf, BAD, BAD},
+            {BAD, BAD, BAD, BAD},
+            {inf, inf, BAD, BAD},
+        });
+    }
 }

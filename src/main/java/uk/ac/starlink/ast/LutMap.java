@@ -623,16 +623,22 @@ public class LutMap extends Mapping {
         boolean near = getLutInterp() == NEAR;
         int nlutm1 = nlut - 1;
         double scale = 1.0 / inc;
+        // The index x of a good input can be NaN only if the start is not finite or the scale is not
+        // finite or is zero. C takes a NaN index to lie past the end, where the result is bad.
+        boolean nanIndex = !Double.isFinite(start) || !Double.isFinite(scale) || scale == 0.0;
         for (int point = 0; point < npoint; point++) {
             double valueIn = xin[point];
             double valueOut;
             if (valueIn == lastFwdIn) {
                 valueOut = lastFwdOut;
-            } else if (isBadOrNonFinite(valueIn)) {
+            } else if (isBad(valueIn)) {
+                valueOut = AST__BAD;
+            } else if (nanIndex && Double.isNaN((valueIn - start) * scale)) {
                 valueOut = AST__BAD;
             } else if (near) {
                 double x = (valueIn - start) * scale;
                 double xi = Math.floor(x + 0.5);
+                // The cast gives the largest or smallest int for a value beyond an int.
                 int ix = (int) xi;
                 valueOut = ix < 0 || ix >= nlut ? AST__BAD : table[ix];
             } else {
@@ -641,13 +647,13 @@ public class LutMap extends Mapping {
                 int ix = (int) xi;
                 if (ix < 0) {
                     if (table[0] != AST__BAD && table[1] != AST__BAD) {
-                        valueOut = table[0] + x * (table[1] - table[0]);
+                        valueOut = nanToBad(table[0] + x * (table[1] - table[0]));
                     } else {
                         valueOut = AST__BAD;
                     }
                 } else if (ix >= nlutm1) {
                     if (table[nlutm1] != AST__BAD && table[nlut - 2] != AST__BAD) {
-                        valueOut = table[nlutm1] + (x - nlutm1) * (table[nlutm1] - table[nlut - 2]);
+                        valueOut = nanToBad(table[nlutm1] + (x - nlutm1) * (table[nlutm1] - table[nlut - 2]));
                     } else {
                         valueOut = AST__BAD;
                     }
@@ -696,7 +702,7 @@ public class LutMap extends Mapping {
             double valueOut;
             if (valueIn == lastInvIn) {
                 valueOut = lastInvOut;
-            } else if (isBadOrNonFinite(valueIn)) {
+            } else if (isBad(valueIn)) {
                 valueOut = AST__BAD;
             } else {
                 boolean up = table[nlutm1] > table[0];
@@ -749,6 +755,7 @@ public class LutMap extends Mapping {
                     valueOut = start + inc * (istart + ((valueIn - table[i1]) / (table[i1 + 1] - table[i1])));
                 }
             }
+            valueOut = nanToBad(valueOut);
             xout[point] = valueOut;
             lastInvIn = valueIn;
             lastInvOut = valueOut;

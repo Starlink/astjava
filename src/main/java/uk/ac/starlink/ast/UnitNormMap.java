@@ -164,7 +164,10 @@ public class UnitNormMap extends Mapping {
      * of the squares of the differences scaled by it, which cannot overflow, and the unit vector is
      * the differences divided by the norm. Inverse, a bad norm makes the point bad, a zero norm
      * gives the centre, and otherwise each output is its component times the norm plus the centre,
-     * bad where the component is bad. Any value that is not finite counts as bad.
+     * bad where the component is bad. An infinite value is a number: an offset that is infinite, or
+     * NaN beside one that is not zero, gives a NaN norm, and every output is then bad. A NaN offset,
+     * which an infinite coordinate at an infinite centre has, is never the largest, so with every
+     * other offset zero the norm is zero.
      */
     @Override
     void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
@@ -173,7 +176,7 @@ public class UnitNormMap extends Mapping {
         int ncoord = centre.length;
         int ncoordOut = fwd ? ncoord + 1 : ncoord;
         for (double c : centre) {
-            if (isBadOrNonFinite(c)) {
+            if (isBad(c)) {
                 for (int k = 0; k < ncoordOut; k++) {
                     Arrays.fill(out[k], 0, npoint, AST__BAD);
                 }
@@ -195,7 +198,7 @@ public class UnitNormMap extends Mapping {
             boolean bad = false;
             for (int c = 0; c < ncoord; c++) {
                 double v = in[c][p];
-                if (isBadOrNonFinite(v)) {
+                if (isBad(v)) {
                     bad = true;
                     break;
                 }
@@ -223,6 +226,12 @@ public class UnitNormMap extends Mapping {
                 scaledSum += scaledIn * scaledIn;
             }
             double norm = maxRelin * Math.sqrt(scaledSum);
+            if (Double.isNaN(norm)) {
+                for (int k = 0; k <= ncoord; k++) {
+                    out[k][p] = AST__BAD;
+                }
+                continue;
+            }
             for (int c = 0; c < ncoord; c++) {
                 out[c][p] = (in[c][p] - centre[c]) / norm;
             }
@@ -236,7 +245,7 @@ public class UnitNormMap extends Mapping {
         double[] norms = in[ncoord];
         for (int p = 0; p < npoint; p++) {
             double norm = norms[p];
-            if (isBadOrNonFinite(norm)) {
+            if (isBad(norm)) {
                 for (int c = 0; c < ncoord; c++) {
                     out[c][p] = AST__BAD;
                 }
@@ -247,7 +256,7 @@ public class UnitNormMap extends Mapping {
             } else {
                 for (int c = 0; c < ncoord; c++) {
                     double v = in[c][p];
-                    out[c][p] = isBadOrNonFinite(v) ? AST__BAD : v * norm + centre[c];
+                    out[c][p] = goodResult(v, v * norm + centre[c]);
                 }
             }
         }

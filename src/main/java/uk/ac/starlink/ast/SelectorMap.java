@@ -227,7 +227,7 @@ public class SelectorMap extends Mapping {
         for (int p = 0; p < npoint; p++) {
             boolean bad = false;
             for (int c = 0; c < ncoord; c++) {
-                if (isBadOrNonFinite(ps1[c][p])) {
+                if (isBad(ps1[c][p])) {
                     bad = true;
                     break;
                 }

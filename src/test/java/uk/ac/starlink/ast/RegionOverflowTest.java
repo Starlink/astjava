@@ -50,8 +50,7 @@ class RegionOverflowTest {
             "polygon_unit_overlap",
             "prism_unc",
             "prism_overlap_self",
-            "zoomed_unit_overlap",
-            "zoomed_mapped"
+            "zoomed_unit_overlap"
         }) {
             DIFFERS.put(name, AstException.AST__NODEF);
         }

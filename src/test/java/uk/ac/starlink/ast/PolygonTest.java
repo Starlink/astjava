@@ -4,11 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static uk.ac.starlink.ast.RegionProbeText.bounded;
 import static uk.ac.starlink.ast.RegionProbeText.bounds;
 import static uk.ac.starlink.ast.RegionProbeText.check;
+import static uk.ac.starlink.ast.RegionProbeText.checkText;
 import static uk.ac.starlink.ast.RegionProbeText.error;
 import static uk.ac.starlink.ast.RegionProbeText.overlap;
 import static uk.ac.starlink.ast.RegionProbeText.points;
@@ -596,13 +598,12 @@ class PolygonTest {
             AstException e = assertThrows(AstException.class, () -> other.overlap(p), name + cases[i]);
             assertEquals(AstException.AST__NODEF, e.getStatus(), name + cases[i]);
         }
-        AstException e =
-                assertThrows(AstException.class, () -> p.mapRegionInto(new ZoomMap(2, 2.0), new Frame(2)), name);
-        assertEquals(
-                "astMapRegion(Polygon): The region which results from using the supplied ZoomMap to transform the"
-                        + " supplied Polygon is undefined.",
-                e.getMsgText(),
-                name);
+        Region u = p.mapRegionInto(new ZoomMap(2, 2.0), new Frame(2));
+        // C goes on to remake the mapped Polygon in its current Frame. Java leaves it as it is, since
+        // its default uncertainty, whose centre is a NaN, has no mapped form.
+        String mapped = INFINITE.get(name + "_mapped_zoom");
+        checkText(mapped.substring(0, mapped.indexOf("class ")), tran(u, INF_TEST) + bounds(u) + points(u), name);
+        assertSame(u, u.simplify(), name);
     }
 
     /**

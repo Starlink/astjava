@@ -436,7 +436,7 @@ public class ZoomMap extends Mapping {
             double[] o = out[c];
             for (int p = 0; p < npoint; p++) {
                 double v = a[p];
-                o[p] = isBadOrNonFinite(v) ? AST__BAD : v * scale;
+                o[p] = goodResult(v, v * scale);
             }
         }
     }
