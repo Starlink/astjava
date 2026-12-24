@@ -1,6 +1,6 @@
 # Phases 17 to 19: YamlChan
 
-Status: awaiting the user's approval, after a builder check.
+Status: approved by the user on 2026-12-23, with the calls Claude made, after a builder check.
 
 ## Intent
 
