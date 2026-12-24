@@ -141,4 +141,12 @@ class YamlWriteOracleTest {
         assertCounts(cases, 159, 35, 4);
         assertWrittenAsCDoes(cases);
     }
+
+    @Test
+    void frameSetsAreWrittenAsCDoes() {
+        List<Case> cases = cases("frameset");
+        assertCounts(cases, 352, 40, 0);
+        assertWrittenAsCDoes(cases);
+        assertEquals(650, cases(null).size());
+    }
 }

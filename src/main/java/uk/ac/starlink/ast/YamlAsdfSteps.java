@@ -4,11 +4,72 @@ import java.util.function.IntFunction;
 import java.util.function.IntPredicate;
 import uk.ac.starlink.ast.internal.pal.Pal;
 
-/** The writers of the frames of a GWCS. */
-// C: yamlchan.c WriteFrame, WriteAsdfFrame, WriteAsdfCelestialFrame and WriteAsdfBaseFrame.
+/** The writers of a GWCS: its steps and their frames. */
+// C: yamlchan.c WriteFrameSet, WriteAsdfWcs, WriteAsdfStep, WriteFrame, WriteAsdfFrame,
+// WriteAsdfCelestialFrame and WriteAsdfBaseFrame.
 final class YamlAsdfSteps {
 
     private YamlAsdfSteps() {}
+
+    /**
+     * The GWCS {@code wcs} of the Frames of a FrameSet on the path from its base to its current Frame,
+     * or null if any of its steps cannot be written.
+     */
+    // C: yamlchan.c WriteFrameSet and WriteAsdfWcs.
+    static KeyMap writeFrameSet(YamlAsdfWriter w, FrameSet frameset) {
+        FrameSet chain = frameset.frameChain();
+        KeyMap ret = YamlAsdfTree.startKeyMap(YamlAsdfTree.WCS, false);
+        // C takes the name of the chain, which is new, so has neither an Ident nor an ID.
+        YamlAsdfTree.store0C(ret, "name", true, "", null);
+        int nframe = chain.getNframe();
+        AstObject[] steps = new AstObject[nframe];
+        boolean ok = true;
+        // Every step is written, since a later one may give an error.
+        for (int i = 0; i < nframe; i++) {
+            boolean last = i == nframe - 1;
+            steps[i] = writeStep(
+                    w,
+                    chain.getFrame(i + 1),
+                    last ? null : chain.getMapping(i + 1, i + 2),
+                    last ? null : chain.getFrame(i + 2));
+            ok &= steps[i] != null;
+        }
+        if (!ok) {
+            return null;
+        }
+        ret.mapPut1A("steps", steps, null);
+        YamlAsdfTree.markSequence(ret, "steps", nframe);
+        return ret;
+    }
+
+    /**
+     * The {@code step} of a Frame and the Mapping to the next, which are both null for the last. A
+     * SkyFrame is in degrees in ASDF, so the Mapping is put between scalings of the radians it uses.
+     */
+    // C: yamlchan.c WriteAsdfStep.
+    private static KeyMap writeStep(YamlAsdfWriter w, Frame frame, Mapping map, Frame next) {
+        KeyMap kmFrame = writeFrame(frame);
+        KeyMap transform = null;
+        if (map != null) {
+            transform = w.writeWhole(map);
+            if (transform == null) {
+                return null;
+            }
+            if (frame instanceof SkyFrame) {
+                transform = YamlAsdfMappings.addR2D(w, transform, false, true, 2);
+            }
+            if (next instanceof SkyFrame) {
+                transform = YamlAsdfMappings.addR2D(w, transform, true, false, 2);
+            }
+            transform = YamlAsdfSimplify.simplify(w, transform);
+        }
+        if (kmFrame == null) {
+            return null;
+        }
+        KeyMap ret = YamlAsdfTree.startKeyMap(YamlAsdfTree.STEP, false);
+        YamlAsdfTree.storeKeyMap(ret, "frame", kmFrame);
+        return transform == null ? ret : YamlAsdfTree.storeKeyMap(ret, "transform", transform);
+    }
 
     /** The GWCS frame of {@code frame}, or null if it is neither a SkyFrame nor a basic Frame. */
     static KeyMap writeFrame(Frame frame) {

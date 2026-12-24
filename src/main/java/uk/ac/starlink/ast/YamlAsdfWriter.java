@@ -65,7 +65,7 @@ final class YamlAsdfWriter {
      */
     KeyMap tree(AstObject obj) {
         if (obj instanceof FrameSet) {
-            return null;
+            return YamlAsdfSteps.writeFrameSet(this, (FrameSet) obj);
         } else if (obj instanceof Frame) {
             return YamlAsdfSteps.writeFrame((Frame) obj);
         } else {
@@ -148,7 +148,7 @@ final class YamlAsdfWriter {
     }
 
     /** The KeyMap of the transform of a Mapping that no other holds. */
-    private KeyMap writeWhole(Mapping map) {
+    KeyMap writeWhole(Mapping map) {
         if (YamlAsdfReader.nestsBeyond(map, MAX_YAML_WRITE_NESTING)) {
             throw nestingError();
         }
