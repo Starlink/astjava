@@ -1166,4 +1166,53 @@ class ChebyMapTest {
         assertNear(dom[0][0], -2.0, 1e-8, 814);
         assertNear(dom[1][0], 2.0, 1e-8, 815);
     }
+
+    /** The series T1, which gives the normalised coordinate itself. */
+    private static final double[] T1 = {1.0, 1, 1};
+
+    /**
+     * The ends of the box are inside it, although rounding can put the normalised coordinate of one
+     * just outside [-1, 1], as it does at the upper end of [1, 6]; positions 1e-5 further out are
+     * not (C 710-713, the last block of the program, which uses those numbers a second time).
+     */
+    @Test
+    void theEndsOfTheBoxAreInsideIt() {
+        double[] lo = {0.0, 1.0, -6.0, 1.0e8};
+        double[] hi = {10.0, 6.0, -1.0, 1.0e8 + 9.0};
+        for (int i = 0; i < lo.length; i++) {
+            checkEnds(fwdOnly(1, T1, d(lo[i]), d(hi[i])), true, lo[i], hi[i], "Error " + (710 + i));
+        }
+    }
+
+    /** As {@link #theEndsOfTheBoxAreInsideIt}, for a ChebyMap that has only an inverse series. */
+    @Test
+    void theEndsOfTheInverseBoxAreInsideIt() {
+        ChebyMap cm = new ChebyMap(1, 1, 0, null, 1, T1, null, null, d(1.0), d(6.0));
+        checkEnds(cm, false, 1.0, 6.0, "inverse");
+    }
+
+    private static void checkEnds(ChebyMap cm, boolean forward, double lo, double hi, String what) {
+        double[] out = tran1(cm, d(lo - 1.0e-5, lo, hi, hi + 1.0e-5), forward);
+        assertEquals(BAD, out[0], what);
+        assertTrue(out[1] >= -1.0 && out[1] < -0.99999999, what + ": " + out[1]);
+        assertTrue(out[2] <= 1.0 && out[2] > 0.99999999, what + ": " + out[2]);
+        assertEquals(BAD, out[3], what);
+    }
+
+    /**
+     * A normalised coordinate outside [-1, 1] by at most {@code 2 * DBL_EPSILON * (1 + |offset|)} is
+     * the end of the box, and one further out is outside it. A box from -1 to 1 has an offset of
+     * zero and leaves the input as it is.
+     */
+    @Test
+    void valuesBeyondTheRoundingAllowanceAreOutsideTheBox() {
+        ChebyMap cm = new ChebyMap(1, 1, 1, T1, 1, T1, L1, U1, L1, U1);
+        double eps = Math.ulp(1.0);
+        for (boolean forward : new boolean[] {true, false}) {
+            double[] above = {1.0 + eps, 1.0 + 2.0 * eps, 1.0 + 3.0 * eps, Double.POSITIVE_INFINITY};
+            assertArrayEquals(d(1.0, 1.0, BAD, BAD), tran1(cm, above, forward), "above, forward " + forward);
+            double[] below = {-1.0 - eps, -1.0 - 2.0 * eps, -1.0 - 3.0 * eps, Double.NEGATIVE_INFINITY};
+            assertArrayEquals(d(-1.0, -1.0, BAD, BAD), tran1(cm, below, forward), "below, forward " + forward);
+        }
+    }
 }
