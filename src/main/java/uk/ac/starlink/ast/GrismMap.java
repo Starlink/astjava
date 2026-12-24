@@ -205,7 +205,7 @@ public class GrismMap extends Mapping {
         } else if (effectiveForward(forward)) {
             for (int p = 0; p < npoint; p++) {
                 double v = xin[p];
-                if (isBad(v) || k2 == 0.0) {
+                if (isBadOrNonFinite(v) || k2 == 0.0) {
                     xout[p] = AST__BAD;
                 } else {
                     xout[p] = (k1 + Math.sin(Math.atan(v) + k3)) / k2;
@@ -214,7 +214,7 @@ public class GrismMap extends Mapping {
         } else {
             for (int p = 0; p < npoint; p++) {
                 double v = xin[p];
-                if (isBad(v)) {
+                if (isBadOrNonFinite(v)) {
                     xout[p] = AST__BAD;
                 } else {
                     double sinbeta = k2 * v - k1;

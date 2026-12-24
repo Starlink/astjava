@@ -125,14 +125,14 @@ public class Axis extends AstObject {
 
     /**
      * Formats a value for this axis (C's {@code AxisFormat}): {@code <bad>} for a bad value
-     * ({@link Mapping#isBad}), otherwise the value written with the Format, rewritten as C's {@code
+     * ({@link Mapping#isBadOrNonFinite}), otherwise the value written with the Format, rewritten as C's {@code
      * ParseAxisFormat} rewrites it. The Format is the Axis class's own ({@link #ownAxisFormat}),
      * not one a subclass that extends the Format syntax keeps.
      *
      * @throws AstException with status {@code AST__FMTER} if the Format cannot format one value
      */
     String axisFormat(double value) {
-        if (Mapping.isBad(value)) {
+        if (Mapping.isBadOrNonFinite(value)) {
             return "<bad>";
         }
         return AxisFormat.formatValue(astClass(), ownAxisFormat(), getAxisDigits(), value);

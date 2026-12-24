@@ -1192,11 +1192,11 @@ public class SkyAxis extends Axis {
      * being the Digits used by a {@code .*} precision. The value is split into the fields the
      * Format selects, the last rounded to its decimal places so that the text reads back as the
      * value, with any carry taken into the fields before it; the leading field is not reduced into
-     * any range. A bad value ({@link Mapping#isBad}), and one whose text would be longer than 70
+     * any range. A bad value ({@link Mapping#isBadOrNonFinite}), and one whose text would be longer than 70
      * characters, give {@code <bad>}.
      */
     static String dhmsFormat(String fmt, int digs, double value) {
-        if (Mapping.isBad(value)) {
+        if (Mapping.isBadOrNonFinite(value)) {
             return "<bad>";
         }
         DHmsFields f = parseDHmsFormat(fmt, digs);

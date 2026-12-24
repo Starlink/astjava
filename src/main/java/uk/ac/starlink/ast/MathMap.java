@@ -850,7 +850,7 @@ public class MathMap extends Mapping {
             double[] values = new double[npoint];
             for (int point = 0; point < npoint; point++) {
                 double v = in[idata][point];
-                values[point] = isBad(v) ? AST__BAD : v;
+                values[point] = isBadOrNonFinite(v) ? AST__BAD : v;
             }
             data[ndata++] = values;
         }

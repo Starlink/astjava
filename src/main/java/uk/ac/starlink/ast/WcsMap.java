@@ -1097,7 +1097,7 @@ public class WcsMap extends Mapping {
                     lat,
                     npoint,
                     (in0, in1, o) -> {
-                        if (isBad(in0) || isBad(in1)) {
+                        if (isBadOrNonFinite(in0) || isBadOrNonFinite(in1)) {
                             o[0] = AST__BAD;
                             o[1] = AST__BAD;
                         } else {
@@ -1121,7 +1121,7 @@ public class WcsMap extends Mapping {
                     lat,
                     npoint,
                     (x, y, o) -> {
-                        if (isBad(x) || isBad(y)) {
+                        if (isBadOrNonFinite(x) || isBadOrNonFinite(y)) {
                             o[0] = AST__BAD;
                             o[1] = AST__BAD;
                         } else {

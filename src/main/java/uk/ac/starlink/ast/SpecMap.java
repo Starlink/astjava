@@ -678,7 +678,7 @@ public class SpecMap extends Mapping {
     /** Copies the first {@code npoint} values of {@code src} to {@code dst}, each bad value as {@link #AST__BAD}. */
     private static double[] copyAxis(double[] src, int npoint, double[] dst) {
         for (int i = 0; i < npoint; i++) {
-            dst[i] = isBad(src[i]) ? AST__BAD : src[i];
+            dst[i] = isBadOrNonFinite(src[i]) ? AST__BAD : src[i];
         }
         return dst;
     }

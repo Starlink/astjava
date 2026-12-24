@@ -282,7 +282,7 @@ public class Box extends Region {
                 ok = false;
                 for (int coord = 0; coord < nc; coord++) {
                     double axval = base[coord][point];
-                    if (isBad(axval)) {
+                    if (isBadOrNonFinite(axval)) {
                         break;
                     } else if (!frm.axIn(coord + 1, l[coord], h[coord], axval, !closed)) {
                         ok = true;
@@ -293,7 +293,7 @@ public class Box extends Region {
                 ok = true;
                 for (int coord = 0; coord < nc; coord++) {
                     double axval = base[coord][point];
-                    if (isBad(axval) || !frm.axIn(coord + 1, l[coord], h[coord], axval, closed)) {
+                    if (isBadOrNonFinite(axval) || !frm.axIn(coord + 1, l[coord], h[coord], axval, closed)) {
                         ok = false;
                         break;
                     }

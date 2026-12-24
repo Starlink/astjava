@@ -1055,7 +1055,7 @@ public class TimeFrame extends Frame {
     @Override
     public String format(int axis, double value) {
         validateAxis(axis, true, "astFormat");
-        if (isBad(value)) {
+        if (isBadOrNonFinite(value)) {
             return "<bad>";
         }
         DateFmt df = dateFormat(rawFormat(1));

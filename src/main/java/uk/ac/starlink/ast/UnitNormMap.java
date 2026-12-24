@@ -173,7 +173,7 @@ public class UnitNormMap extends Mapping {
         int ncoord = centre.length;
         int ncoordOut = fwd ? ncoord + 1 : ncoord;
         for (double c : centre) {
-            if (isBad(c)) {
+            if (isBadOrNonFinite(c)) {
                 for (int k = 0; k < ncoordOut; k++) {
                     Arrays.fill(out[k], 0, npoint, AST__BAD);
                 }
@@ -195,7 +195,7 @@ public class UnitNormMap extends Mapping {
             boolean bad = false;
             for (int c = 0; c < ncoord; c++) {
                 double v = in[c][p];
-                if (isBad(v)) {
+                if (isBadOrNonFinite(v)) {
                     bad = true;
                     break;
                 }
@@ -236,7 +236,7 @@ public class UnitNormMap extends Mapping {
         double[] norms = in[ncoord];
         for (int p = 0; p < npoint; p++) {
             double norm = norms[p];
-            if (isBad(norm)) {
+            if (isBadOrNonFinite(norm)) {
                 for (int c = 0; c < ncoord; c++) {
                     out[c][p] = AST__BAD;
                 }
@@ -247,7 +247,7 @@ public class UnitNormMap extends Mapping {
             } else {
                 for (int c = 0; c < ncoord; c++) {
                     double v = in[c][p];
-                    out[c][p] = isBad(v) ? AST__BAD : v * norm + centre[c];
+                    out[c][p] = isBadOrNonFinite(v) ? AST__BAD : v * norm + centre[c];
                 }
             }
         }

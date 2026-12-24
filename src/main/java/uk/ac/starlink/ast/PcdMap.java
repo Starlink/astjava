@@ -137,7 +137,7 @@ public class PcdMap extends Mapping {
         double[] yo = out[1];
         if (effectiveForward(forward)) {
             for (int p = 0; p < npoint; p++) {
-                if (!isBad(x[p]) && !isBad(y[p])) {
+                if (!isBadOrNonFinite(x[p]) && !isBadOrNonFinite(y[p])) {
                     double dx = x[p] - cen0;
                     double dy = y[p] - cen1;
                     double f = 1.0 + c * (dx * dx + dy * dy);
@@ -150,7 +150,7 @@ public class PcdMap extends Mapping {
             }
         } else {
             for (int p = 0; p < npoint; p++) {
-                if (!isBad(x[p]) && !isBad(y[p])) {
+                if (!isBadOrNonFinite(x[p]) && !isBadOrNonFinite(y[p])) {
                     double dxp = x[p] - cen0;
                     double dyp = y[p] - cen1;
                     double f = unpcdFactor(c * (dxp * dxp + dyp * dyp));

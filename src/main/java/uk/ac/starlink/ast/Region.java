@@ -1380,7 +1380,7 @@ public abstract class Region extends Frame {
         }
         for (double[] axis : base) {
             for (int i = 0; i < npoint; i++) {
-                if (isBad(axis[i])) {
+                if (isBadOrNonFinite(axis[i])) {
                     mask[i] = false;
                 }
             }

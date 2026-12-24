@@ -692,7 +692,7 @@ public class SlaMap extends Mapping {
      */
     private static void tranArray(double[] alpha, double[] delta, int npoint, PointConversion f) {
         for (int i = 0; i < npoint; i++) {
-            if (isBad(alpha[i]) || isBad(delta[i])) {
+            if (isBadOrNonFinite(alpha[i]) || isBadOrNonFinite(delta[i])) {
                 alpha[i] = AST__BAD;
                 delta[i] = AST__BAD;
             } else {
@@ -778,7 +778,7 @@ public class SlaMap extends Mapping {
      */
     private static boolean hasBadArgument(Step s) {
         for (int i = 0; i < s.cvt.nargs(); i++) {
-            if (isBad(s.args[i])) {
+            if (isBadOrNonFinite(s.args[i])) {
                 return true;
             }
         }

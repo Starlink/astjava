@@ -78,8 +78,8 @@ public class Interval extends Region {
         checkLength("ubnd", ubnd, nc);
         double[][] pts = new double[nc][2];
         for (int i = 0; i < nc; i++) {
-            pts[i][0] = isBad(lbnd[i]) ? AST__BAD : lbnd[i];
-            pts[i][1] = isBad(ubnd[i]) ? AST__BAD : ubnd[i];
+            pts[i][0] = isBadOrNonFinite(lbnd[i]) ? AST__BAD : lbnd[i];
+            pts[i][1] = isBadOrNonFinite(ubnd[i]) ? AST__BAD : ubnd[i];
         }
         return pts;
     }

@@ -817,11 +817,24 @@ public abstract class Mapping extends AstObject {
     // ------------------------------------------------------------------
 
     /**
-     * Whether a coordinate value is bad: {@link #AST__BAD} or any value that is not finite.
+     * Whether a coordinate value is bad: {@link #AST__BAD}, C's test in a transformation, or NaN,
+     * which marks a bad value under the NaN protocol and which C's arithmetic would pass on. An
+     * infinite value is a number.
      *
      * @param v the value
      */
     static boolean isBad(double v) {
+        return v == AST__BAD || Double.isNaN(v);
+    }
+
+    /**
+     * C's {@code astISBAD}: whether a value is {@link #AST__BAD} or not finite. C makes this test
+     * of values that define a Mapping, such as the elements of a matrix or of a lookup table, and
+     * of values that become integers; a coordinate is tested with {@link #isBad}.
+     *
+     * @param v the value
+     */
+    static boolean isBadOrNonFinite(double v) {
         return v == AST__BAD || !Double.isFinite(v);
     }
 
@@ -889,7 +902,7 @@ public abstract class Mapping extends AstObject {
         for (int c = 0; c < in.length; c++) {
             for (int p = 0; p < npoint; p++) {
                 double v = in[c][p];
-                nan[c][p] = isBad(v) ? Double.NaN : v;
+                nan[c][p] = isBadOrNonFinite(v) ? Double.NaN : v;
             }
         }
         double[][] out = new double[forward ? getNout() : getNin()][npoint];

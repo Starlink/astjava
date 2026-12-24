@@ -201,7 +201,7 @@ public class ShiftMap extends Mapping {
             double d = sign * shift[c];
             for (int p = 0; p < npoint; p++) {
                 double v = a[p];
-                o[p] = isBad(v) ? AST__BAD : v + d;
+                o[p] = isBadOrNonFinite(v) ? AST__BAD : v + d;
             }
         }
     }

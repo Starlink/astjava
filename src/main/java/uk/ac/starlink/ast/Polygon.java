@@ -513,7 +513,7 @@ public class Polygon extends Region {
             double px = base[0][point];
             double py = base[1][point];
             boolean inRegion;
-            if (isBad(px) || isBad(py)) {
+            if (isBadOrNonFinite(px) || isBadOrNonFinite(py)) {
                 inRegion = false;
             } else {
                 cache();

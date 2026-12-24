@@ -384,7 +384,7 @@ public class DssMap extends Mapping {
         double[] pos = new double[2];
         boolean fwd = effectiveForward(forward);
         for (int p = 0; p < npoint; p++) {
-            if (isBad(in0[p]) || isBad(in1[p])) {
+            if (isBadOrNonFinite(in0[p]) || isBadOrNonFinite(in1[p])) {
                 out0[p] = AST__BAD;
                 out1[p] = AST__BAD;
             } else if (fwd) {

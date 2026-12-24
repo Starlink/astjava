@@ -370,7 +370,7 @@ public class WinMap extends Mapping {
             double aa = shifts[c];
             double bb = scales[c];
             boolean def;
-            if (isBad(aa) || isBad(bb)) {
+            if (isBadOrNonFinite(aa) || isBadOrNonFinite(bb)) {
                 def = false;
             } else if (fwd) {
                 def = true;
@@ -387,7 +387,7 @@ public class WinMap extends Mapping {
             }
             for (int p = 0; p < npoint; p++) {
                 double v = a[p];
-                o[p] = isBad(v) ? AST__BAD : aa + bb * v;
+                o[p] = isBadOrNonFinite(v) ? AST__BAD : aa + bb * v;
             }
         }
     }
@@ -407,7 +407,7 @@ public class WinMap extends Mapping {
             double[] o = out[c];
             double aa = shifts[c];
             double bb = scales[c];
-            if (isBad(aa) || isBad(bb) || (!fwd && bb == 0.0)) {
+            if (isBadOrNonFinite(aa) || isBadOrNonFinite(bb) || (!fwd && bb == 0.0)) {
                 Arrays.fill(o, 0, npoint, Double.NaN);
                 continue;
             }

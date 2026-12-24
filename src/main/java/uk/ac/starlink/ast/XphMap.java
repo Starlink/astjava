@@ -214,7 +214,7 @@ final class XphMap extends Mapping {
         for (int p = 0; p < npoint; p++) {
             xy[0] = xin[p];
             xy[1] = yin[p];
-            boolean ok = !isBad(xy[0]) && !isBad(xy[1]);
+            boolean ok = !isBadOrNonFinite(xy[0]) && !isBadOrNonFinite(xy[1]);
             if (ok) {
                 ok = fwd ? forwardPoint(xy, nppf, tol, cells) : inversePoint(xy, nppf, tol, cells);
             }

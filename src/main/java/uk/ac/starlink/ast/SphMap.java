@@ -401,7 +401,7 @@ public class SphMap extends Mapping {
                 double x = p0[i];
                 double y = p1[i];
                 double z = p2[i];
-                if (isBad(x) || isBad(y) || isBad(z)) {
+                if (isBadOrNonFinite(x) || isBadOrNonFinite(y) || isBadOrNonFinite(z)) {
                     q0[i] = AST__BAD;
                     q1[i] = AST__BAD;
                 } else if (atPole(x, y, z)) {
@@ -421,7 +421,7 @@ public class SphMap extends Mapping {
             double[] p1 = out[1];
             double[] p2 = out[2];
             for (int i = 0; i < npoint; i++) {
-                if (isBad(q0[i]) || isBad(q1[i])) {
+                if (isBadOrNonFinite(q0[i]) || isBadOrNonFinite(q1[i])) {
                     p0[i] = AST__BAD;
                     p1[i] = AST__BAD;
                     p2[i] = AST__BAD;

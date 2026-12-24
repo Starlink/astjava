@@ -71,7 +71,7 @@ public class PointList extends Region {
                                 + " values.\nThis should not be less than " + npnt + ".");
             }
             for (int j = 0; j < npnt; j++) {
-                pts[i][j] = isBad(axis[j]) ? AST__BAD : axis[j];
+                pts[i][j] = isBadOrNonFinite(axis[j]) ? AST__BAD : axis[j];
             }
         }
         return pts;

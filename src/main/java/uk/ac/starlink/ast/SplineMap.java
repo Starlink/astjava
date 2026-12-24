@@ -740,8 +740,8 @@ public class SplineMap extends Mapping {
             double[] x = new double[npoint];
             double[] y = new double[npoint];
             for (int point = 0; point < npoint; point++) {
-                x[point] = isBad(xin[point]) ? AST__BAD : xin[point];
-                y[point] = isBad(yin[point]) ? AST__BAD : yin[point];
+                x[point] = isBadOrNonFinite(xin[point]) ? AST__BAD : xin[point];
+                y[point] = isBadOrNonFinite(yin[point]) ? AST__BAD : yin[point];
             }
             forwardInto(x, y, npoint, out[0], out[1]);
         } else {
@@ -802,7 +802,7 @@ public class SplineMap extends Mapping {
             double u = pu[ipoint];
             double v = pv[ipoint];
             // A NaN or infinite output counts as bad, where C tests for AST__BAD.
-            if (!isBad(u) && !isBad(v)) {
+            if (!isBadOrNonFinite(u) && !isBadOrNonFinite(v)) {
                 double a = db2val(outunit ? u : AST__BAD, u, v, 0, 0, cu, dwork, iw);
                 px[ipoint] = a != AST__BAD ? 2 * u - a : u;
                 a = db2val(outunit ? v : AST__BAD, u, v, 0, 0, cv, dwork, iw);
@@ -938,7 +938,7 @@ public class SplineMap extends Mapping {
         if (getInvert()) {
             return super.rateAt(at, ax1, ax2);
         }
-        if (isBad(at[0]) || isBad(at[1])) {
+        if (isBadOrNonFinite(at[0]) || isBadOrNonFinite(at[1])) {
             return AST__BAD;
         }
         double[] coef = ax1 == 0 ? cu : cv;

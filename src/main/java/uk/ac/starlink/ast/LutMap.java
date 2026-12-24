@@ -162,7 +162,7 @@ public class LutMap extends Mapping {
         int ngood = 0;
         for (int ilut = 0; ilut < nlut; ilut++) {
             lut[ilut] = part.readDouble("L" + (ilut + 1), AST__BAD);
-            if (!isBad(lut[ilut])) {
+            if (!isBadOrNonFinite(lut[ilut])) {
                 ngood++;
             }
         }
@@ -238,7 +238,7 @@ public class LutMap extends Mapping {
             int nbad = 0;
             for (int ilut = 0; ilut < nlut; ilut++) {
                 double v = lut[ilut];
-                if (!isBad(v)) {
+                if (!isBadOrNonFinite(v)) {
                     if (lval == AST__BAD) {
                         lval = v;
                     } else if (v != lval) {
@@ -263,7 +263,7 @@ public class LutMap extends Mapping {
             // C stops counting at a break, so the number of good values is counted again here.
             int nluti = 0;
             for (double v : lut) {
-                if (!isBad(v)) {
+                if (!isBadOrNonFinite(v)) {
                     nluti++;
                 }
             }
@@ -274,10 +274,10 @@ public class LutMap extends Mapping {
             int[] indexi = new int[nluti];
             int k = 0;
             for (int ilut = 0; ilut < nlut; ilut++) {
-                if (!isBad(lut[ilut])) {
+                if (!isBadOrNonFinite(lut[ilut])) {
                     luti[k] = lut[ilut];
-                    boolean below = ilut > 0 && isBad(lut[ilut - 1]);
-                    boolean above = ilut < nlut - 1 && isBad(lut[ilut + 1]);
+                    boolean below = ilut > 0 && isBadOrNonFinite(lut[ilut - 1]);
+                    boolean above = ilut < nlut - 1 && isBadOrNonFinite(lut[ilut + 1]);
                     flagsi[k] = below || above;
                     indexi[k] = ilut;
                     k++;
@@ -628,7 +628,7 @@ public class LutMap extends Mapping {
             double valueOut;
             if (valueIn == lastFwdIn) {
                 valueOut = lastFwdOut;
-            } else if (isBad(valueIn)) {
+            } else if (isBadOrNonFinite(valueIn)) {
                 valueOut = AST__BAD;
             } else if (near) {
                 double x = (valueIn - start) * scale;
@@ -696,7 +696,7 @@ public class LutMap extends Mapping {
             double valueOut;
             if (valueIn == lastInvIn) {
                 valueOut = lastInvOut;
-            } else if (isBad(valueIn)) {
+            } else if (isBadOrNonFinite(valueIn)) {
                 valueOut = AST__BAD;
             } else {
                 boolean up = table[nlutm1] > table[0];

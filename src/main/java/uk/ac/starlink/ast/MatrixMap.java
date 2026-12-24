@@ -1268,7 +1268,7 @@ public class MatrixMap extends Mapping {
                 int base = row * ncoordIn;
                 boolean badRow = false;
                 for (int k = 0; k < ncoordIn; k++) {
-                    badRow |= isBad(matrix[base + k]);
+                    badRow |= isBadOrNonFinite(matrix[base + k]);
                 }
                 if (badRow) {
                     Arrays.fill(o, 0, npoint, AST__BAD);
@@ -1279,7 +1279,7 @@ public class MatrixMap extends Mapping {
                     for (int k = 0; k < ncoordIn; k++) {
                         double v = in[k][p];
                         double c = matrix[base + k];
-                        if (!isBad(v)) {
+                        if (!isBadOrNonFinite(v)) {
                             sum += c * v;
                         } else if (c != 0.0) {
                             sum = AST__BAD;
@@ -1298,18 +1298,18 @@ public class MatrixMap extends Mapping {
             if (form == UNIT) {
                 for (int p = 0; p < npoint; p++) {
                     double v = a[p];
-                    o[p] = isBad(v) ? AST__BAD : v;
+                    o[p] = isBadOrNonFinite(v) ? AST__BAD : v;
                 }
                 continue;
             }
             double diag = matrix[j];
-            if (isBad(diag)) {
+            if (isBadOrNonFinite(diag)) {
                 Arrays.fill(o, 0, npoint, AST__BAD);
                 continue;
             }
             for (int p = 0; p < npoint; p++) {
                 double v = a[p];
-                o[p] = isBad(v) ? AST__BAD : diag * v;
+                o[p] = isBadOrNonFinite(v) ? AST__BAD : diag * v;
             }
         }
         for (int j = naxes; j < ncoordOut; j++) {
