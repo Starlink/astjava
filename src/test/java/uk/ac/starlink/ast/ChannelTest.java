@@ -201,6 +201,42 @@ class ChannelTest {
         assertEquals("FK5", f.getSystem());
     }
 
+    /**
+     * A dump with a byte in a comment that is not UTF-8 is read to its end from a file, giving the
+     * Object C reads.
+     */
+    @Test
+    void aLatin1ByteInACommentDoesNotEndASourceFile(@TempDir Path dir) throws IOException {
+        String rest = " IsA Mapping \t# Mapping between coordinate systems\n    Zoom = 3 \t# Zoom factor\n"
+                + " End ZoomMap\n";
+        String start = " Begin ZoomMap \t# Zoom about the origin\n    Nin = 2 \t# Number of input coordinates";
+        Path file = dir.resolve("latin1.ast");
+        Files.write(file, (start + " \u00e9t\u00e9\n" + rest).getBytes(StandardCharsets.ISO_8859_1));
+        Channel ch = new Channel(null, null);
+        ch.setSourceFile(file.toString());
+        assertEquals(start + "\n" + rest, ChannelText.dump(ch.read()));
+    }
+
+    /** A FITS header with such a byte in a COMMENT card gives the FrameSet the header without it gives. */
+    @Test
+    void aLatin1ByteInACommentCardDoesNotEndAHeader(@TempDir Path dir) throws IOException {
+        String cards = "%s\nCTYPE1  = 'RA---TAN'\nCTYPE2  = 'DEC--TAN'\nCRPIX1  =                  10.\n"
+                + "CRPIX2  =                  20.\nCRVAL1  =                  30.\n"
+                + "CRVAL2  =                  40.\nCDELT1  =               -0.001\n"
+                + "CDELT2  =                0.001\n";
+        List<String> dumps = new ArrayList<>();
+        for (String comment : new String[] {"COMMENT resum\u00e9", "COMMENT resume"}) {
+            Path file = dir.resolve("header" + dumps.size() + ".txt");
+            Files.write(file, cards.replace("%s", comment).getBytes(StandardCharsets.ISO_8859_1));
+            FitsChan fc = new FitsChan();
+            fc.setSourceFile(file.toString());
+            fc.clear("Card");
+            dumps.add(ChannelText.dump(fc.read()));
+        }
+        assertTrue(dumps.get(0).contains("Begin FrameSet"), dumps.get(0));
+        assertEquals(dumps.get(1), dumps.get(0));
+    }
+
     @Test
     void roundTripZoommapViaFile(@TempDir Path dir) throws IOException {
         String path = dir.resolve("ast_channel_test_zoommap.ast").toString();
@@ -462,8 +498,7 @@ class ChannelTest {
      * The input stream's lines end in a line feed, a carriage return or both, and a SourceFile's in
      * a line feed alone, as C's {@code ReadData} reads them; a line cut inside a character leaves
      * the start of it to the next line, through either, whatever line end follows the cut. Bytes
-     * that end a line and could not start a character are read where they are, and a character the
-     * text ends in is read as U+FFFD, on a line of its own when a line end cuts it.
+     * that end a line and that the next line does not continue are read where they are, as U+FFFD.
      */
     @Test
     void linesAreSplitAtTheirEndsAndJoinedInsideACharacter(@TempDir Path dir) throws IOException {
@@ -497,7 +532,9 @@ class ChannelTest {
         }
 
         for (Path f : new Path[] {null, file}) {
-            assertEquals(Arrays.asList("x", "", "\ufffd"), linesOf(bytes("x\n\u00e6\u0097\n"), f));
+            assertEquals(Arrays.asList("x", "\ufffd"), linesOf(bytes("x\n\u00e6\u0097\n"), f));
+            // Latin-1 text, whose next line does not continue the character its last byte starts.
+            assertEquals(Arrays.asList("resum\ufffd", "y", "\ufffdz"), linesOf(bytes("resum\u00e9\ny\n\u00e9z\n"), f));
             List<String> last = linesOf(bytes("x\u00e6\u0097"), f);
             assertEquals(1, last.size());
             assertTrue(last.get(0).startsWith("x\ufffd"), last.get(0));

@@ -302,21 +302,22 @@ public class Channel extends AstObject {
      * if {@code crEnds} is set, so does a carriage return, alone or before a line feed, as {@link
      * BufferedReader#readLine} has it.
      *
-     * <p>A line cut inside a character, whose last bytes start a character it does not finish,
-     * leaves them to the next line, which starts with the character, so that text written in lines
+     * <p>A line cut inside a character, whose last bytes start a character that the first byte of the
+     * next line continues, leaves them to that line, which starts with the character, so that text written in lines
      * cut at a count of bytes, as C's XmlChan writes it with XmlLength set, reads back whole. C reads
      * bytes, and an XmlChan joins its lines with nothing between them (xmlchan.c {@code
      * GetNextChar}, :4939), so the bytes of the character meet again there. A line that keeps a
      * carriage return before its line feed, as each line of text with CRLF line ends does when
      * {@code crEnds} is clear, is cut before the carriage return: the start of a character before
      * it is left to the next line, and the line is its whole characters and the carriage return.
-     * Bytes that cannot be decoded are read as U+FFFD, as is the start of a character the text ends
-     * in, on a line of its own when a line end cuts it.
+     * Bytes that cannot be decoded are read as U+FFFD, as is the start of a character that the next
+     * line does not continue, such as an accented letter of Latin-1 text at the end of a line.
      */
     private static final class Utf8Lines implements Closeable {
         private static final byte[] NONE = new byte[0];
 
-        private final InputStream in;
+        /** The stream, which can be marked. */
+        private final BufferedInputStream in;
 
         /** Whether a carriage return ends a line. */
         private final boolean crEnds;
@@ -327,7 +328,7 @@ public class Channel extends AstObject {
         /** Whether the last line ended in a carriage return, so that a line feed after it ends nothing. */
         private boolean afterCr;
 
-        Utf8Lines(InputStream in, boolean crEnds) {
+        Utf8Lines(BufferedInputStream in, boolean crEnds) {
             this.in = in;
             this.crEnds = crEnds;
         }
@@ -356,9 +357,35 @@ public class Channel extends AstObject {
             }
             int end = bytes.length > 0 && bytes[bytes.length - 1] == '\r' ? bytes.length - 1 : bytes.length;
             int keep = wholeLength(bytes, end);
+            if (keep < end && !continues(bytes, keep, end - keep, firstOfNextLine())) {
+                keep = end;
+            }
             carry = Arrays.copyOfRange(bytes, keep, end);
             String line = new String(bytes, 0, keep, StandardCharsets.UTF_8);
             return end < bytes.length ? line + '\r' : line;
+        }
+
+        /** The first byte of the next line, which is left to be read, or -1 at the end of the text. */
+        private int firstOfNextLine() throws IOException {
+            in.mark(2);
+            int c = in.read();
+            if (afterCr && c == '\n') {
+                c = in.read();
+            }
+            in.reset();
+            return c;
+        }
+
+        /**
+         * Whether the byte {@code next} can follow the {@code n} bytes at {@code lead}, which start a
+         * UTF-8 sequence: for the second byte, the range that the Unicode Standard's Table 3-7 gives
+         * the lead byte, and for the others 0x80 to 0xBF.
+         */
+        private static boolean continues(byte[] bytes, int lead, int n, int next) {
+            int b = n == 1 ? bytes[lead] & 0xFF : 0;
+            int low = b == 0xE0 ? 0xA0 : b == 0xF0 ? 0x90 : 0x80;
+            int high = b == 0xED ? 0x9F : b == 0xF4 ? 0x8F : 0xBF;
+            return next >= low && next <= high;
         }
 
         /**
@@ -389,13 +416,8 @@ public class Channel extends AstObject {
             if (n - lead >= need) {
                 return n;
             }
-            if (n - lead > 1) {
-                int second = bytes[lead + 1] & 0xFF;
-                int low = b == 0xE0 ? 0xA0 : b == 0xF0 ? 0x90 : 0x80;
-                int high = b == 0xED ? 0x9F : b == 0xF4 ? 0x8F : 0xBF;
-                if (second < low || second > high) {
-                    return n;
-                }
+            if (n - lead > 1 && !continues(bytes, lead, 1, bytes[lead + 1] & 0xFF)) {
+                return n;
             }
             return lead;
         }
