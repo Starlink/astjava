@@ -1,6 +1,7 @@
 # YamlChan write oracle
 
-The `.asdf` files of this directory are copied unchanged from the Rust port, `crates/starlink-ast/tests/yamlchan_write_oracle` at commit `5b504981`, where they were captured from the C library; the other files described below are only in the Rust port, as are the paths and tools named.
+All the files of this directory but this one are copied unchanged from the Rust port, `crates/starlink-ast/tests/yamlchan_write_oracle` at commit `5b504981`, where they were captured from the C library; the tools named are only in the Rust port.
+The inputs under `../fixtures/` are the same files as those under `ast_tester/fixtures` in the C library, and the tests read them there.
 
 What the C library writes as ASDF through a YamlChan for each case of `cases.txt`, and what it reads back from what it wrote.
 
