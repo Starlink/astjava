@@ -2,6 +2,7 @@ package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -431,12 +432,10 @@ class YamlChanTest {
     }
 
     @Test
-    void anAsdfReadIsNotYetSupported() {
+    void anAsdfFileIsReadAsAFrameSet() throws IOException {
         YamlChan chan = new YamlChan();
         chan.setSourceFile(Fixtures.root().resolve("yaml/shift.asdf").toString());
-        AstException e = assertThrows(AstException.class, chan::read);
-        assertEquals(AstException.AST__NOYAML, e.getStatus());
-        assertEquals("astRead(YamlChan): The ASDF encoding cannot yet be read.", e.getMsgText());
+        assertInstanceOf(FrameSet.class, chan.read());
         assertTrue(chan.test("YamlEncoding"));
         assertEquals("ASDF", chan.getYamlEncoding());
     }

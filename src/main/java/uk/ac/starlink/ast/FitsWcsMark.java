@@ -302,10 +302,11 @@ final class FitsWcsMark {
      * The axis descriptions and pixel axes a read of {@code cards} gives, from the CRVAL, CRPIX and
      * CTYPE values C's {@code WcsFcRead} stores: a card counts if the sweep would store it, its
      * value converting to the type its template asks for; cards already consumed are skipped. The
-     * highest version with a CRVAL is C's {@code GetMaxS} (fitschan.c:13701).
+     * highest version with a CRVAL is C's {@code GetMaxS} (fitschan.c:13701), which counts a CRVAL
+     * that is bad.
      */
     static WcsVersions wcsVersions(FitsCardList cards) {
-        int[] crpixMax = new int[VERSIONS];
+        int smax = 0;
         List<List<Integer>> crvalAxes = new ArrayList<>();
         List<List<Integer>> crpixAxes = new ArrayList<>();
         List<List<Integer>> ctypeAxes = new ArrayList<>();
@@ -354,21 +355,20 @@ final class FitsWcsMark {
                     continue;
                 }
             }
-            item.get(si).add(axis);
-            if (tmpl.pattern.startsWith("CRPIX")) {
-                crpixMax[si] = Math.max(crpixMax[si], axis);
+            if (tmpl.pattern.startsWith("CRVAL")) {
+                smax = Math.max(smax, si);
             }
-        }
-        int smax = 0;
-        for (int si = VERSIONS - 1; si >= 1; si--) {
-            if (!crvalAxes.get(si).isEmpty()) {
-                smax = si;
-                break;
+            // The last card for an axis gives its value, and a bad one leaves the axis without.
+            item.get(si).removeIf(a -> a == axis);
+            if (tmpl.pattern.startsWith("CTYPE") || !isBad(card)) {
+                item.get(si).add(axis);
             }
         }
         int npix = 0;
         for (int si = 0; si <= smax; si++) {
-            npix = Math.max(npix, crpixMax[si]);
+            for (int axis : crpixAxes.get(si)) {
+                npix = Math.max(npix, axis);
+            }
         }
         List<Character> alternates = new ArrayList<>();
         for (int si = 1; si <= smax; si++) {
@@ -378,7 +378,13 @@ final class FitsWcsMark {
                 alternates.add((char) ('A' + si - 1));
             }
         }
-        return new WcsVersions(npix, crpixMax[0] > 0, alternates);
+        return new WcsVersions(npix, !crpixAxes.get(0).isEmpty(), alternates);
+    }
+
+    /** Whether the floating value of {@code card} is {@code AST__BAD}, which C takes as no value. */
+    private static boolean isBad(FitsCard card) {
+        FitsCardValue.Got got = FitsCardValue.cnvType(card.value, FitsCardValue.Want.FLOAT, 0, card.keyword);
+        return got != null && got.d == AstObject.AST__BAD;
     }
 
     private static boolean anyAtMost(List<Integer> axes, int n) {

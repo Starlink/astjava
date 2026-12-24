@@ -28,4 +28,14 @@ final class Ast {
         out.initCause(e);
         return out;
     }
+
+    /**
+     * The error C's status ends with when, after {@code e}, it reports another with {@code status}
+     * and {@code text}: the texts of both, under {@code status}.
+     */
+    static AstException reportAfter(AstException e, int status, String text) {
+        AstException out = new AstException(e.getMsgText() + "\n" + text, status);
+        out.initCause(e);
+        return out;
+    }
 }

@@ -798,6 +798,11 @@ public class PermMap extends Mapping {
         return storedPerm(outperm, getNout());
     }
 
+    /** C's {@code astGetConstants}: a copy of the constants the permutations select, of no elements if none. */
+    double[] storedConstants() {
+        return constant == null ? new double[0] : constant.clone();
+    }
+
     /** {@code n} elements of {@code perm}, or the numbers from zero if it is null. */
     private static int[] storedPerm(int[] perm, int n) {
         if (perm == null) {

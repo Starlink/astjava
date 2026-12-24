@@ -95,6 +95,22 @@ class ErfaTest {
                 Math.abs(r.elong - 0.3) < 1e-12 && Math.abs(r.phi - 0.7) < 1e-12 && Math.abs(r.height - 4205.0) < 1e-6);
     }
 
+    private static void assertGc2gd(Eform.Ellipsoid e, double phi, double height) {
+        Gc2gde.Result r = Gc2gd.gc2gd(e, new double[] {2e6, 3e6, 5.244e6});
+        assertNull(r.error);
+        assertEquals(0.982793723247329, r.elong, 1e-14);
+        assertEquals(phi, r.phi, 1e-14);
+        assertEquals(height, r.height, 1e-8);
+    }
+
+    /** The values of ERFA's own test program, {@code t_erfa_c.c}. */
+    @Test
+    void gc2gdGivesErfasTestValues() {
+        assertGc2gd(Eform.Ellipsoid.WGS84, 0.9716018481907546, 331.41724614260596);
+        assertGc2gd(Eform.Ellipsoid.GRS80, 0.9716018482060785, 331.41731754844346);
+        assertGc2gd(Eform.Ellipsoid.WGS72, 0.9716018181101512, 333.2770726130318);
+    }
+
     @Test
     void tf2dTakesTheMagnitudeOfTheMostNegativeIntAs2Pow31() {
         Tf2d.Result r = Tf2d.tf2d(' ', Integer.MIN_VALUE, 0, 0.0);

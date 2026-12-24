@@ -321,8 +321,61 @@ T x: !a|b c
 T x: !\xc3\xa9 c
 == tag-flow-comma
 T x: [!a, b]
+== bom-first
+D \xef\xbb\xbf%YAML 1.1
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== bom-comment-twice
+D \xef\xbb\xbf# one
+D \xef\xbb\xbf# two
+D %YAML 1.1
+D %TAG ! tag:starlink.ac.uk:ast/
+D ---
+== bom-before-key
+T \xef\xbb\xbfx: 1
+== bom-before-indent
+I \xef\xbb\xbf  Ident: x
+== bom-after-indent
+I   \xef\xbb\xbfIdent: x
+== bom-twice-in-line
+T \xef\xbb\xbf\xef\xbb\xbfx: 1
 == tag-flow-bracket
 T x: [!a[b] c]
+== tag-flow-comma-at-once
+I Ident: x
+T x: {a: !b,c: !d , e: !f g}
+== tag-flow-comma-within
+T x: [!a,b c]
+== tag-flow-comma-value
+T x: [!a,b c: d]
+== tag-flow-end
+T x: [!a]
+== tag-flow-map-end
+T x: {a: !b}
+== tag-flow-end-spaced
+T x: [!a ]
+== tag-comma
+T x: !a,b c
+== tag-flow-comma-then-tag
+T x: [!a,!b c]
+== tag-inner-mark
+T x: !a/b!c d
+== tag-inner-mark-handle
+T x: !a!c d
+== tag-comma-end
+T x: !a, c
+== tag-bracket
+T x: !a]b c
+== tag-verbatim-comma
+T x: [!<tag:a,b[c]> d]
+== tag-percent-comma
+T x: !a%2Cb c
+== tag-directive-comma
+D %YAML 1.1
+D %TAG ! tag:starlink.ac.uk:ast/
+D %TAG !e! tag:a,b[c]
+D ---
+T x: !e!d c
 == tag-after-anchor
 T x: &a !b c
 == tag-before-anchor

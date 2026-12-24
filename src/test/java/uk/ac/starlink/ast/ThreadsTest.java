@@ -354,7 +354,7 @@ class ThreadsTest {
 
     /**
      * What writing each Object of {@code YamlNativeOracleTest} as YAML and reading it back gives: each
-     * text, and what the read gave.
+     * text, and what the read gave; and what reading each tenth ASDF document of the corpus gives.
      */
     private static List<String> yamlRoundTrips() {
         List<String> out = new ArrayList<>();
@@ -362,6 +362,10 @@ class ThreadsTest {
             String yaml = YamlNativeOracleTest.writeNative(YamlNativeOracleTest.input(c.name), c.full);
             out.add(yaml);
             out.add(YamlNativeOracleTest.outcome(new MemoryYamlChan(yaml)));
+        }
+        List<YamlCorpusTest.Row> corpus = YamlCorpusTest.corpus();
+        for (int i = 0; i < corpus.size(); i += 10) {
+            out.add(YamlNativeOracleTest.outcome(corpus.get(i).chan()));
         }
         return out;
     }

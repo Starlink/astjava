@@ -25,7 +25,7 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
 class YamlParserTest {
 
     /** The number of cases. */
-    private static final int CASES = 226;
+    private static final int CASES = 247;
 
     private static final List<String> START = Arrays.asList("%YAML 1.1", "%TAG ! tag:starlink.ac.uk:ast/", "---");
 
@@ -39,21 +39,24 @@ class YamlParserTest {
 
     private static Map<String, String> listed() {
         Map<String, String> m = new LinkedHashMap<>();
-        // libyaml refuses each of these but the last.
+        // libyaml refuses each of these but the last two.
         // An unknown directive is ignored, as YAML 1.1 (6.8.1) has it.
         m.put("directive-unknown", object(null));
         // libyaml reads versions 1.1 and 1.2 only.
         m.put("yaml-1.0", object(null));
         m.put("yaml-1.3", object(null));
         m.put("yaml-1.9", object(null));
-        // In a flow collection "!a[b]" is the tag "a[b]".
-        m.put("tag-flow-bracket", object(null));
         // The text of every Channel is decoded before it is read, each fault giving U+FFFD.
         m.put("not-utf-8-comment", object(null));
         m.put("not-utf-8", object("a\uFFFDb"));
         m.put("not-utf-8-cut", object("a\uFFFD"));
         m.put("not-utf-8-surrogate", object("a\uFFFDb"));
         m.put("not-utf-8-overlong", object("a\uFFFD\uFFFDb"));
+        // A byte order mark that does not start the text is a character like any other. libyaml passes over
+        // one that starts a line, but counts it in the indentation.
+        m.put("bom-before-key", object(null));
+        m.put("bom-twice-in-line", object(null));
+        m.put("bom-comment-twice", "status AST__YAML\n");
         // libyaml reads a comment that no space sets off from the "|", which YAML does not allow.
         m.put("literal-comment-no-space", REFUSED);
         return m;

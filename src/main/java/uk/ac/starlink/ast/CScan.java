@@ -439,6 +439,26 @@ final class CScan {
     }
 
     /**
+     * The integer that {@code sscanf}'s {@code %d} reads at {@code from} in {@code s}, after optional
+     * white space and a sign, and the index just past it, or null if there is none. A value outside
+     * the {@code int} range is read as {@code strtol} reads it and then narrowed to {@code int}.
+     */
+    static int[] scanIntAt(String s, int from) {
+        int start = skipSpace(s, from);
+        boolean signed = start < s.length() && (s.charAt(start) == '-' || s.charAt(start) == '+');
+        int first = signed ? start + 1 : start;
+        int n = digits(s, first);
+        if (n == 0) {
+            return null;
+        }
+        Long v = exactLong(s, start, first + n);
+        if (v == null) {
+            v = s.charAt(start) == '-' ? Long.MIN_VALUE : Long.MAX_VALUE;
+        }
+        return new int[] {(int) (long) v, first + n};
+    }
+
+    /**
      * The number {@code s} holds, ignoring white space around it, or {@code AST__BAD} if it is not a
      * number. It is read as {@code sscanf} reads a {@code %lg} field, so an infinity, a NaN and a
      * hexadecimal constant are numbers.

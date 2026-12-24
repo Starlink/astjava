@@ -785,4 +785,33 @@ class ChannelTest {
         assertEquals("ch", c.getID());
         assertFalse(c.test("Comment"));
     }
+
+    /** A Channel whose lines a test can read. */
+    private static final class LineChannel extends Channel {
+        LineChannel(byte[] text) {
+            super(new ByteArrayInputStream(text), null);
+        }
+
+        String line() throws IOException {
+            return super.source();
+        }
+    }
+
+    /** The binary data after the text of a file can be a line as long as the file. */
+    @Test
+    void whatFollowsANulInALineIsNotKept() throws IOException {
+        byte[] text = new byte[100_000];
+        Arrays.fill(text, 100, text.length, (byte) 'x');
+        text[0] = 'a';
+        text[1] = 'b';
+        text[text.length - 5] = (byte) 0xc3;
+        text[text.length - 4] = '\n';
+        text[text.length - 3] = (byte) 0xa9;
+        text[text.length - 2] = 'c';
+        text[text.length - 1] = '\n';
+        LineChannel chan = new LineChannel(text);
+        assertEquals("ab", chan.line());
+        assertEquals("\ufffdc", chan.line());
+        assertNull(chan.line());
+    }
 }

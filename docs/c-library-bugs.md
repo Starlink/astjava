@@ -78,6 +78,15 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A linear fit whose error is NaN is accepted](#a-linear-fit-whose-error-is-nan-is-accepted)
 - [The XmlChan loader crashes on an `XmlLen` that is not an integer](#the-xmlchan-loader-crashes-on-an-xmllen-that-is-not-an-integer)
 - [A YamlChan crashes on an Object in an entry called `SOURCE_TEXT`](#a-yamlchan-crashes-on-an-object-in-an-entry-called-source_text)
+- [A YamlChan scales an `arcsec` celestial axis as `arcmin`](#a-yamlchan-scales-an-arcsec-celestial-axis-as-arcmin)
+- [A YamlChan scales a `rad` axis beside a scaled one by an unset value](#a-yamlchan-scales-a-rad-axis-beside-a-scaled-one-by-an-unset-value)
+- [A YamlChan reads a Julian or Besselian epoch or a Julian date given as a number as an MJD](#a-yamlchan-reads-a-julian-or-besselian-epoch-or-a-julian-date-given-as-a-number-as-an-mjd)
+- [A YamlChan names a time format wrongly after another error](#a-yamlchan-names-a-time-format-wrongly-after-another-error)
+- [A YamlChan reports a minor version that is too new as one that is too old](#a-yamlchan-reports-a-minor-version-that-is-too-new-as-one-that-is-too-old)
+- [A YamlChan swaps the two numbers when a property has the wrong length](#a-yamlchan-swaps-the-two-numbers-when-a-property-has-the-wrong-length)
+- [A YamlChan refuses a `rotate3d` that does not rotate](#a-yamlchan-refuses-a-rotate3d-that-does-not-rotate)
+- [A YamlChan loses the domain of an `ortho_polynomial` that has a window](#a-yamlchan-loses-the-domain-of-an-ortho_polynomial-that-has-a-window)
+- [A YamlChan reads every `ortho_polynomial` as a Chebyshev polynomial](#a-yamlchan-reads-every-ortho_polynomial-as-a-chebyshev-polynomial)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -945,6 +954,97 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: reports the entry, `AST__MPGER`, "The value of KeyMap key "Zoom" cannot be read using the requested data type." (`YamlChanTest.anObjectAmongTheKeptTextsIsAnError`).
 - Rust: not in its quirks file.
 - Reproducer: `yamlchan_source_text_object` gives that message and then an AddressSanitizer SEGV in `strlen` from `GetNextData yamlchan.c:5163`.
+
+### A YamlChan scales an `arcsec` celestial axis as `arcmin`
+
+- C location: `yamlchan.c` `ReadCelestialFrame` (8101) at the pin, `68ece4ad`.
+- What happens: the factor for `arcsec` is `AST__DD2R/60.0`, the line for `arcmin` repeated.
+- Consequence: positions of such a frame are 60 times too large.
+  The fix: divide by 3600.
+- Java: as C (`YamlAsdfFrames.toRadians`).
+- Rust: the same, in its quirks file, "YamlChan scales an `arcsec` celestial axis as `arcmin`".
+- Reproducer: `yamlchan_asdf_read arcsec` gives (0.5, 0.5) arc-seconds as 1.454E-4 radians, which should be 2.424E-6.
+
+### A YamlChan scales a `rad` axis beside a scaled one by an unset value
+
+- C location: `yamlchan.c` `ReadCelestialFrame` (8092 to 8112) at the pin, `68ece4ad`.
+- What happens: `rad` sets no element of `scale`, which the MatrixMap for two different factors then uses.
+- Consequence: the axis is scaled by what the stack holds.
+  The fix: set the factor to 1.
+- Java: refuses the document, `AST__BASDF`, as Rust does (`YamlAsdfTest`, `sky-rad-deg`).
+- Rust: refuses it; its quirks file, "YamlChan reads an unset scale factor for a `rad` celestial axis beside a scaled one".
+- Reproducer: `yamlchan_asdf_read rad` gives 0.5 radians as a number such as 1.0757E-314.
+
+### A YamlChan reads a Julian or Besselian epoch or a Julian date given as a number as an MJD
+
+- C location: `yamlchan.c` `GetTime` (5818 to 5839) at the pin, `68ece4ad`.
+- What happens: the prefix `B`, `J`, `JD` or `MJD` is left out if the *format* starts with that letter, which it always does; the test should be of the value.
+- Consequence: the epoch 2010.5 is read as MJD 2010.5, in 1864, with no error, though astropy writes these formats as numbers.
+  The open upstream pull request #91 changes it.
+- Java: as C (`YamlAsdfValues.getTime`).
+- Rust: the same, in its quirks file, "YamlChan reads a `byear`, `jyear` or `jd` time given as a number as an MJD".
+- Reproducer: `yamlchan_asdf_read time-number` gives `Equinox = 1864.38` for an equinox of 2010.5.
+
+### A YamlChan names a time format wrongly after another error
+
+- C location: `yamlchan.c` `GetTime` (5782 to 5803) at the pin, `68ece4ad`.
+- What happens: once the `scale` of a time is found missing, `astFandl` returns 1 for the first character of a string, which it does for any string when the status is set, so `format` is advanced past its first character and then found to be unsupported.
+- Consequence: a second message, about a format such as `so` that the document does not have; for an empty format the pointer passes the end of the string, which is then read.
+  The fix: return when the status is set.
+- Java: gives the first message alone.
+- Rust: as Java; not in its quirks file.
+- Reproducer: `yamlchan_asdf_read time-no-scale` gives "Supplied ASDF Time uses unsupported format 'so'." for the format `iso`.
+
+### A YamlChan reports a minor version that is too new as one that is too old
+
+- C location: `yamlchan.c` the `MAKE_TEST` macro (6223 to 6226) at the pin, `68ece4ad`.
+- What happens: the class of a leaf is refused if its minor version is greater than the greatest known, with a message that says it "should be at least" that.
+- Consequence: a user is told the opposite of what is wrong; a document of a newer gwcs is refused with it.
+  The fix: "at most".
+  The open upstream pull request #91 changes it.
+- Java: as C (`YamlAsdfClass`).
+- Rust: the same, in its quirks file, "YamlChan reports a minor version that is too new as one that is too old".
+- Reproducer: `yamlchan_asdf_read minor-version` gives "unsupported minor version number 9 (should be at least 4)".
+
+### A YamlChan swaps the two numbers when a property has the wrong length
+
+- C location: `yamlchan.c` `Get1A`, `Get1C`, `Get1D` and `Get1I` (4317, 4434, 4539 and 4639) at the pin, `68ece4ad`.
+- What happens: the arguments of "(is %d, should be %d)" are the wrong way round.
+- Consequence: the message is misleading.
+  The fix: swap them.
+- Java: as C (`YamlAsdfGet`).
+- Rust: the same, in its quirks file, "YamlChan reports a property of the wrong length with its two numbers swapped".
+- Reproducer: `yamlchan_asdf_read wrong-length` gives "has wrong length (is 3, should be 2)" for a `unit` of two values that should have three.
+
+### A YamlChan refuses a `rotate3d` that does not rotate
+
+- C location: `yamlchan.c` `ReadRotate3d` (10494) at the pin, `68ece4ad`.
+- What happens: if the celestial and native systems are the same, a UnitMap of two axes takes the place of the rotation matrix, but it is joined to SphMaps that need three.
+- Consequence: a valid document is refused with `AST__INNCO`.
+  The fix: `astUnitMap( 3, ...)`.
+- Java: as C (`YamlAsdfSimple.fitsRotation`).
+- Rust: the same, in its quirks file, "YamlChan refuses a `rotate3d` that does not rotate".
+- Reproducer: `yamlchan_asdf_read rotate3d` gives the error for angles of 0, 90 and 180 degrees.
+
+### A YamlChan loses the domain of an `ortho_polynomial` that has a window
+
+- C location: `yamlchan.c` `ReadPoly` (10047) at the pin, `68ece4ad`.
+- What happens: the corners of the domain are set to -1 and 1, for the ChebyMap, before the WinMap that should map the domain onto the window is made from them.
+- Consequence: the polynomial is evaluated at the wrong place, with no error, for any window but [-1, 1].
+  The fix: make the WinMap first.
+- Java: as C (`YamlAsdfCompound.readPoly`).
+- Rust: the same, in its quirks file, "YamlChan loses the domain of an `ortho_polynomial` read with a WinMap".
+- Reproducer: `yamlchan_asdf_read ortho-window` gives the polynomial T1 at 0.5, with a domain of [0, 10] and a window of [0, 1], as 0.75, which should be 0.05.
+
+### A YamlChan reads every `ortho_polynomial` as a Chebyshev polynomial
+
+- C location: `yamlchan.c` `ReadOrthoPolynomial` and `ReadPoly` at the pin, `68ece4ad`.
+- What happens: `polynomial_type`, which may be `legendre` or `hermite`, is never read.
+- Consequence: such a polynomial gives wrong values with no error.
+  The fix: refuse the types AST has no Mapping for.
+- Java: as C (`YamlAsdfCompound.readOrthoPolynomial`).
+- Rust: the same, in its quirks file, "YamlChan reads every `ortho_polynomial` as a Chebyshev polynomial".
+- Reproducer: `yamlchan_asdf_read ortho-legendre` gives the Legendre polynomial P2 at 0.5 as -0.5, which should be -0.125.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

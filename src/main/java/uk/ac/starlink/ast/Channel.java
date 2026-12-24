@@ -267,7 +267,8 @@ public class Channel extends AstObject {
      * Reads one line of the text a {@link #read} reads. By default this reads the input stream
      * given to the constructor, or standard input, as UTF-8 text whose lines end in a line feed, a
      * carriage return or both; a line cut inside a character leaves the start of the character to
-     * the next line. A subclass may override it to read from anywhere else.
+     * the next line, and what follows a NUL in a line is left out. A subclass may override it to read
+     * from anywhere else.
      *
      * @return the line, without its line terminator, or null when there is no more text
      * @throws IOException if the line cannot be read
@@ -312,6 +313,9 @@ public class Channel extends AstObject {
      * it is left to the next line, and the line is its whole characters and the carriage return.
      * Bytes that cannot be decoded are read as U+FFFD, as is the start of a character that the next
      * line does not continue, such as an accented letter of Latin-1 text at the end of a line.
+     *
+     * <p>A line ends at its first NUL, as a C string does. The bytes from there to the line end are
+     * passed over and not kept, as in the binary data of an ASDF file they can be most of the file.
      */
     private static final class Utf8Lines implements Closeable {
         private static final byte[] NONE = new byte[0];
@@ -346,13 +350,17 @@ public class Channel extends AstObject {
             if (c < 0 && buf.size() == 0) {
                 return null;
             }
-            while (c >= 0 && c != '\n' && !(crEnds && c == '\r')) {
+            while (c > 0 && c != '\n' && !(crEnds && c == '\r')) {
                 buf.write(c);
+                c = in.read();
+            }
+            boolean nul = c == 0;
+            while (c >= 0 && c != '\n' && !(crEnds && c == '\r')) {
                 c = in.read();
             }
             afterCr = c == '\r';
             byte[] bytes = buf.toByteArray();
-            if (c < 0) {
+            if (c < 0 || nul) {
                 return new String(bytes, StandardCharsets.UTF_8);
             }
             int end = bytes.length > 0 && bytes[bytes.length - 1] == '\r' ? bytes.length - 1 : bytes.length;

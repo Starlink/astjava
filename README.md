@@ -11,7 +11,7 @@ It embeds part of [SnakeYAML](https://bitbucket.org/snakeyaml/snakeyaml), under 
 ## Status
 
 The classes of jniast are ported, and `docs/reports` has a report on each phase of the work.
-`YamlChan`, which jniast lacks, reads and writes any Object in AST's own YAML encoding, NATIVE; its ASDF encoding cannot yet be read or written.
+`YamlChan`, which jniast lacks, reads and writes any Object in AST's own YAML encoding, NATIVE, and reads the GWCS object of an ASDF file as a FrameSet; ASDF cannot yet be written.
 The design is in `docs/superpowers/specs/2026-11-02-pure-java-ast-design.md`, with those of later phases beside it.
 
 ## Building and testing

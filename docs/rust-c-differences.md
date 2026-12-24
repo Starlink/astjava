@@ -2020,6 +2020,12 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: `fitschan/wcs_keywords.rs` looks each keyword up and takes the first card, so that header reads as FK5.
 - Java: as C; of the cards for one keyword the last whose value converts gives the value, and a later card that does not convert is passed over (`fitschan.c:37357-37373`).
 
+### A WCS keyword that holds the bad value
+
+- C: a FitsStore holds `AST__BAD` for a keyword that is not there, so a card whose value is `AST__BAD` is read as no card: a CRVAL is zero, and a CRPIX does not count as a pixel axis.
+- Rust: keeps the value as a number (`get_float_marked` in `fitschan/card_list.rs`), so the sky rotation of a bad CRVAL is that of an angle of about -1.8E308 degrees.
+- Java: as C (`FitsCardList.getStoredFloat`, `FitsWcsMark.wcsVersions`; `FitsBadValueTest`).
+
 ### SpecTrans translations of a keyword the header repeats
 
 - C: `SpecTrans` writes each translation into a new FitsChan, which `WcsToStore` reads after every card of the header, so a translation outranks every card with its keyword: `CDELT1 = 0.0` then `CDELT1 = 0.25` reads with CDELT1 1.0E-6 of CRVAL1 (1.0 when CRVAL1 is zero or absent), and a CD matrix gives CDELTj 1.0 however many CDELTj cards the header has (C probe).
@@ -3174,9 +3180,9 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - C: libyaml, or libfyaml if it is built with that; an error of the parser is `AST__LYAML` with the parser's own message.
 - Rust: saphyr-parser, with messages starting "saphyr parse error:"; what it accepts beside libyaml has not been compared here.
 - Java: an embedded SnakeYAML 2.7, with messages starting "SnakeYAML parse error:", changed to read or refuse a few forms as libyaml does (`src/snakeyaml/README.md`).
-  Of the 226 documents of `yamlchan_parser_cases.txt`, which `yamlchan_parser_probe.c` reads through C with libyaml 0.2.7, 215 are read alike.
-  Java reads ten that libyaml refuses: an unknown directive, versions 1.0, 1.3 and 1.9, the tag `!a[b]` in a flow sequence, and five texts that are not UTF-8, which every Channel decodes with U+FFFD for each fault.
-  It refuses one that libyaml reads, a comment straight after the `|` of a block scalar, which YAML does not allow.
+  Of the 247 documents of `yamlchan_parser_cases.txt`, which `yamlchan_parser_probe.c` reads through C with libyaml 0.2.7, 234 are read alike.
+  Java reads eleven that libyaml refuses: an unknown directive, versions 1.0, 1.3 and 1.9, five texts that are not UTF-8, which every Channel decodes with U+FFFD for each fault, and two in which a byte order mark is before a key.
+  It refuses two that libyaml reads: a comment straight after the `|` of a block scalar, which YAML does not allow, and a second byte order mark, at the start of a later line of comments.
   `YamlParserTest` lists them.
 
 ### Directives with no document after them
@@ -3233,6 +3239,30 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - **C quirk**: a second entry of the same key whose value is a sequence is refused with `AST__INTER`, "The container for the nested YAML sequence named '<key>' should be a KeyMap but has type <n> (internal AST programming error).", though the fault is the document's (`yamlchan.c` 13153).
 - Rust: as C.
 - Java: as C (`YamlTree.storeSequence`; `YamlMutationTest`).
+
+### The size of what an ASDF document describes
+
+- C: has no limit, so a small document of nested aliases can keep the simplifier busy for minutes, and one of many steps make many Frames of 65536 axes.
+- Rust: refuses with `AST__YAML` Mappings nested more than 129 deep, a Mapping that combines more than 129 others, simplifications that count more than 20,000 values in one read, and a frame that takes more than 10,000 axes from its transform or its `naxes`.
+- Java: as Rust (`YamlAsdfReader`; `YamlAsdfLimitsTest`).
+
+### An axis in radians beside one in other units
+
+- C: scales the axis in radians by a value it never sets, a bug of `docs/c-library-bugs.md`.
+- Rust: refuses the document with `AST__BASDF`.
+- Java: as Rust (`YamlAsdfTest`, `sky-rad-deg` and `sky-deg-rad`).
+
+### A newline in the name of a `wcs`
+
+- C: sets the name with `astFrameSet( frame, "ID=%s", name )`, so what follows a newline in it is another attribute setting.
+- Rust: refuses such a name if what follows is a setting, `AST__INTER`.
+- Java: as C (`YamlAsdfFrames.readWcs`; `YamlAsdfTest`, `name-newline`).
+
+### Messages after the first error of an ASDF read
+
+- C: goes on after a missing `scale` in a time, and after a `window` it cannot read in a polynomial, and can add a message about the time's format or the polynomial's `domain` to the first.
+- Rust: stops at the first error.
+- Java: as Rust; the status, the first message and the context that follows are C's.
 
 ## Test harness
 

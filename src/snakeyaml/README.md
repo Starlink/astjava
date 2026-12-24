@@ -15,6 +15,8 @@ A changed file says so under its header, and each change has a comment that star
 - `Emitter.writeDoubleQuoted` is a port of libyaml's `yaml_emitter_write_double_quoted`: it breaks a long line only at a space, and writes the digits of `\x`, `\u` and `\U` escapes in upper case.
 - `ScannerImpl` reads or refuses these as libyaml does:
   - a tab that separates tokens where no key can start, such as after `key:`, or that follows a tag, is allowed;
+  - `,`, `[` and `]` are part of a tag only if it is written `!<...>` or they are in the prefix of a `%TAG` directive, so that `[!a, b]` has two elements;
+  - a `!` within a tag ends its handle only after letters, digits, `_` and `-`, so that `!a/b!c` is one tag;
   - a `?` does not end a plain scalar in a flow collection, so that `[http://a/b?c]` is one scalar;
   - `\/` and an escaped tab are allowed in a double-quoted scalar;
   - the name of an anchor or alias has only ASCII letters, digits, `_` and `-`;
