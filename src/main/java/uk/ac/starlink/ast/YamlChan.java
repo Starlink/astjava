@@ -187,16 +187,35 @@ public class YamlChan extends Channel {
     }
 
     /**
-     * Writes an Object to this YamlChan. It is not yet able to.
+     * Writes an Object to this YamlChan as a YAML document, after any written before. The warnings of
+     * the previous read or write are discarded.
+     *
+     * <p>In the NATIVE encoding the document holds what a basic Channel with the same Full writes for
+     * the Object, less its comments and the unset values it writes as comments. Each level of nesting
+     * is indented by Indent, taken to be 2 if it is 1 or 10. Lines written before an error stay in
+     * the sink.
+     *
+     * <p>An Object that implements {@link NeedsChannelizing} has its {@code channelize} method
+     * called before it is written, and its {@code unChannelize} method after, as for a Channel.
      *
      * @param obj the Object to write
-     * @return the number of Objects written
+     * @return the number of Objects written: 1
      * @throws IOException if {@link #sink} throws it
-     * @throws AstException with status {@code AST__NOYAML}
+     * @throws AstException with status {@code AST__NOYAML} if YamlEncoding is ASDF, in which nothing
+     *     can yet be written, or {@code AST__WRERR} if the SinkFile cannot be opened
      */
+    // C: yamlchan.c Write (:2333).
     @Override
     public int write(AstObject obj) throws IOException {
-        throw Ast.err(AstException.AST__NOYAML, "astWrite(YamlChan): The ASDF encoding cannot yet be written.");
+        if (encoding() == Encoding.ASDF) {
+            throw Ast.err(AstException.AST__NOYAML, "astWrite(YamlChan): The ASDF encoding cannot yet be written.");
+        }
+        channelize(obj);
+        clearWarnings();
+        YamlNativeWriter.write(NativeNode.of(obj), new YamlEmitter(this::writeLine, getIndent()), getFull());
+        flushSinkFile();
+        unChannelize(obj);
+        return 1;
     }
 
     /** The Indent attribute, whose default for a YamlChan is 2 (yamlchan.c {@code GetIndent}). */

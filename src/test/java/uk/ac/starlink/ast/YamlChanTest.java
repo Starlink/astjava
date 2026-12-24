@@ -226,4 +226,17 @@ class YamlChanTest {
         assertTrue(copy.getVerboseRead() && copy.getPreserveName());
         assertEquals("NATIVE", copy.getYamlEncoding());
     }
+
+    // ------------------------------------------------------------------
+    // Reading and writing
+    // ------------------------------------------------------------------
+
+    @Test
+    void anAsdfWriteIsNotYetSupported() {
+        MemoryYamlChan chan = new MemoryYamlChan();
+        AstException e = assertThrows(AstException.class, () -> chan.write(new ZoomMap(1, 2.0)));
+        assertEquals(AstException.AST__NOYAML, e.getStatus());
+        assertEquals("astWrite(YamlChan): The ASDF encoding cannot yet be written.", e.getMsgText());
+        assertEquals("", chan.text());
+    }
 }

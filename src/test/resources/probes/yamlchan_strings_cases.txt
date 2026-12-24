@@ -1,0 +1,410 @@
+# Strings that yamlchan_strings_probe.c writes, one to a line: the Indent, a space, and the
+# string in UTF-8, with \xNN for each byte that is not printable ASCII, for a
+# backslash and for a space that ends the line.
+1 Map \xf0\x9f\x98\x80 one
+2 \xc2\xb5
+3 \xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5\xc2\xb5
+4 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5 \xc2\xb5\x20
+5 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \xc2\xb5 b c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c
+6  lead \xc2\xb5
+7 trail \xc2\xb5\x20
+8 RA, 24   \xe4\xb8\xad\xe6\x96\x87  Surface at from/Dec at
+9 Magellanic Spitzer Cloud/Cloud brightness/Magellanic   Spitzer/1/Magellanic  at Cloud Large \xef\xbb\xbf   24 RA,   Spitzer 24 Spitzer  from of SAGE from   of RA, Surface/of/RA, of epoch   SAGE 24   Dec  24 Spitzer epoch
+10 from SAGE (MJy/sr) SAGE Cloud epoch Large  Dec (MJy/sr)   Dec  Spitzer  Large SAGE  24  epoch the\x20
+1 \x09  Magellanic \xe2\x80\xa8/\xf0\x9f\x98\x80 \x09 RA, Large of/
+2 \xc2\x85/brightness \x07 of \xe2\x80\xa8 \xc2\xa0   \xef\xbb\xbf   Cloud \xc3\x85ngstr\xc3\xb6m/epoch  epoch SAGE  Magellanic \x09   brightness   from \xc3\x85ngstr\xc3\xb6m  Surface \xc2\xb5m it's   RA, brightness/the brightness \xf4\x8f\xbf\xbd \xc2\xa0 Cloud/Magellanic \xc2\xb0 # Cloud :  :  \xf0\x9f\x98\x80 epoch 24 1  the back\x5cslash Cloud\x20
+3 Spitzer epoch/Large Dec Surface   brightness Spitzer
+4 Cloud Surface  SAGE/Cloud   at/Magellanic   Surface  it's/24  epoch brightness (MJy/sr) Surface  SAGE 24 \xc2\x85   \xc2\xa0 Spitzer RA, Magellanic  Dec/(MJy/sr)  1 Spitzer/the  at Surface  epoch from Cloud 1/at SAGE the (MJy/sr)   :
+5 of of Spitzer/brightness  at \x09/\xc3\x85ngstr\xc3\xb6m  \xf0\x9f\x98\x80 from   of "q"/(MJy/sr)/it's Dec Surface  1 24 epoch at/SAGE \xe4\xb8\xad\xe6\x96\x87
+6 from  RA,   Magellanic 1 Surface Dec   the   Large of/Magellanic \xc3\xa9t\xc3\xa9 Magellanic brightness epoch brightness   brightness   at  \x20
+7 RA, # 1 \xce\xb1\xce\xb4 24 Surface brightness  \xc2\xb0/Dec \xc2\xb5m SAGE/\xf0\x9f\x98\x80 \xc3\x85ngstr\xc3\xb6m/
+8 of 1  the 1 the Dec \x09 Dec from/
+9 (MJy/sr) - /(MJy/sr)/Large RA, epoch  \xc3\x85ngstr\xc3\xb6m   SAGE SAGE   epoch   Cloud/from Large at Surface  \xc2\xb5m/the SAGE   it's Dec \xc2\xb5m  Surface epoch   Large Magellanic/1  Large SAGE (MJy/sr)   Dec/Cloud RA,  1 1/Surface/Surface/brightness
+10 1 Surface/Surface   RA, the Magellanic Magellanic   at Large Cloud   of/the Magellanic/SAGE   Dec 1 24   SAGE Dec RA,  from
+1 "q" epoch  of/\x09 the Cloud from  from  at   epoch \x20
+2 24 the from the Magellanic 1 Cloud Spitzer Dec at from   brightness Large Large  Magellanic brightness  Cloud brightness (MJy/sr) at Magellanic of/Cloud 24 \x20
+3 Surface Magellanic at of  the the the 24 SAGE at from   1  (MJy/sr) from at RA, 1 epoch from
+4 Dec   Surface   Cloud it's   at/
+5 24  of   brightness   (MJy/sr)   Large/from the   from   at/SAGE/Magellanic from (MJy/sr) the Cloud 24/1   the 24 the  (MJy/sr) of Dec Magellanic (MJy/sr)
+6 of Magellanic/Dec   Cloud/
+7 Spitzer   1 \xe4\xb8\xad\xe6\x96\x87 epoch SAGE  RA, epoch SAGE from/Large   Dec Spitzer the of  \xce\xb1\xce\xb4 epoch of
+8 Spitzer the SAGE 24 Cloud from   Spitzer/at at SAGE   1/at  24 back\x5cslash  of Magellanic (MJy/sr)  \xc3\x85ngstr\xc3\xb6m  24  SAGE/brightness Large/(MJy/sr)  SAGE 24 1  1 from RA, Large   brightness Cloud at back\x5cslash \xce\xb1\xce\xb4
+9 RA,
+10 Magellanic  RA, 1   (MJy/sr)  brightness/it's Spitzer Spitzer/\xe2\x80\xa8 at \xc2\x85 \x09 RA,   Cloud RA,   \xc2\x85   \xc2\x85  24/\x09 epoch \x09  \x07/
+1 epoch (MJy/sr)  the brightness of/1   the   Surface 1 of RA,/Surface SAGE   Cloud/24 Dec/of   (MJy/sr)  (MJy/sr) (MJy/sr)  (MJy/sr)/Surface   1 Surface Surface  from   of from   1 of   #
+2 Surface epoch (MJy/sr)/Large  RA, brightness Cloud Surface Dec  \xe4\xb8\xad\xe6\x96\x87/Surface Dec   Large 24 epoch the/Magellanic   from  at   (MJy/sr)/at brightness Spitzer
+3 \xc2\xa0 24 at of/Cloud/of from SAGE/brightness Cloud/epoch/from brightness   Magellanic \xce\xb1\xce\xb4 RA, Large (MJy/sr)/epoch of Spitzer   Surface SAGE at from Large of
+4 1   24 the SAGE (MJy/sr)   24 1 Cloud  epoch Magellanic   (MJy/sr)
+5 (MJy/sr) (MJy/sr)   Surface the from  of/at Large Magellanic RA,   Magellanic of RA, 24 of SAGE/epoch   RA,  from/Spitzer/
+6 Surface/Dec   Cloud   at  \x09/Spitzer  RA, Dec # "q" RA,   \xe2\x80\xa8/: /
+7 RA,  at :  the \xce\xb1\xce\xb4 Magellanic  \x20
+8 Large   Surface Surface/(MJy/sr) SAGE   #
+9 of Surface 24 the Dec/of/1 at Dec   at  (MJy/sr) brightness Cloud brightness RA, (MJy/sr) Dec 24   Surface  24 at/at Dec   1 brightness brightness Cloud Spitzer/24 Large   Dec brightness
+10 back\x5cslash 1 epoch/\xc2\xb5m/at   RA, Large SAGE   Cloud \xce\xb1\xce\xb4 \xe4\xb8\xad\xe6\x96\x87 back\x5cslash brightness  24 Magellanic   24 SAGE SAGE "q"   \xc3\x85ngstr\xc3\xb6m  at Cloud/Dec  Surface brightness Cloud   epoch Surface
+1 SAGE  brightness of   brightness of at   Spitzer  brightness  SAGE  Cloud  # the \xc2\xb0  brightness Spitzer   epoch Spitzer RA,/Dec  brightness   Spitzer 1/SAGE Large the \xc2\xb5m Spitzer   Cloud  Dec
+2 at epoch brightness  (MJy/sr) \xef\xbb\xbf   # from  \xce\xb1\xce\xb4 Spitzer  SAGE/Large/at/\xef\xbb\xbf (MJy/sr)/\xc2\x85/of from # it's at/(MJy/sr) \xf4\x8f\xbf\xbd Dec RA, the Surface \xc2\xb0 RA,/back\x5cslash   the  Large/back\x5cslash
+3 24 it's of \x07 Dec  Large epoch   1 Dec SAGE 24 (MJy/sr)  "q"/Dec Cloud of Surface brightness  SAGE/Magellanic epoch
+4 the  Cloud/(MJy/sr) RA,   the  1 from RA,/24 Dec
+5 Surface/epoch Large \xc2\xb5m Large   of Cloud 24/from at  Magellanic \xe2\x80\xa8 of  brightness/Large\x20
+6 of  SAGE/Surface back\x5cslash Dec \xc2\xa0 it's/:    from \xc2\xb0 Spitzer \xc2\xb0
+7 brightness   \xc3\xa9t\xc3\xa9 Dec   (MJy/sr)
+8 from (MJy/sr) 1 1/at SAGE Magellanic RA, Cloud brightness  from/the 24  epoch Cloud Magellanic RA,
+9 1/Surface at  \xe4\xb8\xad\xe6\x96\x87/SAGE/Cloud Magellanic 1  Large   1  the  (MJy/sr) Surface/epoch Spitzer/1 epoch # 24 Spitzer   the   Cloud the/from 1 \xe4\xb8\xad\xe6\x96\x87/brightness Surface at   Cloud Dec Dec  Spitzer Large SAGE   Magellanic \xc2\xb5m
+10 Cloud \xf4\x8f\xbf\xbd Large 24 the 24/the brightness from   from/\xc2\xb0 Surface Cloud/of \x09 :    at Dec Cloud the  Magellanic/SAGE Surface at   RA, Magellanic  epoch Surface \xc2\x85 epoch (MJy/sr) at \x09 from   RA, at   Large   RA,   of
+1 Magellanic/24 \xc3\x85ngstr\xc3\xb6m  \xc2\x85 \xe2\x80\xa8/Large of   24 \xe2\x80\xa8 \xc2\xb0   24   "q"  \xc2\xa0 \xce\xb1\xce\xb4/(MJy/sr) \x09 Magellanic at  from \xf0\x9f\x98\x80 \x09/\xe2\x80\xa8   from \xef\xbb\xbf
+2 the   (MJy/sr)  24 RA,  RA,/Cloud 1 brightness 1 1 SAGE   1 at epoch epoch/Magellanic Magellanic/brightness/Spitzer   RA, Large Large Dec epoch
+3 Surface Cloud
+4 RA, 1   \xf4\x8f\xbf\xbd 24  of epoch brightness Surface of  at/back\x5cslash   Cloud   epoch/
+5 Magellanic SAGE "q" Surface
+6 1 from at Surface   of SAGE  24
+7 Cloud \x09 Large from/Dec the :   \xce\xb1\xce\xb4   it's from 1 of/SAGE back\x5cslash   Magellanic Dec   \xc2\x85   \xc2\xb0   Spitzer   Magellanic/\xf4\x8f\xbf\xbd/\xc2\xa0 \xc2\xb0 of  \xf4\x8f\xbf\xbd  brightness  \x07 Large "q"  Magellanic  Magellanic \xe2\x80\xa8 brightness \xf0\x9f\x98\x80  SAGE  \x20
+8 the  Cloud
+9 at  Dec  the   brightness Cloud Spitzer at (MJy/sr) from/RA, RA, epoch/Surface   from Spitzer Cloud   RA,   Magellanic
+10 RA,/24
+1 "q" \xce\xb1\xce\xb4 (MJy/sr)  Large/\xef\xbb\xbf \x07   (MJy/sr)   \xc3\xa9t\xc3\xa9 of
+2 "q" SAGE/\xc2\xa0 at \x09 -  Dec \xc2\xb5m  -  epoch 24 at
+3 Magellanic (MJy/sr) Spitzer  Cloud   RA, Spitzer/RA,/from   at  24 Spitzer
+4 Spitzer/Spitzer from epoch epoch brightness/at   of SAGE SAGE RA, RA,  Surface of the/of at  Cloud  \xc2\xb0/24  brightness \xc2\xb0 epoch SAGE (MJy/sr) 1 brightness brightness of  SAGE\x20
+5 #/Large Cloud \xc3\xa9t\xc3\xa9 Magellanic Dec
+6 RA,/brightness \xf0\x9f\x98\x80 RA,/RA, \x07  1 Magellanic  1  (MJy/sr) the   Surface Cloud SAGE of Surface brightness epoch the at SAGE Large brightness of  1 RA, the at/(MJy/sr) the  the SAGE/Cloud at/from at   at \xe4\xb8\xad\xe6\x96\x87\x20
+7 "q"/SAGE from of Dec 1   epoch brightness/epoch from
+8 \xe4\xb8\xad\xe6\x96\x87/24 Cloud brightness \x07/Dec Spitzer/
+9 #/: /Large \xc2\xb5m of \xc2\xb0 (MJy/sr) Dec/from/Surface \x07/\xc2\x85 \xc3\x85ngstr\xc3\xb6m  \xc3\xa9t\xc3\xa9 \xce\xb1\xce\xb4 \xef\xbb\xbf of  Cloud/brightness the -
+10 Surface/\xc2\x85  Spitzer Spitzer/\xe4\xb8\xad\xe6\x96\x87/\xef\xbb\xbf RA, SAGE Dec Dec Large \xc2\xa0/brightness # 24 brightness "q" \xe4\xb8\xad\xe6\x96\x87 \xef\xbb\xbf   (MJy/sr) brightness \xc2\xa0/SAGE   24 \x09 \xf0\x9f\x98\x80   24 \xf0\x9f\x98\x80 #   24 from \x07 1 \xc2\xb0\x20
+1 \xf4\x8f\xbf\xbd \xc3\xa9t\xc3\xa9  \xef\xbb\xbf \xf0\x9f\x98\x80 Magellanic \xc2\xb0   \xc2\xb0  (MJy/sr)   \xce\xb1\xce\xb4  \xc2\xb5m   Spitzer  from it's \xe4\xb8\xad\xe6\x96\x87 epoch Surface
+2 \xc2\xb5m/the   Dec Magellanic \xc3\x85ngstr\xc3\xb6m/\xc3\x85ngstr\xc3\xb6m brightness epoch \xc2\x85 SAGE  epoch 1  SAGE (MJy/sr) of/\xc3\x85ngstr\xc3\xb6m/\xf4\x8f\xbf\xbd  1 (MJy/sr)/\xc2\xa0/Spitzer   Spitzer/"q" (MJy/sr) Dec RA, epoch \xce\xb1\xce\xb4  brightness 1  from epoch  of \xef\xbb\xbf \xc2\xb5m  \x09 (MJy/sr) Spitzer the  SAGE
+3 SAGE  at  of of   Spitzer   Surface at   Magellanic   Spitzer Surface (MJy/sr) epoch   Spitzer  brightness/1  Large at
+4 \x09/RA, Large   from Large Large at Dec  RA, Cloud brightness   \xe4\xb8\xad\xe6\x96\x87/Cloud Spitzer \xe2\x80\xa8 Cloud brightness   Large 1/the/Magellanic Spitzer/Large  RA,  \xc2\xb5m at/brightness # Surface Cloud   RA, \xe2\x80\xa8 of Magellanic \xc3\x85ngstr\xc3\xb6m   the  "q"
+5 (MJy/sr) from/\xf0\x9f\x98\x80 from epoch  from RA, the Spitzer   at brightness
+6 Large/Spitzer Magellanic the Large of epoch at (MJy/sr) Surface  epoch RA, SAGE epoch  Cloud \xce\xb1\xce\xb4 epoch \xc2\xb5m at
+7 \xc2\x85 \xe2\x80\xa8 Cloud Cloud \xc3\xa9t\xc3\xa9 1   Spitzer \xc2\xb0 back\x5cslash  it's/\xc2\xa0 SAGE   Dec -  at \xc2\x85 \xc2\x85   \xe2\x80\xa8
+8 the 24 at   epoch Spitzer  Magellanic  Dec/Spitzer RA,   SAGE Surface/Cloud Large of RA, Cloud from Cloud/epoch  Spitzer Spitzer   from/(MJy/sr) Large   Surface the   Dec SAGE Surface the the of from Large epoch/from \xc2\x85 RA,
+9 SAGE RA, Magellanic the of  Spitzer  it's back\x5cslash   \xc3\x85ngstr\xc3\xb6m :  Magellanic   Large/SAGE   Large  \x07/from brightness 24  "q"/1
+10 \xc2\x85 \xc2\xb0 Spitzer "q"   \xc2\xb5m Cloud   at
+1 (MJy/sr) SAGE   Cloud (MJy/sr) Large Surface "q" SAGE  1 RA,\x20
+2 SAGE (MJy/sr) Dec Large
+3 of Cloud epoch 24   Spitzer at
+4 :    (MJy/sr)  \xce\xb1\xce\xb4 \xe4\xb8\xad\xe6\x96\x87  Magellanic Surface  back\x5cslash SAGE \xc2\xa0 \xc3\xa9t\xc3\xa9 \xc3\x85ngstr\xc3\xb6m   Magellanic   \xf4\x8f\xbf\xbd Spitzer of Magellanic 24 Spitzer/
+5 (MJy/sr)/Magellanic   of SAGE Spitzer Large RA, 1   1   epoch Cloud brightness  from of 1 SAGE   24/of RA,/Large 1  (MJy/sr) Cloud brightness the/epoch of the (MJy/sr) the Large Large Dec  Large\x20
+6 from Magellanic   Surface/Magellanic of  of epoch/from Magellanic \xc2\xb0   1 Large/Dec \xf4\x8f\xbf\xbd 1   SAGE Dec epoch/the of   Magellanic Large/Magellanic SAGE/Surface  epoch RA, RA, at   SAGE of/SAGE Magellanic/1/24 Large epoch 1   the of/
+7 \xc2\xb0 \x07 Spitzer Dec  RA, \xf0\x9f\x98\x80 :   back\x5cslash  \xe2\x80\xa8 RA,  Surface at   epoch #   "q"   Cloud brightness 24 \xce\xb1\xce\xb4 \xf4\x8f\xbf\xbd brightness   Spitzer #/\xc2\xa0/\x09 \xc2\xb5m \x09 from epoch  of Magellanic from Magellanic back\x5cslash/Surface \xe2\x80\xa8
+8 SAGE RA,  RA, of Surface   1 of Dec epoch brightness at  1   (MJy/sr) Cloud   SAGE   Magellanic
+9 # RA, back\x5cslash Magellanic \xc2\xb5m 24 \xc2\xb5m the from  \xc3\x85ngstr\xc3\xb6m Large   1   RA, the \xc3\xa9t\xc3\xa9  \xc2\xb5m brightness  the/Dec \xc2\x85  (MJy/sr) \xc2\xa0 from "q" Surface   epoch the it's Magellanic (MJy/sr) SAGE 24   from Magellanic \xc3\xa9t\xc3\xa9 SAGE Surface \xc3\xa9t\xc3\xa9
+10 1 Magellanic SAGE SAGE Spitzer Spitzer Spitzer/brightness   Spitzer/Magellanic at SAGE the Surface Cloud  Dec
+1 the Spitzer Spitzer Magellanic from at   (MJy/sr) brightness the  1   \xf0\x9f\x98\x80 SAGE/the/Spitzer
+2 brightness 24   Cloud Magellanic   Surface of (MJy/sr) \xc2\xb5m from SAGE/
+3 from   brightness Spitzer   Surface  from SAGE epoch  RA, (MJy/sr) epoch   Spitzer SAGE Surface Spitzer   Spitzer (MJy/sr) Magellanic 24   RA,/Spitzer   (MJy/sr)/epoch   Magellanic/Magellanic  24/Surface   (MJy/sr)   SAGE Cloud from   at Surface   RA,  24
+4 Spitzer Dec Cloud 1 at  from Dec Dec Magellanic the   \xc2\xb0 (MJy/sr) of/(MJy/sr) Spitzer Surface Cloud
+5 Magellanic
+6 Dec of the   Dec RA,\x20
+7 Magellanic
+8 \xe4\xb8\xad\xe6\x96\x87  Cloud Magellanic back\x5cslash Spitzer 1 \xe2\x80\xa8 SAGE \xef\xbb\xbf/it's at \xc3\xa9t\xc3\xa9 it's the epoch/(MJy/sr)  brightness epoch \xce\xb1\xce\xb4 \x09 \x07 SAGE \xf4\x8f\xbf\xbd Dec 24 \xc2\xb0   1/Dec brightness -  at
+9 SAGE  brightness/(MJy/sr)\x20
+10 of at  RA, of the/\xe4\xb8\xad\xe6\x96\x87 at from Dec   :  \xc2\xb5m   Surface of from  brightness epoch from RA, (MJy/sr)   Cloud   epoch 24 at Large   RA, SAGE   brightness Cloud (MJy/sr)   Spitzer from   \xf4\x8f\xbf\xbd Dec brightness SAGE SAGE Spitzer
+1 the Dec/(MJy/sr) the   the Magellanic   Dec brightness Cloud 24   1 1  SAGE Surface (MJy/sr)  brightness (MJy/sr)   of   24 SAGE/RA,   SAGE 24   of/brightness  24 brightness   Dec Large  the Surface at Large of from
+2 Large epoch the Cloud   Spitzer SAGE 1   brightness   at Large/(MJy/sr)/\xf4\x8f\xbf\xbd\x20
+3 Large Surface  Spitzer Dec Large 1  the (MJy/sr)/Cloud/Large/Dec   epoch Large of SAGE/at Large brightness epoch SAGE brightness 1 RA,  (MJy/sr) SAGE  Spitzer   RA, from RA,\x20
+4 \xc2\x85 brightness 24   at   Large \xf0\x9f\x98\x80 brightness Spitzer \xce\xb1\xce\xb4 RA, Spitzer  RA,  (MJy/sr) brightness at at  Spitzer of/the/Surface the\x20
+5 RA, Magellanic Dec  epoch 1 Cloud at at   Surface 1 Spitzer   epoch RA, Dec (MJy/sr) from/Cloud Cloud of
+6 Surface RA,  1 (MJy/sr) the/of RA, Spitzer of Magellanic   Cloud brightness/back\x5cslash RA, Cloud Surface  Dec from 24 24   from epoch  RA, at at   epoch Cloud Dec Magellanic (MJy/sr) Large Surface Spitzer
+7 24 from 24/Magellanic 1/Magellanic Spitzer/from Dec   Surface at epoch at   of from Surface RA,  Dec the the SAGE  the Spitzer Large from brightness Magellanic RA,   24
+8 (MJy/sr) \xc2\xa0 Surface  \xf0\x9f\x98\x80 1 -  of 24  1 \xc3\xa9t\xc3\xa9\x20
+9 SAGE from  Magellanic\x20
+10 from from/Cloud   at Magellanic Magellanic Surface
+1 at/SAGE the Cloud Surface   the (MJy/sr)/at (MJy/sr)   SAGE  at RA, brightness Cloud/SAGE at epoch the  Dec 24 Spitzer   epoch/Magellanic of at (MJy/sr)  SAGE  Dec epoch 1 Large the epoch Surface  of   at Large from
+2 Surface Magellanic  brightness (MJy/sr)/Magellanic \xf0\x9f\x98\x80 Spitzer at "q" at  of Large \xe4\xb8\xad\xe6\x96\x87 the Dec   (MJy/sr)   brightness
+3 Spitzer Large   24 at   of from #  Cloud (MJy/sr) 24 Magellanic SAGE 24 Dec at Spitzer   \xc2\xb5m Surface brightness Large  RA, Magellanic Surface 24 brightness \xc2\x85 Surface Magellanic   (MJy/sr)/Magellanic at Spitzer/brightness/
+4 at   at  RA,/epoch   Surface/at epoch/Spitzer at Magellanic from  epoch from   the\x20
+5 of   1 Magellanic 24 at/Magellanic  the/
+6 epoch from SAGE   RA, at Surface/from   Cloud 1/Dec/
+7 (MJy/sr)  epoch  SAGE \xf0\x9f\x98\x80   Magellanic  \xc3\x85ngstr\xc3\xb6m \xce\xb1\xce\xb4   brightness \x07   Large Surface 24 Surface  1 \x09   brightness SAGE Cloud   \xc2\xb5m \xc3\x85ngstr\xc3\xb6m -    #  from   Surface/back\x5cslash/Spitzer/(MJy/sr) brightness  \xc2\x85/from   from \xc2\xb5m/at/
+8 RA,   the 24 SAGE  SAGE from Cloud RA, 1 Magellanic   Surface  Cloud/epoch  Surface Spitzer 24 \x07 SAGE the   Dec 1   (MJy/sr)  Magellanic Magellanic brightness RA, brightness   (MJy/sr) \x20
+9 Dec  brightness/1 (MJy/sr) SAGE 24 24 Magellanic Spitzer \xc3\x85ngstr\xc3\xb6m/Spitzer   Large Dec of Cloud Magellanic 1 Surface  from  the brightness 24   Large  brightness 24 -  Spitzer Cloud Surface   (MJy/sr) at epoch SAGE at/epoch  at SAGE the
+10 Spitzer
+1 Magellanic \xc2\xa0 \xc3\x85ngstr\xc3\xb6m/\xf0\x9f\x98\x80 at  it's   RA, from   Cloud   brightness   \x09 at (MJy/sr)/-  Spitzer at RA, at epoch  back\x5cslash # of  Cloud Spitzer \xc2\xb5m   \xf4\x8f\xbf\xbd Spitzer   the Spitzer \x07 at the
+2 1 \x09/from   24   Large of it's
+3 brightness \xc3\xa9t\xc3\xa9 \xc2\xb5m Spitzer SAGE   Spitzer 24 \xe4\xb8\xad\xe6\x96\x87  at brightness RA, Surface/from it's SAGE/the/Magellanic/the \x09/of \xc2\xb0 \xc2\xa0 brightness \xe4\xb8\xad\xe6\x96\x87/# #   \xe4\xb8\xad\xe6\x96\x87/RA, at \xe4\xb8\xad\xe6\x96\x87   (MJy/sr) of/\xc2\x85 at at
+4 of epoch at  Spitzer   24/of epoch at  SAGE from/from  of the  epoch at the
+5 24 \xe4\xb8\xad\xe6\x96\x87 Surface  at/\xc3\xa9t\xc3\xa9 Cloud   \xc2\xb0 at  \xc2\xa0/Dec Large Magellanic epoch   Magellanic of/RA,/\xce\xb1\xce\xb4   24/"q" \xc2\xa0\x20
+6 -  -  (MJy/sr) Large/the Large epoch/24 Spitzer the Dec (MJy/sr) epoch \xc2\x85 Magellanic \xf4\x8f\xbf\xbd/\xce\xb1\xce\xb4 brightness Spitzer it's/Large   \xef\xbb\xbf  \xc2\xb0 at epoch \xc3\xa9t\xc3\xa9 \xf4\x8f\xbf\xbd
+7 24 Cloud   epoch Cloud RA, the Dec 1  RA, SAGE Large it's/Cloud of Cloud  Magellanic/RA,   of Spitzer (MJy/sr)/Cloud the   from  epoch SAGE Surface of \x09 Large epoch SAGE/at Large   epoch
+8 \xc3\x85ngstr\xc3\xb6m Cloud \xf0\x9f\x98\x80   of/\xc2\xa0/Dec  Dec from/Magellanic at  Surface   Cloud Spitzer the   the\x20
+9 Magellanic 1 RA,  SAGE (MJy/sr) RA, Dec   1   SAGE from of 1  Large of/Large 24 Dec  1 epoch/from   Cloud Magellanic  at/RA, the from Surface # of epoch
+10 Cloud  epoch brightness epoch/SAGE
+1 \xce\xb1\xce\xb4 from \xc2\x85/at Surface \xc2\xb5m   from   Spitzer   Large   :   Dec \xc2\x85 Large SAGE the : /\xf0\x9f\x98\x80   \xc3\xa9t\xc3\xa9 the (MJy/sr) \xe2\x80\xa8/at 1 back\x5cslash Cloud \xc2\xa0 RA,   :  from/Dec Spitzer \xc2\x85 Surface   Dec
+2 Cloud \xe2\x80\xa8 SAGE \xc2\xa0 \xe2\x80\xa8 RA,
+3 Surface the  Spitzer Magellanic Surface Magellanic Cloud   \xef\xbb\xbf/brightness \xc3\x85ngstr\xc3\xb6m  epoch \xc2\xa0 1 \xc3\x85ngstr\xc3\xb6m 1 Magellanic Dec/
+4 "q" Surface Dec   \xc3\x85ngstr\xc3\xb6m \xc2\x85  from brightness  epoch  \xc2\xa0   \xf4\x8f\xbf\xbd RA,   \xc2\xa0 \xc2\x85 SAGE \xce\xb1\xce\xb4 \xc3\x85ngstr\xc3\xb6m RA,  RA, 24 SAGE \xef\xbb\xbf \x09 from \xef\xbb\xbf \x07 \xe2\x80\xa8/1   \xe2\x80\xa8 \xc3\xa9t\xc3\xa9 SAGE epoch 24 \xf4\x8f\xbf\xbd the from \x07/Spitzer/Large 1 Dec
+5 the back\x5cslash Large
+6 Cloud back\x5cslash back\x5cslash back\x5cslash SAGE \xc3\x85ngstr\xc3\xb6m Surface 24 Cloud \xc3\x85ngstr\xc3\xb6m \xf4\x8f\xbf\xbd  Spitzer epoch RA, SAGE of "q"   the   back\x5cslash Surface Large brightness  brightness/
+7 from of   # 24 \xc2\xb0 at Spitzer Surface Spitzer Dec/at/from  from Magellanic  Cloud brightness/Cloud  RA,/epoch Magellanic (MJy/sr)   24   of 24  Spitzer/Spitzer  24 24 epoch Magellanic of/Cloud Large the 1 of  Large brightness\x20
+8 \xc2\xb0 of   \xf0\x9f\x98\x80  \x07 Cloud   back\x5cslash/from of brightness  #/\xc2\xa0/\xc2\xb0 \xce\xb1\xce\xb4 1 epoch/Dec \xef\xbb\xbf # the the \xef\xbb\xbf 24/
+9 Dec :  (MJy/sr) \x07 Cloud/Spitzer Cloud  brightness  brightness Large of  "q" 24 RA, brightness/the   \xc3\x85ngstr\xc3\xb6m Surface   Dec 1/from/brightness Dec   1/the at   SAGE Magellanic Large  (MJy/sr) Large  Dec from epoch  brightness/Magellanic Spitzer\x20
+10 Dec the (MJy/sr) Cloud (MJy/sr) from RA, Magellanic Surface \x07   Dec epoch brightness\x20
+1 of   24 1 \xc2\xb0   Magellanic :  (MJy/sr) \xe2\x80\xa8 from/Surface  (MJy/sr) the   it's
+2 (MJy/sr)  \xc2\xb0   at/\xc3\xa9t\xc3\xa9  brightness Magellanic \xf0\x9f\x98\x80  Large/RA,  epoch \xc2\x85 #  (MJy/sr) epoch
+3 Dec  Magellanic 1   Large   Large Dec Dec Spitzer 1  Cloud Spitzer Magellanic Spitzer at  Large   Magellanic Large
+4 from \xc3\xa9t\xc3\xa9 back\x5cslash at/\xc3\xa9t\xc3\xa9 Large/\xc2\xa0 of \xc3\x85ngstr\xc3\xb6m
+5 \x07 RA,/1 from \xc2\xa0 it's it's back\x5cslash \xc2\xb0   from brightness Spitzer   Cloud/the  \xc3\xa9t\xc3\xa9 from RA,  \xef\xbb\xbf \xf0\x9f\x98\x80 at/\xc2\xa0 \x20
+6 Large Surface Magellanic/of   (MJy/sr)  \xc2\xa0/from Magellanic/1  at from Large RA, Spitzer from  Dec 24 RA,   the RA, RA, 1/brightness/Magellanic 24 (MJy/sr) Large   Surface/Dec  the/at  Cloud RA, at at 1
+7 RA,
+8 1 back\x5cslash Cloud  24 :   the/the RA, Magellanic   Large  of  brightness/SAGE RA,   SAGE brightness   Dec   (MJy/sr)   from/\x09 Surface Spitzer
+9 Cloud Magellanic of Surface  Spitzer "q" \xef\xbb\xbf \xc3\x85ngstr\xc3\xb6m  SAGE/SAGE \xc3\x85ngstr\xc3\xb6m :  RA, "q" back\x5cslash \x09 1 Dec 24/\x07 Cloud Cloud/1 \xc3\xa9t\xc3\xa9   brightness \xc3\xa9t\xc3\xa9 Surface (MJy/sr)   \xe2\x80\xa8  Large  of \xc2\xa0 it's  (MJy/sr) from   Surface - /\xc2\xa0
+10 of Spitzer Cloud from RA,/(MJy/sr)   of Large   Large from  Spitzer
+1 Cloud SAGE Surface at 24 Cloud  RA, at Cloud RA, from 1 Spitzer epoch \xe2\x80\xa8 SAGE Large 1 brightness/Cloud Magellanic Cloud of the \xf4\x8f\xbf\xbd/(MJy/sr) Surface Surface/
+2 of   (MJy/sr) epoch epoch the Magellanic (MJy/sr)/from   from at 1  (MJy/sr) epoch Large  Dec Magellanic SAGE   Dec Large RA,/24 Large Magellanic at Surface   Cloud Spitzer Magellanic of Magellanic Surface of   epoch 24/Cloud Dec \xc2\x85 Spitzer
+3 Magellanic  at of/Large it's Large/RA, Spitzer \xe4\xb8\xad\xe6\x96\x87 1 from/Surface  Magellanic Spitzer/(MJy/sr) \xf0\x9f\x98\x80 Surface SAGE Spitzer 1 RA,  at at from at
+4 1   Cloud at Dec \xe4\xb8\xad\xe6\x96\x87 Cloud  from   at 1 the the the RA,   SAGE   Large   Surface SAGE  RA, Cloud   Surface   from
+5 Cloud/Dec  SAGE 1   SAGE   at Surface brightness Surface Cloud Spitzer the Dec/Spitzer Large  #   1 \x09 brightness   epoch   Cloud   Magellanic at (MJy/sr) SAGE 24 epoch  Large  Large of   SAGE \xef\xbb\xbf Large epoch  24 \xc2\x85/\xc2\xb5m
+6 Large (MJy/sr)   at/\x09 1 brightness SAGE   of/
+7 from   of \x07 the
+8 1 Large/it's/\xc2\xb5m/brightness  epoch   \xce\xb1\xce\xb4 back\x5cslash/24 SAGE \x07/(MJy/sr)/of Dec 24 Magellanic Large from \xc2\x85  \xc2\x85   \xc3\xa9t\xc3\xa9 SAGE/\xc2\xa0 24 brightness \xce\xb1\xce\xb4 \x07 \xc3\xa9t\xc3\xa9 -
+9 at/Surface   the the from \xef\xbb\xbf/\xc2\xb5m \xc3\x85ngstr\xc3\xb6m \xe4\xb8\xad\xe6\x96\x87 the/SAGE/\x07 \xc3\xa9t\xc3\xa9/\x07  epoch/epoch Surface :  SAGE  of :  \xf4\x8f\xbf\xbd/\xc2\xb5m Spitzer RA, (MJy/sr) Surface   of   \xc2\xb0 Magellanic of the  Cloud Magellanic\x20
+10 epoch Surface   from/\xc2\x85 of at   Dec 24 SAGE brightness epoch from   the  epoch   from  Magellanic  1 RA,/the brightness/SAGE
+1 of \xf0\x9f\x98\x80 SAGE  Cloud/1 Surface Magellanic \xc2\xa0 \xf4\x8f\xbf\xbd   brightness RA, epoch  1 Dec
+2 from/Spitzer (MJy/sr) at SAGE Cloud epoch Large at  brightness Large \xe4\xb8\xad\xe6\x96\x87 Surface Cloud from   epoch of/of at epoch the   RA, \xc2\x85 from/from from Spitzer at  at from \xe2\x80\xa8 Cloud
+3 RA, (MJy/sr)/Surface Dec  Large/\xe2\x80\xa8 brightness (MJy/sr)  RA,   RA,  RA, brightness/the   # brightness Large/of   at  at/Dec Large (MJy/sr)  at Cloud 24 RA, (MJy/sr) of\x20
+4 24 RA,  of/1  Large of RA, RA,/24 Magellanic Magellanic/Spitzer Spitzer   from RA, Cloud/Surface of the   RA,/SAGE  Magellanic 1 Cloud  Cloud Cloud  Magellanic RA, Surface the 1 1/1/1  brightness brightness Cloud 1 at
+5 Surface epoch (MJy/sr) Cloud Cloud\x20
+6 at/Magellanic/Dec (MJy/sr) SAGE SAGE  from   of   epoch/Cloud \xc2\xa0 epoch of/Large \xf4\x8f\xbf\xbd \x09 Surface 1 brightness Cloud   Dec Surface   Large   \xce\xb1\xce\xb4 1/at  Spitzer of at 24 from  the Spitzer
+7 RA, the/Cloud   from RA, Magellanic/at Large Spitzer the the 1  Spitzer/Dec   from Spitzer the at (MJy/sr) Surface   from/1/it's (MJy/sr) \xce\xb1\xce\xb4 SAGE/from RA,  epoch \xc2\x85  Magellanic\x20
+8 brightness \xc2\xa0  (MJy/sr)   Surface of   at  Dec Spitzer/1  Magellanic  RA, (MJy/sr) Spitzer : /Spitzer at \xe2\x80\xa8 (MJy/sr) of  (MJy/sr)/from \xc2\xb0   back\x5cslash   Magellanic RA, -    Cloud (MJy/sr) Spitzer/Spitzer  of   # SAGE/brightness from at (MJy/sr)
+9 -  \xf4\x8f\xbf\xbd SAGE Cloud   Spitzer the from RA,   24  24 Cloud RA, RA, Magellanic the/SAGE
+10 1  of Spitzer  Cloud  Dec  at/Spitzer/SAGE SAGE 24   Magellanic Surface/of  SAGE the/of/brightness (MJy/sr) Cloud Large at epoch   epoch Dec/from at   1
+1 Cloud RA,  brightness Magellanic SAGE  Cloud RA,  Surface   Magellanic   Spitzer  Magellanic 24  epoch   Surface   24 brightness Surface  of (MJy/sr) epoch 24  (MJy/sr) the   SAGE   epoch 24 Magellanic Magellanic Dec 24 1  at/the Spitzer from Spitzer   epoch   Spitzer of
+2 epoch/brightness   1 Spitzer  Surface brightness (MJy/sr) epoch "q" Spitzer  brightness 1 of   24 Magellanic \xc2\xb5m/Dec/Cloud epoch RA,  Magellanic  1  Spitzer from   Surface Dec the/the/the 24 Spitzer/24/(MJy/sr)   24/of   SAGE   RA, Spitzer   Dec/Cloud
+3 at back\x5cslash Dec \xe2\x80\xa8 at  at  \xef\xbb\xbf  it's \xf4\x8f\xbf\xbd \x07 "q" (MJy/sr) \xe4\xb8\xad\xe6\x96\x87 \xc2\xb5m brightness  of  of/\xe2\x80\xa8   Surface   24 \xef\xbb\xbf \xe4\xb8\xad\xe6\x96\x87   at #  from  brightness Large Large/(MJy/sr) of - /back\x5cslash  RA, "q" Large epoch epoch  Large   from the\x20
+4 Spitzer it's :  from Cloud brightness/24/back\x5cslash Spitzer \xc2\xb0 Cloud Large   of  the \x09 Surface/at/\xc3\x85ngstr\xc3\xb6m  of Magellanic  brightness :  \xe4\xb8\xad\xe6\x96\x87 \xe2\x80\xa8 1 Cloud from 1
+5 1 of Cloud/24/1 Large/Large  1 Spitzer (MJy/sr) RA, 24 Surface Large  back\x5cslash   Dec from Surface Magellanic Dec   Cloud the SAGE  (MJy/sr) \x09  Large of Dec/from Magellanic
+6 \xc3\xa9t\xc3\xa9   "q" Spitzer  \xf4\x8f\xbf\xbd  \xc2\x85  Large \xc3\xa9t\xc3\xa9 SAGE it's/1 \x07 Large  Magellanic \xc3\x85ngstr\xc3\xb6m from  \xe4\xb8\xad\xe6\x96\x87 from of   \xc3\x85ngstr\xc3\xb6m   # epoch :  \xc2\xb0 \xc2\x85  (MJy/sr)/Large epoch  \xc2\x85  it's  -   Large  \xef\xbb\xbf   of RA,   brightness Spitzer SAGE
+7 Large it's Cloud   at  Dec   the   brightness back\x5cslash  RA, (MJy/sr) back\x5cslash from/RA, Large SAGE (MJy/sr)\x20
+8 Large Magellanic 1  Surface/from Cloud/from Large back\x5cslash Large  the 1 epoch  RA,/RA,   24   of at from of Surface  of   Large \xce\xb1\xce\xb4 epoch 24 from  Spitzer \x20
+9 \xc3\xa9t\xc3\xa9/\x09  SAGE \xf4\x8f\xbf\xbd/# \xef\xbb\xbf \xc2\xb5m \xc3\xa9t\xc3\xa9   brightness \xc2\xa0 the   back\x5cslash \xc2\xb5m \xf4\x8f\xbf\xbd epoch \xf4\x8f\xbf\xbd -    \xc2\xb0   Cloud/\xc3\x85ngstr\xc3\xb6m   SAGE   \xc3\xa9t\xc3\xa9   Magellanic Surface Dec   \xce\xb1\xce\xb4  back\x5cslash \xc2\xb0 the  \xc3\x85ngstr\xc3\xb6m  \xf4\x8f\xbf\xbd/\xc2\xb5m at RA,/the/RA, 24 the 1 \x07
+10 24 1 Cloud Large from/brightness  SAGE the Large (MJy/sr) SAGE 1  Spitzer at   of  Surface   Spitzer  Cloud Magellanic epoch from Dec of Spitzer   (MJy/sr)/24 the \xc2\xb0 24 from the 1 Spitzer from/
+1 Spitzer   the  of brightness \xc3\xa9t\xc3\xa9 \xf0\x9f\x98\x80 Dec/\xe2\x80\xa8 (MJy/sr) Magellanic Dec it's RA,/Large \xf0\x9f\x98\x80 it's it's \xc2\x85 \xc2\xa0 epoch/\xc2\xb5m Spitzer   (MJy/sr) \xc2\xb5m RA,
+2 from Spitzer of Surface from Large  Spitzer from Large 1 SAGE/the   Spitzer brightness   the 1 Spitzer RA,   (MJy/sr)/of Magellanic   Large   (MJy/sr)\x20
+3 brightness 24/Spitzer Spitzer Surface of Spitzer   \xc3\x85ngstr\xc3\xb6m :  \xc3\xa9t\xc3\xa9  :  \x07 the\x20
+4 \xc3\x85ngstr\xc3\xb6m # 1 Surface SAGE Spitzer SAGE
+5 Spitzer SAGE RA,
+6 from \xe4\xb8\xad\xe6\x96\x87 Surface  1   \xf4\x8f\xbf\xbd #/SAGE Magellanic   :  Magellanic/24 "q" \xc2\xb0/24  brightness \xc2\xb0 epoch/
+7 Surface Magellanic RA, \xc2\xb5m/Surface at/\xc3\xa9t\xc3\xa9   \xf4\x8f\xbf\xbd \xce\xb1\xce\xb4  \xe2\x80\xa8 -  at/-  1 the 1 \xc2\xb0   Cloud   \xc2\xb0   of   Spitzer   of   the   brightness \xe2\x80\xa8 \x07 SAGE \xc2\xa0   \xc2\xb5m/1 Spitzer 1 Cloud from back\x5cslash from/the   SAGE
+8 Large   \xc2\xa0 Large/(MJy/sr) 24 brightness epoch the   Dec Dec   RA,/1 at 24 the/Spitzer   epoch Surface/Dec   at
+9 \xc3\x85ngstr\xc3\xb6m brightness (MJy/sr)/Cloud SAGE Magellanic (MJy/sr)  1 Surface SAGE #/24  (MJy/sr) \xc3\x85ngstr\xc3\xb6m (MJy/sr)
+10 of 24 Cloud 1/the at Cloud from  Dec   Cloud   from 1 Surface brightness (MJy/sr) epoch Large   SAGE from/(MJy/sr)   (MJy/sr)   1 at   1 the RA, RA,/Spitzer \xc3\x85ngstr\xc3\xb6m 24 Large the Dec   Spitzer from at Magellanic
+1 Large brightness  (MJy/sr)   Large Magellanic :  SAGE/the  24   (MJy/sr) Dec/of at   1 Large 24 Large Large Surface brightness epoch  \xc2\xa0 Large/Surface \x07 \xf0\x9f\x98\x80 RA,/1 brightness of   Dec Dec
+2 brightness the of of Large  at   epoch SAGE   Spitzer from Dec brightness of (MJy/sr)  1 SAGE/Cloud SAGE SAGE \xc3\x85ngstr\xc3\xb6m the   Magellanic of/epoch (MJy/sr)   SAGE brightness Large Cloud  Cloud (MJy/sr)\x20
+3 Large   SAGE   brightness of/Magellanic   Dec \xc2\x85 the RA, of the back\x5cslash \xc2\xb0
+4 Magellanic Surface \xc2\xb0/Large of of (MJy/sr)   Cloud Large of Dec \x09 of  24 Surface (MJy/sr) epoch Dec \xe4\xb8\xad\xe6\x96\x87/SAGE/from \xf0\x9f\x98\x80
+5 at   #   -  RA, Cloud/epoch  Dec/brightness/at 24 1  Cloud Magellanic   Large   \x09 Magellanic \x07 \xf4\x8f\xbf\xbd   24  \x07\x20
+6 Magellanic
+7 epoch   Dec SAGE brightness   of RA,  the Surface Magellanic of  the from 1/
+8 epoch Magellanic
+9 :  the   \xc3\xa9t\xc3\xa9 :  the/Surface it's/of at \xe4\xb8\xad\xe6\x96\x87/\xc2\xb5m/\xf4\x8f\xbf\xbd
+10 Spitzer Large   Spitzer   Dec 24 from \xc2\xa0 epoch brightness Surface/Dec/1 SAGE Cloud
+1 of Magellanic Magellanic of  (MJy/sr) epoch 24 epoch/the the  Spitzer/of
+2 it's RA,/Dec \xc3\x85ngstr\xc3\xb6m \xf0\x9f\x98\x80/epoch \xc2\xb0  24 from of  \xc3\xa9t\xc3\xa9/
+3 the  brightness SAGE brightness :  Dec the/of Large/epoch (MJy/sr)/
+4 #   \xe2\x80\xa8 1   \xc2\xb0  SAGE 24   RA, \xef\xbb\xbf 24 \xef\xbb\xbf - /Large Surface   \xc3\xa9t\xc3\xa9
+5 Large (MJy/sr) Large Cloud/the \xef\xbb\xbf \xc2\xb5m/Spitzer at   (MJy/sr) (MJy/sr) epoch  brightness/1 Spitzer  Dec  1 of \x20
+6 Spitzer Dec 1 (MJy/sr) SAGE Large (MJy/sr)   RA, of Spitzer  of Surface/epoch epoch \x09 from  (MJy/sr)/\xf0\x9f\x98\x80  Spitzer the Magellanic  \xc2\xb0 brightness   from the (MJy/sr) at of the
+7 from/Dec  brightness   (MJy/sr)  of of/from 1 Large of Dec/at Magellanic  \xce\xb1\xce\xb4   24 24 1   Large/24 at Cloud epoch  Surface epoch   Spitzer/
+8 24 the (MJy/sr)   of  \xc3\x85ngstr\xc3\xb6m
+9 \xf4\x8f\xbf\xbd/\xc3\xa9t\xc3\xa9 at of/Cloud/Magellanic/the Surface Cloud Dec back\x5cslash/Magellanic Magellanic SAGE \x09 of Spitzer  back\x5cslash \xe4\xb8\xad\xe6\x96\x87 epoch  \xf0\x9f\x98\x80 back\x5cslash/brightness at \xc3\x85ngstr\xc3\xb6m epoch at/SAGE  Cloud/"q" the epoch \x07 #/\x09
+10 from Spitzer -    (MJy/sr) (MJy/sr) 1/brightness from  Cloud at the   Spitzer   Dec  back\x5cslash from/\xe2\x80\xa8  (MJy/sr)/of 24 from -  \xce\xb1\xce\xb4 Large Magellanic Magellanic \xc3\xa9t\xc3\xa9   epoch the the \xc2\xb5m Large
+1 (MJy/sr)/1 24 24\x20
+2 of \xc2\xa0 \xf4\x8f\xbf\xbd   Magellanic/:  (MJy/sr) Dec   \xe4\xb8\xad\xe6\x96\x87/\xe2\x80\xa8\x20
+3 from/SAGE  Spitzer Surface Spitzer Cloud Dec   1 the  Magellanic Dec Dec 1   epoch at   brightness 24 24 Surface of/the   Cloud 24 of \xc2\xb5m epoch   (MJy/sr)   of  RA, the SAGE the Large Large of   SAGE/RA,/Magellanic
+4 \xc2\xa0/of  Surface the -   Surface  brightness the   epoch \x09 RA,   SAGE epoch/\xc3\xa9t\xc3\xa9 Cloud  from  RA, \xc2\xa0  \x07 at \xe4\xb8\xad\xe6\x96\x87 -    # back\x5cslash it's   "q"  1 \xc2\x85 Magellanic   Large SAGE epoch \xc2\xb0 SAGE Spitzer  \xf0\x9f\x98\x80  \xe2\x80\xa8\x20
+5 at of from 1  (MJy/sr)/Surface brightness Magellanic :  Spitzer
+6 brightness Spitzer
+7 24 Surface  (MJy/sr)/\xc2\xb0 \x20
+8 24 Dec  Spitzer Surface from/(MJy/sr)  Dec   from 1 1  brightness Cloud RA, Surface/24  epoch/RA, epoch   \xc3\xa9t\xc3\xa9 Spitzer Cloud 1  (MJy/sr)  brightness/24 1 at RA, Large/SAGE/Dec Spitzer Cloud   24  from/(MJy/sr) Surface/brightness/the Large\x20
+9 RA, SAGE   Large (MJy/sr)  it's/of 24 SAGE at  24  brightness 24
+10 Cloud \xc2\xb5m brightness \xc2\xa0
+1 (MJy/sr) Dec Large
+2 brightness \xce\xb1\xce\xb4/Large of/Magellanic -  1 \xc2\x85 Surface \xc2\xa0/brightness \xf0\x9f\x98\x80 \xce\xb1\xce\xb4 Spitzer   Spitzer  (MJy/sr) \xc2\xb5m  1
+3 Dec RA,  \xe2\x80\xa8   Magellanic Magellanic (MJy/sr)  24/from Spitzer \xf4\x8f\xbf\xbd epoch \xf4\x8f\xbf\xbd/Spitzer   (MJy/sr)
+4 brightness Cloud Magellanic  1/Cloud/Surface Large Large Dec the   Magellanic the from # Large SAGE Spitzer/Spitzer   from/brightness
+5 (MJy/sr) \x09 SAGE :    Dec at 24 SAGE/of  RA, of/1 \xc3\xa9t\xc3\xa9 \xc2\xa0/Large/24 \x09 from of SAGE from (MJy/sr) \x07
+6 epoch Magellanic/Spitzer Magellanic   24/the/1/epoch Spitzer brightness/24   from  from SAGE   \xf4\x8f\xbf\xbd  Large  at 24 epoch   1/brightness at
+7 of RA,  -    Surface
+8 24  1  at Dec  Magellanic SAGE  RA, Surface Surface epoch SAGE from SAGE Cloud from \xc2\xa0 1 Dec Magellanic  Large/of/of  \x20
+9 of Dec/Dec   the (MJy/sr) Surface/
+10 (MJy/sr) Cloud (MJy/sr) Spitzer   (MJy/sr) 1 from
+1 SAGE RA, from/Magellanic at   Large/at   \xf0\x9f\x98\x80 of Cloud   at SAGE  1 Cloud 24  24 Cloud/(MJy/sr) epoch RA,   of   at from Cloud #
+2 Spitzer/\xef\xbb\xbf \xe2\x80\xa8 the   :  Dec \xef\xbb\xbf RA,  \xc2\xb0
+3 \xc2\x85 Large at \xc2\xa0 Dec/from/\x07 \xe2\x80\xa8 brightness Magellanic it's Cloud \xc2\xa0
+4 1 \xc2\x85 \xe4\xb8\xad\xe6\x96\x87   24   24 brightness Magellanic/Spitzer Spitzer   \x09 the/epoch \xe2\x80\xa8 Large \xc2\x85 \xc2\xb5m -    24  \xce\xb1\xce\xb4 Spitzer  brightness Large  24   back\x5cslash Dec Large Cloud at/Magellanic/of Spitzer the RA,   \xc2\x85 SAGE   epoch/(MJy/sr)/
+5 Spitzer/Large   epoch SAGE/from brightness Large  Spitzer Surface   Surface/\xef\xbb\xbf RA,/\xc2\xb0 Dec   \xc2\x85 Surface   \xf4\x8f\xbf\xbd Large
+6 it's # (MJy/sr)  \xc2\xb5m/Spitzer Surface :   RA, \xf4\x8f\xbf\xbd of/Surface  \x07 Surface   brightness/\xf4\x8f\xbf\xbd  epoch  of  \xef\xbb\xbf 24/
+7 24 of/Dec   \x09 SAGE SAGE
+8 (MJy/sr) Large  brightness RA, brightness from   Cloud/Surface 1 SAGE epoch 24 1 24 \xc2\xa0   \xc3\x85ngstr\xc3\xb6m   Surface brightness \xc3\x85ngstr\xc3\xb6m/Cloud 24\x20
+9 Large 24 the  Surface/Cloud of/1 Spitzer 24 1   from Spitzer RA,   epoch brightness  Surface/of   epoch 1 \xc3\xa9t\xc3\xa9 it's epoch Spitzer   from  Spitzer of RA,/RA, at SAGE/Magellanic the 1/the Large Cloud
+10 1   SAGE 24  brightness the  (MJy/sr) epoch Large Large Large  \xc2\xb0/Magellanic  Large 1 Magellanic Surface of from  1  (MJy/sr) (MJy/sr)   1 at  Large \xe4\xb8\xad\xe6\x96\x87 the Cloud Cloud 24 1 SAGE it's of  of brightness Dec from
+1 the the Spitzer   epoch  the \xc2\xb0 epoch Cloud Surface \xe4\xb8\xad\xe6\x96\x87   of   Magellanic   from   epoch SAGE Dec Dec SAGE 24   (MJy/sr) Magellanic brightness/
+2 SAGE   Dec epoch   :  Cloud \xc2\x85 epoch  \xc3\xa9t\xc3\xa9 it's  RA, Magellanic   epoch  brightness Dec \xc3\x85ngstr\xc3\xb6m at \xe4\xb8\xad\xe6\x96\x87
+3 epoch Large   Spitzer RA, Spitzer it's the  Large brightness 24 epoch the from   from   \xc3\x85ngstr\xc3\xb6m 24 at   brightness Spitzer the   Spitzer Large SAGE Surface Surface Cloud Cloud from "q" Spitzer Spitzer brightness   Dec/SAGE
+4 from Surface/from brightness the from the epoch/brightness  \x07 epoch   brightness   Magellanic  the/brightness 24 brightness  from/at/the 24   of  Large 24   epoch Spitzer/24 at 24 of brightness
+5 (MJy/sr)/Spitzer/Dec  the brightness Cloud  (MJy/sr)   RA, (MJy/sr) Magellanic SAGE/24/of Large
+6 :
+7 RA,   the Magellanic \xe4\xb8\xad\xe6\x96\x87 epoch Large Cloud epoch   from SAGE Dec Large \xf0\x9f\x98\x80 Cloud of SAGE   Large Magellanic 24 at \xc2\xa0/epoch/Spitzer   Dec (MJy/sr) 1 24 SAGE Surface 1
+8 Large Dec  Cloud at \xef\xbb\xbf \x20
+9 Surface RA, Dec Cloud/:  \xce\xb1\xce\xb4 brightness   SAGE  24  SAGE  (MJy/sr)   Cloud   Dec Cloud  Dec  epoch the  Spitzer SAGE \xc2\xa0  Magellanic from  Dec Large   24 \xc2\xa0 brightness   RA,  Cloud/1 Cloud  of epoch  from/(MJy/sr) (MJy/sr)/
+10 \x07  \xef\xbb\xbf \xe2\x80\xa8   \x09
+1 brightness  \xf0\x9f\x98\x80/1 \xf0\x9f\x98\x80 at\x20
+2 Magellanic   from Dec Cloud back\x5cslash epoch \xce\xb1\xce\xb4 Magellanic -   at/Surface brightness 24 Magellanic \xc2\x85 epoch \xc2\x85 (MJy/sr) brightness/Cloud -    Surface  \x07  \xf4\x8f\xbf\xbd Magellanic \xef\xbb\xbf \xc2\xb5m/Dec from \xef\xbb\xbf   epoch (MJy/sr)  the \x09/back\x5cslash back\x5cslash
+3 24  RA,
+4 \x09 Surface \x09   SAGE Surface Surface Dec   1   Large the Spitzer/from  Cloud epoch epoch/\xc2\xa0 :  epoch   Surface/Magellanic from Spitzer/
+5 at   (MJy/sr) Spitzer  \xc3\x85ngstr\xc3\xb6m from   brightness  #   (MJy/sr)  \xe4\xb8\xad\xe6\x96\x87 \xf0\x9f\x98\x80 brightness :  Surface 1 Cloud (MJy/sr)/Cloud \xc2\xa0 at  the   \x09 epoch RA,   (MJy/sr)
+6 Spitzer Large   epoch Cloud Magellanic at   Surface/1  epoch   Surface of  of Surface at   \xce\xb1\xce\xb4 at 24/
+7 \xf4\x8f\xbf\xbd  :  \xef\xbb\xbf Cloud 1 \xc2\xb0/of at \xce\xb1\xce\xb4 24   the \xce\xb1\xce\xb4 SAGE
+8 SAGE Dec   of Cloud Dec Magellanic Spitzer  Large
+9 -  the/\xce\xb1\xce\xb4   24   1 24 24 \x07 \xce\xb1\xce\xb4 of "q"  brightness/Surface : /RA, \xe4\xb8\xad\xe6\x96\x87 Surface  Spitzer \xef\xbb\xbf \x07 1   Spitzer RA,/\xc3\xa9t\xc3\xa9 Surface 24 at   :  from  \xef\xbb\xbf \xf0\x9f\x98\x80 \xc3\x85ngstr\xc3\xb6m back\x5cslash back\x5cslash
+10 brightness RA, Dec \xe2\x80\xa8 of Large \xce\xb1\xce\xb4  (MJy/sr)/Cloud  brightness \xc2\x85 (MJy/sr)/\xc2\xb5m (MJy/sr) Surface   from \xc2\x85 from  brightness   (MJy/sr) \xc2\xa0  \xce\xb1\xce\xb4 \xc2\xa0   RA, 1  \xc3\x85ngstr\xc3\xb6m 1  \xf4\x8f\xbf\xbd  \xf4\x8f\xbf\xbd  RA, \x09 the   the "q"  from/\xc2\xb0 Dec -
+1 Magellanic Dec/Surface SAGE at (MJy/sr) 24 of 1 Surface  epoch SAGE Large Large  24 Cloud from (MJy/sr)   of RA, brightness/24/24 of epoch  RA, \xc3\xa9t\xc3\xa9 epoch Cloud
+2 Cloud Cloud 1  \xc2\xb5m \x09 1 \xef\xbb\xbf   \x09 RA, Surface Surface \x07 Dec epoch the \x07 Surface SAGE/RA, RA, \x09 epoch   \xce\xb1\xce\xb4 \xef\xbb\xbf   \xef\xbb\xbf 1  (MJy/sr)/\xc2\xa0 brightness Dec Spitzer  epoch/
+3 RA, it's at Cloud/\xc2\xb0/Surface/it's back\x5cslash   Dec/\x07 from  "q" \xef\xbb\xbf \xc2\xb5m (MJy/sr)/24 -  \xf0\x9f\x98\x80  \xce\xb1\xce\xb4
+4 \xef\xbb\xbf \xe2\x80\xa8 at  24   \xe4\xb8\xad\xe6\x96\x87 1 Spitzer Spitzer Magellanic Surface/SAGE Dec \x09 Spitzer  back\x5cslash \xf0\x9f\x98\x80 \xc2\xa0/Large brightness epoch/from
+5 Large SAGE the the/RA, RA,  brightness  epoch Surface 1 1/
+6 brightness Cloud epoch at Magellanic   Surface at SAGE   Large of  (MJy/sr) at Magellanic from 24/brightness  from epoch Spitzer Dec
+7 at   Spitzer epoch of SAGE brightness/Surface epoch Magellanic  Cloud Dec brightness Cloud at Spitzer Cloud   (MJy/sr) Spitzer Large/Large Dec/at Surface   1 from Surface from Large   RA, brightness/1 Surface at of Large\x20
+8 \xf4\x8f\xbf\xbd \xe2\x80\xa8 1  Surface Large/Cloud/\x07 Spitzer/\x09 (MJy/sr) Large 24/Large   Dec
+9 Dec Spitzer Surface \xc3\xa9t\xc3\xa9 \xc3\xa9t\xc3\xa9/\xc3\x85ngstr\xc3\xb6m \xc2\xa0 \xce\xb1\xce\xb4 it's \x09 Spitzer \xc2\x85 \xf0\x9f\x98\x80  Large   Dec  24 from 1
+10 (MJy/sr) 1\x20
+1 \xc2\xb0 Magellanic \xef\xbb\xbf   brightness \x07 \xc2\xa0 Spitzer/Surface Surface the \xe2\x80\xa8 -  from/the # at Dec 24 RA, \xe2\x80\xa8 1
+2 Magellanic   1  Cloud  1 Large RA, the of SAGE 24  Large  epoch 24 1 Dec   SAGE 1 \x09/Surface RA,  Surface   Spitzer  at brightness   \xc3\x85ngstr\xc3\xb6m (MJy/sr) the brightness   Surface
+3 epoch
+4 Magellanic at from of Surface Spitzer SAGE   Dec/24 Dec the brightness RA, Spitzer/Dec  of
+5 of/brightness from \xc2\x85   \xf4\x8f\xbf\xbd (MJy/sr) \xef\xbb\xbf Large RA,/Magellanic the   brightness  back\x5cslash   "q"   Dec RA,  Magellanic Surface SAGE Surface back\x5cslash brightness   \xc3\x85ngstr\xc3\xb6m \xce\xb1\xce\xb4 SAGE \xe2\x80\xa8 Magellanic/of \xe4\xb8\xad\xe6\x96\x87 Magellanic -  "q"  \x07/\xf0\x9f\x98\x80
+6 Spitzer Magellanic  brightness 1/Cloud/SAGE\x20
+7 \xc2\xb5m  :  Spitzer \x07 it's 24   the Dec "q" RA,/:  epoch \xce\xb1\xce\xb4/\xce\xb1\xce\xb4  at \xe4\xb8\xad\xe6\x96\x87 Dec/\xce\xb1\xce\xb4 \xc3\x85ngstr\xc3\xb6m/:  Cloud/
+8 RA,  Dec  from  the  of  at brightness 24  brightness/RA,   Surface Cloud Surface Dec the  Large SAGE   SAGE Surface/epoch  of Large 1 SAGE (MJy/sr)\x20
+9 epoch  24 brightness
+10 \x09 at/epoch 1 the Dec \xef\xbb\xbf   RA, RA, Surface Dec Spitzer  brightness  24 Cloud brightness (MJy/sr) brightness (MJy/sr) 1 it's SAGE
+1 1 of Spitzer \xce\xb1\xce\xb4 at epoch of   Cloud SAGE (MJy/sr)  at \xce\xb1\xce\xb4 from/Large Dec (MJy/sr)/back\x5cslash Magellanic brightness epoch Dec/Cloud at from Large   Cloud/
+2 of the \xf0\x9f\x98\x80  \xc2\xb5m  SAGE 1 \x07 \xc3\x85ngstr\xc3\xb6m/\x09   \xf0\x9f\x98\x80  24  of \xf4\x8f\xbf\xbd \xe2\x80\xa8   Large/back\x5cslash at \xc3\x85ngstr\xc3\xb6m # it's 24 the   Surface/back\x5cslash  RA, \xc2\xb0   it's  24  of/Surface/1 \xef\xbb\xbf the epoch \xce\xb1\xce\xb4
+3 Dec/epoch at Magellanic/brightness of/Dec epoch from   Magellanic 24/RA,/Magellanic/Dec \xc2\x85 Spitzer  Surface at Dec   epoch/brightness (MJy/sr) from  \x20
+4 brightness/epoch   (MJy/sr) Large  \xce\xb1\xce\xb4/Magellanic  24
+5 of of   \xc2\x85  \xf0\x9f\x98\x80   (MJy/sr) RA, SAGE the/brightness   1/\xef\xbb\xbf Spitzer of   Dec the  from   (MJy/sr)
+6 Large  Surface Surface  Spitzer epoch Magellanic the RA,/SAGE   brightness   Magellanic/the Cloud Surface of/(MJy/sr) the 1   Large  Spitzer/Surface  from
+7 Magellanic 24/epoch Spitzer Large RA, brightness/SAGE/1   from brightness  24 brightness brightness Magellanic/24  "q" Large SAGE   SAGE  SAGE at/1  brightness Large\x20
+8 brightness/24 RA,   (MJy/sr)/(MJy/sr)   RA, of   1 Large/epoch brightness   Large Cloud  Spitzer/Cloud/at Magellanic   Spitzer   from SAGE RA, Magellanic Cloud/brightness Cloud Spitzer  Large 24 back\x5cslash from 24/RA,
+9 Cloud Large SAGE 1 \xf4\x8f\xbf\xbd Spitzer 1   (MJy/sr)
+10 Cloud Surface  brightness SAGE 1 Surface/Spitzer   at SAGE epoch/Surface Cloud
+1 SAGE Spitzer back\x5cslash/\xf4\x8f\xbf\xbd/\x09 1/\xf0\x9f\x98\x80 SAGE RA,  \xe2\x80\xa8 it's Surface Spitzer
+2 Large   (MJy/sr)/Dec epoch   Large Large   Dec Spitzer Surface Spitzer   of
+3 \xc3\x85ngstr\xc3\xb6m from   \xe4\xb8\xad\xe6\x96\x87/SAGE   epoch it's -  24   #/SAGE   \x07 "q" :
+4 of RA,   1   at 1 brightness Spitzer   Magellanic  epoch
+5 from   of \x09/SAGE
+6 \xc2\xa0   of of/\xc2\xa0 "q" \x07   \xc2\xb5m \xce\xb1\xce\xb4 SAGE   \xf4\x8f\xbf\xbd/of Magellanic Large/\xc2\xb0 at Large Cloud of/\xc2\xa0   -  from 1 24 \xf0\x9f\x98\x80 Surface   \xf0\x9f\x98\x80 of/\xc3\x85ngstr\xc3\xb6m  \xf0\x9f\x98\x80 \xce\xb1\xce\xb4 Spitzer Magellanic
+7 Surface  brightness at  \xf4\x8f\xbf\xbd  24   1 Large  \xce\xb1\xce\xb4   24  epoch epoch   24 of :  brightness at Dec \xe4\xb8\xad\xe6\x96\x87 \xc2\xb5m   \xc3\xa9t\xc3\xa9  24 \xc2\xb0 # Dec \xc2\xa0/brightness
+8 :  epoch/RA,   Spitzer 24 "q" \xf4\x8f\xbf\xbd   RA, Cloud Magellanic/\xc2\xb0/Surface Surface   Surface/Surface the  (MJy/sr)   24
+9 SAGE (MJy/sr) the of epoch of RA, RA,  from RA, Spitzer  RA, 1 from the epoch/of   (MJy/sr)/the it's  Spitzer of  (MJy/sr) 24   Magellanic Large 24 Magellanic 24  from 24 1   of/SAGE/brightness\x20
+10 SAGE of the/1 (MJy/sr) (MJy/sr) Magellanic   \xc2\xa0 24 24   Large Dec  Cloud :  of from brightness   1 from epoch the   at
+1 Dec \xc2\xb0  \xe2\x80\xa8 Spitzer brightness # at Magellanic \xe4\xb8\xad\xe6\x96\x87/Magellanic   1/at \xe2\x80\xa8   \xce\xb1\xce\xb4 :    24   Cloud Dec Dec \xef\xbb\xbf \xce\xb1\xce\xb4   \xce\xb1\xce\xb4   \xef\xbb\xbf  RA,   Spitzer
+2 Cloud it's Dec 1 at/(MJy/sr) epoch SAGE 1/24  24 epoch from  epoch RA,/\xf4\x8f\xbf\xbd 1  1 Cloud/the from \xc2\xb0
+3 Cloud Cloud  at Dec Dec (MJy/sr) it's/\xe4\xb8\xad\xe6\x96\x87 the (MJy/sr) Magellanic  \xf4\x8f\xbf\xbd   the \xc2\xb0 Spitzer Surface Dec from \xc2\xb0  Cloud   Surface RA, RA, (MJy/sr)   brightness Dec  Surface/Magellanic brightness  epoch
+4 (MJy/sr) Spitzer   1/epoch  Surface/at Surface \xef\xbb\xbf  1 the/1   from Dec   Magellanic/of 24/1 RA,/Large   Magellanic   at RA, from the Magellanic brightness
+5 Cloud  Spitzer/1 Magellanic # \x07 Large Surface  Large RA, at the   brightness Dec  Magellanic Spitzer   brightness   Spitzer  from brightness Magellanic/of SAGE RA, 24   Cloud  it's the the 1   epoch  \x07/24 RA, Surface 1   Magellanic of \xe4\xb8\xad\xe6\x96\x87   from
+6 brightness Surface/\xc3\xa9t\xc3\xa9 back\x5cslash -   back\x5cslash at Magellanic epoch 1 \xf4\x8f\xbf\xbd \xc2\x85 it's/epoch/\xc2\xb5m Surface back\x5cslash  \x09 \xc2\x85  \xf0\x9f\x98\x80 \xc2\xb0 Cloud  epoch 1
+7 from Cloud/brightness Spitzer/Cloud RA, at Dec  epoch  epoch/
+8 Spitzer epoch   at/the/Large 1 \xc2\x85   (MJy/sr)  24 24 \xc2\xb5m \xc2\x85  \xef\xbb\xbf
+9 "q" 1   Cloud Large SAGE  epoch 1 \xf0\x9f\x98\x80
+10 Surface/from  SAGE   \xc2\x85 Dec at from RA,/Surface/epoch Dec RA, Spitzer  1 Surface/\xc3\xa9t\xc3\xa9 (MJy/sr) Spitzer \xf4\x8f\xbf\xbd RA, SAGE of Large   24/(MJy/sr)   SAGE RA,
+1 from/brightness/SAGE/of at 24/Spitzer  Dec at from of   SAGE 1
+2 SAGE the   brightness Magellanic of   epoch Large Cloud   \xf4\x8f\xbf\xbd from of at from 24 the of of Cloud/24/1/\xc2\xa0 Dec/\xe2\x80\xa8 (MJy/sr)   Dec 24 from of Dec RA, \x09 \xf4\x8f\xbf\xbd Spitzer from
+3 epoch at RA,/Surface  the Spitzer Dec  brightness \xc2\xb5m the 1 (MJy/sr) at Magellanic Surface/brightness  Surface  Spitzer Magellanic/1   24   Surface SAGE Magellanic   \xc2\x85 SAGE from Cloud  epoch/1 Surface   1
+4 from \xf4\x8f\xbf\xbd at from epoch RA, of  24  Large RA,  at Large/\xc2\xb0 Cloud at from  1 RA,
+5 \xc2\xb5m   (MJy/sr) the  Cloud brightness  \xef\xbb\xbf :  \xe2\x80\xa8 \xc2\x85 \xc2\x85   Spitzer \xc2\xb0  Magellanic   \xc2\xb5m/from/\xef\xbb\xbf SAGE \x07 \xc2\x85 (MJy/sr)  at of/:  Dec  24 :  24 the   \xce\xb1\xce\xb4 brightness Cloud   it's \xef\xbb\xbf Spitzer epoch
+6 SAGE/\xce\xb1\xce\xb4 (MJy/sr)
+7 epoch SAGE the the/Surface at -  of brightness  at Surface SAGE  1 epoch Surface  \x07 24   Spitzer (MJy/sr) from 24 Spitzer epoch   (MJy/sr) epoch Spitzer/from\x20
+8 1   of Magellanic at/24/the brightness Dec/Dec  Dec   at Surface Cloud from 1 RA,  Cloud Cloud 24 from/SAGE Large/Surface   (MJy/sr)   1 Dec 24/Surface
+9 Dec from brightness  SAGE Surface/Large   1   (MJy/sr) RA,/(MJy/sr) brightness SAGE/:  at brightness   from  brightness 1 Dec  brightness
+10 brightness SAGE/from
+1 (MJy/sr)  from Magellanic Large  Cloud epoch from Cloud Magellanic  epoch   of
+2 -  Dec "q"/of \xc2\xa0   \xe2\x80\xa8 \xe2\x80\xa8 Spitzer \x07 \x09/back\x5cslash (MJy/sr)   \xc3\xa9t\xc3\xa9   # Dec \xc2\x85   from Spitzer   :    \xc3\x85ngstr\xc3\xb6m \xe4\xb8\xad\xe6\x96\x87 SAGE 24 Surface # 1 24 Dec brightness  Cloud Dec   \xe2\x80\xa8   from 1  of/# \xc3\xa9t\xc3\xa9 \xc2\x85   the Large
+3 \xe4\xb8\xad\xe6\x96\x87 Large/Cloud of  \xf0\x9f\x98\x80 Spitzer Spitzer 1 Large   at epoch  1 \xc3\x85ngstr\xc3\xb6m/from  the  24   \xef\xbb\xbf  from  24 \xe4\xb8\xad\xe6\x96\x87/Cloud \xe2\x80\xa8 \xe2\x80\xa8/back\x5cslash 1/it's the  back\x5cslash/\xc3\x85ngstr\xc3\xb6m \x09
+4 RA, the Large epoch Large/epoch Surface Spitzer Large 1 Surface   RA, of/Cloud the/epoch  SAGE epoch epoch epoch RA,/
+5 (MJy/sr) 24 (MJy/sr) of epoch the Cloud  at Surface   Magellanic brightness at from/from   the/-  \x09 from 1
+6 (MJy/sr)  the   RA,  epoch
+7 \x09 Spitzer  Surface Surface the of/Spitzer/from from   (MJy/sr) Cloud epoch
+8 of   Magellanic  -   24  1   1 RA,  (MJy/sr) the Magellanic Cloud brightness  at/brightness  at Surface Cloud the/1  Magellanic \xef\xbb\xbf  1 of SAGE 1   of Large Large Surface\x20
+9 the 24 1   24 from/24  Spitzer   Magellanic  RA,  SAGE 24 Surface  of RA, (MJy/sr) 1 Dec  RA, Spitzer Magellanic   RA, Large Large the Dec brightness   RA,  Magellanic SAGE  brightness the
+10 \xc2\xa0 SAGE 1   of brightness \x09/
+1 at/Cloud  Large  1 from (MJy/sr)/Magellanic  RA, of RA,/of the Magellanic from epoch  Dec SAGE  the from Surface
+2 of from 24 (MJy/sr)
+3 at (MJy/sr) (MJy/sr) from Cloud from/Dec at 1 1  Magellanic from Spitzer SAGE   Surface RA,   24  from Dec Surface at Surface from 1   epoch of  from Large epoch the   1/brightness Dec brightness 1 brightness
+4 of/SAGE the   SAGE Spitzer/brightness Dec (MJy/sr) Cloud epoch epoch 24 24 1 24 Large of RA, Magellanic (MJy/sr) RA, SAGE   Spitzer Magellanic Surface SAGE/of   the the Dec/1 1/epoch   Cloud Dec brightness SAGE
+5 1 the/RA, 1 1  Cloud Large 1   of  Magellanic Cloud/the\x20
+6 RA, SAGE epoch from RA, Dec  1 brightness   24 24  brightness (MJy/sr)/24   Cloud Dec Large RA,/SAGE Surface  of  Cloud Spitzer  SAGE RA, the SAGE (MJy/sr) 24 Magellanic  Magellanic of SAGE Magellanic   24/at  from/24 Spitzer/the
+7 Spitzer the Surface   Cloud  epoch Surface the  of Dec Spitzer   Spitzer   Magellanic  SAGE Surface  Surface brightness/at SAGE at (MJy/sr) Large 24 24/24 1 # 1  \xc3\xa9t\xc3\xa9 SAGE of Surface Surface (MJy/sr) \xe4\xb8\xad\xe6\x96\x87
+8 \xe4\xb8\xad\xe6\x96\x87 RA, Cloud   of   1 epoch 24 Dec at Large brightness  \xc2\x85 \xe4\xb8\xad\xe6\x96\x87 RA, RA,/Dec RA,   \xc2\xa0   Surface  from  Spitzer the Cloud at
+9 (MJy/sr) Dec  Spitzer RA, of  from the Dec the Surface from/at epoch  from from RA, from Spitzer Cloud epoch
+10 the/from
+1 Spitzer   1 \xc2\xa0 \xef\xbb\xbf Surface from \xc3\xa9t\xc3\xa9  Dec epoch/
+2 epoch \xf0\x9f\x98\x80/the at/24  brightness  Surface   RA,  brightness   1 Cloud the  SAGE   epoch Spitzer at Spitzer   SAGE from   24 (MJy/sr) (MJy/sr) SAGE \xef\xbb\xbf  SAGE/Spitzer  Dec brightness Surface Surface brightness/24 brightness  Surface brightness Magellanic Surface/the brightness
+3 Magellanic  \xc2\x85 (MJy/sr) Cloud of 1  brightness at Spitzer epoch 1\x20
+4 from Cloud/SAGE 1   Surface   SAGE RA, Dec 24  at epoch  RA,   brightness the (MJy/sr) at Large epoch Cloud of SAGE
+5 SAGE/\xc2\xb5m (MJy/sr)  (MJy/sr) Surface from/(MJy/sr)   SAGE/1 Dec RA, 1 the/SAGE (MJy/sr)   Magellanic Magellanic Dec Cloud  1   the Magellanic from SAGE Cloud  at at   (MJy/sr)/24/Cloud Dec -  \xef\xbb\xbf Dec/\xf4\x8f\xbf\xbd  Magellanic Magellanic
+6 Magellanic brightness  Cloud Magellanic Dec \xe2\x80\xa8 at it's/\xe2\x80\xa8 "q"   epoch  brightness the
+7 (MJy/sr) Large 1  1   Large  epoch from \xc3\xa9t\xc3\xa9 RA,  RA,
+8 \x07 \x20
+9 epoch at Spitzer \xe4\xb8\xad\xe6\x96\x87  Large/Magellanic   (MJy/sr) epoch  \xf0\x9f\x98\x80/\xce\xb1\xce\xb4   Magellanic  1 \xc2\xa0 Cloud brightness Large/#   (MJy/sr) Dec   from   brightness at Cloud epoch \xe2\x80\xa8 RA,  Spitzer  the from Spitzer \x07 Cloud  epoch  SAGE\x20
+10 Magellanic  SAGE from  Cloud brightness Dec   the  24/the Cloud of Spitzer epoch of Surface at brightness Large 24 1 from 1 of/RA, from the RA,   epoch -  from from RA, from (MJy/sr)
+1 \xce\xb1\xce\xb4   (MJy/sr)/SAGE/24 from Dec  24/Surface  the Magellanic epoch   Dec   Magellanic  Cloud/from/Magellanic RA, Dec epoch the
+2 SAGE epoch   Surface the   the 24 Magellanic/Surface  Dec Surface RA, Dec Magellanic from/Large -  epoch Dec Cloud (MJy/sr) from
+3 \xc2\xb5m  \xc2\xa0   from SAGE  Spitzer RA, Magellanic RA,  the   Spitzer/1/Large  Surface\x20
+4 of \xe2\x80\xa8   Spitzer (MJy/sr) SAGE Large SAGE \xc2\xb5m   \xc2\xb5m 24  1 brightness \xce\xb1\xce\xb4 \xc3\xa9t\xc3\xa9/(MJy/sr)/Spitzer of SAGE \xc2\xb5m brightness Surface \x07/
+5 \xe4\xb8\xad\xe6\x96\x87 \xc2\xb5m 24 \xf4\x8f\xbf\xbd \xc3\x85ngstr\xc3\xb6m \x07   from Dec \x09 epoch it's   \xf4\x8f\xbf\xbd epoch/\xc2\xb0 \x07   the RA, (MJy/sr)   \xf0\x9f\x98\x80/Dec   \xef\xbb\xbf   \xce\xb1\xce\xb4 Large/brightness \xc3\xa9t\xc3\xa9 1 Surface \x07 \xf4\x8f\xbf\xbd
+6 \xef\xbb\xbf \xc2\xb0   from Cloud/(MJy/sr) \xc2\xb5m 1 \xce\xb1\xce\xb4 \xe4\xb8\xad\xe6\x96\x87 Cloud 24 :  from/Surface   Spitzer it's \xe2\x80\xa8 \xf0\x9f\x98\x80 \xc3\xa9t\xc3\xa9 \xf4\x8f\xbf\xbd \x07 -  \xce\xb1\xce\xb4\x20
+7 Spitzer epoch   (MJy/sr)
+8 \x09/epoch \xc2\x85 \xe2\x80\xa8 1 \xc2\xa0 "q" Cloud Cloud \xef\xbb\xbf   it's   (MJy/sr)
+9 Cloud  from the RA,/RA,  Magellanic the Large  Magellanic SAGE Spitzer/24/1/Large RA, (MJy/sr)/Cloud
+10 RA, Surface of epoch from the Spitzer from  brightness of/Dec RA, from Dec  from 24 Dec  Surface/Dec/Surface (MJy/sr)  brightness at  at  RA, at/Spitzer from at of 1 1  (MJy/sr)   from   SAGE/
+1 the of  brightness   RA,
+2 of/of  the Large Magellanic from Surface 24   RA, Magellanic \xef\xbb\xbf/brightness   Cloud from/it's of/\xf4\x8f\xbf\xbd Large/1 at Magellanic/the 1   Spitzer Cloud Cloud   Cloud at \xf0\x9f\x98\x80/Magellanic from/SAGE   of from brightness  at/
+3 \xe2\x80\xa8   \xe4\xb8\xad\xe6\x96\x87 \xf0\x9f\x98\x80 1  at \xc3\xa9t\xc3\xa9 #   Cloud \xf4\x8f\xbf\xbd \xef\xbb\xbf \xc2\xa0/at :  at   from  \xc2\xb0/Dec  \xc2\xa0 Dec from :   \xef\xbb\xbf Surface SAGE the \xc2\xa0 \xc3\x85ngstr\xc3\xb6m  Magellanic  Spitzer # \xc2\x85 \xc2\xb5m #
+4 from
+5 the Magellanic SAGE at  the the/24 of   Surface epoch   Dec Cloud 24 Magellanic Large Cloud (MJy/sr) Surface Spitzer epoch Spitzer Large brightness
+6 SAGE Large  SAGE of of of Magellanic Spitzer the  Magellanic Magellanic  Large brightness \xf0\x9f\x98\x80 24/the Surface Cloud   RA, Magellanic   24 1 epoch
+7 the/SAGE   Large Dec (MJy/sr)   epoch SAGE   at Spitzer  Spitzer at \xf4\x8f\xbf\xbd/from \xc2\xb5m   Large   from brightness   of Cloud/1   (MJy/sr)/of  (MJy/sr)
+8 Surface from  1 24 Large back\x5cslash brightness  Dec 1   (MJy/sr) 24 Surface 24 \xc2\xb0 #  brightness   Dec Magellanic the  from   RA,   from 24  RA, Surface
+9 (MJy/sr)   epoch 24   brightness Dec epoch  \xc2\x85 SAGE Cloud Magellanic/24 epoch  Surface Dec Magellanic Magellanic/at (MJy/sr) Spitzer   RA,   RA, Magellanic
+10 Surface   RA,   24/(MJy/sr) at  \xc3\xa9t\xc3\xa9 it's Large/Cloud \xef\xbb\xbf/of brightness/(MJy/sr)   Spitzer  (MJy/sr) \xe2\x80\xa8   -  Dec \xf0\x9f\x98\x80 \xce\xb1\xce\xb4   brightness \x20
+1 Surface  Spitzer   "q"   epoch  Surface brightness of Cloud/from Large 1 Magellanic Dec brightness of
+2 RA, \xe4\xb8\xad\xe6\x96\x87   SAGE # (MJy/sr)/from 1 RA, (MJy/sr)/\x07 (MJy/sr) \xe4\xb8\xad\xe6\x96\x87 \xc2\xb5m brightness/RA,/at from Cloud Cloud   from Surface/\xc2\x85 brightness Large   \xce\xb1\xce\xb4 RA, of
+3 epoch   back\x5cslash epoch Large RA, \xc3\xa9t\xc3\xa9 \xc3\xa9t\xc3\xa9 from  back\x5cslash 1 at  Dec Cloud Large # \xe4\xb8\xad\xe6\x96\x87/brightness Cloud/at  it's
+4 (MJy/sr) 1/Spitzer (MJy/sr) brightness  \xe4\xb8\xad\xe6\x96\x87/of RA,   Dec of brightness at   Cloud   from Large Large Spitzer  the SAGE/brightness epoch RA, SAGE/at   1 \xc2\xa0 Spitzer/Magellanic \xce\xb1\xce\xb4 brightness RA, (MJy/sr) epoch
+5 Large Cloud  Dec Large 1 it's Cloud   Dec (MJy/sr) the from Cloud  24 1  Large
+6 Magellanic  Cloud brightness  of  1 at at SAGE RA,  \xc3\xa9t\xc3\xa9 Magellanic/epoch Cloud
+7 epoch/at/from Cloud 1 1 1 epoch Large  Cloud Dec  Dec  Dec at/1 from at  24 Dec  epoch Dec Large at/(MJy/sr)/1  Cloud
+8 \xc2\x85 \xc2\x85 Cloud of   the Cloud (MJy/sr) Magellanic  \xc2\xb5m Magellanic RA,   the \xc2\xb0 Magellanic brightness \x09/\xc3\xa9t\xc3\xa9 of (MJy/sr) \xf4\x8f\xbf\xbd  \xc3\x85ngstr\xc3\xb6m  of # Dec \xc2\x85 :  (MJy/sr)   \xce\xb1\xce\xb4/# 24 \xef\xbb\xbf \xe4\xb8\xad\xe6\x96\x87 1  from/back\x5cslash \xe4\xb8\xad\xe6\x96\x87
+9 brightness  Dec Dec brightness Magellanic  Large Dec Spitzer   the brightness the SAGE at of/of from  of SAGE/at brightness 1  Large Cloud Large  of RA,  Cloud at
+10 RA, 24 Spitzer brightness/brightness  \xf4\x8f\xbf\xbd \xc3\x85ngstr\xc3\xb6m/the (MJy/sr) Magellanic  \xc2\x85 "q"  SAGE 1  RA, \xc2\x85 from RA,   \xc2\xb5m/Magellanic 1 the/back\x5cslash 1 from   the of   Spitzer  \xe4\xb8\xad\xe6\x96\x87 Magellanic Surface/of  Dec
+1 Cloud \xc2\xb5m 24 Magellanic SAGE RA, brightness
+2 Surface from SAGE  the Spitzer from Spitzer/Cloud Dec Cloud   back\x5cslash/Cloud Spitzer at SAGE RA, RA,  of (MJy/sr)  1 the Magellanic 24/Spitzer Surface (MJy/sr)  of/brightness/Magellanic \xc2\xb0/Dec 24  Spitzer Surface 1
+3 Cloud   of \xe4\xb8\xad\xe6\x96\x87 Large  the \xe2\x80\xa8   back\x5cslash  \xf0\x9f\x98\x80   Spitzer  \xf0\x9f\x98\x80 (MJy/sr)   epoch 1 Cloud Spitzer 1 \xc2\x85/\xef\xbb\xbf 24   from  SAGE  \xc2\xb0/\xce\xb1\xce\xb4   Spitzer   \xc2\xb5m   Dec \xce\xb1\xce\xb4
+4 Surface/Dec Large  epoch Large Cloud 1 "q"/Large from 24 the Surface Spitzer  Cloud
+5 Spitzer  of  brightness   brightness   1 Cloud from Magellanic 24 Large Large
+6 Dec  (MJy/sr) Magellanic Spitzer Dec from  Surface Spitzer :   the the/of of from   RA, Cloud at RA, \xc2\xb5m  1/Dec at Spitzer  Spitzer  epoch/Surface/\xf4\x8f\xbf\xbd
+7 of   24 the Surface SAGE  Large  Cloud RA, Large Large  RA,/Dec SAGE at/from  the   (MJy/sr) SAGE Large/at the Large from  RA,/at 24   24/SAGE Large/Dec   epoch  (MJy/sr) Spitzer
+8 epoch it's   brightness 24  \xc2\xb5m \xc2\xb5m Dec   1/Spitzer #/the Cloud \xc3\x85ngstr\xc3\xb6m :    \xf4\x8f\xbf\xbd  24 \xe4\xb8\xad\xe6\x96\x87 \xef\xbb\xbf \xf0\x9f\x98\x80  24 Dec Cloud Cloud SAGE \xf0\x9f\x98\x80 Surface  Large   Magellanic Dec\x20
+9 (MJy/sr)  Surface RA,   RA,  (MJy/sr)
+10 brightness   SAGE Spitzer   24 Dec  Large  Dec Spitzer  Cloud Surface 1 from   :  1 RA,/Dec 1  epoch/Surface   of SAGE 24   epoch epoch Surface Cloud (MJy/sr)  RA, from \x20
+1 of (MJy/sr) SAGE  Dec SAGE \xc2\xa0/at   (MJy/sr) \xc2\xa0 1   Dec the SAGE the Magellanic Spitzer Dec Magellanic brightness   (MJy/sr) epoch   RA,/at   Dec "q"   of Surface epoch/Dec/Dec/Spitzer #   the the brightness \xf0\x9f\x98\x80/SAGE RA,/
+2 SAGE at  at   SAGE   Magellanic   Surface   Spitzer SAGE  Large  brightness Cloud/Cloud the of SAGE/of  Cloud
+3 Spitzer of Surface/(MJy/sr)   of Magellanic/Spitzer Cloud 1 epoch  Magellanic   brightness/24  RA, Spitzer
+4 Surface Magellanic (MJy/sr) SAGE RA, from
+5 RA,/24 of
+6 \xf4\x8f\xbf\xbd  Spitzer   (MJy/sr) Magellanic \x07/
+7 the  epoch SAGE the/brightness 24 Large  brightness Magellanic   from Surface Dec epoch 1 SAGE of  the   Surface Cloud/
+8 (MJy/sr)\x20
+9 Dec \xc2\xb5m/\xe4\xb8\xad\xe6\x96\x87 1/of (MJy/sr) Large epoch RA, 1  of  1  Spitzer \xc3\x85ngstr\xc3\xb6m brightness   \xc2\xb5m   # Cloud \xc3\x85ngstr\xc3\xb6m 24 1/back\x5cslash Cloud  Dec "q" the   Spitzer \xc2\x85  epoch "q" :  (MJy/sr) brightness
+10 from Dec Spitzer RA, Surface Large Cloud Magellanic Magellanic Magellanic epoch Surface
+1 1 Surface 1   RA, RA,/Cloud 1
+2 \xf0\x9f\x98\x80 it's   of  from SAGE (MJy/sr) 24/SAGE/the \xc2\xa0 \x07/Surface \x07 24 it's of 1 \xc2\xa0
+3 24 1 RA, of Cloud Magellanic   at   \xe2\x80\xa8 1\x20
+4 Surface  (MJy/sr) Magellanic   Dec 1  Large 24 from   from Large from/Cloud  SAGE   Cloud/from Magellanic \xc2\xb0 brightness SAGE/\xc3\x85ngstr\xc3\xb6m \xe4\xb8\xad\xe6\x96\x87 of  epoch/RA,/brightness SAGE   Spitzer  :  epoch  Spitzer   Cloud  Dec Surface   Spitzer brightness/1 24   the\x20
+5 Magellanic SAGE epoch Cloud   1/-  Cloud epoch RA, \xf4\x8f\xbf\xbd brightness/from  \xc3\x85ngstr\xc3\xb6m Large brightness  (MJy/sr) Large   1  24 RA,/\x09 (MJy/sr) Magellanic of \xef\xbb\xbf   24 Large Cloud brightness brightness Magellanic from   Magellanic 24 Dec 1\x20
+6 at/24
+7 at of the at 24  of Large/epoch Spitzer   Spitzer   SAGE Dec from  at (MJy/sr) Spitzer Spitzer Surface/Large/24  1  24 Spitzer\x20

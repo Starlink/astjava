@@ -1456,93 +1456,53 @@ public final class Emitter implements Emitable {
     writeIndicator("'", false, false, false);
   }
 
+  // Modified for astjava: folds as libyaml's yaml_emitter_write_double_quoted does, at a single space
+  // or the first of several, and writes the digits of escapes in upper case.
   private void writeDoubleQuoted(String text, boolean split) throws IOException {
     writeIndicator("\"", true, false, false);
-    int start = 0;
-    int end = 0;
-    while (end <= text.length()) {
-      Character ch = null;
-      if (end < text.length()) {
-        ch = text.charAt(end);
-      }
-      if (ch == null || "\"\\\u0085\u2028\u2029\uFEFF".indexOf(ch) != -1
-          || !('\u0020' <= ch && ch <= '\u007E')) {
-        if (start < end) {
-          int len = end - start;
-          this.column += len;
-          stream.write(text, start, len);
-          start = end;
-        }
-        if (ch != null) {
-          String data;
-
-          if (ESCAPE_REPLACEMENTS.containsKey(ch)) {
-            data = "\\" + ESCAPE_REPLACEMENTS.get(ch);
-          } else {
-            int codePoint;
-
-            if (Character.isHighSurrogate(ch) && end + 1 < text.length()) {
-              char ch2 = text.charAt(end + 1);
-              codePoint = Character.toCodePoint(ch, ch2);
-            } else {
-              codePoint = ch;
-            }
-
-            if (this.allowUnicode && StreamReader.isPrintable(codePoint)) {
-              data = String.valueOf(Character.toChars(codePoint));
-
-              if (Character.charCount(codePoint) == 2) {
-                end++;
-              }
-            } else {
-              // if !allowUnicode or the character is not printable,
-              // we must encode it
-              if (ch <= '\u00FF') {
-                // Modified for astjava: upper case digits, as libyaml writes.
-                String s = "0" + Integer.toString(ch, 16).toUpperCase(Locale.ROOT);
-                data = "\\x" + s.substring(s.length() - 2);
-              } else if (Character.charCount(codePoint) == 2) {
-                end++;
-                String s = "000" + Long.toHexString(codePoint);
-                data = "\\U" + s.substring(s.length() - 8);
-              } else {
-                // Modified for astjava: upper case digits, as libyaml writes.
-                String s = "000" + Integer.toString(ch, 16).toUpperCase(Locale.ROOT);
-                data = "\\u" + s.substring(s.length() - 4);
-              }
-            }
+    boolean spaces = false;
+    int length;
+    for (int pos = 0; pos < text.length(); pos += length) {
+      int codePoint = text.codePointAt(pos);
+      length = Character.charCount(codePoint);
+      if (codePoint == ' ') {
+        if (split && !spaces && this.column > this.bestWidth && pos != 0
+            && pos != text.length() - 1) {
+          writeIndent();
+          this.whitespace = false;
+          this.indention = false;
+          if (text.charAt(pos + 1) == ' ') {
+            this.column++;
+            stream.write("\\");
           }
-
-          this.column += data.length();
-          stream.write(data);
-          start = end + 1;
-        }
-      }
-      if ((0 < end && end < (text.length() - 1)) && (ch == ' ' || start >= end)
-          && (this.column + (end - start)) > this.bestWidth && split) {
-        String data;
-        if (start >= end) {
-          data = "\\";
         } else {
-          data = text.substring(start, end) + "\\";
+          this.column++;
+          stream.write(" ");
         }
-        if (start < end) {
-          start = end;
-        }
-        this.column += data.length();
+        spaces = true;
+      } else {
+        String data = doubleQuotedText(codePoint);
+        this.column += data.codePointCount(0, data.length());
         stream.write(data);
-        writeIndent();
-        this.whitespace = false;
-        this.indention = false;
-        if (text.charAt(start) == ' ') {
-          data = "\\";
-          this.column += data.length();
-          stream.write(data);
-        }
+        spaces = false;
       }
-      end += 1;
     }
     writeIndicator("\"", false, false, false);
+  }
+
+  /** The text of a character other than a space in a double-quoted scalar, escaped if need be. */
+  private String doubleQuotedText(int codePoint) {
+    if (codePoint <= 0xFFFF && ESCAPE_REPLACEMENTS.containsKey((char) codePoint)) {
+      return "\\" + ESCAPE_REPLACEMENTS.get((char) codePoint);
+    }
+    if (codePoint >= 0x20 && codePoint <= 0x7E || this.allowUnicode && codePoint != 0xFEFF
+        && StreamReader.isPrintable(codePoint)) {
+      return new String(Character.toChars(codePoint));
+    }
+    if (codePoint <= 0xFF) {
+      return String.format(Locale.ROOT, "\\x%02X", codePoint);
+    }
+    return String.format(Locale.ROOT, codePoint <= 0xFFFF ? "\\u%04X" : "\\U%08X", codePoint);
   }
 
   private boolean writeCommentLines(List<CommentLine> commentLines) throws IOException {
