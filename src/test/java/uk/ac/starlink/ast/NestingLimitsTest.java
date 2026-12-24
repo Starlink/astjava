@@ -73,7 +73,8 @@ class NestingLimitsTest {
         return result.get();
     }
 
-    private static <T> T onSmallStack(Supplier<T> task) {
+    /** The result of {@code task}, run on a 512 KiB stack. */
+    static <T> T onSmallStack(Supplier<T> task) {
         return onStack(SMALL_STACK, task);
     }
 
