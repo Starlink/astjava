@@ -1,0 +1,575 @@
+== cast_skyframe_in
+ Begin SkyFrame 	# Description of celestial coordinate system
+    KeyMap = 	# KeyMap of associated data
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 2 	# Total member count
+          Key1 = "answer" 	# Item name
+          Typ1 = 1 	# Item data type (int)
+          Val1 = 42 	# Item value
+       End KeyMap
+ IsA Object 	# AST Object
+#   Title = "IAU (1958) galactic coordinates" 	# Title of coordinate system
+    Naxes = 2 	# Number of coordinate axes
+#   Domain = "SKY" 	# Coordinate system domain
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Galactic longitude" 	# Label for axis 1
+#   Lbl2 = "Galactic latitude" 	# Label for axis 2
+    System = "GALACTIC" 	# Coordinate system type
+#   Uni1 = "degrees" 	# Units for axis 1
+#   Uni2 = "degrees" 	# Units for axis 2
+#   Dir1 = 0 	# Plot axis 1 in reverse direction
+#   Bot2 = -1.5707963267948966 	# Lowest legal axis value
+#   Top2 = 1.5707963267948966 	# Highest legal axis value
+    Ax1 = 	# Axis number 1
+       Begin SkyAxis 	# Celestial coordinate axis
+       End SkyAxis
+    Ax2 = 	# Axis number 2
+       Begin SkyAxis 	# Celestial coordinate axis
+       End SkyAxis
+ IsA Frame 	# Coordinate system description
+#   SkyTol = 0.001 	# Smallest significant separation [arc-sec]
+ End SkyFrame
+== cast_skyframe
+ Begin Frame 	# Coordinate system description
+    KeyMap = 	# KeyMap of associated data
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 2 	# Total member count
+          Key1 = "answer" 	# Item name
+          Typ1 = 1 	# Item data type (int)
+          Val1 = 42 	# Item value
+       End KeyMap
+ IsA Object 	# AST Object
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+    Naxes = 2 	# Number of coordinate axes
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   Uni1 = "ddd:mm:ss" 	# Units for axis 1
+#   Uni2 = "ddd:mm:ss" 	# Units for axis 2
+    Ax1 = 	# Axis number 1
+       Begin SkyAxis 	# Celestial coordinate axis
+       End SkyAxis
+    Ax2 = 	# Axis number 2
+       Begin SkyAxis 	# Celestial coordinate axis
+       End SkyAxis
+ End Frame
+== cast_dsbspecframe_in
+ Begin DSBSpecFrame 	# Dual sideband spectral axis
+    KeyMap = 	# KeyMap of associated data
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 2 	# Total member count
+          Key1 = "answer" 	# Item name
+          Typ1 = 1 	# Item data type (int)
+          Val1 = 42 	# Item value
+       End KeyMap
+ IsA Object 	# AST Object
+#   Title = "Wavelength" 	# Title of coordinate system
+    Naxes = 1 	# Number of coordinate axes
+#   Domain = "DSBSPECTRUM" 	# Coordinate system domain
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Wavelength (LSB)" 	# Label for axis 1
+#   System = "WAVE" 	# Coordinate system type
+#   Uni1 = "Angstrom" 	# Units for axis 1
+    Ax1 = 	# Axis number 1
+       Begin Axis 	# Coordinate axis
+       End Axis
+ IsA Frame 	# Coordinate system description
+#   SoR = "Heliocentric" 	# Standard of rest
+ IsA SpecFrame 	# Description of spectral coordinate system
+#   DSBCen = 30000000000 	# Central frequency (Hz topo)
+#   IF = 4000000000 	# Intermediate frequency (Hz)
+#   SideBn = "LSB" 	# Represents lower sideband
+#   AlSdBn = 0 	# Align sidebands?
+ End DSBSpecFrame
+== cast_dsbspecframe
+ Begin SpecFrame 	# Description of spectral coordinate system
+    KeyMap = 	# KeyMap of associated data
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 2 	# Total member count
+          Key1 = "answer" 	# Item name
+          Typ1 = 1 	# Item data type (int)
+          Val1 = 42 	# Item value
+       End KeyMap
+ IsA Object 	# AST Object
+#   Title = "Wavelength" 	# Title of coordinate system
+    Naxes = 1 	# Number of coordinate axes
+#   Domain = "SPECTRUM" 	# Coordinate system domain
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Wavelength" 	# Label for axis 1
+#   System = "WAVE" 	# Coordinate system type
+#   Uni1 = "Angstrom" 	# Units for axis 1
+    Ax1 = 	# Axis number 1
+       Begin Axis 	# Coordinate axis
+       End Axis
+ IsA Frame 	# Coordinate system description
+#   SoR = "Heliocentric" 	# Standard of rest
+ End SpecFrame
+== cast_specfluxframe_in
+ Begin SpecFluxFrame 	# Compound spectral/flux coordinate system description
+    KeyMap = 	# KeyMap of associated data
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 2 	# Total member count
+          Key1 = "answer" 	# Item name
+          Typ1 = 1 	# Item data type (int)
+          Val1 = 42 	# Item value
+       End KeyMap
+ IsA Object 	# AST Object
+#   Title = "Flux density versus Wavelength" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Domain = "SPECTRUM-FLUX" 	# Coordinate system domain
+#   Lbl1 = "Wavelength" 	# Label for axis 1
+#   Lbl2 = "Flux density" 	# Label for axis 2
+#   Uni1 = "Angstrom" 	# Units for axis 1
+#   Uni2 = "W/m^2/Hz" 	# Units for axis 2
+ IsA Frame 	# Coordinate system description
+    FrameA = 	# First component Frame
+       Begin SpecFrame 	# Description of spectral coordinate system
+          Naxes = 1 	# Number of coordinate axes
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+       IsA Frame 	# Coordinate system description
+       End SpecFrame
+    FrameB = 	# Second component Frame
+       Begin FluxFrame 	# Description of flux values
+          Naxes = 1 	# Number of coordinate axes
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+       IsA Frame 	# Coordinate system description
+       End FluxFrame
+ IsA CmpFrame 	# Compound coordinate system description
+ End SpecFluxFrame
+== cast_specfluxframe
+ Begin CmpFrame 	# Compound coordinate system description
+    KeyMap = 	# KeyMap of associated data
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 2 	# Total member count
+          Key1 = "answer" 	# Item name
+          Typ1 = 1 	# Item data type (int)
+          Val1 = 42 	# Item value
+       End KeyMap
+ IsA Object 	# AST Object
+#   Title = "2-d compound coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Domain = "SPECTRUM-FLUX" 	# Coordinate system domain
+#   Lbl1 = "Wavelength" 	# Label for axis 1
+#   Lbl2 = "Flux density" 	# Label for axis 2
+#   Uni1 = "Angstrom" 	# Units for axis 1
+#   Uni2 = "W/m^2/Hz" 	# Units for axis 2
+ IsA Frame 	# Coordinate system description
+    FrameA = 	# First component Frame
+       Begin SpecFrame 	# Description of spectral coordinate system
+          Naxes = 1 	# Number of coordinate axes
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+       IsA Frame 	# Coordinate system description
+       End SpecFrame
+    FrameB = 	# Second component Frame
+       Begin FluxFrame 	# Description of flux values
+          Naxes = 1 	# Number of coordinate axes
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+       IsA Frame 	# Coordinate system description
+       End FluxFrame
+ End CmpFrame
+== cast_plot_in
+ Begin Plot 	# Provide facilities for 2D graphical output
+    KeyMap = 	# KeyMap of associated data
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 2 	# Total member count
+          Key1 = "answer" 	# Item name
+          Typ1 = 1 	# Item data type (int)
+          Val1 = 42 	# Item value
+       End KeyMap
+ IsA Object 	# AST Object
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+ IsA Frame 	# Coordinate system description
+    Nframe = 2 	# Number of Frames in FrameSet
+#   Base = 1 	# Index of base Frame
+    Currnt = 2 	# Index of current Frame
+    Lnk2 = 1 	# Node 2 is derived from node 1
+    Frm1 = 	# Frame number 1
+       Begin Frame 	# Coordinate system description
+          Title = "Graphical Coordinates" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+          Domain = "GRAPHICS" 	# Coordinate system domain
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Frm2 = 	# Frame number 2
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Map2 = 	# Mapping between nodes 1 and 2
+       Begin WinMap 	# Map one window on to another
+          Nin = 2 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+       End WinMap
+ IsA FrameSet 	# Set of inter-related coordinate systems
+#   TckAll = 1 	# Put ticks on all edges?
+#   FrcExt = 0 	# Force exterior labelling?
+#   Invsbl = 0 	# Use invisible ink?
+#   DrwTtl = 1 	# Add a title to the grid?
+#   Escape = 1 	# Interpret escape sequences?
+#   NmGap1 = 0.01 	# Spacing of numerical labels
+#   NmGap2 = 0.01 	# Spacing of numerical labels
+#   TxGap1 = 0.01 	# Spacing of descriptive labels
+#   TxGap2 = 0.01 	# Spacing of descriptive labels
+#   LblUp1 = 0 	# Draw numerical labels upright?
+#   LblUp2 = 0 	# Draw numerical labels upright?
+#   LgPlt1 = 0 	# Map plot axis logarithmically?
+#   LgPlt2 = 0 	# Map plot axis logarithmically?
+#   LgTck1 = 0 	# Space ticks logarithmically?
+#   LgTck2 = 0 	# Space ticks logarithmically?
+#   LgLbl1 = 0 	# Scientific notation for labels?
+#   LgLbl2 = 0 	# Scientific notation for labels?
+#   NmLbl1 = 1 	# Draw numerical labels?
+#   NmLbl2 = 1 	# Draw numerical labels?
+#   TtlGap = 0.050000000000000003 	# Gap between title and edge
+#   MnTkLn1 = 0.0070000000000000001 	# Minor tick length
+#   MnTkLn2 = 0.0070000000000000001 	# Minor tick length
+    Xlo = 0 	# Lower X bound of plotting area
+    Ylo = 0 	# Lower Y bound of plotting area
+    Xhi = 1 	# Upper X bound of plotting area
+    Yhi = 1 	# Upper Y bound of plotting area
+    Xrev = 0 	# X axis reversed?
+    Yrev = 0 	# Y axis reversed?
+    Xb1 = 0 	# Lower X bound of supplied base Frame
+    Yb1 = 0 	# Lower Y bound of supplied base Frame
+    Xb2 = 1 	# Upper X bound of supplied base Frame
+    Yb2 = 1 	# Upper Y bound of supplied base Frame
+ End Plot
+== cast_plot
+ Begin FrameSet 	# Set of inter-related coordinate systems
+    KeyMap = 	# KeyMap of associated data
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 2 	# Total member count
+          Key1 = "answer" 	# Item name
+          Typ1 = 1 	# Item data type (int)
+          Val1 = 42 	# Item value
+       End KeyMap
+ IsA Object 	# AST Object
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+ IsA Frame 	# Coordinate system description
+    Nframe = 2 	# Number of Frames in FrameSet
+#   Base = 1 	# Index of base Frame
+    Currnt = 2 	# Index of current Frame
+    Lnk2 = 1 	# Node 2 is derived from node 1
+    Frm1 = 	# Frame number 1
+       Begin Frame 	# Coordinate system description
+          Title = "Graphical Coordinates" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+          Domain = "GRAPHICS" 	# Coordinate system domain
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Frm2 = 	# Frame number 2
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Map2 = 	# Mapping between nodes 1 and 2
+       Begin WinMap 	# Map one window on to another
+          Nin = 2 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+       End WinMap
+ End FrameSet
+== frame_axis_in
+ Begin Frame 	# Coordinate system description
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+    Naxes = 2 	# Number of coordinate axes
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+    Ax1 = 	# Axis number 1
+       Begin Axis 	# Coordinate axis
+          KeyMap = 	# KeyMap of associated data
+             Begin KeyMap 	# Map of key/value pairs
+                MapSz = 16 	# Size of hash table
+                MemCnt = 2 	# Total member count
+                Key1 = "axis" 	# Item name
+                Typ1 = 1 	# Item data type (int)
+                Val1 = 42 	# Item value
+             End KeyMap
+       IsA Object 	# AST Object
+       End Axis
+    Ax2 = 	# Axis number 2
+       Begin Axis 	# Coordinate axis
+       End Axis
+ End Frame
+== frame_axis
+ Begin Frame 	# Coordinate system description
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+    Naxes = 2 	# Number of coordinate axes
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+    Ax1 = 	# Axis number 1
+       Begin Axis 	# Coordinate axis
+          KeyMap = 	# KeyMap of associated data
+             Begin KeyMap 	# Map of key/value pairs
+                MapSz = 16 	# Size of hash table
+                MemCnt = 2 	# Total member count
+                Key1 = "axis" 	# Item name
+                Typ1 = 1 	# Item data type (int)
+                Val1 = 42 	# Item value
+             End KeyMap
+       IsA Object 	# AST Object
+       End Axis
+    Ax2 = 	# Axis number 2
+       Begin Axis 	# Coordinate axis
+       End Axis
+ End Frame
+== frame_axis_copy
+ Begin Frame 	# Coordinate system description
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+    Naxes = 2 	# Number of coordinate axes
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+    Ax1 = 	# Axis number 1
+       Begin Axis 	# Coordinate axis
+          KeyMap = 	# KeyMap of associated data
+             Begin KeyMap 	# Map of key/value pairs
+                MapSz = 16 	# Size of hash table
+                MemCnt = 2 	# Total member count
+                Key1 = "axis" 	# Item name
+                Typ1 = 1 	# Item data type (int)
+                Val1 = 42 	# Item value
+             End KeyMap
+       IsA Object 	# AST Object
+       End Axis
+    Ax2 = 	# Axis number 2
+       Begin Axis 	# Coordinate axis
+       End Axis
+ End Frame
+== region_points_in
+ Begin Box 	# Axis intervals
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   System = "Cartesian" 	# Coordinate system type
+ IsA Frame 	# Coordinate system description
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Points = 	# Points defining the shape
+       Begin PointSet 	# Container for a set of points
+          KeyMap = 	# KeyMap of associated data
+             Begin KeyMap 	# Map of key/value pairs
+                MapSz = 16 	# Size of hash table
+                MemCnt = 2 	# Total member count
+                Key1 = "points" 	# Item name
+                Typ1 = 1 	# Item data type (int)
+                Val1 = 42 	# Item value
+             End KeyMap
+       IsA Object 	# AST Object
+          Npoint = 2 	# Number of points
+          Ncoord = 2 	# Number of coordinates per point
+          X1 = 0.5 	# Coordinate values...
+          X2 = 0.5
+          X3 = 1
+          X4 = 1
+       End PointSet
+ IsA Region 	# An area within a coordinate system
+ End Box
+== region_points
+ Begin Box 	# Axis intervals
+#   Title = "2-d coordinate system" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+#   Lbl2 = "Axis 2" 	# Label for axis 2
+#   System = "Cartesian" 	# Coordinate system type
+ IsA Frame 	# Coordinate system description
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin Frame 	# Coordinate system description
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+          Ax1 = 	# Axis number 1
+             Begin Axis 	# Coordinate axis
+             End Axis
+          Ax2 = 	# Axis number 2
+             Begin Axis 	# Coordinate axis
+             End Axis
+       End Frame
+    Points = 	# Points defining the shape
+       Begin PointSet 	# Container for a set of points
+          KeyMap = 	# KeyMap of associated data
+             Begin KeyMap 	# Map of key/value pairs
+                MapSz = 16 	# Size of hash table
+                MemCnt = 2 	# Total member count
+                Key1 = "points" 	# Item name
+                Typ1 = 1 	# Item data type (int)
+                Val1 = 42 	# Item value
+             End KeyMap
+       IsA Object 	# AST Object
+          Npoint = 2 	# Number of points
+          Ncoord = 2 	# Number of coordinates per point
+          X1 = 0.5 	# Coordinate values...
+          X2 = 0.5
+          X3 = 1
+          X4 = 1
+       End PointSet
+ IsA Region 	# An area within a coordinate system
+ End Box
+== table_in
+ Begin Frame 	# Coordinate system description
+    KeyMap = 	# KeyMap of associated data
+       Begin Table 	# Two-dimensional table of data values
+    KyCas = 0 	# Are keys case sensitive?
+    MapSz = 16 	# Size of hash table
+    MemCnt = 2 	# Total member count
+    Key1 = "COL(1)" 	# Item name
+    Typ1 = 1 	# Item data type (int)
+    Val1 = 5 	# Item value
+ IsA KeyMap 	# Map of key/value pairs
+    Nrow = 1 	# Number of rows in table
+    Columns = 	# KeyMap holding column definitions
+       Begin KeyMap 	# Map of key/value pairs
+          SortBy = "AgeDown" 	# Sorting scheme for keys
+          KyCas = 0 	# Are keys case sensitive?
+          MapSz = 16 	# Size of hash table
+          MemCnt = 2 	# Total member count
+          Key1 = "COL" 	# Item name
+          Typ1 = 4 	# Item data type (AST Object)
+          Val1 = 	# Item value
+             Begin KeyMap 	# Map of key/value pairs
+                MapSz = 16 	# Size of hash table
+                MemCnt = 6 	# Total member count
+                Key1 = "Name" 	# Item name
+                Typ1 = 3 	# Item data type (string)
+                Val1 = "COL" 	# Item value
+                Key2 = "Type" 	# Item name
+                Typ2 = 1 	# Item data type (int)
+                Val2 = 1 	# Item value
+                Key3 = "Unit" 	# Item name
+                Typ3 = 3 	# Item data type (string)
+                Val3 = "s" 	# Item value
+             End KeyMap
+       End KeyMap
+    Params = 	# KeyMap holding parameter definitions
+       Begin KeyMap 	# Map of key/value pairs
+          SortBy = "AgeDown" 	# Sorting scheme for keys
+          KyCas = 0 	# Are keys case sensitive?
+          MapSz = 16 	# Size of hash table
+          MemCnt = 0 	# Total member count
+       End KeyMap
+ End Table
+ IsA Object 	# AST Object
+#   Title = "1-d coordinate system" 	# Title of coordinate system
+    Naxes = 1 	# Number of coordinate axes
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+    Ax1 = 	# Axis number 1
+       Begin Axis 	# Coordinate axis
+       End Axis
+ End Frame
+== table
+ Begin Frame 	# Coordinate system description
+    KeyMap = 	# KeyMap of associated data
+       Begin Table 	# Two-dimensional table of data values
+          KyCas = 0 	# Are keys case sensitive?
+          MapSz = 16 	# Size of hash table
+          MemCnt = 2 	# Total member count
+          Key1 = "COL(1)" 	# Item name
+          Typ1 = 1 	# Item data type (int)
+          Val1 = 5 	# Item value
+       IsA KeyMap 	# Map of key/value pairs
+          Nrow = 1 	# Number of rows in table
+          Columns = 	# KeyMap holding column definitions
+             Begin KeyMap 	# Map of key/value pairs
+                SortBy = "AgeDown" 	# Sorting scheme for keys
+                KyCas = 0 	# Are keys case sensitive?
+                MapSz = 16 	# Size of hash table
+                MemCnt = 2 	# Total member count
+                Key1 = "COL" 	# Item name
+                Typ1 = 4 	# Item data type (AST Object)
+                Val1 = 	# Item value
+                   Begin KeyMap 	# Map of key/value pairs
+                      MapSz = 16 	# Size of hash table
+                      MemCnt = 6 	# Total member count
+                      Key1 = "Name" 	# Item name
+                      Typ1 = 3 	# Item data type (string)
+                      Val1 = "COL" 	# Item value
+                      Key2 = "Type" 	# Item name
+                      Typ2 = 1 	# Item data type (int)
+                      Val2 = 1 	# Item value
+                      Key3 = "Unit" 	# Item name
+                      Typ3 = 3 	# Item data type (string)
+                      Val3 = "s" 	# Item value
+                   End KeyMap
+             End KeyMap
+          Params = 	# KeyMap holding parameter definitions
+             Begin KeyMap 	# Map of key/value pairs
+                SortBy = "AgeDown" 	# Sorting scheme for keys
+                KyCas = 0 	# Are keys case sensitive?
+                MapSz = 16 	# Size of hash table
+                MemCnt = 0 	# Total member count
+             End KeyMap
+       End Table
+ IsA Object 	# AST Object
+#   Title = "1-d coordinate system" 	# Title of coordinate system
+    Naxes = 1 	# Number of coordinate axes
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+    Ax1 = 	# Axis number 1
+       Begin Axis 	# Coordinate axis
+       End Axis
+ End Frame

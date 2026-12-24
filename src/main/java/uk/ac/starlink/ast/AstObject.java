@@ -79,14 +79,19 @@ public class AstObject implements Cloneable {
      */
     private boolean shared;
 
+    /**
+     * The KeyMap of associated data, which the library keeps with an Object for its own use (object.c
+     * {@code astGetKeyMap}), or null until it is first asked for.
+     */
+    private KeyMap associated;
+
     /** Constructs an Object. */
     protected AstObject() {}
 
     /**
      * Constructs an Object from its description, reading the Object class's part of it as C's
      * {@code astLoadObject} (object.c) does: ID, Ident and UseDefs. The counts {@code RefCnt} and
-     * {@code Nobj} are read and discarded, and an associated KeyMap is read, checked and
-     * discarded.
+     * {@code Nobj} are read and discarded, and an associated KeyMap is read and checked.
      *
      * @param node the description
      * @throws AstException with status {@code AST__LDERR} if the associated KeyMap is not a KeyMap
@@ -99,9 +104,7 @@ public class AstObject implements Cloneable {
         useDefs = u == null ? UNSET_FLAG : (u != 0 ? 1 : 0);
         part.markRead("RefCnt");
         part.markRead("Nobj");
-        // C keeps an associated KeyMap, which this library does not have: it is read, checked and
-        // discarded.
-        checkLoaded(part.loadObject("KeyMap"), KeyMap.class, false, node.className, "associated KeyMap");
+        associated = checkLoaded(part.loadObject("KeyMap"), KeyMap.class, false, node.className, "associated KeyMap");
     }
 
     /**
@@ -137,8 +140,8 @@ public class AstObject implements Cloneable {
 
     /**
      * Writes the Object class's part of a description, as C's {@code Dump} (object.c) does: ID and
-     * Ident, active when set and otherwise written only if not blank, and UseDefs. C also writes
-     * the unset counts {@code RefCnt} and {@code Nobj}, which have no meaning here and are not
+     * Ident, active when set and otherwise written only if not blank, UseDefs, and the KeyMap of
+     * associated data if it has an entry. C also writes the unset counts {@code RefCnt} and {@code Nobj}, which have no meaning here and are not
      * written. Each class calls {@code super.dump(node)}, then writes the {@code IsA} marker of its
      * parent class with {@link NativeNode#writeIsA}, then its own items.
      *
@@ -156,6 +159,26 @@ public class AstObject implements Cloneable {
                 false,
                 ival ? 1 : 0,
                 ival ? "Default attribute values can be used" : "Default values cannot be used");
+        if (associated != null && associated.mapSize() > 0) {
+            node.writeObject("KeyMap", true, true, NativeNode.of(associated), "KeyMap of associated data");
+        }
+    }
+
+    /**
+     * The KeyMap of associated data the Object carries (C's protected {@code astGetKeyMap}), made
+     * empty if it has none. It is the Object's own: a value put into it is copied and written with
+     * the Object, but does not enter into a comparison of two Objects.
+     */
+    KeyMap assocKeyMap() {
+        if (associated == null) {
+            associated = new KeyMap();
+        }
+        return associated;
+    }
+
+    /** Whether the Object has a KeyMap of associated data, perhaps empty (C's {@code astHasKeyMap}). */
+    boolean hasAssocKeyMap() {
+        return associated != null;
     }
 
     /** The comment on the {@code Begin} line of a description: what the class is. */
@@ -195,12 +218,18 @@ public class AstObject implements Cloneable {
         // C's Copy (object.c) does not copy the ID.
         id = null;
         shared = false;
+        associated = copyOf(associated);
+    }
+
+    private static KeyMap copyOf(KeyMap map) {
+        return map == null ? null : (KeyMap) map.copy();
     }
 
     /**
      * Takes the parts of {@code src} that this Object's class defines, as C's {@code astCastCopy}
      * does when it copies an Object as an instance of one of the classes it descends from: here
-     * the Ident and UseDefs attributes, since C's copy does not take the ID. Each class that can
+     * the Ident and UseDefs attributes and a copy of the KeyMap of associated data, since C's copy
+     * does not take the ID. Each class that can
      * be the class of such a copy overrides it, calling {@code super.castCopyFrom(src)} first.
      *
      * @param src an Object of this Object's class or of a subclass of it
@@ -208,6 +237,7 @@ public class AstObject implements Cloneable {
     void castCopyFrom(AstObject src) {
         ident = src.ident;
         useDefs = src.useDefs;
+        associated = copyOf(src.associated);
     }
 
     /**

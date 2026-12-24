@@ -188,7 +188,14 @@ The entries are grouped by area, in the order the Java classes were ported.
   Since `a247426e` and `1e1ae0fe` each is checked with `astCheckLoaded` (object.c), AST__LDERR, "astLoad(<class>): The <item> read for a <class> is a <class found>, which is not a <class needed>.", or, for a component the class needs, "The <item> is missing from the <class> read."
   A component of another class is loaded first, so an error loading it comes first.
 - Rust: as C.
-- Java: as C (`AstObject.checkLoaded`); the associated KeyMap, which this library does not keep, is read, checked and discarded.
+- Java: as C (`AstObject.checkLoaded`).
+
+### The KeyMap of associated data an Object carries
+
+- C: any Object can carry a KeyMap that the library keeps with it for its own use (object.c `astGetKeyMap`, protected), which is copied, cast and written with the Object, as the item `KeyMap` when it has an entry, and which `astEqual` ignores.
+- Rust: as C for the Objects of its public API (`keymap/assoc.rs`, `5f182d8b`); one on an Axis is dropped, and one that is a Table or a FitsTable is refused with AST__LDERR.
+- Java: as C (`AstObject.assocKeyMap`; `AssocKeyMapTest`, against the C values of Rust's probe and `probes/assoc_keymap_probe.c`), an Axis and a Table included; one on the PointSet of a Region is dropped, since a Region holds the coordinates of its points alone.
+  C never gives an Axis or a PointSet one, so only an edited dump has it.
 
 ### Objects nested deeply in a dump
 
