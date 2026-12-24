@@ -100,7 +100,7 @@ Subjects are given in this repository's spelling.
 | `faf09a6f` | Write nothing, without an error, for a SkyFrame ASDF cannot describe | YamlChan phase |
 | `c6568f2f` | Write nothing, without an error, for a PolyMap with an empty output | YamlChan phase |
 | `3e094d2f` | Read an ASDF frame of any number of axes | YamlChan phase |
-| `507074af` | Return NULL from astMtrGet for a matrix that does not exist | YamlChan phase: `astMtrGet`, a protected function only YamlChan calls |
+| `507074af` | Return NULL from astMtrGet for a matrix that does not exist | YamlChan phase: outside YamlChan only WinMap's merge calls `astMtrGet`, and only the diagonal matrix it can use, which always exists, reaches its result |
 | `38140f2e` | Do not write a matrix whose bad value stands for a lost inverse | YamlChan phase |
 | `95bf93f0` | Read a celestial_frame whose latitude axis comes first | YamlChan phase |
 | `7683f234` | Read the healpix and healpix_polar projections | YamlChan phase |

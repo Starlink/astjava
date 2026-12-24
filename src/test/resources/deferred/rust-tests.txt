@@ -236,3 +236,16 @@ tests/test_gridgeom.rs::the_seam_abort_reproduces_with_the_macos_rotation_matrix
 tests/test_plotclip.rs::clipping_survives_an_error | translated as PlotClipCTest.clippingSurvivesAnError except its second failure (a function that reports a message of its own before failing): an IntraMap Transformer can only throw, so the message order has no Java counterpart
 tests/test_xmlchan_corpus.rs::relaxed_messages_still_differ | Rust-only API (quick-xml relaxations)
 tests/test_xmlchan_corpus.rs::relaxed_cases_still_differ | Rust-only API (quick-xml relaxations)
+src/mappings/matrix.rs::mtr_euler_gives_back_the_angles_of_a_rotation | needs YamlChan (astMtrEuler, which only YamlChan calls)
+src/mappings/matrix.rs::mtr_euler_of_an_inverted_matrixmap_is_that_of_the_inverse | needs YamlChan (astMtrEuler, which only YamlChan calls)
+src/mappings/matrix.rs::mtr_euler_at_the_ends_of_the_range_of_the_second_angle | needs YamlChan (astMtrEuler, which only YamlChan calls)
+src/mappings/matrix.rs::mtr_euler_refuses_what_is_not_a_rotation_of_three_axes | needs YamlChan (astMtrEuler, which only YamlChan calls)
+src/keymap/assoc.rs::it_costs_one_pointer | Rust-only API (the size of a Rust struct)
+tests/test_threads.rs::a_thread_that_exits_leaves_nothing_allocated | Rust-only API (counts allocations)
+tests/test_threads.rs::repeated_use_in_one_thread_holds_no_more_memory | Rust-only API (counts allocations)
+tests/test_threads.rs::the_count_sees_what_a_thread_leaves | Rust-only API (counts allocations)
+tests/test_threads.rs::a_fitschan_dropped_by_another_thread_writes_its_cards | Rust-only API (a FitsChan written when it is dropped)
+tests/traits_compile.rs::every_class_is_send | Rust-only API (Send trait bound)
+tests/test_guide.rs::guide_names_nothing_the_port_lacks | Rust-only API (Rust's guide)
+tests/test_plot3d.rs::plot3d_frameset_is_the_frameset_it_is | needs Plot3D
+tests/test_mocchan.rs::write_of_a_non_moc_writes_nothing | Moc (not in jniast)

@@ -1,9 +1,9 @@
 # Open bugs in the C library
 
 Bugs in the C AST library (`reference/starlink-ast`) found while porting it to Java, each a candidate for an upstream fix.
-Line numbers are at the commit an entry names, which for most entries is `8f08a9bd`, a pin before the present one, `25a8d20c`.
+Line numbers are at the commit an entry names, which for most entries is `8f08a9bd`, a pin before the present one, `68ece4ad`.
 Where an entry names no commit, they are those of `3d3f255f`, an earlier pin, and, after a semicolon or in parentheses, of `1d0714fb`, the tip of the upstream pull request that hardens the library (Starlink/ast PR #104).
-Every reproducer here was rerun against the sanitiser build of `8f08a9bd`, those of the XmlChan entries against that of `bd21b6d2`, and those of the STC-X entries against that of `25a8d20c`, except the timing entries, whose times are measured on the build with the default flags: each bug is still present at the commit its reproducer was rerun against, except where an entry says that commit fixes it.
+Every reproducer here was rerun against the sanitiser build of the pin, `68ece4ad`, and shows its bug there; the times and sizes in an entry were measured on the build with the default flags of the commit the entry names.
 Bugs that PR #104 fixes are not listed.
 
 Each entry gives the C location, what happens, the consequence for a caller, what Java does, and a reproducer in [`c-library-bugs/`](c-library-bugs/), whose [`README.md`](c-library-bugs/README.md) says how to build and run them.
@@ -796,7 +796,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### Five teststc STC-X documents use the prefix `reg` without declaring it
 
-- C location: the test documents `ast_tester/fixtures/programs/teststc/teststc_eg6.xml` to `teststc_eg10.xml`, which `teststc.c` reads in `misc` (195-237), and their copies `ast_tester/fixtures/xml/ivoa/teststc-eg6.xml` to `teststc-eg10.xml`, rows of the XML corpus (`8ddbfbcc`), at the pin, `25a8d20c`.
+- C location: the test documents `ast_tester/fixtures/programs/teststc/teststc_eg6.xml` to `teststc_eg10.xml`, which `teststc.c` reads in `misc` (195-237), and their copies `ast_tester/fixtures/xml/ivoa/teststc-eg6.xml` to `teststc-eg10.xml`, rows of the XML corpus (`8ddbfbcc`), at `25a8d20c` and the same at the pin, `68ece4ad`.
   Each root element is `<STCResourceProfile xmlns="http://www.ivoa.net/xml/STC/stc-v1.20.xsd">`, declaring no other namespace, and the documents use `reg:AllSky` (eg6 and eg9, line 42), `reg:Circle` (eg7 and eg8, line 42) and `reg:Box` (eg10, from line 12).
 - What happens: Namespaces in XML 1.0 (Third Edition) §5, Namespace constraint: Prefix Declared, says that a prefix other than `xml` and `xmlns` must have been declared in the start tag of the element that uses it or of an element around it, so the ten documents are not namespace-well-formed, and a conforming parser refuses them: `xmllint` gives `namespace error : Namespace prefix reg on AllSky is not defined` for eg6, and the like for the others.
   C's reader takes an element with an unbound prefix as having no namespace (`xml.c` `ResolvePrefix`), and the STC-X readers match elements by their local names, so C reads the documents, and reads each to the same Object with `reg` declared.
@@ -810,7 +810,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### STC-X `AstroCoordAreaReader` formats the reference position with the value and axis of `astFormat` swapped
 
-- C location: `xmlchan.c` `AstroCoordAreaReader` (562) at the pin, `25a8d20c`, the same at `9b7bba62`: `astFormat( fs, raref, 0 )` (964) and `astFormat( fs, decref, 1 )` (969), where `frame.h` declares `astFormat(this,axis,value)` (1178).
+- C location: `xmlchan.c` `AstroCoordAreaReader` (562) at `25a8d20c`, the same at `9b7bba62` and, each a line earlier, at the pin, `68ece4ad`: `astFormat( fs, raref, 0 )` (964) and `astFormat( fs, decref, 1 )` (969), where `frame.h` declares `astFormat(this,axis,value)` (1178).
 - What happens: when the spatial intervals of an `AstroCoordArea` cover one position, the reader converts it to FK5 J2000 and formats it for the `refra=` and `refdec=` settings with the axis and value swapped, so it formats the value 0.0 on axis `(int)raref` and the value 1.0 on axis `(int)decref`.
   The settings go to the spectral, redshift and ancillary Regions through `astRegSetAttrib`, while the coordinate system's SpecFrames get the true `raref` and `decref` through `astSetRefRA` and `astSetRefDec` (985-986, 998-999).
 - Consequence: an RA of 2 rad or more fails the read with AST__AXIIN, `astFormat(FrameSet): Axis index (3) invalid - it should be in the range 1 to 2.`, and an RA below 2 rad with a Dec of -1 rad or less with `Axis index (0)`; any other position gives every Region's base Frame a RefRA of 0 and a RefDec of 1/15 rad (or 1 rad for a Dec of 1 rad or more), so the Region's FrameSet holds a SpecMap from the garbled position to the true one, which moves a spectral interval of 1 to 2 GHz by 22 parts per million at RA 30, Dec 40 degrees and by 41 at RA 80, Dec 70, while `astGetRegionFrame` reports the true position.
@@ -822,7 +822,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### The STC-X readers give a per-axis unit list such as `deg deg` to the unit mapper whole
 
-- C location: `xmlchan.c` `BoxReader` (2599, 2622), `CircleReader` (2772, 2783), `Coord2VecIntervalReader` (3216), `EllipseReader` (3834, 3845) and `PolygonReader` (6284, 6310), and `unit.c` `astUnitMapper` (its prologue, 5420-5423) and `MakeTree` (3846-3847), at the pin, `25a8d20c`, the same at `9b7bba62`.
+- C location: `xmlchan.c` `BoxReader` (2599, 2622), `CircleReader` (2772, 2783), `Coord2VecIntervalReader` (3216), `EllipseReader` (3834, 3845) and `PolygonReader` (6284, 6310), and `unit.c` `astUnitMapper` (its prologue, 5420-5423) and `MakeTree` (3846-3847), at `25a8d20c`, the same at `9b7bba62`; at the pin, `68ece4ad`, each line of `xmlchan.c` is one earlier, and those of `unit.c` are 5427-5430 and 3852-3853.
 - What happens: in a SkyFrame each of these readers gives the element's whole `unit` attribute to `astUnitMapper( unit, "rad", NULL, NULL )`, where `Position2DReader` (6664-6694) splits it into a unit per axis with `astChrSplit` first; the unit grammar takes a space between two units as multiplication, so `deg deg` is deg squared, and its mapping to radians is the square root of the area conversion, a MathMap `output_units=sqrt(0.00030461741978670857*input_units)`.
 - Consequence: a Circle in a SkyFrame whose `unit` lists a unit per axis, `unit="deg deg"` as in `teststc_eg7.xml` and `teststc_eg8.xml`, is read with its centre and radius converted wrongly: a centre at 90 degrees becomes 0.16557647109660167 rad rather than pi/2, and a radius of 2 degrees 0.024682682989768698 rad rather than 0.034906585039886591; the two conversions agree only at 1.
   The corpus's `teststc-eg7.native` and `teststc-eg8.native` hold these values.
@@ -834,7 +834,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### The STC-X readers crash on a `<Name>` with no character data and on an `<Error2PA>` without a `<PosAngle>`
 
-- C location: `xmlchan.c` at the pin, `25a8d20c`, the same at `9b7bba62`: `SpaceFrameReader` (9687), `SpectralFrameReader` (10220) and `RedshiftFrameReader` (8242) call `astSetTitle( new, astXmlGetValue( name, 0 ) )`, which `frame.c` `SetTitle` (14147) passes to `strlen`; `Position2DReader` (6661), `RedshiftReader` (8500), `SpectralReader` (9915) and `TimeReader` (11415) store `astXmlGetValue( scan->el[0][0], 0 )` under `AST__STCNAME` with `astMapPut0C`, and `MakePos2D` (5634) passes the same value to `astXmlAddCharData`; `Error2PAReader` passes `scan->el[1][0]` to `PosAngleReader` (3974), its scan allowing no `<PosAngle>`.
+- C location: `xmlchan.c` at `25a8d20c`, the same at `9b7bba62` and, each a line earlier, at the pin, `68ece4ad`: `SpaceFrameReader` (9687), `SpectralFrameReader` (10220) and `RedshiftFrameReader` (8242) call `astSetTitle( new, astXmlGetValue( name, 0 ) )`, which `frame.c` `SetTitle` (14147) passes to `strlen`; `Position2DReader` (6661), `RedshiftReader` (8500), `SpectralReader` (9915) and `TimeReader` (11415) store `astXmlGetValue( scan->el[0][0], 0 )` under `AST__STCNAME` with `astMapPut0C`, and `MakePos2D` (5634) passes the same value to `astXmlAddCharData`; `Error2PAReader` passes `scan->el[1][0]` to `PosAngleReader` (3974), its scan allowing no `<PosAngle>`.
 - What happens: `astXmlGetValue` gives NULL for a `<Name>` that is empty or holds anything but one item of character data, such as `<Name/>`, and the readers pass it on to `strlen` unchecked; `TimeFrameReader` (11183-11186) tests the value first.
   An `<Error2PA>` without a `<PosAngle>` passes the NULL element on, and it is dereferenced.
 - Consequence: a document holding such an element crashes the program, where it should be read or fail with an error.
@@ -849,7 +849,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### STC-X `RedshiftSys` tests for an angular unit with its `strstr` arguments the other way round
 
-- C location: `xmlchan.c` `RedshiftSys` (8701), the test at 8770-8780, at the pin, `25a8d20c`, the same at `9b7bba62`.
+- C location: `xmlchan.c` `RedshiftSys` (8701), the test at 8770-8780, at `25a8d20c`, the same at `9b7bba62` and, each a line earlier, at the pin, `68ece4ad`.
 - What happens: `RedshiftSys` means to report a `unit` attribute that is not a linear measure, and tests `strstr( "m", punit ) && strstr( "km", punit ) && ...` over `m`, `km`, `mm`, `AU`, `kpc`, `Mpc` and `lyr`; with the haystack and needle swapped the test holds only when the unit is a substring of all seven names, which only the empty string is.
 - Consequence: `unit="deg"` on a `RedshiftInterval` or `Redshift` is not reported as angular, and the read goes on until the unit fails elsewhere, while `unit=""` is reported as "contains an angular unit attribute".
   The fix: test that the unit is one of the seven names, with `strcmp`, and report it otherwise.
@@ -859,7 +859,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### STC-X `AstronTimeReader` takes an `<MJDTime>` or `<JDTime>` in the unit of the `<Time>` that holds it
 
-- C location: `xmlchan.c` `AstronTimeReader` (2054), at the pin, `25a8d20c`, the same at `68ece4ad` (2053), the newest upstream commit checked.
+- C location: `xmlchan.c` `AstronTimeReader` (2054), at `25a8d20c`, the same at the pin, `68ece4ad` (2053), the newest upstream commit checked.
 - What happens: the value of an `<MJDTime>` or `<JDTime>` is a number of days, and `AstronTimeReader` gives it to the TimeFrame with the public `astSetD( cfrm, "TimeOrigin", val )`, which takes it in the TimeFrame's current Unit; `TimeReader` has already given the TimeFrame the `unit` of the `<Time>`, so with `unit="s"` the days are taken as seconds.
   An `<ISOTime>` is not affected, as `astUnformat` gives its value in the current Unit.
 - Consequence: the time read is wrong, with no error or warning: MJD 53005 in a `<Time unit="s">` gives an Epoch of 1858.8788, and JD 2453005.5 one of -4712.0288, where both are 2003.9986.
@@ -871,7 +871,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### STC-X `PolygonReader` reads a Polygon across longitude zero as the rest of the band
 
-- C location: `xmlchan.c` `PolygonReader` (6369-6395), at the pin, `25a8d20c`, the same at `68ece4ad` (from 6368), the newest upstream commit checked.
+- C location: `xmlchan.c` `PolygonReader` (6369-6395), at `25a8d20c`, the same at the pin, `68ece4ad` (from 6368), the newest upstream commit checked.
 - What happens: a `<Polygon>` of four vertices whose edges follow constant longitude and constant latitude is made as a Box between the least and the greatest value on each axis, with no allowance for a longitude that passes 360 degrees.
 - Consequence: a Polygon across longitude zero is read as the rest of its band of latitude, with no error or warning: one with vertices (359,0), (1,0), (1,2) and (359,2) degrees does not hold (0,1) and holds (180,1).
   The same Polygon with -1 for 359 is read correctly.
@@ -882,7 +882,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### STC-X `AstroCoordsReader` crashes on a name that is not on the first axis
 
-- C location: `xmlchan.c` `AstroCoordsReader` (1624-1630), at the pin, `25a8d20c`, the same at `68ece4ad` (from 1623), the newest upstream commit checked.
+- C location: `xmlchan.c` `AstroCoordsReader` (1624-1630), at `25a8d20c`, the same at the pin, `68ece4ad` (from 1623), the newest upstream commit checked.
 - What happens: the loop that looks for the first axis with a name frees the name of each axis it passes, and then gives the whole array to `astMapPut1C`, so the names of the axes before the first named one are null pointers.
 - Consequence: an `<AstroCoords>` with a named `<Time>` or `<Spectral>` and no name on the first axis, such as one with no `<Position2D>` in a system that has a SpaceFrame, crashes (SEGV in `strlen`, called from `MapPut1C`).
   The fix: free the names in a loop of their own after the first loop.

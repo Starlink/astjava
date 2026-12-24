@@ -1,6 +1,6 @@
 # Differences between the C library and the Rust port
 
-The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `25a8d20c`, the commit the Rust port pins at `f152fb0f`).
+The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `68ece4ad`, the commit the Rust port pins at `5b504981`).
 Porting class by class, with the C source as the final reference, turns up places where the Rust port does not behave as C does.
 This document records each one, so that the Rust port can be brought into line with C, and so that the Java and Rust ports stay in agreement.
 
@@ -3033,8 +3033,8 @@ The Rust files are under `crates/starlink-ast/src/channel/xmlchan/`.
 
 ## XmlChan: STC-X
 
-Java reads STC-X V1.20 with a port of Rust's `channel/xmlchan/ivoa/` (`IvoaReader`, `IvoaFrames`, `IvoaRegions`, `IvoaCoordArea`, `IvoaCoords` and `IvoaStc`), and follows C at `25a8d20c` but for the departures Rust lists in its module documentation and its `docs/issues/c-library-quirks.md`, which Java follows unless an entry here says otherwise.
-The C line numbers are those of `xmlchan.c` at `25a8d20c`; Rust's quirks entries give the same lines at `9b7bba62`, between which `xmlchan.c` did not change.
+Java reads STC-X V1.20 with a port of Rust's `channel/xmlchan/ivoa/` (`IvoaReader`, `IvoaFrames`, `IvoaRegions`, `IvoaCoordArea`, `IvoaCoords` and `IvoaStc`), and follows C but for the departures Rust lists in its module documentation and its `docs/issues/c-library-quirks.md`, which Java follows unless an entry here says otherwise.
+The C line numbers are those of `xmlchan.c` at `25a8d20c`; Rust's quirks entries give the same lines at `9b7bba62`, between which `xmlchan.c` did not change, and at the pin, `68ece4ad`, each is a line earlier.
 C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with reproducers.
 
 ### STC-X 1.30
