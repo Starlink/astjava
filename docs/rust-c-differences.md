@@ -149,8 +149,9 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### A line cut inside a UTF-8 character
 
 - C: reads a line as bytes, from a SourceFile or standard input up to a line feed (`channel.c` `GetNextText`, 1379, the `getc` loop at 1521), and an XmlChan joins its lines with nothing between them (`xmlchan.c` `GetNextChar`, 4939), so the bytes of a character that C's own XmlChan cut at XmlLength (`OutputText`, 6031) meet again: C reads the Title of `frame-utf8-len10` back from its lines (`src/test/resources/probes/xmlchan_write_probe.json`).
-- Rust: decodes each line of a SourceFile or standard input on its own, reading the bytes of a cut character on either side of the line end as U+FFFD (`read_text_line`, `channel/base.rs:113-124`, through `String::from_utf8_lossy`), and its `FileSource` ends the text at the first line that is not UTF-8 (`channel/source_sink.rs:105-121`, `Err(_) => None`); Rust's own writer never cuts inside a character.
-- Java: the input stream's and the SourceFile's line readers decode UTF-8 across line ends, a line whose last bytes start a character it does not finish leaving them to the next line whatever line end follows them, for a SourceFile line ending in a carriage return the bytes before it, and each keeps its line ends, a line feed, a carriage return or both for the input stream, as `BufferedReader.readLine` has them, and a line feed alone for the SourceFile, as C (`Channel.Utf8Lines`): C's lines of `frame-utf8-len10` read back to the Title from either, with line feeds, carriage returns and line feeds, or, from the input stream, carriage returns between them (`XmlChanWriteTest.cLinesCutInsideACharacterReadBack`), and a Native dump reads as before (`ChannelTest.linesAreSplitAtTheirEndsAndJoinedInsideACharacter`, `aNativeDumpOutsideAsciiReadsBack`).
+- Rust: decodes each line of a SourceFile or standard input on its own, reading the bytes of a cut character on either side of the line end as U+FFFD (`read_text_line`, `channel/base.rs:113-124`, through `String::from_utf8_lossy`), and so does its `FileSource` since `97d35ce0`, which ended the text at such a line before; Rust's own writer never cuts inside a character.
+- Java: the input stream's and the SourceFile's line readers decode UTF-8 across line ends, a line whose last bytes start a character that the next line continues leaving them to that line whatever line end follows them, for a SourceFile line ending in a carriage return the bytes before it, and each keeps its line ends, a line feed, a carriage return or both for the input stream, as `BufferedReader.readLine` has them, and a line feed alone for the SourceFile, as C (`Channel.Utf8Lines`): C's lines of `frame-utf8-len10` read back to the Title from either, with line feeds, carriage returns and line feeds, or, from the input stream, carriage returns between them (`XmlChanWriteTest.cLinesCutInsideACharacterReadBack`), and a Native dump reads as before (`ChannelTest.linesAreSplitAtTheirEndsAndJoinedInsideACharacter`, `aNativeDumpOutsideAsciiReadsBack`).
+  Bytes that are not UTF-8, such as an accented letter of a Latin-1 comment, are read as U+FFFD, and the text after them is read as usual (`ChannelTest.aLatin1ByteInACommentDoesNotEndASourceFile`).
 
 ### An Object read without its End
 
@@ -158,17 +159,12 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: reported the missing End first until `29bac25a`; as C now.
 - Java: as C: the reader reads the whole Object before loading it, so it loads what it read before it reports the missing End (`NativeStream`).
 
-### An IsA or End item whose value is an Object
+### An IsA, End or Begin item whose value is an Object
 
-- C: a line `IsA =` or `End =` reads as an item named `isa` or `end` whose value is an Object, and `ReadClassData` (channel.c), which tests the name before the value, takes it for the keyword and passes its missing class name to `strcmp`, which crashes. **C bug** (the Rust port's `docs/issues/c-library-quirks.md`, "An IsA or End item written as an Object value crashes the reader").
-- Rust: reads the line as the item it is (regression inputs `native_read/isa-item-given-an-object` and `end-item-given-an-object`).
-- Java: as Rust (`NativeStream`); the dump then fails with AST__BADIN, as an Object value must begin with `Begin`.
-
-### A Begin item whose value is an Object
-
-- C: a line `Begin =` reads as an item named `begin` whose value is an Object, so it has no class name; `Read` (channel.c) checks only the name, and passes the missing class name to `astGetLoader` (loader.c), whose `strcmp` crashes. **C bug** (`docs/c-library-bugs.md`, "A Begin item whose value is an Object crashes the reader").
-- Rust: takes the class name to be empty (`serial/native_stream.rs`), so the read fails with AST__OCLUK, as for any class it does not know.
-- Java: as Rust (`NativeStream.read`; `CorruptInputTest.aBeginItemGivenAnObjectNamesNoClass`, with the messages C gives for a class it does not know; the fuzz regression input `native_read/begin-item-given-an-object`).
+- C: a line `IsA =`, `End =` or `Begin =` reads as an item of that name whose value is an Object.
+  Since 9.6.0 an `IsA` or `End` item is an item like any other, and a `Begin` item, which names no class, does not begin an Object, so the read fails with AST__BADIN, "Missing "Begin" when expecting an Object."; before, each crashed the reader.
+- Rust: as C.
+- Java: as C (`NativeStream`; `CorruptInputTest.anIsAOrEndItemGivenAnObjectIsAnItem`, `CorruptInputTest.aBeginItemGivenAnObjectIsAMissingBegin`).
 
 ### An Object no loader reads
 

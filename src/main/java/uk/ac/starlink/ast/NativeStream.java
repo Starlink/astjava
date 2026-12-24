@@ -627,14 +627,11 @@ final class NativeStream {
             // channel.c:2597
             throw error(AstException.AST__EOCHN, "End of input encountered while trying to read an AST Object.");
         }
-        if (!"begin".equals(datum.name)) {
-            // channel.c:2605
+        // An item named Begin whose value is an Object has no class name, and does not begin one.
+        if (!"begin".equals(datum.name) || datum.val == null) {
             throw error(AstException.AST__BADIN, "Missing \"Begin\" when expecting an Object.");
         }
-        // A Begin item whose value is an Object has no class name. C passes the missing name to
-        // astGetLoader, whose strcmp crashes; the class is taken to be "", which no loader has, as
-        // the Rust port takes it.
-        String objClass = datum.val == null ? "" : datum.val;
+        String objClass = datum.val;
         List<String> chain = classChain(objClass);
         if (chain == null) {
             // loader.c:202, through astGetLoader at channel.c:2618.
@@ -702,8 +699,7 @@ final class NativeStream {
                         throw error(
                                 AstException.AST__EOCHN, "Unexpected end of input (missing end of " + objClass + ").");
                     }
-                    // An item called IsA or End whose value is an Object is read as the item it is:
-                    // C takes it for the keyword and passes its missing class name to strcmp.
+                    // An item called IsA or End whose value is an Object is read as the item it is.
                     if ("isa".equals(datum.name) && datum.val != null) {
                         node.writeIsA(datum.val, datum.comment);
                         valuesOk = datum.val.equals(want);

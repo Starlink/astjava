@@ -448,12 +448,19 @@ class CorruptInputTest {
     }
 
     /**
-     * An item called IsA or End whose value is an Object is read as the item it is, as the Rust
-     * port reads it (its regression inputs {@code native_read/isa-item-given-an-object} and {@code
-     * end-item-given-an-object}); C takes it for the keyword and crashes.
+     * An item called IsA or End whose value is an Object is read as the item it is, as C reads it
+     * ({@code testchannel.c}, errors 9 and 10): the CmpMap then has no MapA.
      */
     @Test
-    void anIsaOrEndItemGivenAnObjectIsAnItem() {
+    void anIsAOrEndItemGivenAnObjectIsAnItem() {
+        String zoom = " Begin ZoomMap\n Nin = 1\n IsA Mapping\n Zoom = 2\n End ZoomMap\n";
+        for (String start : new String[] {" IsA =\n", " IsA Mapping\n End =\n"}) {
+            assertC(
+                    readError(" Begin CmpMap\n Nin = 1\n" + start + zoom + " End CmpMap\n"),
+                    AstException.AST__LDERR,
+                    "astLoad(CmpMap): The first component Mapping is missing from the CmpMap read.",
+                    "Error while reading a CmpMap from a Channel.");
+        }
         for (String item : new String[] {"IsA", "End"}) {
             assertC(
                     readError(" Begin UnitMap\n Nin = 1\n " + item + " =\n End UnitMap\n"),
@@ -465,21 +472,20 @@ class CorruptInputTest {
     }
 
     /**
-     * A Begin item whose value is an Object names no class, and is refused as an Object of the
-     * class "", which no loader has, as the Rust port refuses it (the fuzz regression input {@code
-     * native_read/begin-item-given-an-object}), with the messages C gives for an Object of a class
-     * it does not know; C passes the missing name to {@code astGetLoader} and crashes.
+     * A Begin item whose value is an Object names no class, so it does not begin an Object, as in C
+     * ({@code testchannel.c}, errors 11 and 12): as the first line of a dump, and as that of the
+     * value of a CmpMap's MapA.
      */
     @Test
-    void aBeginItemGivenAnObjectNamesNoClass() {
+    void aBeginItemGivenAnObjectIsAMissingBegin() {
+        String zoom = " Begin ZoomMap\n Nin = 1\n IsA Mapping\n Zoom = 2\n End ZoomMap\n";
+        String missing = "astRead(Channel): Missing \"Begin\" when expecting an Object.";
+        assertC(readError(" Begin =\n" + zoom), AstException.AST__BADIN, missing);
+        assertC(readError(" Begin =\n End UnitMap\n"), AstException.AST__BADIN, missing);
         assertC(
-                readError(" Begin =\n End UnitMap\n"),
-                AstException.AST__OCLUK,
-                "astGetLoader: Object of unknown class \"\" cannot be loaded.");
-        assertC(
-                readError(" Begin CmpMap\n Nin = 1\n IsA Mapping\n MapA =\n Begin =\n End UnitMap\n End CmpMap\n"),
-                AstException.AST__OCLUK,
-                "astGetLoader: Object of unknown class \"\" cannot be loaded.",
+                readError(" Begin CmpMap\n Nin = 1\n IsA Mapping\n MapA =\n Begin =\n" + zoom + " End CmpMap\n"),
+                AstException.AST__BADIN,
+                missing,
                 "Failed to read the \"mapa\" Object value.",
                 "Error while reading a CmpMap from a Channel.");
     }

@@ -32,7 +32,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A ChebyMap cancels with a PolyMap of the same coefficients](#a-chebymap-cancels-with-a-polymap-of-the-same-coefficients)
 - [Simplifying a CmpMap changes the Invert attribute of a component it holds](#simplifying-a-cmpmap-changes-the-invert-attribute-of-a-component-it-holds)
 - [Comparing two CmpMaps that share a component gives a wrong answer and changes the component](#comparing-two-cmpmaps-that-share-a-component-gives-a-wrong-answer-and-changes-the-component)
-- [An IsA or End item whose value is an Object crashes the reader](#an-isa-or-end-item-whose-value-is-an-object-crashes-the-reader)
 - [A FitsDigits of `INT_MIN` overflows `int`](#a-fitsdigits-of-int_min-overflows-int)
 - [A Top, Bottom or Direction that is not a number set on a SpecFrame or TimeFrame recurses without end](#a-top-bottom-or-direction-that-is-not-a-number-set-on-a-specframe-or-timeframe-recurses-without-end)
 - [Writing a FITS header takes about eight times as long for each axis WCSAXES adds](#writing-a-fits-header-takes-about-eight-times-as-long-for-each-axis-wcsaxes-adds)
@@ -40,7 +39,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [The Jacobian of a PolyMap whose forward transformation has no terms is written through a null pointer](#the-jacobian-of-a-polymap-whose-forward-transformation-has-no-terms-is-written-through-a-null-pointer)
 - [Writing a FITS header with a spectral axis takes minutes for some tens of WCS axes](#writing-a-fits-header-with-a-spectral-axis-takes-minutes-for-some-tens-of-wcs-axes)
 - [The last index of one CD keyword sets the size of the CD matrix a FITS read translates](#the-last-index-of-one-cd-keyword-sets-the-size-of-the-cd-matrix-a-fits-read-translates)
-- [A Begin item whose value is an Object crashes the reader](#a-begin-item-whose-value-is-an-object-crashes-the-reader)
 - [A WcsMap with no projection whose latitude axis lies outside it reads past its parameters](#a-wcsmap-with-no-projection-whose-latitude-axis-lies-outside-it-reads-past-its-parameters)
 - [A QV card with a string value crashes `SpecTrans`](#a-qv-card-with-a-string-value-crashes-spectrans)
 - [A FrameSet whose nodes form a long chain overflows the stack](#a-frameset-whose-nodes-form-a-long-chain-overflows-the-stack)
@@ -286,16 +284,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Rust: compares owned copies in their list orientations, so nothing changes; not in its quirks file.
 - Reproducer: `cmpmap_equal_shared`: `before: c1(1) = 2, c2(1) = 0.5, a Invert 0, set 0`, `astEqual(c1, c2) = 1`, `after: a Invert 0, set 1`.
 
-### An IsA or End item whose value is an Object crashes the reader
-
-- C location: `channel.c` `ReadClassData`, the `isa` test at 2848 and its `strcmp( val, class )` at 2850, and the `end` test with its `strcmp( val, object_class[ nest ] )` at 2875 (at `8f08a9bd`, the newest upstream commit checked).
-- What happens: a line `IsA =` or `End =` in a dump is an item named `isa` or `end` whose value is an Object, read from the lines that follow, so `GetNextData` gives it no value string.
-  `ReadClassData` tests the name before the value, takes the item for the keyword, and passes the null value to `strcmp`.
-- Consequence: reading such a dump crashes (SEGV in `strcmp`).
-- Java: reads the line as the item it is, as the Rust port does, so the dump fails with AST__BADIN (`NativeStream`; `CorruptInputTest`); `docs/rust-c-differences.md`, "An IsA or End item whose value is an Object".
-- Rust: the same; its `docs/issues/c-library-quirks.md` records the bug as "An IsA or End item written as an Object value crashes the reader", with the inputs `native_read/isa-item-given-an-object` and `end-item-given-an-object` among its regressions.
-- Reproducer: `isa_end_object_item`, and `isa_end_object_item isa`: AddressSanitizer reports a SEGV in `strcmp` called from `ReadClassData` at `channel.c:2875`, and at `channel.c:2850`.
-
 ### A FitsDigits of `INT_MIN` overflows `int`
 
 - C location: `fitschan.c` `EncodeFloat` (10209 at `8f08a9bd`, the newest upstream commit checked), which takes the number of digits as `-digits` for a negative FitsDigits at 10287, and uses `ldigits - 1` as the precision of a value between -0.001 and -0.0001 at 10307.
@@ -397,15 +385,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as C (`FitsMatch.matchKeyword`, `FitsCardList.keyFields`, `FitsSpecTrans`): 0.69 s, 12 s and 70 s for indices of 100, 200 and 300 on the same machine; the four cards are the input `fuzz/open/fitschan_read_write/cd-keyword-with-a-last-index-of-300` of `src/test/resources`, which `OpenFindingsTest` holds.
 - Rust: the same, as its translation sizes the matrix by the larger of the two indices (`fitschan/spec_trans.rs`, since `2b973903`); not in its quirks file.
 - Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/cd-keyword-with-a-last-index-of-300`, run from this directory: `read 319.370 s`, and the read fails.
-
-### A Begin item whose value is an Object crashes the reader
-
-- C location: `channel.c` `Read`, which passes the class name of the `Begin` item it reads to `astGetLoader` (2629 at `8f08a9bd`, the newest upstream commit checked); `loader.c` `astGetLoader`, which compares it with each class name with `strcmp` (131).
-- What happens: a line `Begin =` reads as an item named `begin` whose value is an Object, so `GetNextData` gives it no class name; `Read` checks only the name, and passes the missing class name to `astGetLoader`.
-- Consequence: reading such a dump crashes (SEGV in `strcmp`).
-- Java: takes the class name to be empty, as the Rust port does, so the read fails with AST__OCLUK, "astGetLoader: Object of unknown class "" cannot be loaded." (`NativeStream.read`; `CorruptInputTest.aBeginItemGivenAnObjectNamesNoClass`); `docs/rust-c-differences.md`, "A Begin item whose value is an Object".
-- Rust: the same (`serial/native_stream.rs`); not in its quirks file.
-- Reproducer: `fuzz_entry native ../../src/test/resources/fuzz/regressions/native_read/begin-item-given-an-object`, run from this directory: AddressSanitizer reports a SEGV in `strcmp` called from `astGetLoader` at `loader.c:131`, from `Read` at `channel.c:2629`.
 
 ### A WcsMap with no projection whose latitude axis lies outside it reads past its parameters
 
