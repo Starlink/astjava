@@ -87,6 +87,17 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A YamlChan refuses a `rotate3d` that does not rotate](#a-yamlchan-refuses-a-rotate3d-that-does-not-rotate)
 - [A YamlChan loses the domain of an `ortho_polynomial` that has a window](#a-yamlchan-loses-the-domain-of-an-ortho_polynomial-that-has-a-window)
 - [A YamlChan reads every `ortho_polynomial` as a Chebyshev polynomial](#a-yamlchan-reads-every-ortho_polynomial-as-a-chebyshev-polynomial)
+- [A YamlChan writes a TranMap of one Mapping twice with its forward transformation inverted](#a-yamlchan-writes-a-tranmap-of-one-mapping-twice-with-its-forward-transformation-inverted)
+- [A YamlChan names every `wcs` with an empty string](#a-yamlchan-names-every-wcs-with-an-empty-string)
+- [A YamlChan overwrites the Proxy of what it writes, and takes any Proxy for its own mark](#a-yamlchan-overwrites-the-proxy-of-what-it-writes-and-takes-any-proxy-for-its-own-mark)
+- [A YamlChan overflows the stack writing a Mapping of many axes](#a-yamlchan-overflows-the-stack-writing-a-mapping-of-many-axes)
+- [A YamlChan writes the inverse of a projection or a SphMap between scalings to degrees](#a-yamlchan-writes-the-inverse-of-a-projection-or-a-sphmap-between-scalings-to-degrees)
+- [A YamlChan loses a factor when it merges two scalings between degrees and radians](#a-yamlchan-loses-a-factor-when-it-merges-two-scalings-between-degrees-and-radians)
+- [A YamlChan writes a matrix that is not 2 by 2 as an `affine`](#a-yamlchan-writes-a-matrix-that-is-not-2-by-2-as-an-affine)
+- [A YamlChan reports a null pointer for a SphMap whose inverse it cannot write](#a-yamlchan-reports-a-null-pointer-for-a-sphmap-whose-inverse-it-cannot-write)
+- [A YamlChan reads a ChebyMap with an output of no terms with the wrong domain](#a-yamlchan-reads-a-chebymap-with-an-output-of-no-terms-with-the-wrong-domain)
+- [Checking the lock of a TranMap or CmpMap takes twice as long for each one that holds one Mapping twice](#checking-the-lock-of-a-tranmap-or-cmpmap-takes-twice-as-long-for-each-one-that-holds-one-mapping-twice)
+- [A YamlChan writes a bad element of a matrix as a number](#a-yamlchan-writes-a-bad-element-of-a-matrix-as-a-number)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -1045,6 +1056,116 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as C (`YamlAsdfCompound.readOrthoPolynomial`).
 - Rust: the same, in its quirks file, "YamlChan reads every `ortho_polynomial` as a Chebyshev polynomial".
 - Reproducer: `yamlchan_asdf_read ortho-legendre` gives the Legendre polynomial P2 at 0.5 as -0.5, which should be -0.125.
+
+### A YamlChan writes a TranMap of one Mapping twice with its forward transformation inverted
+
+- C location: `yamlchan.c` `WriteTranMap` (18915 to 18937) at the pin, `68ece4ad`.
+- What happens: the function sets the Invert attribute of each component to the value the TranMap uses, and then inverts the second, whose inverse transformation ASDF gives as a forward one; if both components are the same Mapping, that inverts the first too.
+- Consequence: `astTranMap( map, map )` is written, with no error, with its forward transformation inverted, so positions are wrong when the document is read.
+  The fix: copy the second component if it is the first, as `IsAsdfTransform` does for a Mapping that a CmpMap holds twice.
+- Java: writes both directions as they are (`YamlAsdfMappings.tranMap`; `YamlChanWriteProgramTest.aTranMapOfOneMappingTwiceIsWrittenInBothItsDirections`).
+- Rust: as Java, since its TranMap holds a copy of each component; not in its quirks file.
+- Reproducer: `yamlchan_asdf_write same-mapping` prints that the TranMap takes 1 to 2.5, and then a `shift` whose offset is -1.5 in both directions.
+
+### A YamlChan names every `wcs` with an empty string
+
+- C location: `yamlchan.c` `WriteAsdfWcs` (17535) at the pin, `68ece4ad`.
+- What happens: the `name` of the `wcs` is the ID, or with PreserveName the Ident, of the FrameSet that `astFrameChain` makes, which has neither, and not of the FrameSet written.
+- Consequence: the name of a FrameSet is lost, though the prologue of the function says that it is written.
+  The fix: take the name from the FrameSet that is written.
+- Java: as C (`YamlAsdfSteps.writeFrameSet`).
+- Rust: the same, in its quirks file, "YamlChan names every `wcs` with an empty string".
+- Reproducer: `yamlchan_asdf_write wcs-name` writes `name: ''` twice for a FrameSet with an ID and an Ident.
+
+### A YamlChan overwrites the Proxy of what it writes, and takes any Proxy for its own mark
+
+- C location: `yamlchan.c` `SetNotAsdf` (13286), `WritePermMap` (18187) and `WritePolyMap` (18427) at the pin, `68ece4ad`.
+- What happens: the writer marks a CmpMap that is no single ASDF transform, and a Mapping it writes as the inverse of another, by storing small integers as their Proxy, which `astSetProxy` documents as a pointer for the use of an interface to another language.
+- Consequence: a CmpMap that such an interface holds loses the interface's pointer, which is then 0x1 or 0x3; and a PermMap or PolyMap that has any Proxy is written without its inverse.
+  The fix: keep the marks elsewhere, and test for the mark and not for any Proxy.
+- Java: has no Proxy; the writer keeps what it knows of a Mapping beside it (`YamlAsdfWriter.MapRef`).
+- Rust: as Java; its quirks file, "YamlChan keeps its marks in the public Proxy slot of the Objects it writes".
+- Reproducer: `yamlchan_asdf_write proxy` writes a PermMap with an `inverse`, and without one once it has a Proxy, and then prints `Proxy of the CmpMap overwritten`.
+
+### A YamlChan overflows the stack writing a Mapping of many axes
+
+- C location: `yamlchan.c` `WriteShiftMap` (18826), `WriteZoomMap` (21163) and `WriteWinMap` (19562) at the pin, `68ece4ad`.
+- What happens: each writes its first axis, or first two, and calls the writer again for the rest, so the calls nest a level for each axis; a chain of CmpMaps nests them in the same way.
+- Consequence: a small dump of a Mapping of many axes crashes a program that writes it as ASDF.
+  The build with the default flags overflows a 1 MB stack at 2,000 axes (not at 1,000), and the time grows faster than the number of axes: 0.3 s for 1,000 and 3.3 s for 4,000.
+- Java: refuses with `AST__YAML` transforms nested more than 132 deep (`YamlAsdfWriteLimitsTest`).
+- Rust: as Java; not in its quirks file.
+- Reproducer: `yamlchan_asdf_write many-axes` (65,536 axes) ends in a SIGSEGV, and in the sanitiser build in a stack-overflow reported by AddressSanitizer; `yamlchan_asdf_write many-axes 1000` writes the ShiftMap.
+
+### A YamlChan writes the inverse of a projection or a SphMap between scalings to degrees
+
+- C location: `yamlchan.c` `WriteWcsMap` (19442, 19445), `WriteSphMap` (21055, 21060) and `WriteProxyRotate3d` (18554, 18555) at the pin, `68ece4ad`, with `AddR2D`.
+- What happens: ASDF's transforms of angles take degrees, so each is written in a `compose` with scalings from and to radians; an explicit inverse, such as the second component of a TranMap, takes and gives radians, but is stored in the transform within the scalings.
+- Consequence: the inverse transformation of the document is wrong, with no error; the forward one is right.
+  The fix: store the inverse in the outer `compose`.
+- Java: as C (`YamlAsdfMappings.wcsMap`, `sphMap` and the writer of a `rotate3d`).
+- Rust: not in its quirks file; its source does the same.
+- Reproducer: `yamlchan_asdf_write inverse-in-degrees`, a TranMap of a WcsMap and a ShiftMap, whose inverse takes (0.3, 0.5) to (-0.2, -1.5) as written and to (0.291273, 0.465093) as read back.
+
+### A YamlChan loses a factor when it merges two scalings between degrees and radians
+
+- C location: `yamlchan.c` `MergeAsdf` (7457 to 7463) at the pin, `68ece4ad`.
+- What happens: a `scale` named `AST__DR2D` or `AST__DD2R` is known by its name as a conversion that can be merged into its neighbour; one that has taken another scaling in keeps the name, and is then merged by it as if it were the conversion alone.
+- Consequence: positions are wrong by a factor of 57.3, with no error, for a FrameSet with two conversions in the same direction beside another scaling, such as one from a SkyFrame whose Mapping starts with a ZoomMap of pi/180.
+  The fix: remove the name from the merged transform.
+- Java: as C (`YamlAsdfSimplify.mergeScalings`).
+- Rust: not in its quirks file; its source does the same.
+- Reproducer: `yamlchan_asdf_write named-scaling` takes (0.3, 0.5) to (0.015708, 0.0261799) as written and to (0.9, 1.5) as read back.
+
+### A YamlChan writes a matrix that is not 2 by 2 as an `affine`
+
+- C location: `yamlchan.c` `FindAffine` (3049 to 3079) at the pin, `68ece4ad`.
+- What happens: the number of inputs of the MatrixMap is tested before its Invert attribute is set to the value the CmpMap uses, so if it has been inverted since the CmpMap was made, the test is of its outputs; four elements are then taken from the matrix, whatever its shape.
+- Consequence: the document describes another Mapping, with no error, and a matrix of fewer than four elements is read past its end, so that the document holds whatever number is there.
+  The fix: set the Invert attribute first.
+- Java: tests the matrix as it is applied, so it writes nothing for one that is not 2 by 2 (`YamlAsdfPatterns.affine`; `YamlChanWriteProgramTest.aMatrixInvertedAfterItsCmpMapWasMadeIsNoAffineUnlessTwoByTwo`).
+- Rust: not in its quirks file; its source does the same test.
+- Reproducer: `yamlchan_asdf_write affine-axes` writes a Mapping of three inputs as an `affine` of the matrix [[1, 2], [3, 4]].
+
+### A YamlChan reports a null pointer for a SphMap whose inverse it cannot write
+
+- C location: `yamlchan.c` `WriteSphMap` (21055, 21060) and `WriteProxyRotate3d` (18554) at the pin, `68ece4ad`.
+- What happens: neither tests the KeyMap that it gives to `AddR2D`, which is null if the explicit inverse has no equivalent in ASDF; `WriteWcsMap` does.
+- Consequence: a write that should give 0 with no error fails with `AST__OBJIN`, "astIsAObject(<NULL>): Invalid Object pointer given (points at address 0x0)."
+  The fix: test it, as `WriteWcsMap` does.
+- Java: as C (`YamlAsdfLeafTest.aScaledTransformWithAnUnwritableInverseIsAnError`).
+- Rust: not in its quirks file.
+- Reproducer: `yamlchan_asdf_write unwritable-inverse` gives 0 and no error for a WcsMap, and the error for a SphMap.
+
+### A YamlChan reads a ChebyMap with an output of no terms with the wrong domain
+
+- C location: `yamlchan.c` `IsPolyMap` (6892 to 6950) at the pin, `68ece4ad`.
+- What happens: each output of a ChebyMap is a polynomial of its own in ASDF, and the reader joins them into one ChebyMap on the domain they share; that of a polynomial with no terms is bad, and is taken into the domain as a number.
+- Consequence: the other outputs are wrong, with no error.
+  The fix: leave a bad bound out.
+- Java: as C (`YamlAsdfCompound`).
+- Rust: not in its quirks file.
+- Reproducer: `yamlchan_asdf_write empty-output` gives -2.06222 for the second output at 0.3 as written, and 1 as read back.
+
+### Checking the lock of a TranMap or CmpMap takes twice as long for each one that holds one Mapping twice
+
+- C location: `tranmap.c` `ManageLock` (659, 660) at the pin, `68ece4ad`, and the same function of `cmpmap.c`, in a library built with thread support.
+- What happens: the function goes to both components of the Object, and so goes twice to a Mapping that is both of them, at every level; `astCheckLock` calls it for each Object given to a public function.
+- Consequence: a few tens of TranMaps, each holding the last as both its components, take hours to make or use, writing them included.
+- Java: has no locks; a YamlChan writes 131 such TranMaps at once (`YamlAsdfWriteLimitsTest.nestedTranMapsThatShareTheirComponentsAreWrittenInTime`).
+  A Native dump holds each component of its own, so its length doubles at each level in both.
+- Rust: does not meet it as such, since a TranMap holds a copy of each component; not in its quirks file.
+- Reproducer: `yamlchan_asdf_write shared-tranmap 20` takes 0.09 s, and 22 takes 0.34 s, with the default flags; a profile shows the time in `astTranMap`, below `astCheckLock`.
+
+### A YamlChan writes a bad element of a matrix as a number
+
+- C location: `yamlchan.c` `MergeAsdf` (7288) at the pin, `68ece4ad`.
+- What happens: a scaling between degrees and radians is merged into an `affine` by multiplying each element of its matrix, and a bad one is multiplied as if it were a number.
+- Consequence: an element written as `.nan` for a MatrixMap alone is written, beside a SkyFrame, as `-.inf`, or as -3.1375664143845866e+306 where the scaling is to radians, with no error, and is not bad when it is read.
+  The fix: leave a bad element bad.
+- Java: as C (`YamlAsdfSimplify`).
+- Rust: not in its quirks file.
+- Reproducer: `yamlchan_asdf_write bad-element`.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

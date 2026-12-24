@@ -287,6 +287,9 @@ public class YamlChan extends Channel {
      * SkyFrame and a basic Frame, a SkyFrame whose System has no equivalent in astropy, and a Mapping
      * whose class, or whose inverse, has none in ASDF.
      *
+     * <p>Mappings nested more deeply than {@link #read} allows can be written as ASDF: a CmpMap made by
+     * joining more than 64 Mappings in series one at a time is written, but its document is not read back.
+     *
      * @param obj the Object to write
      * @return the number of Objects written: 1, or 0 if ASDF cannot hold the Object
      * @throws IOException if {@link #sink} throws it

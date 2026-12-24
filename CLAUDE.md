@@ -3,7 +3,7 @@
 A pure-Java port of the Starlink AST library, replacing the JNI wrapper jniast with a library whose public API matches it (package `uk.ac.starlink.ast`).
 
 The design is fixed: read [`docs/superpowers/specs/2026-11-02-pure-java-ast-design.md`](docs/superpowers/specs/2026-11-02-pure-java-ast-design.md) before non-trivial work.
-The current work is YamlChan, in three phases: [`docs/superpowers/specs/2026-12-23-pure-java-ast-phase17-yamlchan-design.md`](docs/superpowers/specs/2026-12-23-pure-java-ast-phase17-yamlchan-design.md).
+YamlChan, which reads and writes AST's NATIVE YAML and the GWCS objects of ASDF, was the last work, in three phases: [`docs/superpowers/specs/2026-12-23-pure-java-ast-phase17-yamlchan-design.md`](docs/superpowers/specs/2026-12-23-pure-java-ast-phase17-yamlchan-design.md).
 Each finished phase has a report in `docs/reports`.
 When this file and the spec disagree, the spec wins.
 

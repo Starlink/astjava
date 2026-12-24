@@ -3271,6 +3271,32 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - Rust: stops at the first error.
 - Java: as Rust; the status, the first message and the context that follows are C's.
 
+### The size of what is written as ASDF
+
+- C: has no limit, so a Mapping that nests deeply, or has many axes, overflows the stack, a bug of `docs/c-library-bugs.md`, and a PolyMap of one term of a high power asks for a table that may not fit in memory.
+- Rust: refuses with `AST__YAML` transforms nested more than 132 deep, a step whose transform nests more than 138 deep when it is simplified, and a table of more than 1,000,000 coefficients.
+- Java: as Rust (`YamlAsdfWriter`, `YamlAsdfSimplify`, `YamlAsdfLeaf`; `YamlAsdfWriteLimitsTest`).
+  C and Java write a chain of 120 CmpMaps, which Java, as Rust, then refuses to read, and C reads.
+
+### What a write as ASDF changes for a time
+
+- C: sets the Invert attribute of a Mapping it writes, and expands the matrix of a MatrixMap, and puts them back; it also stores marks as the Proxy of a Mapping, a bug of `docs/c-library-bugs.md`.
+- Rust: changes nothing; it writes a copy with the other Invert.
+- Java: as Rust (`YamlAsdfWriter.oriented`, `MatrixMap.mtrGet`; `YamlWriteOracleTest.writtenObjectsAreUnchanged`, `ThreadsTest.oneObjectIsWrittenByManyThreads`).
+  In all three an inverted ChebyMap with no inverse of its own is marked as simplified (`IsSimp`), since finding its domain simplifies it.
+
+### A matrix inverted after its CmpMap was made, written as ASDF
+
+- C: counts the inputs of the MatrixMap before it sets the Invert that the CmpMap uses, so it can write four elements of a matrix that is not 2 by 2 as an `affine`, a bug of `docs/c-library-bugs.md`.
+- Rust: as C; its source makes the same test.
+- Java: tests the matrix as it is applied, and writes nothing for one that is not 2 by 2 (`YamlAsdfPatterns.affine`).
+  Which Mapping is written should not depend on what was done to a component since; this is a fault to harden C against, not behaviour to match.
+
+### The inverse of an exactly singular matrix written as ASDF
+
+- C: compiled with fused multiply-add, as on ARM, can find an inverse for a MatrixMap that has none, with elements near 1e16 that are rounding errors, and writes an `affine` of it.
+- Java: finds that the matrix is singular, and writes nothing.
+
 ## Test harness
 
 ### Box corners of the STC-X rows
