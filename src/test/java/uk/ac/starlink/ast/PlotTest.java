@@ -597,6 +597,22 @@ class PlotTest {
     }
 
     /**
+     * A copy of a Plot and a simplified Plot are Plots, and a Plot equals a Plot but not the FrameSet
+     * of its Frames, as in C.
+     */
+    @Test
+    void aCopyAndASimplifiedPlotArePlotsAndEqualOnlyAPlot() {
+        Plot plot = new Plot(new SkyFrame(), new float[] {0.0f, 0.0f, 1.0f, 1.0f}, new double[] {0.0, -1.0, 8.0, 1.0});
+        assertEquals("Plot", plot.copy().astClass());
+        assertEquals("Plot", plot.simplify().astClass());
+        assertTrue(plot.astEqual((Plot) plot.copy()));
+        FrameSet inner = (FrameSet) plot.cast(new FrameSet(new Frame(2)));
+        assertEquals("FrameSet", inner.astClass());
+        assertFalse(plot.astEqual(inner));
+        assertFalse(inner.astEqual(plot));
+    }
+
+    /**
      * A Plot with more than three inputs, here one of a 4-D Frame used in the inverse direction,
      * rejects a fourth axis for Plot's per-axis attributes, which C holds for three axes only.
      */

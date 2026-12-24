@@ -52,7 +52,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [The PLplot and logging graphics modules draw a Colour index in colours other than PGPLOT's](#the-plplot-and-logging-graphics-modules-draw-a-colour-index-in-colours-other-than-pgplots)
 - [A grid whose MajTickLen or MinTickLen is not a finite number never ends](#a-grid-whose-majticklen-or-minticklen-is-not-a-finite-number-never-ends)
 - [`AxisGap` converts a NaN to an `int` and reads its table before the start](#axisgap-converts-a-nan-to-an-int-and-reads-its-table-before-the-start)
-- [`Overlap` reads the bounding box of an empty label that `DrawText` never set](#overlap-reads-the-bounding-box-of-an-empty-label-that-drawtext-never-set)
 - [CmpRegion `RegTrace` tests its first component twice](#cmpregion-regtrace-tests-its-first-component-twice)
 - [CmpRegion `RegSplit` maps an unsplit CmpRegion into its own Frame again](#cmpregion-regsplit-maps-an-unsplit-cmpregion-into-its-own-frame-again)
 - [CmpRegion `RegSplit` ignores the CmpRegion's own Negated](#cmpregion-regsplit-ignores-the-cmpregions-own-negated)
@@ -569,16 +568,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: reports `AST__BDPAR` for a gap that cannot be made nice (`Axis.axisGap`), and for the box above the drawing fails with `AST__VSMAL`; `docs/rust-c-differences.md`, "A gap that cannot be made nice".
 - Rust: reports `AST__BDPAR` for such a gap.
 - Reproducer: `axisgap_nan_gap`: against the sanitiser build `axis.c:1026:15: runtime error: nan is outside the range of representable values of type 'int'`, `axis.c:1027:20` and `axis.c:1033:29` `index -1 out of bounds`, then an AddressSanitizer `global-buffer-overflow` in `AxisGap`; the build with the default flags reports `astGrid(Plot): No grid curves can be drawn for axis 1.` with status 233933410.
-
-### `Overlap` reads the bounding box of an empty label that `DrawText` never set
-
-- C location: `plot.c` `Overlap` (23432 at `8f08a9bd`), which calls `DrawText( this, 0, esc, text, ..., xbn, ybn, NULL, ... )` (23583) and then compares `xbn` and `ybn` (23594-23622) with the boxes of the labels already placed; `DrawText` (9907) returns at once for empty text (10046), before it sets the box.
-- What happens: an axis whose formatted values are empty (a Plot of a plain Frame with `Format(1)=`) gives an empty numerical label for each tick, and `Overlap` reads two arrays of four uninitialised `float`s as that label's box.
-  Neither AddressSanitizer nor UndefinedBehaviorSanitizer reports a read of uninitialised memory; MemorySanitizer, not available on macOS, would.
-- Consequence: undefined behaviour in ordinary use; the pinned library draws the grid with status 0 and no text call for the empty labels, but the garbage box extends the grid's bounding box, from which the axis labels and the title are placed: the title's y is 0.95 on the sanitiser build and 4e26 and the like, different on each run, on the default builds (`plot_empty_label`).
-- Java: draws the grid as C does for the ticks and the other labels, leaving out the empty labels, and adds no box for them, so the axis labels and the title are placed from the boxes that exist (`PlotLabels.overlap`; `PlotDrawTest.anEmptyNumericalLabelIsLeftOut`); `docs/rust-c-differences.md`, "An empty numerical label".
-- Rust: reports `AST__INTER` (`text.rs` 632-638).
-- Reproducer: `plot_empty_label` (`plot_empty_label [FORMAT]`): `astGrid status 0` and a log with the labels of axis 2, the axis labels and the title and no text for axis 1.
 
 ### CmpRegion `RegTrace` tests its first component twice
 
