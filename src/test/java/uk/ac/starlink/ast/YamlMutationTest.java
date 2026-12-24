@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -29,7 +30,7 @@ import uk.ac.starlink.ast.testsupport.Fixtures;
  * <p>Each document is damaged in ways drawn from a generator seeded with its name and the mutation's
  * index: a byte deleted, duplicated or replaced, two lines swapped, a line duplicated, or the document
  * cut short. The documents are the NATIVE ones of {@code yamlchan_native_oracle}, and the ASDF ones of
- * the C library's corpus.
+ * the C library's corpus and of {@code yamlchan_read_oracle}.
  */
 class YamlMutationTest {
 
@@ -47,8 +48,14 @@ class YamlMutationTest {
     private static final byte[] SPECIAL =
             ":-[]{},&*!#|>'\"%@` \t\n\r.0123456789eE+\\".getBytes(StandardCharsets.US_ASCII);
 
-    /** The one internal error a document can cause, as it can in C: a key repeated with a sequence. */
-    private static final String REPEATED_SEQUENCE = "astRead(YamlChan): The container for the nested YAML sequence";
+    /**
+     * The starts of the internal errors a document can cause, as it can in C: those of a key repeated
+     * with a sequence, and of a step of a wcs that is of another class.
+     */
+    private static final String[] INTERNAL_ERRORS = {
+        "astRead(YamlChan): The container for the nested YAML sequence",
+        "astRead(StcChan): Expected KeyMap to hold an ASDF step but got a "
+    };
 
     /** The offsets at which the lines of {@code doc} start, and its length. */
     private static List<Integer> lineStarts(byte[] doc) {
@@ -153,11 +160,15 @@ class YamlMutationTest {
                 index.set(i);
                 started.set(System.nanoTime());
                 try {
-                    new YamlChan(new ByteArrayInputStream(mutated), new ByteArrayOutputStream()).read();
-                    objects.incrementAndGet();
+                    AstObject obj = new YamlChan(new ByteArrayInputStream(mutated), new ByteArrayOutputStream()).read();
+                    if (obj != null) {
+                        // What is read can be written, so its Mappings do not nest too deep.
+                        new Channel(null, new ByteArrayOutputStream()).write(obj);
+                        objects.incrementAndGet();
+                    }
                 } catch (AstException e) {
                     if (e.getStatus() == AstException.AST__INTER
-                            && !e.getMsgText().startsWith(REPEATED_SEQUENCE)) {
+                            && Arrays.stream(INTERNAL_ERRORS).noneMatch(e.getMsgText()::startsWith)) {
                         throw e;
                     }
                 } catch (IOException e) {
@@ -208,10 +219,13 @@ class YamlMutationTest {
     }
 
     @Test
-    void damagedAsdfDocumentsAreRefused() throws InterruptedException {
+    void damagedAsdfDocumentsAreReadOrRefused() throws InterruptedException {
         List<Path> files = new ArrayList<>(files(Fixtures.root().resolve("yaml"), ".asdf"));
         files.addAll(files(Fixtures.root().resolve("yaml/rejected"), ".asdf"));
-        assertEquals(147, files.size());
-        assertEquals(0, readAll(files));
+        for (String dir : new String[] {"step_shape", "reader_branches", "c_written"}) {
+            files.addAll(files(YamlNativeOracleTest.dir().resolveSibling("yamlchan_read_oracle/" + dir), ".asdf"));
+        }
+        assertEquals(339, files.size());
+        assertTrue(readAll(files) > 10_000);
     }
 }

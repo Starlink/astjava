@@ -142,9 +142,6 @@ class YamlNativeOracleTest {
      */
     private static final String WARNINGS_DIFFER = "truncated-in-object";
 
-    /** The document read in the ASDF encoding, which cannot yet be read. */
-    private static final String ASDF_DOCUMENT = "encoding-asdf";
-
     /**
      * What a read of {@code chan} gives, in the form of the oracle's files: the Native dump of the
      * Object; for an error, the name of its status and then each of its messages, one to a line; or an
@@ -232,9 +229,6 @@ class YamlNativeOracleTest {
         for (Case c : documentCases()) {
             YamlChan chan = document(c);
             String want = cOutcome("docs/" + c.name, "readback.native", "error", "none");
-            if (ASDF_DOCUMENT.equals(c.name)) {
-                want = "AST__NOYAML\nastRead(YamlChan): The ASDF encoding cannot yet be read.\n";
-            }
             compare(c.name, want, outcome(chan), failures);
             if (!WARNINGS_DIFFER.equals(c.name)) {
                 compare(c.name + " warnings", cWarnings(c.name), warnings(chan), failures);

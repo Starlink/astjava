@@ -17,8 +17,8 @@ import java.io.OutputStream;
  * Channel attribute Indent is 2, with only values from 1 to 10 accepted. A YamlChan is saved in the
  * Native encoding with its attributes, as any Object is.
  *
- * <p>In the NATIVE encoding any Object can be written, and read back without loss. The ASDF
- * encoding cannot yet be read or written.
+ * <p>In the NATIVE encoding any Object can be written, and read back without loss. In the
+ * ASDF encoding a FrameSet can be read from the GWCS object of a document; ASDF cannot yet be written.
  *
  * @see <a href='http://star-www.rl.ac.uk/cgi-bin/htxserver/sun211.htx/?xref_YamlChan'>AST YamlChan</a>
  */
@@ -177,8 +177,16 @@ public class YamlChan extends Channel {
     /**
      * Reads an Object from this YamlChan. The warnings of the previous read or write are discarded.
      *
-     * <p>The source must hold one YAML document, whose top level is a mapping, and is read to its end.
-     * In the NATIVE encoding the Object is the first entry of that mapping tagged with an AST class.
+     * <p>The source must hold one YAML document, whose top level is a mapping. In the NATIVE encoding the
+     * Object is the first entry of that mapping tagged with an AST class.
+     *
+     * <p>In the ASDF encoding it is a FrameSet made from the first entry that is a GWCS {@code wcs}, or
+     * from the first element that is one of an entry that is a sequence. A {@code wcs} nested deeper is
+     * not found. The FrameSet has a Frame for each step, a celestial frame giving a SkyFrame, and the
+     * last is its current Frame. Reading stops at the end of the {@code wcs}, so what follows it, such as
+     * the binary blocks of an ASDF file, is not read. The values of arrays must be in the document
+     * itself, not in those blocks. A frame or transform of a kind AST does not support is an error, as is
+     * one of a version of its schema that is later than those AST knows.
      *
      * <p>If the YamlEncoding attribute is not set, the read sets it to the encoding that the tags of
      * the document show, and it stays set for later reads and writes, even if the read then fails.
@@ -192,10 +200,13 @@ public class YamlChan extends Channel {
      *     if it is not a single document whose top level is a mapping, or nests more than 131 deep, or
      *     has anchors and aliases that copy more than 100000 values; {@code AST__BASDF} for an alias to
      *     an anchor that names no entry; {@code AST__BADAT} if YamlEncoding is not set and no tag
-     *     shows an encoding; {@code AST__NOTMP} if the document holds no Object; {@code AST__NOYAML}
-     *     if the encoding is ASDF, in which nothing can yet be read; {@code AST__BADIN} for an item
+     *     shows an encoding; {@code AST__NOTMP} if the document holds no Object; {@code AST__BADIN} for an item
      *     holding a mapping or sequence that is not tagged with an AST class; or an error that a
-     *     Channel gives in reading the Object's description
+     *     Channel gives in reading the Object's description. In the ASDF encoding, also {@code
+     *     AST__BASDF} or {@code AST__BYAML} for an object of an unsupported class, version or form;
+     *     {@code AST__YAML} for transforms nested more than 129 deep, a Mapping that would combine more
+     *     than 129, simplifications of more than 20000 values or a frame of more than 10000 axes; or the
+     *     error of creating a Mapping or Frame from the values given
      */
     // C: yamlchan.c Read (:1729) and YamlToAst (:21249).
     @Override
@@ -212,14 +223,12 @@ public class YamlChan extends Channel {
             }
             yamlEncoding = shown;
         }
-        if (yamlEncoding == Encoding.ASDF) {
-            throw Ast.err(AstException.AST__NOYAML, "astRead(YamlChan): The ASDF encoding cannot yet be read.");
-        }
         for (String key : km.sortedKeys()) {
             // A kept text is not an entry of the document.
             if (km.mapType(key) == KeyMap.AST__OBJECTTYPE && !YamlTree.SOURCE_TEXT.equals(key)) {
                 for (AstObject entry : km.mapGet1A(key)) {
-                    AstObject obj = readNative((KeyMap) entry);
+                    AstObject obj =
+                            yamlEncoding == Encoding.ASDF ? readAsdf((KeyMap) entry) : readNative((KeyMap) entry);
                     if (obj != null) {
                         unChannelize(obj);
                         return obj;
@@ -229,6 +238,11 @@ public class YamlChan extends Channel {
         }
         throw Ast.err(
                 AstException.AST__NOTMP, "astRead(YamlChan): No suitable object was found in the supplied YAML text");
+    }
+
+    /** The FrameSet the mapping {@code km} describes, or null if it is not a GWCS {@code wcs}. */
+    private AstObject readAsdf(KeyMap km) {
+        return YamlAsdfClass.isA(km, "wcs") ? YamlAsdfFrames.readWcs(new YamlAsdfReader(getPreserveName()), km) : null;
     }
 
     /** The Object the mapping {@code km} describes, or null if it is not tagged with an AST class. */

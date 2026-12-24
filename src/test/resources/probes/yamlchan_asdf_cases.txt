@@ -1,0 +1,831 @@
+# ASDF documents that yamlchan_asdf_probe.c and YamlAsdfTest read. A case is a
+# line "== <name>" and lines of which the first letter says what the rest,
+# after a space, is:
+#   A  a setting of the YamlChan
+#   R  (alone) the document is read twice from the one YamlChan
+#   D  a line of the document, after the directives and the "---" line
+# or, for a case with no D, a part of a wcs of two steps in place of its
+# default:
+#   W  the class of the wcs                 gwcs/wcs-1.4.0
+#   N  its name                             ''
+#   F  the frame of the first step          a frame named "in"
+#   T  the transform of the first step      an identity of two axes
+#   G  the frame of the second step         a frame named "out"
+#   E  the transform of the second step     null
+# "@a/" is short for "tag:astropy.org:astropy/coordinates/" and "@g/" for
+# "tag:stsci.edu:gwcs/".
+== default
+== second-read
+R
+== preserve-name
+A PreserveName=1
+N my wcs
+T !transform/identity-1.2.0 {n_dims: 2, name: ident}
+== named
+N my wcs
+T !transform/identity-1.2.0 {n_dims: 2, name: ident}
+== encoding-native-set
+A YamlEncoding=NATIVE
+== encoding-asdf-set
+A YamlEncoding=ASDF
+R
+== no-known-tag
+A YamlEncoding=ASDF
+D a: b
+== nested-wcs
+D outer:
+D   inner:
+D     wcs: !<@g/wcs-1.4.0>
+D       name: x
+D       steps: []
+== no-wcs
+D a: !transform/identity-1.2.0 {n_dims: 1}
+D b: [1, 2]
+== wcs-in-sequence
+D wcs:
+D - !<@g/wcs-1.4.0>
+D   name: x
+D   steps:
+D   - !<@g/step-1.3.0> {frame: !<@g/frame2d-1.2.0> {name: one}}
+== wcs-after-another-key
+D k: {a: 1}
+D wcs: !<@g/wcs-1.4.0> {name: x, steps: [!<@g/step-1.3.0> {frame: !<@g/frame2d-1.2.0> {name: one}}]}
+== two-wcs
+R
+D b: !<@g/wcs-1.4.0> {name: x, steps: [!<@g/step-1.3.0> {frame: !<@g/frame2d-1.2.0> {name: one}}]}
+D a: !<@g/wcs-1.4.0> {name: y, steps: [!<@g/step-1.3.0> {frame: !<@g/frame2d-1.2.0> {name: two}}]}
+== wcs-1.0.0
+W @g/wcs-1.0.0
+== wcs-1.1.0
+W @g/wcs-1.1.0
+== wcs-1.5.0
+W @g/wcs-1.5.0
+== wcs-2.0.0
+W @g/wcs-2.0.0
+== name-newline
+N "a\nTitle=t"
+== name-newline-preserved
+A PreserveName=1
+N "a\nTitle=t"
+== name-newline-unknown
+N "a\nWibble=1"
+== name-newline-alone
+N "a\n"
+== name-commas
+N 'a=b,Title=t'
+== name-commas-preserved
+A PreserveName=1
+N 'a=b,Title=t'
+== name-commas-space
+N ' x,y '
+== name-quotes
+N '  "q"  '
+== name-return
+N "a\rb"
+== name-comma-quote
+N ',"x"'
+== name-quote-comma
+N '"x",'
+== name-inner-quotes
+N 'a,"b"'
+== name-null
+N null
+== name-null-preserved
+A PreserveName=1
+N null
+== name-number
+N 12
+== name-tilde
+N ~
+== no-steps
+D wcs: !<@g/wcs-1.4.0> {name: x, steps: []}
+== no-steps-blank-name
+D wcs: !<@g/wcs-1.4.0> {name: ' '}
+== steps-of-numbers
+D wcs: !<@g/wcs-1.4.0> {name: x, steps: [1, 2]}
+== step-wrong-class
+D wcs: !<@g/wcs-1.4.0> {name: x, steps: [!<@g/stup-1.3.0> {frame: !<@g/frame2d-1.2.0> {name: d}}]}
+== step-untagged
+D wcs: !<@g/wcs-1.4.0> {name: x, steps: [{frame: !<@g/frame2d-1.2.0> {name: d}}]}
+== no-name
+D wcs: !<@g/wcs-1.4.0> {steps: [1]}
+== final-transform
+N last
+E !transform/identity-1.2.0 {n_dims: 2}
+== final-transform-blank-name
+E !transform/identity-1.2.0 {n_dims: 2}
+== first-transform-null
+T null
+== first-transform-number
+T 3
+== final-transform-number
+E 3
+== sky-deg
+N n
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+== sky-first-deg
+F !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+== sky-arcsec
+N n
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [arcsec, arcmin], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+== sky-mixed
+N n
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, arcmin], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+== sky-first-mixed
+F !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, arcmin], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+== sky-rad
+N n
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [rad, rad], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+== sky-rad-deg
+N n
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [rad, deg], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+== sky-deg-rad
+N n
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, rad], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+== sky-unknown
+N n
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, mas], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+== sky-capital
+N n
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [Deg, deg], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+== sky-one
+N n
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+== sky-three
+N n
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg, deg], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+== sky-swapped
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.dec, pos.eq.ra], unit: [deg, arcmin], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+== sky-wrong-types
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.ra], unit: [deg, deg], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+== sky-types-of-another-system
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.galactic.lon, pos.galactic.lat], unit: [deg, deg], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+== sky-three-inputs
+T !transform/identity-1.2.0 {n_dims: 3}
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+== sky-no-reference
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg]}
+== sky-no-types
+G !<@g/celestial_frame-1.2.0> {unit: [deg, deg], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+== sky-no-attributes
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/icrs-1.1.0> {a: 1}}
+== sky-minor-version
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/icrs-1.9.0> {frame_attributes: {}}}
+== fk5
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 'J2010.5', format: jyear_str, scale: tt}}}}
+== fk5-no-equinox
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {}}}
+== fk4
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk4-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 'B1950', format: byear_str, scale: tai}, obstime: !time/time-1.1.0 {value: '2010-01-02T03:04:05', format: isot, scale: utc}}}}
+== fk4-no-e
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk4noeterms-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 'B1950', format: byear_str, scale: tt}, obstime: !time/time-1.1.0 {value: '2010-01-02T03:04:05', format: isot, scale: utc}}}}
+== fk5-bad-version
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-2.0.0 {value: J2000, format: jyear_str}}}}
+== fk5-string
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 J2010.5}}}
+== fk5-number
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 2010.5, format: byear, scale: tt}}}}
+== fk5-unknown-scale
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 'J2010.5', format: jyear_str, scale: xyz}}}}
+== fk5-unknown-format
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 'J2010.5', format: unix, scale: tt}}}}
+== galactic
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.galactic.lon, pos.galactic.lat], unit: [deg, deg], reference_frame: !<@a/frames/galactic-1.0.0> {frame_attributes: {}}}
+== galactic-swapped
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.galactic.lat, pos.galactic.lon], unit: [deg, deg], reference_frame: !<@a/frames/galactic-1.0.0> {frame_attributes: {}}}
+== supergalactic
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.supergalactic.lon, pos.supergalactic.lat], unit: [deg, deg], reference_frame: !<@a/frames/supergalactic-1.0.0> {frame_attributes: {}}}
+== ecliptic
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.ecliptic.lon, pos.ecliptic.lat], unit: [deg, deg], reference_frame: !<@a/frames/barycentricmeanecliptic-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 'J2010.5', format: jyear_str, scale: tt}}}}
+== ecliptic-wrong-types
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/barycentricmeanecliptic-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 'J2010.5', format: jyear_str, scale: tt}}}}
+== altaz
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.az.azi, pos.az.alt], unit: [deg, deg], reference_frame: !<@a/frames/altaz-1.0.0> {frame_attributes: {location: !<@a/earthlocation-1.0.0> {ellipsoid: WGS84, x: !unit/quantity-1.1.0 {value: -5464487.8, unit: m}, y: !unit/quantity-1.1.0 {value: -2492.8, unit: km}, z: !unit/quantity-1.1.0 {value: 2151240.2, unit: m}}, obstime: !time/time-1.1.0 {value: '2010-01-02T03:04:05', format: isot, scale: utc}}}}
+== altaz-no-location
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.az.azi, pos.az.alt], unit: [deg, deg], reference_frame: !<@a/frames/altaz-1.0.0> {frame_attributes: {obstime: !time/time-1.1.0 {value: '2010-01-02T03:04:05', format: isot, scale: utc}}}}
+== system-cirs
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/cirs-1.0.0> {frame_attributes: {}}}
+== system-itrs
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/itrs-1.0.0> {frame_attributes: {}}}
+== system-precessedgeocentric
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/precessedgeocentric-1.0.0> {frame_attributes: {}}}
+== system-wibble
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/wibble-1.0.0> {frame_attributes: {}}}
+== frame-names
+G !<@g/frame-1.2.0> {name: f, axes_names: [a, b]}
+== frame-units
+G !<@g/frame-1.2.0> {unit: [pix, Hz]}
+== frame-types
+G !<@g/frame-1.2.0> {axis_physical_types: [custom:x, null]}
+== frame-all
+G !<@g/frame-1.2.0> {name: f, axes_order: [1, 0], axes_names: [a, b], unit: [m, s], axis_physical_types: [p, q]}
+== frame-three-names
+G !<@g/frame-1.2.0> {name: f, axes_names: [a, b, c]}
+== frame-three-names-unnamed
+G !<@g/frame-1.2.0> {axes_names: [a, b, c]}
+== frame-names-units-differ
+G !<@g/frame-1.2.0> {axes_names: [a, b], unit: [m]}
+== frame-one-name
+G !<@g/frame-1.2.0> {axes_names: [a]}
+== frame-name-string
+G !<@g/frame-1.2.0> {axes_names: a}
+== frame-naxes
+G !<@g/frame-1.2.0> {naxes: 2}
+== frame-naxes-wrong
+G !<@g/frame-1.2.0> {naxes: 3}
+== frame-naxes-negative
+G !<@g/frame-1.2.0> {naxes: -1}
+== frame-naxes-zero
+G !<@g/frame-1.2.0> {naxes: 0}
+== frame-naxes-and-names
+G !<@g/frame-1.2.0> {naxes: 5, axes_names: [a, b]}
+== frame-naxes-string
+G !<@g/frame-1.2.0> {naxes: two}
+== frame-order-doubles
+G !<@g/frame-1.2.0> {axes_order: [0.0, 1.0]}
+== frame-order-text
+G !<@g/frame-1.2.0> {axes_order: [a, b]}
+== frame-empty-names
+G !<@g/frame-1.2.0> {axes_names: []}
+== frame-unit-numbers
+G !<@g/frame-1.2.0> {unit: [1, 2.5]}
+== frame-bad-unit
+G !<@g/frame-1.2.0> {unit: [wibble, "a b"]}
+== frame-name-spaces
+G !<@g/frame-1.2.0> {name: '  my  frame '}
+== frame-name-lower
+G !<@g/frame-1.2.0> {name: pixel_Frame}
+== frame-name-null
+G !<@g/frame-1.2.0> {name: null}
+== frame-unit-tags
+G !<@g/frame-1.2.0> {unit: [!unit/unit-1.0.0 m, !unit/unit-1.0.0 s]}
+== frame-unit-tag-comma
+G !<@g/frame-1.2.0> {unit: [!unit/unit-1.0.0,m]}
+== frame-unit-tag-comma-within
+G !<@g/frame-1.2.0> {unit: [!unit/unit-1.,.0 pixel]}
+== frame-unit-tag-mark
+G !<@g/frame-1.2.0> {unit: [!unit/uni!-1.0.0 m, s]}
+== frame2d
+F !<@g/frame2d-1.2.0> {name: d}
+T null
+G null
+== frame2d-alone
+D wcs: !<@g/wcs-1.4.0> {name: x, steps: [!<@g/step-1.3.0> {frame: !<@g/frame2d-1.2.0> {name: d}}]}
+== frame-alone
+D wcs: !<@g/wcs-1.4.0> {name: x, steps: [!<@g/step-1.3.0> {frame: !<@g/frame-1.2.0> {name: d}}]}
+== frame-alone-names
+D wcs: !<@g/wcs-1.4.0> {name: x, steps: [!<@g/step-1.3.0> {frame: !<@g/frame-1.2.0> {axes_names: [a, b, c]}}]}
+== frame2d-three
+T !transform/identity-1.2.0 {n_dims: 3}
+G !<@g/frame2d-1.2.0> {name: d}
+== frame-missing
+D wcs: !<@g/wcs-1.4.0> {name: x, steps: [!<@g/step-1.3.0> {transform: null}]}
+== frame-string
+G detector
+== frame-no-version
+G !<@g/frame> {name: a}
+== frame-composite
+G !<@g/composite_frame-1.2.0> {name: a}
+== three-steps
+D wcs: !<@g/wcs-1.4.0>
+D   name: three
+D   steps:
+D   - !<@g/step-1.3.0> {frame: !<@g/frame2d-1.2.0> {name: a}, transform: !transform/rotate2d-1.3.0 {angle: 90.0}}
+D   - !<@g/step-1.3.0>
+D     frame: !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+D     transform: !transform/identity-1.2.0 {n_dims: 2}
+D   - !<@g/step-1.3.0>
+D     frame: !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [arcmin, arcmin], reference_frame: !<@a/frames/icrs-1.1.0> {frame_attributes: {}}}
+== identity-negative
+T !transform/identity-1.2.0 {n_dims: -1}
+== identity-zero
+T !transform/identity-1.2.0 {n_dims: 0}
+== identity-missing
+T !transform/identity-1.2.0 {name: x}
+== identity-double
+T !transform/identity-1.2.0 {n_dims: 2.7}
+== identity-large
+T !transform/identity-1.2.0 {n_dims: 4294967298}
+== unknown-transform
+T !transform/tabular-1.2.0 {}
+== transform-capital
+T !transform/Shift-1.2.0 {offset: 1.0}
+== named-transform
+T !transform/shift-1.2.0 {offset: 1.0, name: s}
+== named-transform-preserved
+T !transform/shift-1.2.0 {offset: 1.0, name: s}
+A PreserveName=1
+== scale
+T !transform/scale-1.2.0 {factor: 2.5}
+== scale-zero
+T !transform/scale-1.2.0 {factor: 0.0}
+== scale-bad
+T !transform/scale-1.2.0 {factor: -1.7976931348623157e+308}
+== scale-nan
+T !transform/scale-1.2.0 {factor: .nan}
+== scale-text
+T !transform/scale-1.2.0 {factor: big}
+== scale-quantity
+T !transform/scale-1.2.0 {factor: !unit/quantity-1.1.0 {value: 2.0, unit: m}}
+== scale-null
+T !transform/scale-1.2.0 {factor: null}
+== scale-integer
+T !transform/scale-1.2.0 {factor: 3}
+== scale-hex
+T !transform/scale-1.2.0 {factor: 0x10}
+== multiplyscale
+T !transform/multiplyscale-1.0.0 {factor: 2.5}
+== multiplyscale-quantity
+T !transform/multiplyscale-1.0.0 {factor: !unit/quantity-1.1.0 {value: 2.0, unit: m}}
+== shift-quantity
+T !transform/shift-1.2.0 {offset: !unit/quantity-1.1.0 {value: 2.0, unit: pix}}
+== shift-inf
+T !transform/shift-1.2.0 {offset: .inf}
+== shift-inf-text
+T !transform/shift-1.2.0 {offset: inf}
+== remap-swap
+T !transform/remap_axes-1.3.0 {mapping: [1, 0]}
+== remap-duplicate
+T !transform/remap_axes-1.3.0 {mapping: [0, 0]}
+== remap-drop
+T !transform/remap_axes-1.3.0 {mapping: [1]}
+== remap-gap
+T !transform/remap_axes-1.3.0 {mapping: [0, 2]}
+== remap-negative
+T !transform/remap_axes-1.3.0 {mapping: [0, -1]}
+== remap-ten
+T !transform/remap_axes-1.3.0 {mapping: [0, 10]}
+== remap-nine
+T !transform/remap_axes-1.3.0 {mapping: [9]}
+== remap-eleven
+T !transform/remap_axes-1.3.0 {mapping: [0,1,2,3,4,5,6,7,8,9,0]}
+== remap-empty
+T !transform/remap_axes-1.3.0 {mapping: []}
+== remap-scalar
+T !transform/remap_axes-1.3.0 {mapping: 0}
+== remap-doubles
+T !transform/remap_axes-1.3.0 {mapping: [1.0, 0.0]}
+== remap-inputs
+T !transform/remap_axes-1.3.0 {mapping: [1, 0], n_inputs: 3}
+== remap-inputs-fewer
+T !transform/remap_axes-1.3.0 {mapping: [2, 0], n_inputs: 2}
+== remap-inputs-negative
+T !transform/remap_axes-1.3.0 {mapping: [1, 0], n_inputs: -1}
+== constant-1
+T !transform/constant-1.4.0 {value: 1.5, dimensions: 1}
+== constant-3
+T !transform/constant-1.4.0 {value: 1.5, dimensions: 3}
+== constant-0
+T !transform/constant-1.4.0 {value: 1.5, dimensions: 0}
+== constant--1
+T !transform/constant-1.4.0 {value: 1.5, dimensions: -1}
+== constant-65537
+T !transform/constant-1.4.0 {value: 1.5, dimensions: 65537}
+== constant-1000000000
+T !transform/constant-1.4.0 {value: 1.5, dimensions: 1000000000}
+== constant-no-dimensions
+T !transform/constant-1.4.0 {value: 1.5}
+== constant-bad
+T !transform/constant-1.4.0 {value: -1.7976931348623157e+308, dimensions: 1}
+== linear1d
+T !transform/linear1d-1.0.0 {slope: 2.0, intercept: 3.0}
+== linear1d-zero
+T !transform/linear1d-1.0.0 {slope: 0.0, intercept: 3.0}
+== linear1d-quantity
+T !transform/linear1d-1.0.0 {slope: !unit/quantity-1.1.0 {value: 2.0, unit: m}, intercept: !unit/quantity-1.1.0 {value: 1.0, unit: m}}
+== linear1d-tiny
+T !transform/linear1d-1.0.0 {slope: 1.0e-20, intercept: 3.0}
+== planar2d
+T !transform/planar2d-1.0.0 {slope_x: 2.0, slope_y: 0.5, intercept: 3.0}
+== planar2d-zero
+T !transform/planar2d-1.0.0 {slope_x: 0.0, slope_y: 0.0, intercept: 3.0}
+== planar2d-missing
+T !transform/planar2d-1.0.0 {slope_x: 1.0, intercept: 3.0}
+== rotate2d0.0
+T !transform/rotate2d-1.3.0 {angle: 0.0}
+== rotate2d30.0
+T !transform/rotate2d-1.3.0 {angle: 30.0}
+== rotate2d90.0
+T !transform/rotate2d-1.3.0 {angle: 90.0}
+== rotate2d-450.0
+T !transform/rotate2d-1.3.0 {angle: -450.0}
+== rotate3d-default
+T !transform/rotate3d-1.3.0 {phi: 12.0, theta: 65.0, psi: 180.0}
+== rotate3d-native
+T !transform/rotate3d-1.3.0 {phi: 12.0, theta: 65.0, psi: 150.0, direction: native2celestial}
+== rotate3d-celestial
+T !transform/rotate3d-1.3.0 {phi: 12.0, theta: 65.0, psi: 150.0, direction: celestial2native}
+== rotate3d-none
+T !transform/rotate3d-1.3.0 {phi: 0.0, theta: 90.0, psi: 180.0}
+== rotate3d-zxz
+T !transform/rotate3d-1.3.0 {phi: 12.0, theta: 65.0, psi: 150.0, direction: zxz}
+== rotate3d-capital
+T !transform/rotate3d-1.3.0 {phi: 12.0, theta: 65.0, psi: 150.0, direction: ZYX}
+== rotate3d-unknown-direction
+T !transform/rotate3d-1.3.0 {phi: 12.0, theta: 65.0, psi: 150.0, direction: wibble}
+== rotate3d-no-psi
+T !transform/rotate3d-1.3.0 {phi: 12.0, theta: 65.0}
+== rotate3d-pole
+T !transform/rotate3d-1.3.0 {phi: 12.0, theta: 90.0, psi: 180.0}
+== rotate3d-south
+T !transform/rotate3d-1.3.0 {phi: 0.0, theta: -90.0, psi: 0.0}
+== rotate3d-steep
+T !transform/rotate3d-1.3.0 {phi: 12.0, theta: 95.0, psi: 180.0}
+== sequence3d-cartesian
+T !transform/rotate_sequence_3d-1.0.0 {angles: [10.0, 20.0, 30.0], axes_order: zyx, rotation_type: cartesian}
+== sequence3d-spherical
+T !transform/rotate_sequence_3d-1.0.0 {angles: [10.0, 20.0, 30.0], axes_order: zyx, rotation_type: spherical}
+== sequence3d-default
+T !transform/rotate_sequence_3d-1.0.0 {angles: [10.0], axes_order: x}
+== sequence3d-unknown-axis
+T !transform/rotate_sequence_3d-1.0.0 {angles: [10.0, 20.0, 30.0], axes_order: x?z}
+== sequence3d-digits
+T !transform/rotate_sequence_3d-1.0.0 {angles: [10.0, 20.0], axes_order: 'X2'}
+== sequence3d-digit-number
+T !transform/rotate_sequence_3d-1.0.0 {angles: [10.0, 20.0], axes_order: 12}
+== sequence3d-length
+T !transform/rotate_sequence_3d-1.0.0 {angles: [10.0, 20.0], axes_order: xyz}
+== sequence3d-polar
+T !transform/rotate_sequence_3d-1.0.0 {angles: [10.0], axes_order: x, rotation_type: polar}
+== sequence3d-spaced
+T !transform/rotate_sequence_3d-1.0.0 {angles: [10.0], axes_order: x, rotation_type: 'Spherical '}
+== sequence3d-empty
+T !transform/rotate_sequence_3d-1.0.0 {angles: [], axes_order: x}
+== sequence3d-no-order
+T !transform/rotate_sequence_3d-1.0.0 {angles: [10.0]}
+== sequence3d-accent
+T !transform/rotate_sequence_3d-1.0.0 {angles: [10.0, 20.0], axes_order: "\xe9"}
+== affine-ndarray
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.0.0 {data: [[0.6, -0.8], [0.8, 0.6]]}, translation: !core/ndarray-1.0.0 {data: [1.0, 2.0]}}
+== affine-quantity
+T !transform/affine-1.3.0 {matrix: !unit/quantity-1.1.0 {value: !core/ndarray-1.0.0 {data: [[0.6, -0.8], [0.8, 0.6]]}, unit: m}, translation: !unit/quantity-1.1.0 {value: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, unit: m}}
+== affine-sequence
+T !transform/affine-1.3.0 {matrix: [[1.0, 2.0], [3.0, 4.0]], translation: [1.0, 2.0]}
+== affine-integer-translation
+T !transform/affine-1.3.0 {matrix: [[1.0, 2.0], [3.0, 4.0]], translation: [1, 2]}
+== affine-mixed-translation
+T !transform/affine-1.3.0 {matrix: [[1.0, 2.0], [3.0, 4.0]], translation: [1, 2.5]}
+== affine-scalar
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.0.0 {data: [[0.6, -0.8], [0.8, 0.6]]}, translation: !unit/quantity-1.1.0 {value: 3.0, unit: m}}
+== affine-bad
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.0.0 {data: [[0.6, -0.8], [0.8, 0.6]]}, translation: !unit/quantity-1.1.0 {value: -1.7976931348623157e+308, unit: m}}
+== affine-one-shift
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.0.0 {data: [[0.6, -0.8], [0.8, 0.6]]}, translation: !core/ndarray-1.0.0 {data: [1.0]}}
+== affine-double-shift
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.0.0 {data: [[0.6, -0.8], [0.8, 0.6]]}, translation: 1.5}
+== affine-text-shift
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.0.0 {data: [[0.6, -0.8], [0.8, 0.6]]}, translation: abc}
+== affine-three-shifts
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.0.0 {data: [[0.6, -0.8], [0.8, 0.6]]}, translation: [1.0, 2.0, 3.0]}
+== affine-unsquare
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.0.0 {data: [[1.0, 2.0, 3.0], [1.0, 2.0, 3.0]]}, translation: [1.0, 2.0]}
+== affine-vector
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.0.0 {data: [1.0]}, translation: [1.0]}
+== affine-cube
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.0.0 {data: [[[1.0]]]}, translation: [1.0]}
+== affine-zero
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.0.0 {data: [[0.0, 0.0], [0.0, 0.0]]}, translation: [1.0, 2.0]}
+== affine-nan
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.0.0 {data: [[.nan, 0.0], [0.0, 1.0]]}, translation: [1.0, 2.0]}
+== affine-all-nan
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.0.0 {data: [[.nan, .nan], [.nan, .nan]]}, translation: [1.0, 2.0]}
+== affine-unit
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.0.0 {data: [[1.0, 0.0], [0.0, 1.0]]}, translation: [0.0, 0.0]}
+== affine-diagonal
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.0.0 {data: [[2.0, 0.0], [0.0, 3.0]]}, translation: [1.0, 2.0]}
+== affine-no-matrix
+T !transform/affine-1.3.0 {translation: [1.0, 2.0]}
+== affine-no-translation
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.0.0 {data: [[0.6, -0.8], [0.8, 0.6]]}}
+== affine-large-bad
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.0.0 {data: [[0.6, -0.8], [0.8, 0.6]]}, translation: [1.0, -1.7976931348623157e+308]}
+== sphcart-default
+T !<@g/spherical_cartesian-1.0.0> {}
+== sphcart-to-spherical
+T !<@g/spherical_cartesian-1.0.0> {transform_type: cartesian_to_spherical}
+== sphcart-to-cartesian
+T !<@g/spherical_cartesian-1.0.0> {transform_type: spherical_to_cartesian}
+== sphcart-wrong
+T !<@g/spherical_cartesian-1.0.0> {transform_type: other}
+== projection-gnomonic
+T !transform/gnomonic-1.2.0 {}
+== projection-gnomonic-sky2pix
+T !transform/gnomonic-1.2.0 {direction: sky2pix}
+== projection-gnomonic-direction-case
+T !transform/gnomonic-1.2.0 {direction: 'SKY2PIX '}
+== projection-gnomonic-direction-wrong
+T !transform/gnomonic-1.2.0 {direction: up}
+== projection-gnomonic-capital
+T !transform/GNOMONIC-1.2.0 {}
+== projection-conic-capital
+T !transform/CONIC_PERSPECTIVE-1.2.0 {sigma: 45.0, delta: 10.0}
+== projection-conic-capital-text
+T !transform/CONIC_PERSPECTIVE-1.2.0 {sigma: abc}
+== projection-airy
+T !transform/airy-1.2.0 {}
+== projection-airy-theta
+T !transform/airy-1.2.0 {theta_b: 45.0}
+== projection-slant-ortho
+T !transform/slant_orthographic-1.2.0 {xi: 0.1, eta: 0.2}
+== projection-szp
+T !transform/slant_zenithal_perspective-1.2.0 {mu: 2.0, phi0: 30.0, theta0: 60.0}
+== projection-szp-default
+T !transform/slant_zenithal_perspective-1.2.0 {}
+== projection-azp
+T !transform/zenithal_perspective-1.2.0 {mu: 2.0, gamma: 30.0}
+== projection-healpix
+T !transform/healpix-1.2.0 {}
+== projection-healpix-hx
+T !transform/healpix-1.2.0 {H: 3.0, X: 4.0}
+== projection-xph
+T !transform/healpix_polar-1.2.0 {}
+== projection-coe
+T !transform/conic_equal_area-1.3.0 {sigma: 45.0, delta: 10.0}
+== projection-cop-default
+T !transform/conic_perspective-1.3.0 {}
+== projection-cea
+T !transform/cylindrical_equal_area-1.3.0 {lambda: 0.5}
+== projection-cea-default
+T !transform/cylindrical_equal_area-1.3.0 {}
+== projection-cyp
+T !transform/cylindrical_perspective-1.3.0 {mu: 1.0, lambda: 0.5}
+== projection-bonne
+T !transform/bonne_equal_area-1.3.0 {theta1: 45.0}
+== projection-bonne-default
+T !transform/bonne_equal_area-1.3.0 {}
+== projection-mollweide
+T !transform/molleweide-1.2.0 {}
+== projection-mollweide-spelt
+T !transform/mollweide-1.2.0 {}
+== projection-csc
+T !transform/cobe_quad_spherical_cube-1.2.0 {}
+== projection-gnomonic-version
+T !transform/gnomonic-1.9.0 {}
+== projection-bad-parameter
+T !transform/zenithal_perspective-1.2.0 {mu: -1.7976931348623157e+308}
+== compose-empty
+T !transform/compose-1.2.0 {forward: []}
+== compose-none
+T !transform/compose-1.2.0 {name: c}
+== compose-numbers
+T !transform/compose-1.2.0 {forward: [1.0, 2.0]}
+== compose-one
+T !transform/compose-1.2.0 {forward: [!transform/shift-1.2.0 {offset: 1.0}]}
+== concatenate-empty
+T !transform/concatenate-1.2.0 {forward: []}
+== concatenate-none
+T !transform/concatenate-1.2.0 {name: c}
+== concatenate-numbers
+T !transform/concatenate-1.2.0 {forward: [1.0, 2.0]}
+== concatenate-one
+T !transform/concatenate-1.2.0 {forward: [!transform/shift-1.2.0 {offset: 1.0}]}
+== fix-empty
+T !transform/fix_inputs-1.2.0 {forward: []}
+== fix-none
+T !transform/fix_inputs-1.2.0 {name: c}
+== fix-numbers
+T !transform/fix_inputs-1.2.0 {forward: [1.0, 2.0]}
+== fix-one
+T !transform/fix_inputs-1.2.0 {forward: [!transform/shift-1.2.0 {offset: 1.0}]}
+== divide-empty
+T !transform/divide-1.2.0 {forward: []}
+== divide-none
+T !transform/divide-1.2.0 {name: c}
+== divide-numbers
+T !transform/divide-1.2.0 {forward: [1.0, 2.0]}
+== divide-one
+T !transform/divide-1.2.0 {forward: [!transform/shift-1.2.0 {offset: 1.0}]}
+== compose-two
+T !transform/compose-1.2.0 {forward: [!transform/shift-1.2.0 {offset: 1.0}, !transform/shift-1.2.0 {offset: 2.0}], name: both}
+== compose-mismatch
+T !transform/compose-1.2.0 {forward: [!transform/shift-1.2.0 {offset: 1.0}, !transform/identity-1.2.0 {n_dims: 2}]}
+== compose-same-anchor
+T !transform/compose-1.2.0 {forward: [&a !transform/shift-1.2.0 {offset: 1.0}, *a, *a]}
+== concatenate-two
+T !transform/concatenate-1.2.0 {forward: [!transform/shift-1.2.0 {offset: 1.0}, !transform/scale-1.2.0 {factor: 2.0}]}
+== concatenate-shifts
+T !transform/concatenate-1.2.0 {forward: [!transform/shift-1.2.0 {offset: 1.0}, !transform/shift-1.2.0 {offset: 2.0}]}
+== concatenate-named
+T !transform/concatenate-1.2.0 {name: whole, forward: [!transform/shift-1.2.0 {offset: 1.0, name: s}, !transform/scale-1.2.0 {factor: 2.0, name: z}]}
+== fix-zero
+T !transform/fix_inputs-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 1]}, {keys: [0], values: [1.0]}]}
+== fix-one-key
+T !transform/fix_inputs-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 1]}, {keys: [1], values: [1.5]}]}
+== fix-both
+T !transform/fix_inputs-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 1]}, {keys: [1, 0], values: [1.0, 2.0]}]}
+== fix-repeat
+T !transform/fix_inputs-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 1]}, {keys: [0, 0], values: [1.0, 2.0]}]}
+== fix-outside
+T !transform/fix_inputs-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 1]}, {keys: [5], values: [1.0]}]}
+== fix-negative
+T !transform/fix_inputs-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 1]}, {keys: [-1], values: [1.0]}]}
+== fix-lengths
+T !transform/fix_inputs-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 1]}, {keys: [0], values: [1.0, 2.0]}]}
+== fix-none-key
+T !transform/fix_inputs-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 1]}, {keys: [], values: []}]}
+== fix-text
+T !transform/fix_inputs-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 1]}, {keys: [a], values: [1.0]}]}
+== fix-eleven
+T !transform/fix_inputs-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 1]}, {keys: [0,1,2,3,4,5,6,7,8,9,10], values: [1.0]}]}
+== fix-poly
+T !transform/fix_inputs-1.2.0 {forward: [!transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0], [3.0, 4.0]]}}, {keys: [0], values: [2.0]}]}
+== poly-1d
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0, 3.0]}}
+== ortho-1d
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0, 3.0]}}
+== poly-2d
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0], [3.0, 4.0]]}}
+== ortho-2d
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0], [3.0, 4.0]]}}
+== poly-wide
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0, 5.0], [3.0, 4.0, 0.0]]}}
+== ortho-wide
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0, 5.0], [3.0, 4.0, 0.0]]}}
+== poly-zeros
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [0.0, 0.0]}}
+== ortho-zeros
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [0.0, 0.0]}}
+== poly-nan
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [1.0, .nan]}}
+== ortho-nan
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [1.0, .nan]}}
+== poly-3d
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[[1.0]]]}}
+== ortho-3d
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [[[1.0]]]}}
+== poly-domain
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, domain: [0.0, 10.0]}
+== ortho-domain
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, domain: [0.0, 10.0]}
+== poly-domain-window
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, domain: [0.0, 10.0], window: [-1.0, 1.0]}
+== ortho-domain-window
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, domain: [0.0, 10.0], window: [-1.0, 1.0]}
+== poly-window
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, window: [0.0, 10.0]}
+== ortho-window
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, window: [0.0, 10.0]}
+== poly-same
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, domain: [0.0, 10.0], window: [0.0, 10.0]}
+== ortho-same
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, domain: [0.0, 10.0], window: [0.0, 10.0]}
+== poly-unit-domain
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, domain: [-1.0, 1.0], window: [-1.0, 1.0]}
+== ortho-unit-domain
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, domain: [-1.0, 1.0], window: [-1.0, 1.0]}
+== poly-empty-domain
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, domain: [3.0, 3.0], window: [-1.0, 1.0]}
+== ortho-empty-domain
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, domain: [3.0, 3.0], window: [-1.0, 1.0]}
+== poly-2d-domain
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0], [3.0, 4.0]]}, domain: [[0.0, 10.0], [0.0, 20.0]], window: [[-1.0, 1.0], [-1.0, 1.0]]}
+== ortho-2d-domain
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0], [3.0, 4.0]]}, domain: [[0.0, 10.0], [0.0, 20.0]], window: [[-1.0, 1.0], [-1.0, 1.0]]}
+== poly-domain-pairs
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, domain: [[0.0, 10.0], [0.0, 20.0]]}
+== ortho-domain-pairs
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, domain: [[0.0, 10.0], [0.0, 20.0]]}
+== poly-window-pairs
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0], [3.0, 4.0]]}, window: [0.0, 10.0]}
+== ortho-window-pairs
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0], [3.0, 4.0]]}, window: [0.0, 10.0]}
+== poly-both-pairs
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, domain: [1.0, 2.0, 3.0], window: [1.0, 2.0, 3.0]}
+== ortho-both-pairs
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, domain: [1.0, 2.0, 3.0], window: [1.0, 2.0, 3.0]}
+== poly-null-domain
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, domain: null}
+== ortho-null-domain
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, domain: null}
+== poly-name
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, name: p, domain: [0.0, 10.0]}
+== ortho-name
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, name: p, domain: [0.0, 10.0]}
+== ortho-legendre
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: legendre, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}}
+== ortho-hermite
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: hermite, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}}
+== poly-seq-rows
+T !transform/polynomial-1.2.0 {coefficients: [[1.0, 2.0], [3.0, 4.0]]}
+== poly-seq-ragged
+T !transform/polynomial-1.2.0 {coefficients: [[1.0, 2.0], [3.0]]}
+== poly-seq-scalar
+T !transform/polynomial-1.2.0 {coefficients: 3.0}
+== poly-seq-one-row
+T !transform/polynomial-1.2.0 {coefficients: [1.0, 2.0]}
+== poly-seq-quantity
+T !transform/polynomial-1.2.0 {coefficients: !unit/quantity-1.1.0 {value: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, unit: m}}
+== polymap-pair
+T !transform/compose-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 1, 0, 1]}, !transform/concatenate-1.2.0 {forward: [!transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0], [3.0, 4.0]]}}, !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[5.0, 0.0], [0.0, 6.0]]}}]}]}
+== polymap-pair-swapped
+T !transform/compose-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [1, 0, 1, 0]}, !transform/concatenate-1.2.0 {forward: [!transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0], [3.0, 4.0]]}}, !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[5.0, 0.0], [0.0, 6.0]]}}]}]}
+== polymap-cheby
+T !transform/compose-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 1, 0, 1]}, !transform/concatenate-1.2.0 {forward: [!transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0], [3.0, 4.0]]}, domain: [[0.0, 10.0], [0.0, 20.0]]}, !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [[1.0, 0.0], [0.0, 4.0]]}, domain: [[1.0, 9.0], [-1.0, 30.0]]}]}]}
+== polymap-mixed
+T !transform/compose-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 1, 0, 1]}, !transform/concatenate-1.2.0 {forward: [!transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0], [3.0, 4.0]]}}, !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [[1.0, 0.0], [0.0, 4.0]]}, domain: [[1.0, 9.0], [-1.0, 30.0]]}]}]}
+== polymap-three
+T !transform/compose-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 1, 0, 1, 0, 1]}, !transform/concatenate-1.2.0 {forward: [!transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0], [3.0, 4.0]]}}, !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[5.0, 0.0], [0.0, 6.0]]}}, !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0], [3.0, 4.0]]}}]}]}
+== polymap-then-shift
+T !transform/compose-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 1, 0, 1]}, !transform/concatenate-1.2.0 {forward: [!transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0], [3.0, 4.0]]}}, !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[5.0, 0.0], [0.0, 6.0]]}}]}, !transform/concatenate-1.2.0 {forward: [!transform/shift-1.2.0 {offset: 1.0}, !transform/shift-1.2.0 {offset: 2.0}]}]}
+== polymap-1d
+T !transform/compose-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 0]}, !transform/concatenate-1.2.0 {forward: [!transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}}, !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [3.0, 4.0]}}]}]}
+== polymap-first-windowed
+T !transform/compose-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 0]}, !transform/concatenate-1.2.0 {forward: [!transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, domain: [0.0, 10.0]}, !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [3.0, 4.0]}}]}]}
+== divide-shifts
+T !transform/divide-1.2.0 {forward: [!transform/shift-1.2.0 {offset: 1.0}, !transform/shift-1.2.0 {offset: 2.0}], name: d}
+== divide-pairs
+T !transform/divide-1.2.0 {forward: [!transform/concatenate-1.2.0 {forward: [!transform/shift-1.2.0 {offset: 1.0}, !transform/shift-1.2.0 {offset: 2.0}]}, !transform/concatenate-1.2.0 {forward: [!transform/shift-1.2.0 {offset: 3.0}, !transform/scale-1.2.0 {factor: 2.0}]}]}
+== divide-inputs-differ
+T !transform/divide-1.2.0 {forward: [!transform/shift-1.2.0 {offset: 1.0}, !transform/identity-1.2.0 {n_dims: 2}]}
+== divide-outputs-differ
+T !transform/divide-1.2.0 {forward: [!transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0], [3.0, 4.0]]}}, !transform/identity-1.2.0 {n_dims: 2}]}
+== divide-three
+T !transform/divide-1.2.0 {forward: [!transform/shift-1.2.0 {offset: 1.0}, !transform/shift-1.2.0 {offset: 2.0}, !transform/shift-1.2.0 {offset: 3.0}]}
+== inverse-equal
+T !transform/shift-1.2.0 {offset: 1.0, inverse: !transform/shift-1.2.0 {offset: -1.0}}
+== inverse-other
+T !transform/shift-1.2.0 {offset: 1.0, inverse: !transform/shift-1.2.0 {offset: -1.5}}
+== inverse-class
+T !transform/shift-1.2.0 {offset: 1.0, inverse: !transform/scale-1.2.0 {factor: 2.0}}
+== inverse-mismatch
+T !transform/shift-1.2.0 {offset: 1.0, inverse: !transform/identity-1.2.0 {n_dims: 2}}
+== inverse-named
+T !transform/shift-1.2.0 {offset: 1.0, name: f, inverse: !transform/shift-1.2.0 {offset: -1.5, name: i}}
+== inverse-of-inverse
+T !transform/shift-1.2.0 {offset: 1.0, inverse: !transform/shift-1.2.0 {offset: -1.5, inverse: !transform/shift-1.2.0 {offset: 1.6}}}
+== inverse-remap
+T !transform/remap_axes-1.3.0 {mapping: [0, 1, 0], inverse: !transform/remap_axes-1.3.0 {mapping: [2, 1], n_inputs: 3}}
+== inverse-remap-equal
+T !transform/remap_axes-1.3.0 {mapping: [1, 0], inverse: !transform/remap_axes-1.3.0 {mapping: [1, 0]}}
+== inverse-constant
+T !transform/constant-1.4.0 {value: 1.5, dimensions: 1, inverse: !transform/constant-1.4.0 {value: 2.5, dimensions: 1}}
+== inverse-poly
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, inverse: !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [-0.5, 0.5]}}}
+== inverse-cheby
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, domain: [0.0, 10.0], inverse: !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [-0.5, 0.5]}, domain: [-1.0, 3.0]}}
+== inverse-poly-cheby
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, inverse: !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: !core/ndarray-1.0.0 {data: [-0.5, 0.5]}}}
+== inverse-poly-shift
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, inverse: !transform/shift-1.2.0 {offset: 1.0}}
+== inverse-pair
+T !transform/compose-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 1, 0, 1]}, !transform/concatenate-1.2.0 {forward: [!transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0], [3.0, 4.0]]}}, !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[5.0, 0.0], [0.0, 6.0]]}}]}], inverse: !transform/compose-1.2.0 {forward: [!transform/remap_axes-1.3.0 {mapping: [0, 1, 0, 1]}, !transform/concatenate-1.2.0 {forward: [!transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[5.0, 0.0], [0.0, 6.0]]}}, !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.0.0 {data: [[1.0, 2.0], [3.0, 4.0]]}}]}]}}
+== inverse-divide
+T !transform/divide-1.2.0 {forward: [!transform/shift-1.2.0 {offset: 1.0}, !transform/shift-1.2.0 {offset: 2.0}], inverse: !transform/shift-1.2.0 {offset: 3.0}}
+== inverse-number
+T !transform/shift-1.2.0 {offset: 1.0, inverse: 3}
+== inverse-not-transform
+T !transform/shift-1.2.0 {offset: 1.0, inverse: {a: 1}}
+== fitswcs-plain
+T !transform/fitswcs_imaging-1.0.0 {crpix: !core/ndarray-1.0.0 {data: [12.0, 13.0]}, crval: !core/ndarray-1.0.0 {data: [5.63, -72.05]}, cdelt: !core/ndarray-1.0.0 {data: [1.0, 1.0]}, pc: !core/ndarray-1.0.0 {data: [[0.001, 0.0002], [-0.0002, 0.001]]}, projection: !transform/gnomonic-1.2.0 {direction: pix2sky}}
+== fitswcs-sky2pix
+T !transform/fitswcs_imaging-1.0.0 {crpix: !core/ndarray-1.0.0 {data: [12.0, 13.0]}, crval: !core/ndarray-1.0.0 {data: [5.63, -72.05]}, cdelt: !core/ndarray-1.0.0 {data: [1.0, 1.0]}, pc: !core/ndarray-1.0.0 {data: [[0.001, 0.0002], [-0.0002, 0.001]]}, projection: !transform/gnomonic-1.2.0 {direction: sky2pix}}
+== fitswcs-azp
+T !transform/fitswcs_imaging-1.0.0 {crpix: !core/ndarray-1.0.0 {data: [12.0, 13.0]}, crval: !core/ndarray-1.0.0 {data: [0.0, 90.0]}, cdelt: !core/ndarray-1.0.0 {data: [1.0, 1.0]}, pc: !core/ndarray-1.0.0 {data: [[0.001, 0.0002], [-0.0002, 0.001]]}, projection: !transform/zenithal_perspective-1.2.0 {mu: 2.0, gamma: 30.0}}
+== fitswcs-car
+T !transform/fitswcs_imaging-1.0.0 {crpix: !core/ndarray-1.0.0 {data: [12.0, 13.0]}, crval: !core/ndarray-1.0.0 {data: [5.63, -72.05]}, cdelt: !core/ndarray-1.0.0 {data: [1.0, 1.0]}, pc: !core/ndarray-1.0.0 {data: [[0.001, 0.0002], [-0.0002, 0.001]]}, projection: !transform/plate_carree-1.2.0 {}}
+== fitswcs-three
+T !transform/fitswcs_imaging-1.0.0 {crpix: !core/ndarray-1.0.0 {data: [1.0, 2.0, 3.0]}, crval: !core/ndarray-1.0.0 {data: [5.63, -72.05]}, cdelt: !core/ndarray-1.0.0 {data: [1.0, 1.0]}, pc: !core/ndarray-1.0.0 {data: [[0.001, 0.0002], [-0.0002, 0.001]]}, projection: !transform/gnomonic-1.2.0 {direction: pix2sky}}
+== fitswcs-pc-vector
+T !transform/fitswcs_imaging-1.0.0 {crpix: !core/ndarray-1.0.0 {data: [12.0, 13.0]}, crval: !core/ndarray-1.0.0 {data: [5.63, -72.05]}, cdelt: !core/ndarray-1.0.0 {data: [1.0, 1.0]}, pc: !core/ndarray-1.0.0 {data: [1.0, 2.0]}, projection: !transform/gnomonic-1.2.0 {direction: pix2sky}}
+== fitswcs-pc-singular
+T !transform/fitswcs_imaging-1.0.0 {crpix: !core/ndarray-1.0.0 {data: [12.0, 13.0]}, crval: !core/ndarray-1.0.0 {data: [5.63, -72.05]}, cdelt: !core/ndarray-1.0.0 {data: [1.0, 1.0]}, pc: !core/ndarray-1.0.0 {data: [[0.0, 0.0], [0.0, 0.0]]}, projection: !transform/gnomonic-1.2.0 {direction: pix2sky}}
+== fitswcs-cdelt-zero
+T !transform/fitswcs_imaging-1.0.0 {crpix: !core/ndarray-1.0.0 {data: [12.0, 13.0]}, crval: !core/ndarray-1.0.0 {data: [5.63, -72.05]}, cdelt: !core/ndarray-1.0.0 {data: [0.0, 1.0]}, pc: !core/ndarray-1.0.0 {data: [[0.001, 0.0002], [-0.0002, 0.001]]}, projection: !transform/gnomonic-1.2.0 {direction: pix2sky}}
+== fitswcs-not-projection
+T !transform/fitswcs_imaging-1.0.0 {crpix: !core/ndarray-1.0.0 {data: [12.0, 13.0]}, crval: !core/ndarray-1.0.0 {data: [5.63, -72.05]}, cdelt: !core/ndarray-1.0.0 {data: [1.0, 1.0]}, pc: !core/ndarray-1.0.0 {data: [[0.001, 0.0002], [-0.0002, 0.001]]}, projection: !transform/shift-1.2.0 {offset: 1.0}}
+== fitswcs-sequence
+T !transform/fitswcs_imaging-1.0.0 {crpix: [1.0, 2.0], crval: !core/ndarray-1.0.0 {data: [5.63, -72.05]}, cdelt: !core/ndarray-1.0.0 {data: [1.0, 1.0]}, pc: !core/ndarray-1.0.0 {data: [[0.001, 0.0002], [-0.0002, 0.001]]}, projection: !transform/gnomonic-1.2.0 {direction: pix2sky}}
+== fitswcs-named
+T !transform/fitswcs_imaging-1.0.0 {crpix: !core/ndarray-1.0.0 {data: [12.0, 13.0]}, crval: !core/ndarray-1.0.0 {data: [5.63, -72.05]}, cdelt: !core/ndarray-1.0.0 {data: [1.0, 1.0]}, pc: !core/ndarray-1.0.0 {data: [[0.001, 0.0002], [-0.0002, 0.001]]}, projection: !transform/gnomonic-1.2.0 {direction: pix2sky}, name: w, inverse: !transform/identity-1.2.0 {n_dims: 2}}
+== fitswcs-crval-scalar
+T !transform/fitswcs_imaging-1.0.0 {crpix: !core/ndarray-1.0.0 {data: [12.0, 13.0]}, crval: !core/ndarray-1.0.0 {data: 3.0}, cdelt: !core/ndarray-1.0.0 {data: [1.0, 1.0]}, pc: !core/ndarray-1.0.0 {data: [[0.001, 0.0002], [-0.0002, 0.001]]}, projection: !transform/gnomonic-1.2.0 {direction: pix2sky}}
+== fitswcs-crpix-nan
+T !transform/fitswcs_imaging-1.0.0 {crpix: !core/ndarray-1.0.0 {data: [.nan, 1.0]}, crval: !core/ndarray-1.0.0 {data: [5.63, -72.05]}, cdelt: !core/ndarray-1.0.0 {data: [1.0, 1.0]}, pc: !core/ndarray-1.0.0 {data: [[0.001, 0.0002], [-0.0002, 0.001]]}, projection: !transform/gnomonic-1.2.0 {direction: pix2sky}}
+== class-text-after-version
+T !transform/shift-1.2.0/x {offset: 1.0}
+== class-text-after-version-slashes
+T !transform/identity-1.2.0/a/b {n_dims: 2}
+== class-text-after-version-dash
+T !transform/shift-1.2.0/x-1 {offset: 1.0}
+== class-text-after-version-compose
+T !transform/compose-1.2.0/x {forward: [!transform/shift-1.2.0 {offset: 1.0}, !transform/shift-1.2.0 {offset: 2.0}]}
+== class-text-after-version-projection
+T !transform/gnomonic-1.2.0/x {}
+== class-text-after-version-sphcart
+T !<@g/spherical_cartesian-1.2.0/x> {}
+== time-inf-utc
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: .inf, format: jyear, scale: utc}}}}
+== time-inf-tdb
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: .inf, format: jyear, scale: tdb}}}}
+== time-nan-utc
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: .nan, format: jyear, scale: utc}}}}
+== altaz-nan-x
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.az.azi, pos.az.alt], unit: [deg, deg], reference_frame: !<@a/frames/altaz-1.0.0> {frame_attributes: {location: !<@a/earthlocation-1.0.0> {ellipsoid: WGS84, x: !unit/quantity-1.1.0 {value: .nan, unit: m}, y: !unit/quantity-1.1.0 {value: -2492.8, unit: km}, z: !unit/quantity-1.1.0 {value: 2151240.2, unit: m}}, obstime: !time/time-1.1.0 {value: '2010-01-02T03:04:05', format: isot, scale: utc}}}}
+== altaz-inf-z
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.az.azi, pos.az.alt], unit: [deg, deg], reference_frame: !<@a/frames/altaz-1.0.0> {frame_attributes: {location: !<@a/earthlocation-1.0.0> {ellipsoid: WGS84, x: !unit/quantity-1.1.0 {value: -5464487.8, unit: m}, y: !unit/quantity-1.1.0 {value: -2492.8, unit: km}, z: !unit/quantity-1.1.0 {value: .inf, unit: m}}, obstime: !time/time-1.1.0 {value: '2010-01-02T03:04:05', format: isot, scale: utc}}}}
+== rotate3d-nan-phi
+T !transform/rotate3d-1.3.0 {phi: .nan, theta: 30.0, psi: 170.0}
+== rotate3d-nan-theta
+T !transform/rotate3d-1.3.0 {phi: 12.0, theta: .nan, psi: 170.0}
+== rotate3d-nan-psi
+T !transform/rotate3d-1.3.0 {phi: 12.0, theta: 30.0, psi: .nan}

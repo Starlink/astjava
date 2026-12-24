@@ -347,8 +347,11 @@ final class YamlAsdfValues {
             throw byaml("The format of the Time object '" + name + "' ('" + value + "') is not supported by AST.");
         }
         tfrm.setTimeOrigin(result[0]);
+        boolean given = tfrm.testTimeOrigin();
         tfrm.setTimeScaleValue(TimeFrame.AST__TDB);
-        return tfrm.getTimeOrigin();
+        // An infinite time, or an observer's position that is not finite, has no TDB: the conversion gives
+        // a bad value, which would leave the TimeOrigin unset and so zero, where C has a NaN.
+        return given && !tfrm.testTimeOrigin() ? Double.NaN : tfrm.getTimeOrigin();
     }
 
     /**

@@ -433,6 +433,16 @@ final class YamlAsdfClass {
         return YES;
     }
 
+    /**
+     * The last part of the name of the class {@code cls}, without its version: {@code shift} of {@code
+     * asdf/transform/shift-1.2.0}. The class has a version, after which the version tests allow any
+     * text, a {@code /} included.
+     */
+    static String baseName(String cls) {
+        int dash = cls.indexOf('-');
+        return cls.substring(cls.lastIndexOf('/', dash) + 1, dash);
+    }
+
     private static Result refused(boolean passed, String found, String why) {
         return new Result(passed, Ast.err(AstException.AST__BASDF, READ + ": ASDF class (" + found + ") " + why));
     }
