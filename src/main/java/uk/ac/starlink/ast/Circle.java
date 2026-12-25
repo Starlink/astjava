@@ -235,6 +235,26 @@ public class Circle extends Region {
     }
 
     /**
+     * Gets the centre and radius of the Circle, in the Frame it represents.
+     *
+     * @return the centre, the radius and a point on the circumference, as {@code {centre,
+     *     {radius}, point}}
+     */
+    public double[][] circlePars() {
+        double[][] pts = getPoints();
+        double[][] cur = regionFrameSet().transform(pts, pts[0].length, true);
+        Frame frm = regionFrameSet().getFrame(FrameSet.AST__CURRENT);
+        int nc = frm.getNaxes();
+        double[] c = new double[nc];
+        double[] circum = new double[nc];
+        for (int i = 0; i < nc; i++) {
+            c[i] = cur[i][0];
+            circum[i] = cur[i][1];
+        }
+        return new double[][] {c, {frm.distance(c, circum)}, circum};
+    }
+
+    /**
      * Works out the centre and radius in the base Frame, unless they are kept (C's {@code Cache},
      * circle.c): the radius is the distance from the centre to the point on the circumference.
      * The mesh bounds are made unbounded until the mesh is made.

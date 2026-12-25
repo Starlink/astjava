@@ -39,12 +39,7 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * construct_requires_edge_or_radius} is jniast's choice of constructor, translated as the
  * unknown {@code form} C rejects.
  *
- * <p>Listed in {@code deferred/rust-tests.txt}: {@code construct_with_radius}, {@code
- * construct_with_edge_point}, {@code radius_round_trips_exactly_on_a_sky_frame} and {@code
- * with_integrity_callable_multiple_times} ({@code astCirclePars}, not in jniast), and {@code
- * with_integrity_identity_change_preserves_points} and {@code
- * with_integrity_non_adaptive_preserves_points} ({@code astGetRegionDisc}, not in jniast). {@link
- * RegionSkyTest} has the membership of points by a pole that the round trip of the radius
+ * <p>{@link RegionSkyTest} has the membership of points by a pole that the round trip of the radius
  * decides.
  */
 class CircleTest {
@@ -650,5 +645,71 @@ class CircleTest {
         cf.regBaseBox(lb, ub);
         assertArrayEquals(new double[] {-2.0, -1.0}, lb);
         assertArrayEquals(new double[] {4.0, 5.0}, ub);
+    }
+
+    private static void checkPars(Circle c, double x, double y, double radius) {
+        double[][] pars = c.circlePars();
+        assertEquals(2, pars[0].length);
+        assertEquals(x, pars[0][0], 1e-10);
+        assertEquals(y, pars[0][1], 1e-10);
+        assertEquals(radius, pars[1][0], 1e-10);
+    }
+
+    @Test
+    void constructWithRadius() {
+        Circle c = circle2(0.0, 0.0, 5.0);
+        assertEquals(2, c.getNaxes());
+        checkPars(c, 0.0, 0.0, 5.0);
+    }
+
+    @Test
+    void constructWithEdgePoint() {
+        Circle c = new Circle(new Frame(2), new double[] {1.0, 2.0}, new double[] {4.0, 6.0}, null);
+        checkPars(c, 1.0, 2.0, 5.0);
+        assertArrayEquals(new double[] {4.0, 6.0}, c.circlePars()[2]);
+    }
+
+    /**
+     * C gives a radius of 0.3 exactly, from {@code atan2}, which may differ by 2 ulp in {@code
+     * java.lang.Math}. The pole is 0.30000000000000004 from the centre, so it is outside.
+     */
+    @Test
+    void radiusRoundTripsOnASkyFrame() {
+        Circle c = circle(new SkyFrame(), new double[] {0.0, Math.PI / 2 - 0.3}, 0.3);
+        assertEquals(0.3, c.circlePars()[1][0], 2 * Math.ulp(0.3));
+        assertFalse(c.pointInRegion(new double[] {0.0, Math.PI / 2}));
+    }
+
+    @Test
+    void withIntegrityCallableMultipleTimes() {
+        Circle c = circle2(1.0, 2.0, 3.0);
+        for (int i = 0; i < 5; i++) {
+            c.set("Title=change " + i);
+        }
+        checkPars(c, 1.0, 2.0, 3.0);
+        assertTrue(c.pointInRegion(new double[] {1.0, 2.0}));
+    }
+
+    /** A change of the Frame that moves no position leaves the disc as it was, Adaptive or not. */
+    private static void checkDiscKept(boolean adaptive) {
+        Circle c = circle2(3.0, 4.0, 5.0);
+        c.setAdaptive(adaptive);
+        double[][] before = c.getRegionDisc();
+        c.set("Title=changed");
+        double[][] after = c.getRegionDisc();
+        assertArrayEquals(before[0], after[0], 1e-10);
+        assertArrayEquals(before[1], after[1], 1e-10);
+        assertTrue(c.pointInRegion(new double[] {3.0, 4.0}));
+        assertFalse(c.pointInRegion(new double[] {100.0, 100.0}));
+    }
+
+    @Test
+    void withIntegrityIdentityChangePreservesPoints() {
+        checkDiscKept(true);
+    }
+
+    @Test
+    void withIntegrityNonAdaptivePreservesPoints() {
+        checkDiscKept(false);
     }
 }

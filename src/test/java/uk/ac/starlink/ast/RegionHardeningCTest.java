@@ -73,7 +73,7 @@ class RegionHardeningCTest {
     private static double[][] grid(Frame frm, double[] p1, double[] p2) {
         Box box = new Box(frm, 1, p1, p2, null);
         box.setMeshSize(30);
-        return within10s(box::regGrid);
+        return within10s(() -> box.getRegionMesh(false));
     }
 
     /** C's {@code check_grid} with {@code inside} set: the grid has {@code npoint} points, each within the Box. */
@@ -354,7 +354,7 @@ class RegionHardeningCTest {
                 new Interval(frame(1), new double[] {2.0}, new double[] {8.0}, null));
         Region mapped = prism.mapRegion(
                 new PermMap(3, new int[] {1, 2, 3}, 4, new int[] {1, 2, 3, -1}, new double[] {0.0}), frame(4));
-        double[][] mesh = within10s(mapped::regMesh);
+        double[][] mesh = within10s(() -> mapped.getRegionMesh(true));
         assertEquals(4, mesh.length);
         assertTrue(mesh[0].length >= 1, "The mesh of a Prism mapped into four dimensions has no points");
     }

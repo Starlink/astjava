@@ -128,3 +128,7 @@ Plot.bBuf() | C's astBBuf, which jniast lacks
 Plot.eBuf() | C's astEBuf, which jniast lacks
 Grf.bBuf() | C's astGBBuf (grf.h), which jniast's Grf lacks; it does nothing by default, so classes that implement jniast's Grf need no change
 Grf.eBuf() | C's astGEBuf (grf.h), which jniast's Grf lacks; it does nothing by default, so classes that implement jniast's Grf need no change
+Region.getRegionDisc() | C's astGetRegionDisc, which jniast lacks
+Region.getRegionMesh(boolean) | C's astGetRegionMesh, which jniast lacks
+Circle.circlePars() | C's astCirclePars, which jniast lacks
+Ellipse.ellipsePars() | C's astEllipsePars, which jniast lacks

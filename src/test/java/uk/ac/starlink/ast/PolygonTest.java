@@ -33,8 +33,7 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  *
  * <p>Rust's {@code construct_rejects_wrong_vertex_length} gives a vertex with too few values; with
  * jniast's arrays of x and y values it is a y array shorter than the number of vertices, which is
- * {@code AST__DIMIN}. Listed in {@code deferred/rust-tests.txt}: {@code centroid_of_square}
- * ({@code astGetRegionDisc}, not in jniast).
+ * {@code AST__DIMIN}.
  */
 class PolygonTest {
 
@@ -753,5 +752,11 @@ class PolygonTest {
         n.negate();
         v = (Region) n.mapRegionInto(mirror, new Frame(2)).simplify();
         checkCase("mapped_mirror_negated", "class " + v.astClass() + "\n" + negated(v) + points(v) + tran(v, TRI_TEST));
+    }
+
+    @Test
+    void centroidOfSquare() {
+        double[][] disc = poly(0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0).getRegionDisc();
+        assertArrayEquals(new double[] {0.5, 0.5}, disc[0], 1e-10);
     }
 }
