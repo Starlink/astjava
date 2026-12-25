@@ -101,6 +101,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [The reference position of an offset SkyFrame is written with its axes exchanged](#the-reference-position-of-an-offset-skyframe-is-written-with-its-axes-exchanged)
 - [A singular matrix has an inverse if the scales of its axes differ enough](#a-singular-matrix-has-an-inverse-if-the-scales-of-its-axes-differ-enough)
 - [Writing a cylindrical image on the equator after a change of system is an error](#writing-a-cylindrical-image-on-the-equator-after-a-change-of-system-is-an-error)
+- [The size of a SwitchMap is found by reading past an array](#the-size-of-a-switchmap-is-found-by-reading-past-an-array)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -1193,6 +1194,16 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as C (`FitsWcsCelestial`).
 - Rust: not in its quirks file; not tried.
 - Reproducer: `fits_write_faults conditioning`.
+
+### The size of a SwitchMap is found by reading past an array
+
+- C location: `switchmap.c` `GetObjSize` (427) at the pin, `c0962e3d`.
+- What happens: the function adds up the sizes of what the SwitchMap holds, and gives `astGetObjSize` its array of the Invert flags of the routes, `routeinv`, as if that were an Object.
+- Consequence: getting the ObjSize attribute of a SwitchMap, or asking `astHasAttribute` whether it has one, reads past the array and can crash.
+  The fix: use `astTSizeOf`, as other classes do for their arrays.
+- Java: gives 0 for the ObjSize of every Object, having no such memory to count.
+- Rust: not in its quirks file; it has no ObjSize attribute.
+- Reproducer: `switchmap_objsize`: AddressSanitizer reports a heap-buffer-overflow in `astGetObjSize`.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

@@ -775,6 +775,23 @@ public class AstObject implements Cloneable {
     }
 
     /**
+     * Finds whether the Object has an attribute, by whether its value can be got. The name is read
+     * as {@link #getC} reads it: in any case, and with an axis number where the attribute takes
+     * one, so that {@code Label} is an attribute of a Frame with one axis but not of others.
+     *
+     * @param attrib the attribute name
+     * @return whether the Object has the attribute
+     */
+    public boolean hasAttribute(String attrib) {
+        try {
+            get(attrib);
+            return true;
+        } catch (AstException e) {
+            return false;
+        }
+    }
+
+    /**
      * Gets an attribute value as a string. Any graphical escape sequences in the value are removed,
      * and a value that has one is cut to its first 50 characters, as C's {@code astGetC} does.
      *

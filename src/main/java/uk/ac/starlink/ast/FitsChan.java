@@ -1281,6 +1281,27 @@ public class FitsChan extends Channel {
     }
 
     /**
+     * Writes the cards to standard output, one to a line. Cards that a read has consumed are left
+     * out, and the current card is not changed.
+     *
+     * @throws AstException with status {@code AST__BDFTS} if a card cannot be formatted
+     */
+    @SuppressWarnings("PMD.SystemPrintln") // C's astShowFits writes to standard output.
+    public void showFits() {
+        int icard = getCard();
+        setCard(1);
+        try {
+            String card;
+            while ((card = findFits("%f", true)) != null) {
+                System.out.print(card + "\n");
+            }
+        } finally {
+            setCard(icard);
+        }
+        System.out.flush();
+    }
+
+    /**
      * Deletes the current card, making the next card current. At end-of-file this does nothing.
      */
     public void delFits() {

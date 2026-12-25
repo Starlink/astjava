@@ -121,3 +121,10 @@ Region.matchAxes(Frame) | overrides C's astMatchAxes, which jniast lacks
 Region.removeRegions() | overrides C's astRemoveRegions, which jniast lacks
 SwitchMap.removeRegions() | overrides C's astRemoveRegions, which jniast lacks
 TranMap.removeRegions() | overrides C's astRemoveRegions, which jniast lacks
+AstObject.hasAttribute(String) | C's astHasAttribute, which jniast lacks
+Region.getRegionFrameSet() | C's astGetRegionFrameSet, which jniast lacks
+FitsChan.showFits() | C's astShowFits, which jniast lacks
+Plot.bBuf() | C's astBBuf, which jniast lacks
+Plot.eBuf() | C's astEBuf, which jniast lacks
+Grf.bBuf() | C's astGBBuf (grf.h), which jniast's Grf lacks; it does nothing by default, so classes that implement jniast's Grf need no change
+Grf.eBuf() | C's astGEBuf (grf.h), which jniast's Grf lacks; it does nothing by default, so classes that implement jniast's Grf need no change

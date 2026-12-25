@@ -982,6 +982,17 @@ public abstract class Region extends Frame {
     }
 
     /**
+     * Gets a copy of the FrameSet the Region holds. Its base Frame is the one in which the Region
+     * was defined, and its current Frame the one it now represents, as {@link #getRegionFrame}
+     * gives it. Changing the copy does not change the Region.
+     *
+     * @return a copy of the FrameSet
+     */
+    public FrameSet getRegionFrameSet() {
+        return (FrameSet) frameset.copy();
+    }
+
+    /**
      * region.c {@code RemoveRegions}: a copy of the Frame the Region represents ({@link
      * #getRegionFrame}), for a Region of every class. A container holding Mappings replaces it with a
      * UnitMap.

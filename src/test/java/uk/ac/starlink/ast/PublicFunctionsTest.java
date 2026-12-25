@@ -7,7 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Rectangle;
+import java.io.IOException;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
@@ -111,5 +116,52 @@ class PublicFunctionsTest {
                 want,
                 assertThrows(RuntimeException.class, () -> fc.setFitsU(null, "", false))
                         .getClass());
+    }
+
+    @Test
+    void theFrameSetOfARegionIsACopy() {
+        Circle circle = new Circle(new SkyFrame(), new double[] {1.0, 0.5}, 0.1, null);
+        circle.set("System=FK5");
+        FrameSet fs = circle.getRegionFrameSet();
+        assertEquals("ICRS", fs.getFrame(FrameSet.AST__BASE).getC("System"));
+        assertEquals("FK5", fs.getFrame(FrameSet.AST__CURRENT).getC("System"));
+        fs.set("System=GALACTIC");
+        assertEquals("FK5", circle.getC("System"));
+    }
+
+    /** A Grf that records the names of its buffering calls, and fails the call named {@code failing}. */
+    private static Grf bufferingGrf(List<String> calls, String failing) {
+        return (Grf) Proxy.newProxyInstance(
+                Thread.currentThread().getContextClassLoader(), new Class<?>[] {Grf.class}, (proxy, method, args) -> {
+                    String name = method.getName();
+                    if (name.equals(failing)) {
+                        throw new IOException("no buffer");
+                    }
+                    calls.add(name);
+                    return null;
+                });
+    }
+
+    @Test
+    void bufferingCallsTheGrf() {
+        Plot plot = new Plot(new Frame(2), new Rectangle(0, 0, 100, 100), new double[] {0.0, 0.0, 1.0, 1.0});
+        List<String> calls = new ArrayList<>();
+        plot.setGrf(bufferingGrf(calls, null));
+        plot.bBuf();
+        plot.bBuf();
+        plot.eBuf();
+        plot.eBuf();
+        assertEquals(Arrays.asList("bBuf", "bBuf", "eBuf", "eBuf"), calls);
+
+        plot.setGrf(bufferingGrf(calls, "eBuf"));
+        plot.bBuf();
+        AstException e = assertThrows(AstException.class, plot::eBuf);
+        assertEquals(AstException.AST__GRFER, e.getStatus());
+        assertTrue(e.getMessage().contains("astEBuf(Plot): Graphics error in astGEBuf."), e.getMessage());
+
+        // A Grf that does not define them.
+        plot.setGrf(new PlotDrawTest.FailingGrf());
+        plot.bBuf();
+        plot.eBuf();
     }
 }

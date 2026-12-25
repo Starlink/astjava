@@ -8,6 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.PrintStream;
+import java.io.UnsupportedEncodingException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -26,9 +32,6 @@ import uk.ac.starlink.ast.testsupport.FreshThread;
  * <p>The write tests use {@link #roundtrip}, C's helper of the same name, and expect the values a
  * C probe of the pinned library gives ({@code c1.c} beside the task report): where C's test accepts
  * either of two outcomes, the one C gives.
- *
- * <p>Listed in {@code deferred/rust-tests.txt}: {@code show_fits_succeeds} (jniast has no {@code
- * showFits}).
  */
 class FitsChanCInlineTest {
 
@@ -772,5 +775,77 @@ class FitsChanCInlineTest {
                     roundtrip(fs, "FITS-WCS", (Double) c[4], "CTYPE1", (String) c[5]),
                     "Error " + err + "-" + (err + 1) + ": " + c[5]);
         }
+    }
+
+    /** What {@code showFits} writes to standard output, with a '|' at the end of each line. */
+    // The constructor that takes a Charset is newer than Java 8; the stream is in memory.
+    @SuppressWarnings({"JdkObsolete", "PMD.CloseResource"})
+    private static String shown(FitsChan fc) throws UnsupportedEncodingException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        PrintStream old = System.out;
+        // MODERN-JAVA(10): new PrintStream(bytes, true, StandardCharsets.UTF_8)
+        System.setOut(new PrintStream(bytes, true, StandardCharsets.UTF_8.name()));
+        try {
+            fc.showFits();
+        } finally {
+            System.setOut(old);
+        }
+        return new String(bytes.toByteArray(), StandardCharsets.UTF_8).replace("\n", "|\n");
+    }
+
+    /** 3467-3471: astShowFits; and the text it writes and the card it leaves ({@code probes/show_fits_probe}). */
+    @Test
+    void showFitsSucceeds() throws IOException {
+        FitsChan tan = new FitsChan();
+        put(tan, TAN_CARDS);
+        tan.clear("Card");
+        assertEquals(TAN_CARDS.length, shown(tan).split("\n").length);
+
+        FitsChan fc = new FitsChan();
+        put(
+                fc,
+                "SIMPLE  =                    T / Standard FITS",
+                "NAXIS   =                    2",
+                "CTYPE1  = 'RA---TAN'",
+                "CTYPE2  = 'DEC--TAN'",
+                "CRVAL1  =                 10.0",
+                "CRVAL2  =                 20.0",
+                "CRPIX1  =                 50.5",
+                "CRPIX2  =                 50.5",
+                "CDELT1  =                 -0.1",
+                "CDELT2  =                  0.1",
+                "COMMENT an ordinary comment");
+        StringBuilder got = new StringBuilder();
+        fc.setCard(3);
+        got.append(shown(fc))
+                .append("Card ")
+                .append(fc.getCard())
+                .append(" of ")
+                .append(fc.getNcard())
+                .append('\n');
+        fc.clear("Card");
+        got.append(fc.read().getC("Class")).append('\n');
+        fc.setCard(2);
+        got.append(shown(fc))
+                .append("Card ")
+                .append(fc.getCard())
+                .append(" of ")
+                .append(fc.getNcard())
+                .append('\n');
+        fc.emptyFits();
+        got.append(shown(fc))
+                .append("Card ")
+                .append(fc.getCard())
+                .append(" of ")
+                .append(fc.getNcard())
+                .append('\n');
+
+        ByteArrayOutputStream want = new ByteArrayOutputStream();
+        try (InputStream in = getClass().getResourceAsStream("/probes/show_fits_probe.out")) {
+            for (int b = in.read(); b >= 0; b = in.read()) {
+                want.write(b);
+            }
+        }
+        assertEquals(new String(want.toByteArray(), StandardCharsets.UTF_8), got.toString());
     }
 }
