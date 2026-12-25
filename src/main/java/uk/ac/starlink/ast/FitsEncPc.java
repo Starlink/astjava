@@ -200,6 +200,10 @@ final class FitsEncPc {
             setFloat(cards, key("CRVAL", "VAL", is, i + 1), val, "Value at ref. pixel on axis " + (i + 1), rnd);
         }
 
+        int[] axes = st.lonLatSpecAxes(storeNaxis);
+        int axlon = axes[0];
+        int axlat = axes[1];
+
         // CTYPE: FITS-PC has no -TAB axes, no celestial axes of type xxLT or xxLN, and no TPN
         // projection (an AST code); SFL is written with the older code GLS.
         for (int i = 0; i < naxis; i++) {
@@ -223,6 +227,13 @@ final class FitsEncPc {
             int prj = nc > 4 ? FitsWcsCelestial.wcsPrjType(cval.substring(4)) : WcsMap.AST__WCSBAD;
             if (prj == WcsMap.AST__SFL) {
                 cval = cval.substring(0, 4) + "-GLS";
+
+                // In AIPS the same code describes a different projection if the reference latitude is not
+                // zero. A read uses the PCiiijjj keywords to see which is meant, so there is always at least
+                // one, even if it has its default value.
+                if (primary && axlat >= 0 && value(at(st.crval, axlat)) != 0.0) {
+                    setFloat(cards, "PC001001", prim.pc[0], null, rnd);
+                }
             }
             if (prj == WcsMap.AST__TPN) {
                 return false;
@@ -296,10 +307,12 @@ final class FitsEncPc {
         // Projection parameters: only those of the latitude axis, and only the first ten, with
         // none for TAN, which in the 1996 draft had none. An alternate description must have the
         // primary one's.
-        int[] axes = st.lonLatSpecAxes(storeNaxis);
-        int axlon = axes[0];
-        int axlat = axes[1];
         if (axlon >= 0 && axlat >= 0) {
+            // The parameters of the longitude axis are left out, so they must not shift the fiducial point.
+            if (st.isShifted(axlon, axlat)) {
+                return false;
+            }
+
             // An alternate description's parameters beyond the primary one's are looked at too.
             int vmaxm = primary ? maxm : Math.max(maxm, st.maxPvM());
             String cval = at(st.ctype, axlat);

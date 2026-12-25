@@ -9,7 +9,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.ProbeData;
 
@@ -73,7 +72,6 @@ class FitsChanSplitmapOracleTest {
         }
     }
 
-    @Disabled("pin c0962e3d: Task 8")
     @Test
     void headersMatchC() {
         List<String> failed = new ArrayList<>();

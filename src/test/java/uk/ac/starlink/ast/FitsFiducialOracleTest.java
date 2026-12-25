@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.CValues;
 import uk.ac.starlink.ast.testsupport.ProbeData;
@@ -101,6 +100,22 @@ class FitsFiducialOracleTest {
      */
     private static final String ROUNDING_DECIDES = "TPN_at_20_35 line 2";
 
+    /**
+     * The headers whose projection has the same poles as the sky, a fiducial point at native longitude 20
+     * and equal native and celestial latitudes of 50 degrees there. LONPOLE then has no effect, and its
+     * value, 20 or 200, depends on the last bit of the celestial latitude, which is found by transforming
+     * the fiducial point ({@code docs/rust-c-differences.md}, "The pole of a non-zenithal projection in
+     * {@code SkyPole}").
+     */
+    private static final List<String> COINCIDENT_POLES =
+            Arrays.asList("latitude_first", "cube_last", "cube_first", "cube_between");
+
+    /** Whether two lines are a card giving LONPOLE, or its copy in projection parameter 3, as 200 and as 20. */
+    private static boolean oppositePoles(String got, String want) {
+        return (want.startsWith("# LONPOLE") || want.matches("# PV[123]_3 .*"))
+                && got.equals(want.replace("  20.0 /", " 200.0 /"));
+    }
+
     /** Whether two lines are the same but for numbers within {@link #TOL}. */
     private static boolean lineEq(String got, String want) {
         if (got.equals(want)) {
@@ -130,7 +145,6 @@ class FitsFiducialOracleTest {
 
     /** The cards of each FrameSet written as FITS-WCS. */
     @Test
-    @Disabled("pin c0962e3d: Task 8")
     void writtenCardsMatchC() throws IOException {
         List<String> failed = differences(true);
         assertTrue(failed.isEmpty(), failed.size() + " headers differ\n" + String.join("\n", failed));
@@ -155,7 +169,9 @@ class FitsFiducialOracleTest {
                 String g = i < got.size() ? got.get(i) : "none";
                 String w = i < want.size() ? want.get(i) : "none";
                 String where = c.get(0).asText() + " line " + (i + 1);
-                if (!lineEq(g, w) && !(ROUNDING_DECIDES.equals(where) && "< BAD BAD".equals(w))) {
+                if (!lineEq(g, w)
+                        && !(ROUNDING_DECIDES.equals(where) && "< BAD BAD".equals(w))
+                        && !(COINCIDENT_POLES.contains(c.get(0).asText()) && oppositePoles(g, w))) {
                     failed.add(where + "\n  java " + g + "\n  C    " + w);
                     break;
                 }

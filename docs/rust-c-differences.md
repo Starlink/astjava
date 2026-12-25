@@ -2274,9 +2274,14 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### The pole of a non-zenithal projection in `SkyPole`
 
-- C: `SkyPole` passes a bad native longitude of the celestial pole to `WcsNatPole`, which replaces it with its default, and stores LONPOLE and LATPOLE, bad (unset) when they take their defaults, replacing earlier values, and copies them, bad or not, to parameters 3 and 4 of the longitude axis (`fitschan.c` `SkyPole`).
-- Rust: `fitschan/fset_to_store/sky_pole.rs` stores nothing when the pole's native coordinates are not finite or its Mapping cannot be inverted, and stores or copies only values that are set, leaving earlier ones.
-- Java: as C.
+- C: `SkyPole` works out LONPOLE and LATPOLE from the Mappings unless the projection is zenithal and its fiducial point is the native pole, when it keeps the values the WcsMap holds (`fitschan.c` `SkyPole`, since `6d7ba3b5`).
+  It passes a bad native longitude of the celestial pole to `WcsNatPole`, which replaces it with its default, and stores LONPOLE and LATPOLE, bad (unset) when they take their defaults, replacing earlier values, and copies them, bad or not, to parameters 3 and 4 of the longitude axis.
+  Since `941b08e9` and `3ad6a14e` it finds LONPOLE from the celestial equator if the fiducial point is a native pole near a celestial pole, and uses the default if the celestial and native poles coincide.
+- **C quirk**: if the poles coincide, the native longitude of the fiducial point is not zero, and its native and celestial latitudes are equal, the LONPOLE written depends on the last bit of the celestial latitude, which C finds by transforming the fiducial point.
+  An SFL image with its fiducial point at native longitude 20 is written with LONPOLE 200 if that latitude is 30 or 40, and 20 if it is 10, 20, 50 or 60.
+  Either value describes the same image.
+- Rust: `fitschan/fset_to_store/sky_pole.rs` stores nothing when the pole's native coordinates are not finite or its Mapping cannot be inverted, and stores or copies only values that are set, leaving earlier ones; otherwise as C.
+- Java: as C (`FitsSkyPole.skyPole`), but the functions of `java.lang.Math` give another last bit than C's for some latitudes, so an image of the last kind at latitude 50 is written with LONPOLE 200 (`FitsFiducialOracleTest`).
 
 ### The WcsMap `SplitMap2` makes for a projection found in parallel
 

@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -878,7 +881,7 @@ class FitsAxesTest {
             axis.set("Domain=AX" + i + ",Symbol(1)=AX" + i);
             frame = frame == null ? axis : new CmpFrame(frame, axis);
         }
-        return FitsAxesChecks.frameSet(new MathMap(2, nout, java.util.Arrays.copyOf(fwd, nout), inv), frame);
+        return FitsAxesChecks.frameSet(new MathMap(2, nout, Arrays.copyOf(fwd, nout), inv), frame);
     }
 
     /**
@@ -959,5 +962,225 @@ class FitsAxesTest {
         fc.setEncoding("FITS-WCS");
         return fc.write(slice(
                 FitsAxesChecks.cube(3, false, "FREQ", "Hz", 1.42E9, 1.0E4), 3, ints(1, 2, 0), 7.123, 12.456, 1.0));
+    }
+
+    // ---- Projections ----
+
+    /**
+     * The tolerances for the CSC projection, which is defined by one polynomial for each direction; they are
+     * not exactly the inverse of each other.
+     */
+    private static final double CSCTOL = 1.0E-3;
+
+    private static final double CSCPIXTOL = 0.1;
+
+    private static List<String> image(String name, double crpix1, double crpix2, double crval2, double pixel) {
+        List<String> cards = new ArrayList<>();
+        cards.add("CTYPE1  = 'RA---" + name + "'");
+        cards.add("CTYPE2  = 'DEC--" + name + "'");
+        cards.add("RADESYS = 'ICRS'");
+        cards.add("CRPIX1  = " + crpix1);
+        cards.add("CRPIX2  = " + crpix2);
+        cards.add("CRVAL1  = 120.0");
+        cards.add("CRVAL2  = " + CFormat.format("%.17G", crval2));
+        cards.add("CDELT1  = " + -pixel);
+        cards.add("CDELT2  = " + pixel);
+        return cards;
+    }
+
+    private static FrameSet readImage(List<String> cards) {
+        return FitsHeaders.readFrameSet(FitsHeaders.chan(cards.toArray(new String[0])));
+    }
+
+    private static boolean hasCard(FitsChan fc, String name) {
+        fc.clear("Card");
+        return fc.testFits(name);
+    }
+
+    /** Images of the whole sky, whose corners are outside the projection, in another coordinate system. */
+    @Test
+    void imagesOfTheWholeSky() {
+        String[] name = {
+            "CYP", "CEA", "CAR", "MER", "SFL", "PAR", "MOL", "AIT", "HPX", "ARC", "ZEA", "XPH", "TSC", "QSC"
+        };
+        for (int i = 0; i < name.length; i++) {
+            double[] crpix = {50.5, 25.5};
+            int[] dim = {100, 50};
+            if (i == 10) {
+                crpix = new double[] {32.5, 32.5};
+                dim = new int[] {64, 64};
+            } else if (i == 9 || i == 11) {
+                crpix = new double[] {50.5, 50.5};
+                dim = new int[] {100, 100};
+            } else if (i > 11) {
+                crpix = new double[] {88.0, 38.0};
+                dim = new int[] {100, 75};
+            }
+            for (double dec : new double[] {0.0, 60.0}) {
+                FrameSet fs = readImage(image(name[i], crpix[0], crpix[1], dec, 3.6));
+                fs.setC("System", "ECLIPTIC");
+                checks.checkWrite(
+                        "wholesky-" + name[i] + "-dec" + dec,
+                        fs,
+                        dim,
+                        false,
+                        FitsAxesChecks.TOL,
+                        FitsAxesChecks.PIXTOL);
+            }
+        }
+    }
+
+    /**
+     * Every projection, with its reference point at each celestial pole and between them, with a default and
+     * another LONPOLE, and in a coordinate system that is changed after the header has been read, which
+     * changes the value of LONPOLE.
+     */
+    @Test
+    void everyProjectionIsWrittenBack() {
+        // The projections and their parameters, with the native latitude of the reference point.
+        String[] name = {
+            "AZP", "TAN", "STG", "SIN", "ARC", "ZPN", "ZEA", "AIR", "AZP", "SZP", "SIN", "XPH", "SZP", "SZP", "CYP",
+            "CEA", "CAR", "MER", "SFL", "PAR", "MOL", "AIT", "COP", "COE", "COD", "COO", "BON", "PCO", "TSC", "CSC",
+            "QSC", "HPX"
+        };
+        double[][] pv = new double[name.length][];
+        pv[0] = new double[] {2.0, 0.0, 0.0};
+        pv[5] = new double[] {1.0, 0.0, 0.1};
+        pv[7] = new double[] {45.0, 0.0, 0.0};
+        pv[8] = new double[] {2.0, 30.0, 0.0};
+        pv[9] = new double[] {2.0, 30.0, 60.0};
+        pv[10] = new double[] {0.1, 0.2, 0.0};
+        pv[12] = new double[] {2.0, 90.0, 60.0};
+        pv[13] = new double[] {2.0, 30.0, 90.0};
+        pv[14] = new double[] {1.0, 0.7, 0.0};
+        pv[15] = new double[] {0.5, 0.0, 0.0};
+        for (int i = 22; i < 26; i++) {
+            pv[i] = new double[] {45.0, 25.0, 0.0};
+        }
+        pv[26] = new double[] {45.0, 0.0, 0.0};
+        pv[31] = new double[] {4.0, 3.0, 0.0};
+
+        // The size of a pixel in degrees, and whether LONPOLE is included with its default value (1) or
+        // another value (2).
+        String[] form = {"small", "wide", "wide-default", "small-lonpole", "wide-lonpole", "small-ecliptic"};
+        double[] pixel = {0.2, 3.6, 3.6, 0.2, 3.6, 0.2};
+        int[] given = {0, 0, 1, 2, 2, 0};
+        int[] dim = {100, 100};
+        for (int i = 0; i < name.length; i++) {
+            double theta0 = i < 14 ? 90.0 : i >= 22 && i < 26 ? 45.0 : 0.0;
+            for (double dec : new double[] {-90.0, -30.0, 60.0, 90.0}) {
+                for (int f = 0; f < form.length; f++) {
+                    double lonpole = dec >= theta0 ? 0.0 : 180.0;
+
+                    // If the reference point is at a celestial pole, but not at a native one, the default is
+                    // the only possible value of LONPOLE.
+                    if (given[f] == 2) {
+                        if (Math.abs(dec) == 90.0 && theta0 != 90.0) {
+                            continue;
+                        }
+                        lonpole += 30.0;
+                    }
+
+                    // The faces of a cube cover native longitudes from -45 to 315 degrees.
+                    boolean cube = name[i].endsWith("SC");
+                    List<String> cards = image(name[i], cube && pixel[f] > 1.0 ? 88.0 : 40.5, 45.5, dec, pixel[f]);
+                    for (int m = 0; m < 3 && pv[i] != null; m++) {
+                        if (pv[i][m] != 0.0) {
+                            cards.add("PV2_" + (m + 1) + "   = " + pv[i][m]);
+                        }
+                    }
+                    if (given[f] != 0) {
+                        cards.add("LONPOLE = " + lonpole);
+                    }
+                    String test = "proj" + (i + 1) + "-" + name[i] + "-dec" + dec + "-" + form[f];
+                    FrameSet fs = readImage(cards);
+                    if (f == 5) {
+                        fs.setC("System", "ECLIPTIC");
+                    }
+                    boolean csc = "CSC".equals(name[i]);
+                    checks.checkWrite(
+                            test,
+                            fs,
+                            dim,
+                            false,
+                            csc ? CSCTOL : FitsAxesChecks.TOL,
+                            csc ? CSCPIXTOL : FitsAxesChecks.PIXTOL);
+
+                    // The original header did not need LONPOLE and LATPOLE in the first two forms, so the new
+                    // one does not need them either.
+                    FitsChan fc = checks.writeHeader(test, fs, dim, false);
+                    if (fc != null && f < 2 && (hasCard(fc, "LONPOLE") || hasCard(fc, "LATPOLE"))) {
+                        checks.fail(test, "the header has a LONPOLE or LATPOLE keyword");
+                    }
+                }
+            }
+        }
+    }
+
+    /** Images whose reference point is at or very close to a celestial pole and a native pole. */
+    @Test
+    void aReferencePointNearACelestialPole() {
+        String[][] proj = {
+            {"AZP", "PV2_1   = 2.0", "PV2_2   = 30.0"},
+            {"SZP", "PV2_1   = 2.0", "PV2_2   = 30.0", "PV2_3   = 60.0"},
+            {"SIN", "PV2_1   = 0.1", "PV2_2   = 0.2"},
+            {"XPH"},
+            {"CAR", "PV1_0   = 1.0", "PV1_1   = 0.0", "PV1_2   = 90.0"}
+        };
+        for (String[] p : proj) {
+            for (double distance : new double[] {0.0, 1.0E-13, 1.0E-12, 1.0E-10, 1.0E-8, 1.0E-6}) {
+                for (boolean south : new boolean[] {false, true}) {
+                    for (boolean lonpole : new boolean[] {false, true}) {
+                        double dec = south ? -(90.0 - distance) : 90.0 - distance;
+                        List<String> cards = image(p[0], 40.5, 45.5, dec, 0.2);
+                        cards.addAll(Arrays.asList(p).subList(1, p.length));
+                        if (lonpole) {
+                            cards.add("LONPOLE = 50.0");
+                        }
+                        checks.checkWrite(
+                                "nearpole-" + p[0] + (south ? "-south" : "-north") + distance
+                                        + (lonpole ? "-lonpole" : "-default"),
+                                readImage(cards),
+                                new int[] {100, 100},
+                                false,
+                                FitsAxesChecks.TOL,
+                                FitsAxesChecks.PIXTOL);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Projections whose fiducial point is moved by parameters. The default LONPOLE depends on the native
+     * longitude of that point in the FITS Standard, but not in FITS-WCS paper II, so if it is not zero the
+     * header must give a value.
+     */
+    @Test
+    void aShiftedFiducialPoint() {
+        double[][] point = {{0.0, 85.0}, {0.0, 60.0}, {20.0, 60.0}, {-110.0, 35.0}};
+        int[] dim = {100, 100};
+        for (String name : new String[] {"TAN", "SIN", "ARC", "ZEA", "STG", "SZP", "SFL", "CAR", "AIT"}) {
+            for (double[] pt : point) {
+                for (String system : new String[] {"ICRS", "ECLIPTIC"}) {
+                    List<String> cards = image(name, 40.5, 45.5, 25.0, 0.1);
+                    cards.add("PV1_0   = 1.0");
+                    cards.add("PV1_1   = " + pt[0]);
+                    cards.add("PV1_2   = " + pt[1]);
+                    if ("SZP".equals(name)) {
+                        cards.add("PV2_1   = 2.0");
+                    }
+                    cards.add("LONPOLE = 180.0");
+                    String test = "fiducial-" + name + "-" + pt[0] + "-" + pt[1] + "-" + system;
+                    FrameSet fs = readImage(cards);
+                    fs.setC("System", system);
+                    checks.checkWrite(test, fs, dim, false, FitsAxesChecks.TOL, FitsAxesChecks.PIXTOL);
+                    FitsChan fc = checks.writeHeader(test, fs, dim, false);
+                    if (fc != null && pt[0] != 0.0 && !hasCard(fc, "LONPOLE")) {
+                        checks.fail(test, "the header has no LONPOLE keyword");
+                    }
+                }
+            }
+        }
     }
 }

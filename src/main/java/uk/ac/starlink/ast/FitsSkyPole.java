@@ -24,6 +24,9 @@ final class FitsSkyPole {
     /** C's {@code AST__DPIBY2}: pi/2. */
     private static final double AST__DPIBY2 = 1.5707963267948966;
 
+    /** C's {@code DBL_EPSILON}. */
+    private static final double DBL_EPSILON = Math.ulp(1.0);
+
     /** The LATPOLE C's {@code SkyPole} passes to {@code WcsNatPole}. */
     private static final double LATPOLE_PROBE = 999.0;
 
@@ -34,14 +37,15 @@ final class FitsSkyPole {
      * map2}, and for any projection but TPN copies them to parameters 3 and 4 of the FITS
      * longitude axis. A value taking its default is stored as unset.
      *
-     * <p>For a zenithal projection any LONPOLE can be had by a rotation in the projection plane,
-     * so the values are parameters 3 and 4 of the longitude axis of {@code map2}, where set (and
+     * <p>For a zenithal projection whose fiducial point is the native pole, any LONPOLE can be had by a
+     * rotation in the projection plane, so the values are parameters 3 and 4 of the longitude axis of {@code map2}, where set (and
      * never for TPN, whose parameters are polynomial terms). For any other projection, the
      * celestial north pole is transformed to native spherical coordinates through the inverse of
      * {@code map3}; its native latitude is LATPOLE unless it is the default {@code WcsNatPole}
      * gives for the CRVAL already stored, and its native longitude, normalised to 0 to 2pi, is
      * LONPOLE unless it is the default, 0 when the celestial latitude of the fiducial point is at
-     * least its native latitude and pi otherwise.
+     * least its native latitude and pi otherwise. The native longitude is not used where the celestial and
+     * native poles coincide or nearly do.
      *
      * @param map2 the inverted WcsMap, from intermediate world coordinates to native spherical
      *     coordinates
@@ -71,7 +75,10 @@ final class FitsSkyPole {
 
         double lonpole = AST__BAD;
         double latpole = AST__BAD;
-        if (map2.isZenithal()) {
+        double[] fiducial = FitsFiducial.getFiducialNsc(map2);
+        double phi0 = fiducial[0];
+        double theta0 = fiducial[1];
+        if (map2.isZenithal() && MappingHelpers.astEqual(Math.sin(theta0), 1.0)) {
             if (map2.getWcsType() != WcsMap.AST__TPN) {
                 lonpole = map2.testPV(axlon, 3) ? map2.getPV(axlon, 3) : AST__BAD;
                 latpole = map2.testPV(axlon, 4) ? map2.getPV(axlon, 4) : AST__BAD;
@@ -90,6 +97,19 @@ final class FitsSkyPole {
             Double crvalLon = store.crval[fitsIlon];
             double alpha0 = (crvalLon == null ? 0.0 : crvalLon) * AST__DD2R;
 
+            // The default LONPOLE is 0 if the celestial latitude of the fiducial point is at least its native
+            // latitude, and pi otherwise.
+            double deflonpole = delta0 >= theta0 ? 0.0 : AST__DPI;
+
+            // If the celestial pole is at a native pole, its native longitude found above is arbitrary, and
+            // (unless the fiducial point is also at a native pole, see below) LONPOLE has no effect. So use
+            // the default value, relative to the native longitude of the fiducial point. Any value that
+            // differs from that longitude by 90 degrees should be avoided, since LATPOLE may then be needed.
+            // The test for a pole is the one that a SphMap uses.
+            if (Math.abs(Math.cos(ptr1[axlat][0])) < 1000.0 * DBL_EPSILON) {
+                ptr1[axlon][0] = phi0 + deflonpole;
+            }
+
             // The default LATPOLE, by equation 8 of FITS-WCS paper II taking the positive signs;
             // LATPOLE need not be stored if the pole has it. WcsNatPole sets a bad LONPOLE to its
             // default, which C then uses below.
@@ -103,14 +123,29 @@ final class FitsSkyPole {
                 latpole = ptr1[axlat][0];
             }
 
-            // The default LONPOLE is 0 if the celestial latitude of the fiducial point is at
-            // least its native latitude, and pi otherwise. A rounding error may give a value just
-            // below 360 degrees where the default is zero, so they are compared as angles.
-            double theta0 = FitsFiducial.getFiducialNsc(map2)[1];
+            // The native longitude found above is meaningless if the celestial pole is at a native pole, and
+            // inaccurate if it is close to one. This can happen if the fiducial point is a native pole and is
+            // at or near a celestial pole. If so, use the native longitude of the point on the celestial
+            // equator that has the same celestial longitude as the fiducial point. The meridian through the
+            // fiducial point goes through this point and through the celestial north pole, so seen from the
+            // fiducial point the two are in the same direction if the fiducial point is south of the equator,
+            // and in opposite directions if it is north of the equator.
+            if (MappingHelpers.astEqual(Math.abs(Math.sin(theta0)), 1.0) && Math.abs(delta0) > 0.5 * AST__DPIBY2) {
+                ptr2[ilat][0] = 0.0;
+                ptr2[ilon][0] = alpha0;
+                ptr1 = map3.transform(ptr2, 1, false);
+                if (delta0 > 0.0) {
+                    ptr1[axlon][0] += AST__DPI;
+                }
+            }
             lonpole = Pal.dranrm(ptr1[axlon][0]);
-            double deflonpole = delta0 >= theta0 ? 0.0 : AST__DPI;
+
+            // A LONPOLE that takes the default value is not stored. A rounding error may give a value just
+            // below 360 degrees where the default is zero, so they are compared as angles. The FITS Standard
+            // adds the native longitude of the fiducial point to the default values, but FITS-WCS paper II
+            // does not, so a value is always stored if that is not zero.
             if (FitsCelestialAxes.zeroAng(Pal.drange(lonpole - deflonpole))) {
-                lonpole = AST__BAD;
+                lonpole = FitsCelestialAxes.zeroAng(phi0) ? AST__BAD : deflonpole;
             }
 
             if (lonpole != AST__BAD) {

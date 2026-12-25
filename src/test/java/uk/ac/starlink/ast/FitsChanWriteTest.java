@@ -308,8 +308,6 @@ class FitsChanWriteTest {
                 "wcsconv/inputs/zpx.head")) {
             m.put(h, WRITE_FAILS);
         }
-        // pin c0962e3d: Task 9
-        m.put("wcsconv/inputs/gls-rotated.head", WRITE_FAILS);
         for (String h : Arrays.asList(
                 "programs/joye_car_headers/car1.head",
                 "programs/joye_car_headers/car2.head",

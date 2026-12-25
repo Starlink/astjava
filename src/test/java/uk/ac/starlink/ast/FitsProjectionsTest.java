@@ -2,6 +2,9 @@ package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -12,8 +15,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
 /**
- * How a FitsChan reads the projections whose meaning depends on more than the projection code: a
- * translation of {@code testgls} and {@code testglssfl} of C's {@code ast_tester/testfitschan.c}, and of
+ * How a FitsChan reads and writes the projections whose meaning depends on more than the projection code: a
+ * translation of {@code testgls}, {@code testglssfl}, {@code testshifted} and {@code testequator} of C's {@code ast_tester/testfitschan.c}, and of
  * {@code testcar} and {@code testcarsize} of {@code ast_tester/testfitsaxes.c}.
  */
 class FitsProjectionsTest {
@@ -378,5 +381,145 @@ class FitsProjectionsTest {
             out.add(card.replace("'RA---", "'GLON-").replace("'DEC--", "'GLAT-"));
         }
         return out;
+    }
+
+    // ---- Shifted fiducial points ----
+
+    /** Writes {@code fs} in an encoding, for an image of 100 by 80 pixels; null if it is not written. */
+    private static FitsChan write(FrameSet fs, String encoding) {
+        FitsChan out = new FitsChan();
+        out.setEncoding(encoding);
+        out.putFits("NAXIS   = 2", false);
+        out.putFits("NAXIS1  = 100", false);
+        out.putFits("NAXIS2  = 80", false);
+        int written = out.write(fs);
+        assertEquals(written == 0 ? 3 : 4, Math.min(out.getNcard(), 4), encoding + ": the number of cards");
+        out.clear("Card");
+        return written == 0 ? null : out;
+    }
+
+    /**
+     * An image whose projection parameters move the fiducial point is written in an encoding only if that can
+     * describe it, and the header then gives the same positions. The last string of each case holds the
+     * encodings, other than FITS-WCS, that must be able to.
+     */
+    @Test
+    void aShiftedFiducialPointIsWrittenOnlyWhereItCanBeDescribed() {
+        String gls = "FITS-AIPS++ FITS-AIPS ";
+        String pc = "FITS-PC FITS-AIPS++ ";
+        String sin = pc + "FITS-IRAF FITS-AIPS ";
+        Object[][] cases = {
+            // The usual positions, so the parameters have no effect.
+            {"CAR", null, 35.0, 0.0, 0.0, null, pc},
+            {"TAN", null, 35.0, 0.0, 90.0, null, pc + "DSS "},
+            {"SIN", null, 35.0, 0.0, 90.0, null, sin},
+            {"COE", "PV2_1   = 40.0", 35.0, 0.0, 40.0, null, pc},
+            // So are these, since a native pole has no definite longitude.
+            {"TAN", null, 35.0, 10.0, 90.0, null, pc + "DSS "},
+            {"SIN", null, 35.0, 10.0, 90.0, null, sin},
+            // Shifted fiducial points.
+            {"CAR", null, 35.0, 0.0, 20.0, null, ""},
+            {"CAR", null, 35.0, 10.0, 0.0, null, ""},
+            {"TAN", null, 35.0, 0.0, 70.0, null, ""},
+            {"TAN", null, 35.0, 10.0, 70.0, null, ""},
+            {"SIN", null, 35.0, 0.0, 70.0, null, ""},
+            {"SIN", null, 35.0, 10.0, 70.0, null, ""},
+            {"COE", "PV2_1   = 40.0", 35.0, 0.0, 30.0, null, ""},
+            {"SFL", null, 35.0, 0.0, 20.0, null, ""},
+            {"SFL", null, 35.0, 10.0, 35.0, null, ""},
+            // The fiducial point is at a celestial pole, and so close to a native pole that the two are
+            // taken to be the same.
+            {"CAR", null, 90.0, 0.0, 89.9999999, null, ""},
+            {"CAR", null, 90.0, 0.0, 89.9999999, "LONPOLE = 50.0", ""},
+            // An SFL projection that is the same as AIPS GLS. LONPOLE has no effect on it unless the
+            // fiducial point is at a pole.
+            {"SFL", null, 35.0, 0.0, 35.0, null, gls},
+            {"SFL", null, 35.0, 0.0, 35.0, "LONPOLE = 180.0", gls},
+            {"SFL", null, 35.0, 0.0, 35.0, "LONPOLE = 30.0", gls},
+            {"SFL", null, 90.0, 0.0, 90.0, "LONPOLE = 180.0", gls},
+            {"SFL", null, -90.0, 0.0, -90.0, null, gls},
+            // SFL projections that have the fiducial point of an AIPS GLS projection, but a graticule that
+            // is rotated by LONPOLE or LATPOLE.
+            {"SFL", null, 35.0, 0.0, 35.0, "LATPOLE = -20.0", ""},
+            {"SFL", null, 90.0, 0.0, 90.0, null, ""},
+            {"SFL", null, -90.0, 0.0, -90.0, "LONPOLE = 180.0", ""},
+            // AIPS GLS, but in an image with shear. FITS-AIPS++ needs CDi_j keywords for this, and GLS does
+            // not mean the AIPS projection in a header that has them.
+            {"SFL", null, 35.0, 0.0, 35.0, "PC1_2   = 0.1", ""},
+            // If the usual position is at the celestial north pole, the default LONPOLE is zero. The
+            // formulae for a DSS image are those for a value of 180 degrees.
+            {"TAN", null, 90.0, 0.0, 90.0, null, pc},
+            {"TAN", null, 90.0, 0.0, 90.0, "LONPOLE = 180.0", pc + "DSS "}
+        };
+        List<Executable> checks = new ArrayList<>();
+        for (Object[] c : cases) {
+            List<String> cards = glsHeader((String) c[0], 80.0, (Double) c[2], ' ');
+            for (Object extra : new Object[] {c[1], c[5]}) {
+                if (extra != null) {
+                    cards.add((String) extra);
+                }
+            }
+            cards.add("PV1_0   = 1.0");
+            cards.add("PV1_1   = " + num((Double) c[3]));
+            cards.add("PV1_2   = " + num((Double) c[4]));
+            String test = c[0] + " CRVAL2=" + c[2] + " PV1_1=" + c[3] + " PV1_2=" + c[4] + " " + c[5];
+            for (String enc : new String[] {"FITS-WCS", "FITS-PC", "FITS-AIPS++", "FITS-IRAF", "FITS-AIPS", "DSS"}) {
+                // FITS-AIPS++ headers are read without their projection parameters.
+                if (c[1] != null && "FITS-AIPS++".equals(enc)) {
+                    continue;
+                }
+                boolean required = "FITS-WCS".equals(enc) || ((String) c[6]).contains(enc + " ");
+                checks.add(() -> checkShifted(test + " in " + enc, cards, enc, required));
+            }
+        }
+        assertAll(checks);
+    }
+
+    private static void checkShifted(String test, List<String> cards, String encoding, boolean required) {
+        FrameSet fs = FitsHeaders.readFrameSet(fitsChan(cards));
+        FitsChan out = write(fs, encoding);
+        if (out == null) {
+            assertFalse(required, test + ": header not written");
+            return;
+        }
+        FrameSet fs2 = FitsHeaders.readFrameSet(out);
+        for (double x = 20.0; x < 81.0; x += 30.0) {
+            for (double y = 10.0; y < 71.0; y += 15.0) {
+                double[] a = tran(fs, x, y);
+                double[] b = tran(fs2, x, y);
+                String text = test + ": pixel (" + x + "," + y + ")";
+                assertEquals(a[0] == BAD, b[0] == BAD, text + " is bad");
+                if (a[0] != BAD) {
+                    assertEquals(0.0, Math.sin(0.5 * (b[0] - a[0])) * Math.cos(a[1]), 1.0E-10, text);
+                    assertEquals(a[1], b[1], 1.0E-10, text);
+                }
+            }
+        }
+    }
+
+    /**
+     * The celestial poles of an image whose reference point is on the equator are at the native poles, so
+     * LONPOLE has no effect and is left out, whatever the longitude of that point.
+     */
+    @Test
+    void anImageWithItsReferencePointOnTheEquatorNeedsNoLonpole() {
+        List<Executable> checks = new ArrayList<>();
+        for (double lon : new double[] {0.0, 80.0, 180.0, 266.4}) {
+            for (String enc : new String[] {"FITS-WCS", "FITS-PC", "FITS-IRAF", "FITS-AIPS", "FITS-AIPS++"}) {
+                checks.add(() -> {
+                    String test = "CAR in " + enc + ", longitude " + lon;
+                    FrameSet fs = FitsHeaders.readFrameSet(fitsChan(glsHeader("CAR", lon, 0.0, ' ')));
+                    FitsChan out = write(fs, enc);
+                    assertNotNull(out, test + ": header not written");
+                    for (String name : new String[] {"LONPOLE", "LONGPOLE"}) {
+                        out.clear("Card");
+                        assertNull(out.getFitsF(name), test + ": unnecessary LONPOLE");
+                    }
+                    out.clear("Card");
+                    checkSame(test, fs, FitsHeaders.readFrameSet(out));
+                });
+            }
+        }
+        assertAll(checks);
     }
 }

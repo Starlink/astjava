@@ -1,11 +1,4 @@
 # Rows of fixtures/wcsconv/cases.txt that do not match C:
 # <row name> | <reason>
 # Rewritten by WcsconvTest with -Dast.writeDeferred=true.
-fiducial-defpole_fits-wcs | pin c0962e3d: Task 8
-fiducial-sfl_fits-wcs | pin c0962e3d: Task 8
-gls_fits-wcs | pin c0962e3d: Task 8
-gls_fits-aips++ | pin c0962e3d: Task 9
-gls_fits-aips | pin c0962e3d: Task 9
-gls-rotated_fits-aips | pin c0962e3d: Task 9
-sfl-oblique_fits-pc | pin c0962e3d: Task 8
 class-noproj_fits-class | pin c0962e3d: Task 9

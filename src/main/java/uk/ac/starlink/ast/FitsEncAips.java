@@ -9,9 +9,9 @@ import uk.ac.starlink.ast.internal.pal.Pal;
  *
  * <p>FITS-AIPS is FITS-WCS with these restrictions: only the primary description is written; the
  * celestial projection has no parameters, except a SIN projection whose parameters are zero or give
- * the old NCP projection, written as {@code -NCP}; AIT, MER and SFL are written only with the
+ * the old NCP projection, written as {@code -NCP}; AIT and MER are written only with the
  * reference point at the origin of the celestial coordinates, and SFL with the older code {@code
- * GLS}; the celestial axes are RA/DEC, galactic or ecliptic, with no LONPOLE or LATPOLE; EPOCH is
+ * GLS} and only if its graticule is not rotated; the celestial axes are RA/DEC, galactic or ecliptic, with no LONPOLE or LATPOLE; EPOCH is
  * written in place of EQUINOX and RADECSYS, so the system must follow the IAU 1984 rule (FK4 before
  * 1984, FK5 after), and ICRS cannot be written; any rotation is in the celestial plane (or, with no
  * celestial axes, that of the first two non-spectral axes), with no shear, and is written as CROTA
@@ -113,32 +113,36 @@ final class FitsEncAips {
             lattype = at(st.ctype, axlat);
             int prj = FitsWcsCelestial.wcsPrjType(lattype.substring(4));
 
+            boolean gls = false;
             if (prj == WcsMap.AST__WCSBAD) {
                 ok = false;
+            } else if (prj == WcsMap.AST__SFL && st.isGls(axlon, axlat)) {
+                // AIPS uses the older code GLS for the SFL projection, but the graticule is never rotated.
+                // The store describes this using LONPOLE and projection parameters for the longitude axis,
+                // which the GLS code implies.
+                gls = true;
+                lontype = withCode(lontype, "-GLS");
+                lattype = withCode(lattype, "-GLS");
             } else if (prj != WcsMap.AST__SIN) {
                 if (st.maxPvM() >= 0) {
                     // There must be no projection parameters.
                     ok = false;
-                } else if (prj == WcsMap.AST__TPN) {
-                    // FITS-AIPS cannot hold the AST-specific TPN projection.
+                } else if (prj == WcsMap.AST__TPN || prj == WcsMap.AST__SFL) {
+                    // FITS-AIPS cannot hold the AST-specific TPN projection, or an SFL projection that has a
+                    // rotated graticule.
                     ok = false;
-                } else if (prj == WcsMap.AST__MER || prj == WcsMap.AST__AIT || prj == WcsMap.AST__SFL) {
-                    // These need the reference point at the origin of the celestial coordinates;
-                    // SFL is written with the older code GLS.
-                    if (latval != 0.0 || lonval != 0.0) {
-                        ok = false;
-                    } else if (prj == WcsMap.AST__SFL) {
-                        lontype = withCode(lontype, "-GLS");
-                        lattype = withCode(lattype, "-GLS");
-                    }
+                } else if ((prj == WcsMap.AST__MER || prj == WcsMap.AST__AIT) && (latval != 0.0 || lonval != 0.0)) {
+                    // These need the reference point at the origin of the celestial coordinates.
+                    ok = false;
                 }
             } else {
                 // A SIN projection whose parameters are both zero, or the first zero and the second
-                // the cotangent of the reference latitude (the old NCP projection).
+                // the cotangent of the reference latitude (the old NCP projection). Those for the longitude
+                // axis must not shift the fiducial point.
                 double p1 = value(at(st.pv, axlat, 1), 0.0);
                 double p2 = value(at(st.pv, axlat, 2), 0.0);
                 ok = false;
-                if (p1 == 0.0) {
+                if (p1 == 0.0 && !st.isShifted(axlon, axlat)) {
                     if (p2 == 0.0) {
                         ok = true;
                     } else if (Math.abs(p2) >= 1.0e14 && latval == 0.0) {
@@ -158,8 +162,8 @@ final class FitsEncAips {
                 ok = false;
             }
 
-            // Nor can a LONPOLE or LATPOLE.
-            if (st.latpole != null || st.lonpole != null) {
+            // Nor can a LONPOLE or LATPOLE, unless the GLS code implies the value.
+            if (!gls && (st.latpole != null || st.lonpole != null)) {
                 ok = false;
             }
         }
@@ -267,6 +271,7 @@ final class FitsEncAips {
         int axspec = axes[2];
         String lontype = null;
         String lattype = null;
+        boolean gls = false;
         if (axlon >= 0 && axlat >= 0) {
             // The CTYPE values of both axes, which name a longitude and a latitude axis, and the
             // projection the latitude axis gives. FITS-AIPS++ cannot hold the AST-specific TPN
@@ -278,8 +283,20 @@ final class FitsEncAips {
                 ok = false;
             }
 
-            // Projection parameters: only the first ten of the latitude axis; those of the
-            // longitude axis are left out.
+            // Projection parameters of the longitude axis are left out, so a projection in which they shift
+            // the fiducial point cannot be held. The exception is an SFL projection that is the same as the
+            // AIPS GLS projection, since the GLS code implies the shift.
+            if (ok && st.isShifted(axlon, axlat)) {
+                if (prj == WcsMap.AST__SFL && st.isGls(axlon, axlat)) {
+                    lontype = withCode(lontype, "-GLS");
+                    lattype = withCode(lattype, "-GLS");
+                    gls = true;
+                } else {
+                    ok = false;
+                }
+            }
+
+            // Projection parameters: only the first ten of the latitude axis.
             maxm = st.maxPvM();
             for (int i = 0; i < naxis && ok; i++) {
                 if (i != axlon) {
@@ -340,6 +357,12 @@ final class FitsEncAips {
         double crota = 0.0;
         if (ok && rot.axrot1 >= 0 && rot.axrot2 >= 0) {
             crota = rot.crota;
+
+            // The AIPS convention has no CDi_j keywords, and a read takes GLS to be another name for SFL in a
+            // header that has them.
+            if (crota == BAD && gls) {
+                ok = false;
+            }
         }
 
         // The reference equinox, called EPOCH, which must agree with RADECSYS.

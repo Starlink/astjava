@@ -563,9 +563,7 @@ public class WcsMap extends Mapping {
      * C's {@code IsZenithal} (wcsmap.c): whether the projection is zenithal. TAN, STG, ARC, ZPN,
      * ZEA, AIR and TPN always are; AZP is when parameter 2 of the latitude axis is unset or zero;
      * SIN when parameters 1 and 2 of the latitude axis are both unset or zero; and SZP when
-     * parameter 2 of the latitude axis, defaulting to 90, is +/-90. C tests parameter 2 of SZP,
-     * whose default is 0, where the point of projection is given by parameter 3, so a default SZP
-     * projection is not zenithal; this C quirk is kept.
+     * parameter 3 of the latitude axis, defaulting to 90, is +/-90.
      */
     final boolean isZenithal() {
         int type = getWcsType();
