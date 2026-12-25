@@ -2475,12 +2475,14 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 ### `ClassTrans`
 
 - C: `SpecTrans` calls `ClassTrans` for the primary description of a FITS-CLASS header after translating DATE-OBS and before the SAO, NCP, ATF and GLS translations.
-  It reports `AST__BDFTS` when there is neither RESTFRQ nor RESTFREQ, when the spectral CTYPE (of the one of the first three axes that is not celestial, axis 2 when there are none) is not FREQ, ignoring case and trailing spaces, and when that axis has no CRVAL.
-  It writes the CRVAL plus the rest frequency, SPECSYS `SOURCE`, SSYSSRC and ZSOURCE with no comment, and warns (`badval`) when there is no VELO-xxx keyword, assuming LSRK and a velocity of zero.
+  Since `0abd763a` the frequency axis is the first with a CTYPE of FREQ, ignoring case and trailing spaces, where before it was found from the indices of the celestial axes; its CRVAL has the rest frequency added, and SPECSYS becomes `SOURCE`.
+  It reports `AST__BDFTS` when there is neither RESTFRQ nor RESTFREQ, when there are celestial axes and the first other axis is not a frequency, and when the frequency axis has no CRVAL.
+  ZSOURCE comes from the ratio of the reference channel's frequencies in the two rest frames, and is left out if that frequency is within a factor of 1000 of zero or the velocity is not below that of light; before `0abd763a` it came from the difference of two radio velocities, which do not add.
+  It writes these with no comment, and warns (`badval`) when there is no VELO-xxx keyword, assuming LSRK and a velocity of zero.
+  Since `f8e8fc3a` every CLASS velocity keyword is used, not only the first found.
   A blank projection code becomes `-GLS`; since `e5ffdda6` `SpecTrans` then reads the codes again, so this is translated to `-SFL` as the AIPS GLS projection, where before it gave a WcsMap of type `AST__GLS`.
-  The reference frequency of the radio velocity is the spectral axis's CRVAL when it has a CTYPE, and since `31541c4a` zero otherwise; before, it was a variable not initialised then, and the recorded outputs of the wcsconv fixtures `class-spec.head` and `class-spec-hel.head`, whose one axis is not axis 2, encode 0 (`fitschan.c` `ClassTrans`).
-- Rust: `translate_class` in `fitschan/spec_trans.rs` runs after every other translation, and skips what C reports: no rest frequency, a spectral CTYPE other than FREQ (compared after trimming spaces at both ends) and a missing CRVAL; it gives the cards it writes comments.
-- Java: as C (`FitsSpecTrans`).
+- Rust: as C, but the cards it writes have comments (`translate_class`, `fitschan/spec_trans.rs`).
+- Java: as C (`FitsSpecTrans`; `FitsChanClassTest`).
 
 ### Which CTYPE values `WcsSpectral` takes as spectral
 

@@ -761,19 +761,15 @@ final class FitsSpecTrans {
 
         /**
          * The translations of a FITS-CLASS header (C's {@code ClassTrans}, fitschan.c), made for the
-         * primary axis description from the celestial axes found: the spectral CRVAL, an offset
-         * from the rest frequency, is made the frequency; the spectral axis is in the source's
-         * rest frame (SPECSYS SOURCE); a blank projection code of a celestial axis becomes {@code
-         * -GLS}; and the source's velocity, the VELO-xxx velocity of the reference channel less
-         * that channel's radio velocity in the source's rest frame, is given as SSYSSRC, the rest
-         * frame the VELO-xxx keyword names, and ZSOURCE.
+         * primary axis description: the CRVAL of the first axis with a CTYPE of FREQ, an offset from the
+         * rest frequency, is made the frequency, and that axis is in the source's rest frame (SPECSYS
+         * SOURCE); a blank projection code of a celestial axis becomes {@code -GLS}; and the source's
+         * velocity, found from the VELO-xxx velocity of the reference channel and its frequency, is given
+         * as SSYSSRC, the rest frame the VELO-xxx keyword names, and ZSOURCE.
          *
-         * <p>The spectral axis is the one of the first three that is not celestial (axis 2 when
-         * there are no celestial axes). The reference frequency of the radio velocity is that
-         * axis's frequency when it has a CTYPE of FREQ and a CRVAL, and otherwise zero.
-         *
-         * @throws AstException with status {@code AST__BDFTS} if there is neither RESTFRQ nor
-         *     RESTFREQ, if the spectral CTYPE is not FREQ, or if its CRVAL is absent
+         * @throws AstException with status {@code AST__BDFTS} if there is neither RESTFRQ nor RESTFREQ, if
+         *     there are celestial axes and the first other axis is not a frequency, or if the frequency
+         *     axis has no CRVAL
          */
         private void classTrans() {
             // The rest frequency.
@@ -786,32 +782,31 @@ final class FitsSpecTrans {
                         AstException.AST__BDFTS, "astRead(FitsChan): Keyword RESTFREQ not found in CLASS FITS header.");
             }
 
-            // The spectral axis.
-            int axspec;
-            if (axlat + axlon == 1) {
-                axspec = 2;
-            } else if (axlat + axlon == 3) {
-                axspec = 0;
-            } else {
-                axspec = 1;
-            }
-
-            // A FREQ axis, whose CRVAL is made the frequency; the frequency is zero without one.
+            // CRVAL of the frequency axis is an offset from the rest frequency. CLASS frequencies are in the
+            // rest frame of the source. The frequency is taken to be zero if there is no such axis.
             double crval = 0.0;
-            String ctypeKey = key("CTYPE", axspec + 1, ' ');
-            String cval = getString2(ctypeKey);
-            if (cval != null) {
-                if (!AstObject.chrMatch("FREQ", cval)) {
-                    throw Ast.err(
-                            AstException.AST__BDFTS,
-                            "astRead(FitsChan): FITS-CLASS keyword " + ctypeKey + " has value \"" + cval
-                                    + "\" - CLASS support in AST only includes \"FREQ\" axes.");
-                }
+            int axspec = frequencyAxis();
+            if (axspec != -1) {
                 String crvalKey = key("CRVAL", axspec + 1, ' ');
                 Double v = getFloat2(crvalKey, true);
                 crval = v + restfreq;
                 replaceFloat(crvalKey, crval);
                 replaceString("SPECSYS", "SOURCE");
+            } else if (axlat != -1 && axlon != -1) {
+                // Only frequency axes are handled, so the first axis that is not celestial must not have
+                // some other type.
+                int i = 0;
+                while (i == axlat || i == axlon) {
+                    i++;
+                }
+                String ctypeKey = key("CTYPE", i + 1, ' ');
+                String cval = getString2(ctypeKey);
+                if (cval != null) {
+                    throw Ast.err(
+                            AstException.AST__BDFTS,
+                            "astRead(FitsChan): FITS-CLASS keyword " + ctypeKey + " has value \"" + cval
+                                    + "\" - CLASS support in AST only includes \"FREQ\" axes.");
+                }
             }
 
             // A blank projection code becomes -GLS. C copies the first four characters with
@@ -854,12 +849,35 @@ final class FitsSpecTrans {
                 vref = 0.0;
             }
 
-            // The radio velocity of the reference channel in the source's rest frame, and the
-            // source's velocity, the difference of the two, as a redshift.
-            double v0 = AST__C * (restfreq - crval) / restfreq;
-            double vsource = vref - v0;
+            // The other velocity keywords describe the same axis, so are used too. If they were left in the
+            // header after it had been given a new description in another encoding, it would still be
+            // identified as a FITS-CLASS header.
+            cards.recordConsumed("DELTAV");
+            for (String[] k : velocityKeys) {
+                cards.recordConsumed(k[0]);
+            }
+
+            // vref is the radio velocity of the reference channel, so its frequency in the rest frame the
+            // keyword names is restfreq*(1 - vref/c), and crval is its frequency in the source's. The ratio
+            // of the two gives the redshift of the source. Rounding errors dominate the ratio if the
+            // reference channel is at a frequency close to zero, so the velocity is then left undefined. The
+            // test of crval also fails if the rest frequency is not positive.
             replaceString("SSYSSRC", ssyssrc);
-            replaceFloat("ZSOURCE", (AST__C / (AST__C - vsource)) - 1.0);
+            if (crval > 1.0E-3 * restfreq && crval < 1.0E3 * restfreq && vref < AST__C) {
+                replaceFloat("ZSOURCE", (crval / restfreq) * (AST__C / (AST__C - vref)) - 1.0);
+            }
+        }
+
+        /** The first axis with a CTYPE of FREQ, from 0, or -1 if there is none. */
+        private int frequencyAxis() {
+            FitsCardList.KeyFields kf = src.keyFields("CTYPE%d", 1);
+            for (int i = 0; kf.n > 0 && i < kf.hi[0]; i++) {
+                String cval = getString2(key("CTYPE", i + 1, ' '));
+                if (cval != null && AstObject.chrMatch("FREQ", cval)) {
+                    return i;
+                }
+            }
+            return -1;
         }
 
         /** {@link #withSuffix} of a CTYPE that may be absent, as C's would be when an axis is. */

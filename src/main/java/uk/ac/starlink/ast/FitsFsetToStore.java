@@ -610,6 +610,26 @@ final class FitsFsetToStore {
     }
 
     /**
+     * Replaces the CRVAL values of a FITS-CLASS header with the translated values that a read uses. The
+     * CRVAL keyword of its spectral axis holds the offset from the rest frequency.
+     */
+    private static void translateCrval(FitsChan fc, double[] crval, char s, String method) {
+        FitsCardList trans = FitsSpecTrans.specTrans(
+                fc.cards(),
+                FitsChan.Encoding.FITS_CLASS,
+                FitsWcsRead.transAttrs(fc),
+                new FitsSpecTrans.TransWarnings(),
+                fc.warnList(method));
+        for (int iax = 0; iax < crval.length; iax++) {
+            FitsCard card = trans.findTranslation(FitsWcsKeywords.keyFor("CRVAL", iax + 1, s));
+            if (card != null) {
+                FitsCardValue.Got v = FitsCardValue.cnvType(card.value, FitsCardValue.Want.FLOAT, 10, card.keyword);
+                crval[iax] = v == null ? crval[iax] : v.d;
+            }
+        }
+    }
+
+    /**
      * C's {@code ReadCrval}: the reference point of axis description {@code s} in the cards of
      * {@code fc}, in the coordinates of {@code wcsfrm}, or null if there is none. The cards are
      * read afresh, as if none had been read: in a copy of the FitsChan with its Encoding cleared
@@ -617,7 +637,8 @@ final class FitsFsetToStore {
      * to the highest axis number, or none), a FrameSet is read, and the CRVAL position is
      * transformed from its Frame whose Ident is {@code s} to {@code wcsfrm}, if that Frame has as
      * many axes as there are CRVAL values and can be converted to {@code wcsfrm} with the Domain
-     * of {@code wcsfrm}. An error in reading the FrameSet gives null, as C clears it.
+     * of {@code wcsfrm}. An error in reading the FrameSet gives null, as C clears it. For a
+     * FITS-CLASS header the CRVAL values are those {@link #translateCrval} gives.
      *
      * @return the reference point, with an element for each axis of {@code wcsfrm}, or null
      */
@@ -647,9 +668,12 @@ final class FitsFsetToStore {
         }
 
         double[] ret = null;
-        fc.cards().clearCard();
         FrameSet fs;
         try {
+            if (FitsChan.Encoding.fromName(fc.getEncoding()) == FitsChan.Encoding.FITS_CLASS) {
+                translateCrval(fc, crval, s, method);
+            }
+            fc.cards().clearCard();
             AstObject obj = fc.read();
             fs = obj instanceof FrameSet ? (FrameSet) obj : null;
         } catch (AstException e) {

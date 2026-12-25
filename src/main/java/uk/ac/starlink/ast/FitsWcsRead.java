@@ -126,7 +126,7 @@ final class FitsWcsRead {
     }
 
     /** The attributes the header translations of a read depend on. */
-    private static FitsSpecTrans.TransAttrs transAttrs(FitsChan fc) {
+    static FitsSpecTrans.TransAttrs transAttrs(FitsChan fc) {
         FitsSpecTrans.TransAttrs attrs = new FitsSpecTrans.TransAttrs();
         attrs.carLin = fc.getCarLin();
         attrs.polyTan = fc.getPolyTan();
