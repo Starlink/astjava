@@ -104,11 +104,12 @@ final class FitsSkyPole {
             }
 
             // The default LONPOLE is 0 if the celestial latitude of the fiducial point is at
-            // least its native latitude, and pi otherwise.
+            // least its native latitude, and pi otherwise. A rounding error may give a value just
+            // below 360 degrees where the default is zero, so they are compared as angles.
             double theta0 = FitsFiducial.getFiducialNsc(map2)[1];
             lonpole = Pal.dranrm(ptr1[axlon][0]);
             double deflonpole = delta0 >= theta0 ? 0.0 : AST__DPI;
-            if (FitsStore.equalAng(lonpole, deflonpole)) {
+            if (FitsCelestialAxes.zeroAng(Pal.drange(lonpole - deflonpole))) {
                 lonpole = AST__BAD;
             }
 

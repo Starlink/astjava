@@ -352,10 +352,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### Cancelling WcsMaps whose projection parameters differ
 
-- C: since `f0230815`, `CanMerge` (`wcsmap.c`) requires the two WcsMaps to hold the same number of parameters on each axis, as well as equal parameters; before, it compared the first WcsMap's count with itself, so an AZP WcsMap with no parameters followed by the inverse of one with `PV2_1 = 0.5` simplified to a UnitMap.
-  A parameter set and then cleared leaves the count as it was, so such a WcsMap does not cancel with one that never had the parameter until it is written and read back.
-- Rust: as C since `34bc473f`.
-- Java: as C (`WcsMapTest.aWcsMapDoesNotCancelWithAnInverseHavingParametersItLacks`, `wcsmapsWithDifferentParameterCountsDoNotMerge`).
+- C: since `ca623e22`, `CanMerge` (`wcsmap.c`) compares every parameter that either WcsMap holds, one that is not set having its default value, and ignores those of the longitude axis except in a TPN projection, since they have no effect on the WcsMap.
+  Between `f0230815` and then it required the two to hold the same number of parameters on each axis, so a projection did not cancel with its inverse if only one of them came from a header with LONPOLE; before `f0230815` it compared the first WcsMap's count with itself, so an AZP WcsMap with no parameters followed by the inverse of one with `PV2_1 = 0.5` simplified to a UnitMap.
+- Rust: as C since `968ab3b4`.
+- Java: as C (`WcsMapMerge.canMerge`; `MapMergeCTest`, `AlignTest`, `WcsMapTest.aWcsMapDoesNotCancelWithAnInverseHavingParametersItLacks`, `aClearedParameterDoesNotStopWcsMapsCancelling`).
 
 ### Swapping a PermMap past a WcsMap
 

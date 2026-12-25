@@ -593,7 +593,7 @@ public class WcsMap extends Mapping {
             }
             ret = p1 == 0.0 && p2 == 0.0;
         } else if (type == AST__SZP) {
-            double p3 = getPV(latax, 2);
+            double p3 = getPV(latax, 3);
             if (p3 == AST__BAD) {
                 p3 = 90.0;
             }

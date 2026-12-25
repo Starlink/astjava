@@ -306,9 +306,8 @@ class WcsMapTest {
     }
 
     /**
-     * wcsmap.c {@code CanMerge} requires both WcsMaps to hold the same number of parameters on each
-     * axis (since {@code f0230815}), so a WcsMap with none does not cancel with the inverse of one
-     * with PV2_1 = 0.5, in either order, and simplifying keeps what the Mapping computes, (0.1,
+     * wcsmap.c {@code CanMerge} compares every parameter that either WcsMap holds, so a WcsMap with none
+     * does not cancel with the inverse of one with PV2_1 = 0.5, in either order, and simplifying keeps what the Mapping computes, (0.1,
      * 1.2) going to (0.1, 1.1914111091742374), as C's {@code testmapmerge.c} requires.
      */
     @Test
@@ -820,14 +819,12 @@ class WcsMapTest {
     }
 
     /**
-     * WcsMaps with different numbers of projection parameters on an axis do not merge, even when
-     * the parameters each holds are equal, as C's {@code CanMerge} requires since {@code
-     * f0230815}: a parameter set and then cleared leaves the count where it was, until the WcsMap
-     * is written and read back. Translation of Rust {@code
-     * wcsmaps_with_different_parameter_counts_do_not_merge}.
+     * WcsMaps cancel if the parameters each uses are equal, a parameter that is not set having its
+     * default value, as C's {@code CanMerge} compares them since {@code ca623e22}. So a parameter that
+     * was set and then cleared makes no difference, although the WcsMap still holds it.
      */
     @Test
-    void wcsmapsWithDifferentParameterCountsDoNotMerge() {
+    void aClearedParameterDoesNotStopWcsMapsCancelling() {
         WcsMap cleared = wcs(2, WcsMap.AST__AZP, 1, 2);
         cleared.set("PV2_1=0.5");
         cleared.clear("PV2_1");
@@ -837,10 +834,8 @@ class WcsMapTest {
             inv.invert();
             return new CmpMap(a, inv, true).simplify() instanceof UnitMap;
         };
-        assertFalse(cancels.test(cleared, plain));
-        assertFalse(cancels.test(plain, cleared));
-        WcsMap loaded = (WcsMap) ChannelText.read(ChannelText.dump(cleared));
-        assertTrue(cancels.test(loaded, plain));
+        assertTrue(cancels.test(cleared, plain));
+        assertTrue(cancels.test(plain, cleared));
     }
 
     /**

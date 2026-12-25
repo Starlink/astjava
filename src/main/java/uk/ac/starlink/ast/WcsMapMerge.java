@@ -138,8 +138,10 @@ final class WcsMapMerge {
     /**
      * wcsmap.c {@code CanMerge}: whether two Mappings are WcsMaps that cancel: the same projection
      * type, number of axes and longitude and latitude axes, applied in opposite senses, with equal
-     * projection parameters: each axis holds the same number of parameters in both, and each
-     * parameter, read with its default where it is not set, is equal ({@link #equal}).
+     * projection parameters ({@link #equal}). A parameter that is not set has its default value, or is
+     * bad if it has none. Those of the longitude axis are ignored, except in a TPN projection, since
+     * they have no effect on the WcsMap: they describe how the native spherical coordinates are related
+     * to the sky (parameter 3 is the value of LONPOLE, for instance).
      */
     static boolean canMerge(Mapping map1, boolean inv1, Mapping map2, boolean inv2) {
         if (map1.getClass() != WcsMap.class || map2.getClass() != WcsMap.class) {
@@ -154,10 +156,10 @@ final class WcsMapMerge {
             return false;
         }
         for (int i = 0; i < wcs1.getNin(); i++) {
-            int np = wcs1.storedParamCount(i);
-            if (np != wcs2.storedParamCount(i)) {
-                return false;
+            if (i == wcs1.getWcsAxis(1) - 1 && wcs1.getWcsType() != WcsMap.AST__TPN) {
+                continue;
             }
+            int np = Math.max(wcs1.storedParamCount(i), wcs2.storedParamCount(i));
             for (int m = 0; m < np; m++) {
                 if (!equal(wcs1.getPV(i, m), wcs2.getPV(i, m))) {
                     return false;

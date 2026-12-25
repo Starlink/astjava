@@ -273,9 +273,7 @@ class FitsChanWriteTest {
      * of the header gives BAD (the CAR headers whose longitude range the projection bounds, among
      * them the FITS-AIPS header cmap_3years_GP_D2), or BAD where C's read of the header gives values
      * (the CAR sweep headers car and car-oblique, 800 pixels at 0.45 degrees a pixel, at every
-     * sampled point), or other values (csc-oblique, whose written description C reads back with
-     * CSC's single-precision polynomials at a reference point of its own, giving positions up to
-     * 3e-4 radians from those of the header at 14 of the 24 sampled points; and hpx-chipass, whose
+     * sampled point), or other values (hpx-chipass, whose
      * PC matrix turns the axes through 45 degrees, so that each WCS axis is at nearly the same
      * angle to both pixel axes and C's write, without multiply-add contraction, gives GLAT to
      * pixel axis 1, and the cards read back give the two outputs swapped, where the build that
@@ -329,7 +327,6 @@ class FitsChanWriteTest {
                 "programs/joye_car_headers/cmap_3years_GP_D2.head",
                 "plot/proj/car-oblique.head",
                 "plot/proj/car.head",
-                "plot/proj/csc-oblique.head",
                 "wcsconv/inputs/hpx-chipass.head",
                 "wcsconv/inputs/car1.head",
                 "wcsconv/inputs/car2.head",
@@ -439,7 +436,7 @@ class FitsChanWriteTest {
      * compared with the outputs {@code headers.oracle} records by the golden rule, gives the
      * outcome {@link #NOT_ROUND_TRIPPED} lists for it in the build without multiply-add contraction,
      * which the round trip here reproduces value for value; in the build that contracts,
-     * hpx-chipass round-trips and the others do not.
+     * hpx-chipass round-trips too.
      */
     @Test
     void cRoundTripsTheProbeHeadersAsListed() {
@@ -475,7 +472,7 @@ class FitsChanWriteTest {
         Map<String, String> want = new LinkedHashMap<>();
         want.put("plot/proj/car.head", DIFFERS);
         want.put("plot/proj/car-oblique.head", DIFFERS);
-        want.put("plot/proj/csc-oblique.head", DIFFERS);
+        want.put("plot/proj/csc-oblique.head", null);
         want.put("wcsconv/inputs/hpx-chipass.head", null);
         assertEquals(want, contracted, "C's round trips with contraction");
         assertEquals(probe.keySet(), contract.keySet());

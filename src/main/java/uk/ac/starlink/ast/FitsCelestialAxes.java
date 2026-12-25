@@ -494,7 +494,7 @@ final class FitsCelestialAxes {
     }
 
     /** C's {@code ZEROANG}: an angle less than 1.0E-9 in magnitude. */
-    private static boolean zeroAng(double a) {
+    static boolean zeroAng(double a) {
         return Math.abs(a) < 1.0e-9;
     }
 
