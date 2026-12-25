@@ -80,6 +80,8 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `yamlchan_asdf_write` | `empty-output` | A YamlChan reads a ChebyMap with an output of no terms with the wrong domain |
 | `yamlchan_asdf_write` | `shared-tranmap`, or `shared-tranmap 20` | Checking the lock of a TranMap or CmpMap takes twice as long for each one that holds one Mapping twice |
 | `yamlchan_asdf_write` | `bad-element` | A YamlChan writes a bad element of a matrix as a number |
+| `tpn_reference_pixel` | none | The inverse of a TPN projection can fail at the reference pixel |
+| `gls_pole_half_turn` | none | An image centred on the south pole at a longitude of 180 degrees is not written with the SFL projection |
 | `teststc_undeclared_reg.sh` | none, or the C library's `ast_tester/fixtures` | Five teststc STC-X documents use the prefix `reg` without declaring it |
 | `../../src/test/resources/probes/stcx_refpos_probe.c` | none (built and run by `tools/probes.sh`) | STC-X `AstroCoordAreaReader` formats the reference position with the value and axis of `astFormat` swapped |
 | `../../src/test/resources/probes/stcx_unit_list_probe.c` | the corpus's `teststc-eg7.xml` and `teststc-eg8.xml` (built and run by `tools/probes.sh`) | The STC-X readers give a per-axis unit list such as `deg deg` to the unit mapper whole |
@@ -95,7 +97,7 @@ For an entry about time or memory, which the sanitisers do not see, the times an
 
 ## Building
 
-Build the C library, at the pinned commit (`68ece4ad`, the `reference/starlink-ast` submodule) or at an upstream commit, with the sanitisers, so that they see inside the library (`tools/probes.sh build <commit> <dir>` makes this build as `<dir>/build-ast-san`, with the builds the probes use):
+Build the C library, at the pinned commit (`c0962e3d`, the `reference/starlink-ast` submodule) or at an upstream commit, with the sanitisers, so that they see inside the library (`tools/probes.sh build <commit> <dir>` makes this build as `<dir>/build-ast-san`, with the builds the probes use):
 
 ```sh
 cmake -S reference/starlink-ast -B /path/to/build-ast-san -DCMAKE_BUILD_TYPE=Debug -DAST_ENABLE_SANITIZERS=ON

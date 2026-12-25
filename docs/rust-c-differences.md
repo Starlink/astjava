@@ -1,6 +1,6 @@
 # Differences between the C library and the Rust port
 
-The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `68ece4ad`, the commit the Rust port pins at `5b504981`).
+The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `c0962e3d`, the commit the Rust port pins at `a9052bf4`).
 Porting class by class, with the C source as the final reference, turns up places where the Rust port does not behave as C does.
 This document records each one, so that the Rust port can be brought into line with C, and so that the Java and Rust ports stay in agreement.
 
@@ -2123,7 +2123,7 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### Tolerance of `WcsNatPole`
 
-- C: `TOL1` is `10.0*DBL_EPSILON` (`fitschan.c:1587`), as `WcsNatPole` uses it (`fitschan.c:39094`).
+- C: `TOL1` is `10.0*DBL_EPSILON` (`fitschan.c:1948`), as `WcsNatPole` uses it (`fitschan.c:41095`).
 - Rust: `fitschan/fset_to_store/sky_pole.rs` uses `1.0e-13`.
 - Java: as C.
 
@@ -3043,7 +3043,7 @@ The Rust files are under `crates/starlink-ast/src/channel/xmlchan/`.
 ## XmlChan: STC-X
 
 Java reads STC-X V1.20 with a port of Rust's `channel/xmlchan/ivoa/` (`IvoaReader`, `IvoaFrames`, `IvoaRegions`, `IvoaCoordArea`, `IvoaCoords` and `IvoaStc`), and follows C but for the departures Rust lists in its module documentation and its `docs/issues/c-library-quirks.md`, which Java follows unless an entry here says otherwise.
-The C line numbers are those of `xmlchan.c` at `25a8d20c`; Rust's quirks entries give the same lines at `9b7bba62`, between which `xmlchan.c` did not change, and at the pin, `68ece4ad`, each is a line earlier.
+The C line numbers are those of `xmlchan.c` at `25a8d20c`; Rust's quirks entries give the same lines at `9b7bba62`, between which `xmlchan.c` did not change, and at the pin, `c0962e3d`, each is a line earlier.
 C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with reproducers.
 
 ### STC-X 1.30
@@ -3253,11 +3253,6 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - Rust: as C; its source makes the same test.
 - Java: tests the matrix as it is applied, and writes nothing for one that is not 2 by 2 (`YamlAsdfPatterns.affine`).
   Which Mapping is written should not depend on what was done to a component since; this is a fault to harden C against, not behaviour to match.
-
-### The inverse of an exactly singular matrix written as ASDF
-
-- C: compiled with fused multiply-add, as on ARM, can find an inverse for a MatrixMap that has none, with elements near 1e16 that are rounding errors, and writes an `affine` of it.
-- Java: finds that the matrix is singular, and writes nothing.
 
 ## Test harness
 
