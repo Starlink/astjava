@@ -1,0 +1,29 @@
+== object
+status 0
+ Begin ZoomMap 	# Zoom about the origin
+    Nin = 2 	# Number of input coordinates
+ IsA Mapping 	# Mapping between coordinate systems
+    Zoom = 5 	# Zoom factor
+ End ZoomMap
+== first of two
+status 0
+ Begin ZoomMap 	# Zoom about the origin
+    Nin = 2 	# Number of input coordinates
+ IsA Mapping 	# Mapping between coordinate systems
+    Zoom = 5 	# Zoom factor
+ End ZoomMap
+== text before
+status 233933202
+none
+== empty
+status 0
+none
+== no object
+status 233933202
+none
+== cut short
+status 233933330
+none
+== unknown class
+status 233933818
+none

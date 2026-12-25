@@ -54,6 +54,7 @@ Moc and MocChan, StcsChan and Plot3D, the classes it lacks, follow as phases 22,
 | `FitsChan` | `void showFits()` | writes every card to `System.out` |
 | `Plot` | `void bBuf()`, `void eBuf()` | C's `astBBuf` and `astEBuf`: call the same method of the `Grf` in use |
 | `AstObject` | `boolean hasAttribute(String attrib)` | whether getting the attribute succeeds, as C tests it |
+| `AstObject` | `static AstObject fromString(String text)` | C's `astFromString`; null if the text holds no Object |
 
 - For an unbounded Region, `getRegionDisc` gives a radius of `AST__BAD`.
   C then leaves the caller's centre as it was; a returned array has no earlier content, so its centre is `AST__BAD`.

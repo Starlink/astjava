@@ -107,6 +107,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A rebinning sequence is not started by a call with no input](#a-rebinning-sequence-is-not-started-by-a-call-with-no-input)
 - [Null bounds with no input crash `astRebinSeq<X>`](#null-bounds-with-no-input-crash-astrebinseqx)
 - [Rebinning sequences sum integer data in the type of the data](#rebinning-sequences-sum-integer-data-in-the-type-of-the-data)
+- [astGetRegionDisc leaves a Region un-negated after an error](#astgetregiondisc-leaves-a-region-un-negated-after-an-error)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -1259,6 +1260,14 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as the pinned library on AArch64, by way of `int` for `byte` and saturating for `int` (`PixelArray`).
 - Rust: as C; its quirks file has the conversions of the spreading functions ("Rebinning `B` and `UB` data relies on out-of-range conversions wrapping").
 - Reproducer: `rebinseq_byte_variance`: the average of 100 and 102 is given as -27, and UndefinedBehaviorSanitizer reports `mapping.c:20321:1: runtime error: 10000 is outside the range of representable values of type 'signed char'`.
+
+### astGetRegionDisc leaves a Region un-negated after an error
+
+- C: `GetRegionDisc` (`region.c`) clears the Negated attribute of the Region it is given, and puts it back only at the end if there has been no error.
+  A NullRegion with Negated cleared is bounded, so its boundary mesh is asked for, which the class does not have: the call ends with `AST__INTER` and the Region, which covered everything, now covers nothing.
+- Effect: a Region is changed by a function that only reads it, and the error does not say so.
+- Java: works on a copy, so the Region is unchanged; the error is the same.
+- Reproducer: `regiondisc_negated_error`: Negated is 1 before the call and 0 after it, with status 233933410 (`AST__INTER`).
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

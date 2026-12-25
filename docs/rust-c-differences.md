@@ -3296,7 +3296,14 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - C: `astHasAttribute` (`object.c:2977`) says whether an Object has a named attribute, by whether getting it succeeds.
 - Rust: has no such function, on purpose: its attributes are methods, and `docs/audits/c-docs/ledger.tsv` marks the function as belonging to the C API only.
   Of the documented C functions of the classes Java has, no other that does more than serve the C API was found missing from Rust.
-- Java: lacks it too.
+- Java: `AstObject.hasAttribute`, as C (probe `src/test/resources/probes/has_attribute_probe.c`).
+
+### Re-creating an Object from text
+
+- C: `astToString` writes a compact form, without comments or indentation, and `astFromString` reads it, or any other text in the native format; given a null pointer it returns one.
+- jniast: `toString` returns the text a default Channel writes, and nothing reads a string.
+- Rust: `NativeChannel::from_string` reads text through a Channel.
+- Java: `toString` as jniast, and `AstObject.fromString` reads the first Object in a text as C does (probe `src/test/resources/probes/from_string_probe.c`); null is a `NullPointerException`.
 
 ## Test harness
 

@@ -1,6 +1,8 @@
 package uk.ac.starlink.ast;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import uk.ac.starlink.ast.grf.GrfEscape;
@@ -407,6 +409,25 @@ public class AstObject implements Cloneable {
     @Override
     public String toString() {
         return Channel.text(this, true, 0);
+    }
+
+    /**
+     * Makes an Object from text in AST's native format, such as {@link #toString} returns. It is the
+     * Object a default Channel would read first from the text.
+     *
+     * @param text the text
+     * @return the Object, or null if the text holds none
+     * @throws AstException if the text does not describe a valid Object, as for {@link Channel#read}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public static AstObject fromString(String text) {
+        try {
+            return new Channel(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)), null).read();
+        } catch (IOException e) {
+            AstException err = Ast.err(AstException.AST__RDERR, "astFromString: " + e.getMessage());
+            err.initCause(e);
+            throw err;
+        }
     }
 
     /**
