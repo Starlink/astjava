@@ -424,4 +424,29 @@ class FitsEncClassTest {
                 fc, stores, new FrameSet(new Frame(3)), unknownDims(), "astWrite", "FitsChan"));
         assertEquals(0, fc.getNcard());
     }
+
+    /**
+     * A single spatial pixel whose position is not known leaves the reference point where it was: Rust's
+     * {@code a_single_pixel_with_no_sky_position_does_not_move_the_reference_point}.
+     */
+    @Test
+    void aSinglePixelWithNoSkyPositionDoesNotMoveTheReferencePoint() {
+        FrameSet fs = new FrameSet(new Frame(3));
+        SpecFrame spec = new SpecFrame();
+        spec.set("System=FREQ");
+        fs.addFrame(
+                FrameSet.AST__BASE,
+                new PermMap(3, new int[] {1, 2, 3}, 3, new int[] {1, -1, -1}, new double[] {AstObject.AST__BAD}),
+                new CmpFrame(spec, new SkyFrame()));
+        FitsPlaneStores stores = writeStores("RA---SIN", "DEC--SIN", 10.0, 20.0);
+        FitsStore st = stores.get(' ');
+        st.crpix[1] = 1000.0;
+        st.crpix[2] = 1000.0;
+        double[] dim = {10.0, 1.0, 1.0};
+        FitsEncClass.classFromStore(new FitsChan(), stores, fs, dim, "astWrite", "FitsChan");
+        assertEquals(10.0, st.crval[1]);
+        assertEquals(20.0, st.crval[2]);
+        assertEquals(1000.0, st.crpix[1]);
+        assertEquals(1000.0, st.crpix[2]);
+    }
 }

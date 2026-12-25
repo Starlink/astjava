@@ -3,7 +3,7 @@
 Bugs in the C AST library (`reference/starlink-ast`) found while porting it to Java, each a candidate for an upstream fix.
 Line numbers are at the commit an entry names, which for most entries is `8f08a9bd`, a pin before the present one, `c0962e3d`.
 Where an entry names no commit, they are those of `3d3f255f`, an earlier pin, and, after a semicolon or in parentheses, of `1d0714fb`, the tip of the upstream pull request that hardens the library (Starlink/ast PR #104).
-Every reproducer here was rerun against the sanitiser build of the pin, `c0962e3d`, and shows its bug there; the times and sizes in an entry were measured on the build with the default flags of the commit the entry names.
+Every reproducer here was rerun against the sanitiser build of the pin, `c0962e3d`, and shows its bug there, but for one whose entry names another build; the times and sizes in an entry were measured on the build with the default flags of the commit the entry names.
 Bugs that PR #104 fixes are not listed.
 
 Each entry gives the C location, what happens, the consequence for a caller, what Java does, and a reproducer in [`c-library-bugs/`](c-library-bugs/), whose [`README.md`](c-library-bugs/README.md) says how to build and run them.
@@ -1131,7 +1131,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
   The fix: also stop when the corrections are negligible beside the size of the terms.
 - Java: as C, so which positions are bad depends on the last bit of the elementary functions (`FitsFiducialOracleTest`, header `TPN_at_20_35`).
 - Rust: as C; not in its quirks file.
-- Reproducer: `tpn_reference_pixel`.
+- Reproducer: `tpn_reference_pixel`, with a library compiled with `-ffp-contract=off`; built with fused multiply-add the library finds every position of this header.
 
 ### An image centred on the south pole at a longitude of 180 degrees is not written with the SFL projection
 
