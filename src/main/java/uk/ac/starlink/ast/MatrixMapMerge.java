@@ -15,9 +15,6 @@ import java.util.Arrays;
  */
 final class MatrixMapMerge {
 
-    /** C's {@code DBL_EPSILON}, the limit {@link #scalingRowCol} compares elements with. */
-    private static final double DBL_EPSILON = Math.ulp(1.0);
-
     private MatrixMapMerge() {}
 
     /**
@@ -472,7 +469,8 @@ final class MatrixMapMerge {
     /**
      * matrixmap.c {@code ScalingRowCol}: whether row and column {@code axis} of a square MatrixMap
      * are zero apart from a non-zero diagonal element. A unit or diagonal MatrixMap always is; in a
-     * full one the stored forward elements are compared with {@code DBL_EPSILON}.
+     * full one the stored forward elements are compared with exactly zero, since they carry the units
+     * of the axes that they connect, and so a significant element may have any size.
      */
     static boolean scalingRowCol(MatrixMap map, int axis) {
         if (map.storageForm() != MatrixMap.FULL) {
@@ -482,13 +480,13 @@ final class MatrixMapMerge {
         double[] f = map.storedForward();
         int el = axis * ncol;
         for (int i = 0; i < ncol; i++, el++) {
-            if (i == axis ? Math.abs(f[el]) <= DBL_EPSILON : Math.abs(f[el]) > DBL_EPSILON) {
+            if ((i == axis) == (f[el] == 0.0)) {
                 return false;
             }
         }
         el = axis;
         for (int i = 0; i < ncol; i++, el += ncol) {
-            if (i == axis ? Math.abs(f[el]) <= DBL_EPSILON : Math.abs(f[el]) > DBL_EPSILON) {
+            if ((i == axis) == (f[el] == 0.0)) {
                 return false;
             }
         }

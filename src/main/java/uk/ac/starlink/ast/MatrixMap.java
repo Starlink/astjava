@@ -37,8 +37,14 @@ public class MatrixMap extends Mapping {
     /** C's {@code DBL_EPSILON}. */
     private static final double DBL_EPSILON = Math.ulp(1.0);
 
-    /** C's {@code sqrt(DBL_EPSILON)}: the significance limit, relative to a row or column. */
-    private static final double SQRT_EPSILON = Math.sqrt(Math.ulp(1.0));
+    /**
+     * C's {@code MTRZERO}: an element is taken to be zero, apart from rounding errors, if it is no larger
+     * than this fraction of the terms that were added to form it, or of the largest elements in both its
+     * row and its column. In a rotation matrix it is an angle of 0.05 microarcseconds. It is large enough
+     * to include the errors in elements rounded to 14 significant digits, as they often are in FITS
+     * headers.
+     */
+    private static final double MTRZERO = 1.0E3 * DBL_EPSILON;
 
     /** The storage form, {@link #FULL}, {@link #DIAGONAL} or {@link #UNIT}. */
     private int form;
@@ -692,8 +698,8 @@ public class MatrixMap extends Mapping {
     /**
      * Stores the matrix in the most compact form, as C's {@code CompressMatrix} (matrixmap.c)
      * does. A diagonal matrix whose elements all equal one to within {@code astEQUAL} becomes a
-     * unit matrix. In a full matrix, an off-diagonal element no larger than {@code
-     * sqrt(DBL_EPSILON)} times the largest element of both its row and its column is set to zero;
+     * unit matrix. In a full matrix, an off-diagonal element no larger than {@link
+     * #MTRZERO} times the largest element of both its row and its column is set to zero;
      * the matrix then becomes a unit matrix if its diagonal elements are exactly one and all others
      * zero, or a diagonal one if the others are all zero, and otherwise stays full, its inverse
      * found again if an element was set to zero.
@@ -739,10 +745,10 @@ public class MatrixMap extends Mapping {
             }
         }
         for (int j = 0; j < ncol; j++) {
-            colmax[j] *= SQRT_EPSILON;
+            colmax[j] *= MTRZERO;
         }
         for (int k = 0; k < nrow; k++) {
-            rowmax[k] *= SQRT_EPSILON;
+            rowmax[k] *= MTRZERO;
         }
         boolean newInv = false;
         int newForm = UNIT;
@@ -904,15 +910,24 @@ public class MatrixMap extends Mapping {
                 int aRow = ncolA * row;
                 for (int col = 0; col < ncolThis; col++) {
                     double sum = 0.0;
+                    double absum = 0.0;
                     for (int i = 0; i < ncolA; i++) {
                         double aVal = aMatrix[aRow + i];
                         double thisVal = thisMatrix[col + i * ncolThis];
                         if (aVal != AST__BAD && thisVal != AST__BAD) {
                             sum += aVal * thisVal;
+                            absum += Math.abs(aVal * thisVal);
                         } else {
                             sum = AST__BAD;
                             break;
                         }
+                    }
+                    // If the terms cancel each other, only rounding errors are left. They are compared
+                    // with the terms because each of these may be far larger than any element of the
+                    // product, if the units of the axes are very different. A sum that has overflowed is
+                    // left as it is.
+                    if (sum != AST__BAD && absum <= Double.MAX_VALUE && Math.abs(sum) <= MTRZERO * absum) {
+                        sum = 0.0;
                     }
                     newMatrix[k++] = sum;
                 }

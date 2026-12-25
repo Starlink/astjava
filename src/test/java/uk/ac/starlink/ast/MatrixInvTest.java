@@ -1,6 +1,7 @@
 package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -197,6 +198,134 @@ class MatrixInvTest {
         Mapping simp = map.simplify();
         assertInstanceOf(MatrixMap.class, simp);
         checkInverse("simplified rotation and scaling", simp);
+    }
+
+    /**
+     * Multiplying a matrix by its inverse gives a unit matrix. The rounding error in an element of the
+     * product is a small fraction of the terms that are added to form it, and these may be many orders of
+     * magnitude larger than the diagonal elements if the axes have different units. The two matrices
+     * belong to different MatrixMaps, as they do when two arrays are aligned, and the elements of the
+     * second one may have been rounded, as in a FITS header.
+     */
+    @Test
+    void aMatrixCancelsWithItsInverseWhateverItsUnits() {
+        double[] unit = {1.0, 1.0E-3, 1.0E-6, 1.0E-9, 1.0E-12};
+        List<Executable> checks = new ArrayList<>();
+        for (int i = 0; i < 100; i++) {
+            int tens = i / 10;
+            double a = 0.1 + 0.37 * tens;
+            double b = 0.2 + 0.41 * tens;
+            double[] m1 = {
+                Math.cos(a),
+                -Math.sin(a),
+                0.0,
+                Math.sin(a) * Math.cos(b),
+                Math.cos(a) * Math.cos(b),
+                -Math.sin(b),
+                Math.sin(a) * Math.sin(b),
+                Math.cos(a) * Math.sin(b),
+                Math.cos(b)
+            };
+            double u = unit[i % 10 / 2];
+            double[] m2 = new double[9];
+            for (int j = 0; j < 9; j++) {
+                if (j > 5) {
+                    m1[j] *= u;
+                }
+                m2[j] = i % 2 == 0 ? m1[j] : Double.parseDouble(String.format(Locale.ROOT, "%.13e", m1[j]));
+            }
+            MatrixMap map1 = new MatrixMap(3, 3, 0, m1);
+            MatrixMap map2 = new MatrixMap(3, 3, 0, m2);
+            map2.invert();
+            String test = (i % 2 == 0 ? "" : "rounded ") + "matrix " + tens + " with a unit of " + u;
+            checks.add(() -> assertInstanceOf(
+                    UnitMap.class, new CmpMap(map1, map2, true).simplify(), test + ", then its inverse"));
+            checks.add(() -> assertInstanceOf(
+                    UnitMap.class, new CmpMap(map2, map1, true).simplify(), test + ", after its inverse"));
+        }
+        assertAll(checks);
+    }
+
+    /**
+     * A rotation of the sky by a few milliarcseconds may be a large part of a pixel, or many pixels,
+     * although it is only about 1.0E-8 radians.
+     */
+    @Test
+    void aVerySmallRotationIsKept() {
+        List<Executable> checks = new ArrayList<>();
+        for (double t : d(1.0E-6, 1.0E-8, 1.0E-10, 1.0E-12)) {
+            double a = 0.7;
+            Mapping created = rotation(t);
+            Mapping merged = new CmpMap(rotation(a + t), rotation(-a), true).simplify();
+            for (Mapping map : new Mapping[] {created, created.simplify(), merged}) {
+                double x = tran(map, d(0.0, 1.0), true)[0];
+                checks.add(() -> assertEquals(-Math.sin(t), x, 1.0E-15, "rotation by " + t + " radians"));
+            }
+        }
+        assertAll(checks);
+    }
+
+    private static MatrixMap rotation(double a) {
+        return new MatrixMap(2, 2, 0, d(Math.cos(a), -Math.sin(a), Math.sin(a), Math.cos(a)));
+    }
+
+    /**
+     * A MatrixMap in which one axis is fed with a constant, and in which that axis contributes to another
+     * axis that has small units. Swapping the PermMap that supplies the constant with the MatrixMap would
+     * lose that contribution. The PermMap is used both before the MatrixMap and, when inverted, after it.
+     */
+    @Test
+    void simplifyingAMatrixMapFedWithAConstantKeepsItsContribution() {
+        List<Executable> checks = new ArrayList<>();
+        for (double s : d(1.0, 1.0E-9, 1.0E-17, 1.0E-23, 1.0E-30)) {
+            for (boolean inverse : new boolean[] {false, true}) {
+                PermMap perm = new PermMap(2, new int[] {1, 2}, 3, new int[] {1, 2, -1}, d(4.7));
+                MatrixMap mm = new MatrixMap(3, 3, 0, d(1.0, 0.0, 0.0, 0.0, -3.9 * s, 1.7 * s, 0.0, 0.0, 0.6));
+                CmpMap map = new CmpMap(perm, mm, true);
+                if (inverse) {
+                    perm.invert();
+                    mm.invert();
+                    map = new CmpMap(mm, perm, true);
+                    map.invert();
+                }
+                double[] out = tran(map, d(12.0, 3.0), true);
+                double[] out2 = tran(map.simplify(), d(12.0, 3.0), true);
+                String test = "constant fed to a matrix scaled by " + s + (inverse ? ", inverted" : "");
+                for (int i = 0; i < 3; i++) {
+                    double want = out[i];
+                    double got = out2[i];
+                    checks.add(() -> assertEquals(want, got, 1.0E-12 * Math.abs(want), test));
+                }
+            }
+        }
+        assertAll(checks);
+    }
+
+    /**
+     * Two axes of a PermMap that use one constant can be followed by a Mapping that changes each by a
+     * different amount, so that they no longer have the same value. Translated from a test in Rust's
+     * {@code mappings/perm.rs}, with a MatrixMap added.
+     */
+    @Test
+    void twoAxesOfAPermMapSharingAConstantKeepTheirOwnValues() {
+        PermMap perm = new PermMap(1, new int[] {1}, 3, new int[] {1, -1, -1}, d(1.0));
+        Mapping[] linear = {
+            new ShiftMap(d(0.0, 10.0, 100.0)),
+            new WinMap(3, d(0.0, 0.0, 0.0), d(1.0, 1.0, 1.0), d(0.0, 10.0, 100.0), d(1.0, 12.0, 103.0)),
+            new MatrixMap(3, 3, 1, d(1.0, 5.0, 7.0)),
+            new MatrixMap(3, 3, 0, d(1.0, 0.0, 0.0, 0.0, 2.0, 3.0, 0.0, 4.0, 5.0))
+        };
+        double[][] want = {{3.0, 11.0, 101.0}, {3.0, 12.0, 103.0}, {3.0, 5.0, 7.0}, {3.0, 5.0, 9.0}};
+        for (int i = 0; i < linear.length; i++) {
+            Mapping map = new CmpMap(perm, linear[i], true);
+            assertArrayEquals(want[i], tran(map, d(3.0), true), 1.0E-12, "Mapping " + i);
+            assertArrayEquals(want[i], tran(map.simplify(), d(3.0), true), 1.0E-12, "Mapping " + i + " simplified");
+
+            // The same for the inputs, with the linear Mapping first.
+            Mapping back = (Mapping) map.copy();
+            back.invert();
+            assertArrayEquals(want[i], tran(back.simplify(), d(3.0), false), 1.0E-12, "Mapping " + i + " inverted");
+        }
     }
 
     /**
