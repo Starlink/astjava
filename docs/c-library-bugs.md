@@ -97,6 +97,10 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A YamlChan writes a bad element of a matrix as a number](#a-yamlchan-writes-a-bad-element-of-a-matrix-as-a-number)
 - [The inverse of a TPN projection can fail at the reference pixel](#the-inverse-of-a-tpn-projection-can-fail-at-the-reference-pixel)
 - [An image centred on the south pole at a longitude of 180 degrees is not written with the SFL projection](#an-image-centred-on-the-south-pole-at-a-longitude-of-180-degrees-is-not-written-with-the-sfl-projection)
+- [A write that returns 0 leaves its table in the FitsChan](#a-write-that-returns-0-leaves-its-table-in-the-fitschan)
+- [The reference position of an offset SkyFrame is written with its axes exchanged](#the-reference-position-of-an-offset-skyframe-is-written-with-its-axes-exchanged)
+- [A singular matrix has an inverse if the scales of its axes differ enough](#a-singular-matrix-has-an-inverse-if-the-scales-of-its-axes-differ-enough)
+- [Writing a cylindrical image on the equator after a change of system is an error](#writing-a-cylindrical-image-on-the-equator-after-a-change-of-system-is-an-error)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -1144,6 +1148,51 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as C (`SphMap`; `FitsProjectionsTest.glsIsWrittenWhereTheEncodingHasIt` leaves the case out, as C's `testgls` does).
 - Rust: not in its quirks file; not tried.
 - Reproducer: `gls_pole_half_turn`.
+
+### A write that returns 0 leaves its table in the FitsChan
+
+- C location: `fitschan.c` `FitsFromStore` (12739-12746) at the pin, `c0962e3d`.
+- What happens: the tables made for `-TAB` axes are moved from the FitsStore to the FitsChan before the return value is looked at, so they are kept when the encoding cannot describe the header.
+- Consequence: `astWrite` returns 0 and leaves the cards as they were, but `astGetTables` then returns a table that no card refers to.
+  It is still there after a later write that needs no table, so a caller that writes out the tables adds one that belongs to nothing.
+- Java: as C (`FitsChan`).
+- Rust: not in its quirks file; not tried.
+- Reproducer: `fits_write_faults table`.
+
+### The reference position of an offset SkyFrame is written with its axes exchanged
+
+- C location: `fitschan.c` `CelestialAxes` (6382-6430) at the pin, `c0962e3d`.
+- What happens: when each celestial axis changes most along the other's FITS axis, as in an image turned by a quarter of a turn, the values stored for the two axes are exchanged.
+  CRVAL, CTYPE, CNAME and the projection parameters are, but SREF, SREFP and the comments of the CTYPE cards are not.
+- Consequence: for a SkyFrame that gives offsets from a reference position (`SkyRefIs` of `Origin` or `Pole`), SREF1 holds the latitude and SREF2 the longitude.
+  The header is written and read with no error, and gives wrong positions: in the reproducer an offset of (-0.005, 0.007) radians is read back as (-0.889, 0.279).
+  The fix: exchange SREF, SREFP and the CTYPE comments too.
+- Java: as C (`FitsCelestialAxes.swapAxes`).
+- Rust: not in its quirks file; not tried.
+- Reproducer: `fits_write_faults sref`.
+
+### A singular matrix has an inverse if the scales of its axes differ enough
+
+- C location: `matrixmap.c` `CompressMatrix` (840-905), with `MTRZERO` at 320, at the pin, `c0962e3d`.
+- What happens: an element off the diagonal is set to zero if it is no more than 1000 times `DBL_EPSILON` of the largest element of both its row and its column.
+  In the singular matrix [1, 1e13; 1e-13, 1] that removes the 1e-13, and what is left is not singular.
+- Consequence: `TranInverse` is 1, and the inverse transformation gives positions where there are none.
+  With scales of 1e12 and 1e-12 the matrix is found singular, as it should be.
+  `astMtrSolve` itself is right: it is given the changed matrix.
+- Java: as C (`MatrixMap`).
+- Rust: its quirks file describes the limit, not this effect; not tried.
+- Reproducer: `matrixmap_scaled_singular`.
+
+### Writing a cylindrical image on the equator after a change of system is an error
+
+- C location: `fitschan.c` `WcsNative` (40533, the report at 40783), called by `CelestialAxes`, at the pin, `c0962e3d`.
+- What happens: for an image with the CAR projection and its reference point at (0,0), a change from FK5 to FK4 moves the reference point by a small amount that is not a pure rotation.
+  No position of the native pole then satisfies the header, and `WcsNative` reports an error.
+- Consequence: `astWrite` ends with `AST__BDFTS`, "ill-conditioned", where it returns 0 and no error for other FrameSets that a header cannot describe.
+  Images with the SFL, GLS, AIT and MER projections do the same.
+- Java: as C (`FitsWcsCelestial`).
+- Rust: not in its quirks file; not tried.
+- Reproducer: `fits_write_faults conditioning`.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

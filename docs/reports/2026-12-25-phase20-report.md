@@ -6,7 +6,7 @@ Phase 20 took the fixes that C and Rust made to how matrices are solved, how sev
 The pins moved from C `68ece4ad` to `c0962e3d` and from Rust `5b504981` to `a9052bf4`; starjava stays at `e3eab2b2`.
 All of the C range is pull request 136.
 What each upstream commit became is in the [survey](2026-12-24-phase20-survey.md).
-`mvn verify` passes on JDK 21 with 6,493 tests, none skipped, which pass on the JDK 27 runtime too.
+`mvn verify` passes on JDK 21 with 6,496 tests, none skipped, which pass on the JDK 27 runtime too.
 Java 8 and x86-64 have not been run; CI covers both once the branch is pushed.
 The public API has not changed.
 
@@ -37,7 +37,7 @@ The public API has not changed.
 
 - Each of the 166 WCS descriptions of the corpus was written in seven encodings.
   All 1,162 writes give C's status, count and cards in C's order.
-  Of the numbers, which the committed test leaves out, 7 differ by more than one part in 10^12, and by no more than three parts in 10^11; C's own two builds differ by more.
+  Of the numbers, 7 differ by more than one part in 10^12, and by no more than three parts in 10^11; C's own two builds differ by more.
 - 155 headers were written over themselves in six encodings, and what was then read is the same as with C in all 930 cases.
 - 3,836 documents of ASDF and native YAML, from the dumps and headers of C's fixtures and from 400 generated matrices, half of them exactly singular, are the same but for last digits.
   The 13 matrices of phase 19 for which C found an inverse of a singular matrix no longer differ, since C now finds that they are singular.
@@ -47,12 +47,16 @@ The public API has not changed.
 ## C library bugs
 
 Three entries of `docs/c-library-bugs.md` are gone, since C has fixed them: `IsMapLinear` with small units, the axis order of a `-TAB` axis, and the iterative inverse of a bad target.
-Two are new.
+Six are new, the last four found by the review of the branch.
 
 - The inverse of a TPN projection can fail at the reference pixel, depending on the last bit of the position.
 - An AIPS GLS image centred on right ascension 180 and declination -90 is not written, though one a millionth of a degree away is.
+- An offset SkyFrame is written with its reference position exchanged if the image is turned by a quarter of a turn, and is read back with wrong positions and no error.
+- A write that returns 0 can leave a `-TAB` table in the FitsChan.
+- A singular matrix has an inverse if the scales of its axes differ by more than about 4.5e12.
+- Writing a cylindrical image on the equator can be an error after a change of system, where it should return 0.
 
-Java does as C does in both.
+Java does as C does in all six.
 Every other reproducer was run again, and shows its bug as before.
 None has been sent upstream by this work.
 
@@ -84,6 +88,23 @@ In nanoseconds for each point of an iterative inverse:
 | ChebyMap | 559 | 508 |
 
 Four and five axes are slower because C's general method does more work; C itself goes from 874 to 1,225 and from 1,404 to 1,932.
+
+## The review of the branch
+
+A review of the whole branch compared about 790,000 writes, 72,150 matrices and 10,368 points of iterative inverses with C.
+It found nothing critical or important, and no place where Java's logic departs from C's.
+The matrices and the inverses are the same bit for bit, but for NaN in C where Java gives `AST__BAD`.
+Of the writes, 370 differ, all of them by rounding at degenerate or tied inputs.
+
+Its minor points have been dealt with.
+
+- Eight formats, older than this phase, gave 15 significant digits where C gives 17: the attributes ProjP, PVi_m, NatLat, NatLon, PolarLong, TolInverse and FillFactor, and the BadLat warning.
+  They now give C's digits, so `getD`, which reads an attribute's text, gives the exact value: for NatLat it had an error of 3e-15.
+  Rust's warning still has 15 digits.
+- `AnalysePolyTest` now says how its values were made: the generator in the Rust repository writes past the end of an array, which is for Rust to fix.
+- The design no longer says that C's iterative inverses became faster for four or more axes.
+- `FitsCorpusWriteOracleTest` now compares the 10,272 numbers of the headers written with C's, to one part in 10^8, or 10^6 for an inverse SIP polynomial, which is a fit.
+  C's builds with and without fused multiply-add differ by up to 1.4 parts in 10^9 and 5.8 parts in 10^8, and choose a different reference pixel for seven of the headers, where either is accepted.
 
 ## What comes next
 

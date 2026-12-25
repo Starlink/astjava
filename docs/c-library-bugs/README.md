@@ -82,6 +82,10 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `yamlchan_asdf_write` | `bad-element` | A YamlChan writes a bad element of a matrix as a number |
 | `tpn_reference_pixel` | none | The inverse of a TPN projection can fail at the reference pixel |
 | `gls_pole_half_turn` | none | An image centred on the south pole at a longitude of 180 degrees is not written with the SFL projection |
+| `fits_write_faults` | `table` | A write that returns 0 leaves its table in the FitsChan |
+| `fits_write_faults` | `sref` | The reference position of an offset SkyFrame is written with its axes exchanged |
+| `matrixmap_scaled_singular` | none | A singular matrix has an inverse if the scales of its axes differ enough |
+| `fits_write_faults` | `conditioning` | Writing a cylindrical image on the equator after a change of system is an error |
 | `teststc_undeclared_reg.sh` | none, or the C library's `ast_tester/fixtures` | Five teststc STC-X documents use the prefix `reg` without declaring it |
 | `../../src/test/resources/probes/stcx_refpos_probe.c` | none (built and run by `tools/probes.sh`) | STC-X `AstroCoordAreaReader` formats the reference position with the value and axis of `astFormat` swapped |
 | `../../src/test/resources/probes/stcx_unit_list_probe.c` | the corpus's `teststc-eg7.xml` and `teststc-eg8.xml` (built and run by `tools/probes.sh`) | The STC-X readers give a per-axis unit list such as `deg deg` to the unit mapper whole |
