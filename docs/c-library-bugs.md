@@ -97,6 +97,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A YamlChan reads a ChebyMap with an output of no terms with the wrong domain](#a-yamlchan-reads-a-chebymap-with-an-output-of-no-terms-with-the-wrong-domain)
 - [Checking the lock of a TranMap or CmpMap takes twice as long for each one that holds one Mapping twice](#checking-the-lock-of-a-tranmap-or-cmpmap-takes-twice-as-long-for-each-one-that-holds-one-mapping-twice)
 - [A YamlChan writes a bad element of a matrix as a number](#a-yamlchan-writes-a-bad-element-of-a-matrix-as-a-number)
+- [The inverse of a TPN projection can fail at the reference pixel](#the-inverse-of-a-tpn-projection-can-fail-at-the-reference-pixel)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -1155,6 +1156,17 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as C (`YamlAsdfSimplify`).
 - Rust: not in its quirks file.
 - Reproducer: `yamlchan_asdf_write bad-element`.
+
+### The inverse of a TPN projection can fail at the reference pixel
+
+- C location: `wcslib/tpn.c` `astTPNfwd` (258) at the pin, `c0962e3d`.
+- What happens: Newton's method stops when each correction to x and y is no larger than 1e-5 of x and y themselves, and gives up after 50 steps.
+  At the reference pixel of an image x and y are zero, so if the polynomial has a constant term (`PVi_0`) the corrections, which are rounding errors, need not be small enough.
+- Consequence: the pixel position of the reference point is bad for some positions and right for others that differ in the last bit: 502 of 1681 for the header of the reproducer, where the others are right to 4.5e-13 pixels.
+  The fix: also stop when the corrections are negligible beside the size of the terms.
+- Java: as C, so which positions are bad depends on the last bit of the elementary functions (`FitsFiducialOracleTest`, header `TPN_at_20_35`).
+- Rust: as C; not in its quirks file.
+- Reproducer: `tpn_reference_pixel`.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

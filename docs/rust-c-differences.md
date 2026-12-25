@@ -2130,14 +2130,14 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 ### LONPOLE and LATPOLE from projection parameters 3 and 4
 
 - C: `WcsNative` takes LONPOLE and LATPOLE from `PVi_3` and `PVi_4` of the longitude axis when they are set, except for TPN, and only otherwise from the LONPOLE and LATPOLE keywords (`fitschan.c:38746-38759`).
-- Rust: `fitschan/wcs_celestial.rs` always uses the keywords, so a header with `PV1_3` and no LONPOLE gets the default pole and a `nolonpole` warning.
-- Java: as C.
+- Rust: as C since `800db148`; before, `fitschan/wcs_celestial.rs` always used the keywords.
+- Java: as C (`FitsFiducialOracleTest`).
 
 ### A fiducial point moved by `PVi_0`
 
 - C: `WcsCelestial` adds a ShiftMap for the projection-plane coordinates of the fiducial point (`GetFiducialPPC`) when `PVi_0` of the longitude axis is not zero and the projection is not TPN (`fitschan.c:36491-36520`).
-- Rust: `fitschan/wcs_celestial.rs` has no such shift, so CRVAL does not map to the origin of intermediate world coordinates then.
-- Java: as C.
+- Rust: as C since `800db148`; before, `fitschan/wcs_celestial.rs` had no such shift.
+- Java: as C (`FitsFiducialOracleTest`).
 
 ### The native to celestial rotation of a FITS-WCS read
 
@@ -2477,7 +2477,7 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: `SpecTrans` calls `ClassTrans` for the primary description of a FITS-CLASS header after translating DATE-OBS and before the SAO, NCP, ATF and GLS translations.
   It reports `AST__BDFTS` when there is neither RESTFRQ nor RESTFREQ, when the spectral CTYPE (of the one of the first three axes that is not celestial, axis 2 when there are none) is not FREQ, ignoring case and trailing spaces, and when that axis has no CRVAL.
   It writes the CRVAL plus the rest frequency, SPECSYS `SOURCE`, SSYSSRC and ZSOURCE with no comment, and warns (`badval`) when there is no VELO-xxx keyword, assuming LSRK and a velocity of zero.
-  A blank projection code becomes `-GLS`, which the GLS translation does not change to `-SFL`, since it tests the projection code `SpecTrans` took before `ClassTrans` ran.
+  A blank projection code becomes `-GLS`; since `e5ffdda6` `SpecTrans` then reads the codes again, so this is translated to `-SFL` as the AIPS GLS projection, where before it gave a WcsMap of type `AST__GLS`.
   The reference frequency of the radio velocity is the spectral axis's CRVAL when it has a CTYPE, and since `31541c4a` zero otherwise; before, it was a variable not initialised then, and the recorded outputs of the wcsconv fixtures `class-spec.head` and `class-spec-hel.head`, whose one axis is not axis 2, encode 0 (`fitschan.c` `ClassTrans`).
 - Rust: `translate_class` in `fitschan/spec_trans.rs` runs after every other translation, and skips what C reports: no rest frequency, a spectral CTYPE other than FREQ (compared after trimming spaces at both ends) and a missing CRVAL; it gives the cards it writes comments.
 - Java: as C (`FitsSpecTrans`).

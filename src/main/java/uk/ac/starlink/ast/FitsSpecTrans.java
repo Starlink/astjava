@@ -1,6 +1,7 @@
 package uk.ac.starlink.ast;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import uk.ac.starlink.ast.internal.pal.Pal;
@@ -733,6 +734,7 @@ final class FitsSpecTrans {
                 dateObs();
                 if (fitsClass) {
                     classTrans();
+                    classProjection();
                 }
                 if (ustrEq(prj, "-TAN") && saoTrans()) {
                     prj = "-TPN";
@@ -749,7 +751,7 @@ final class FitsSpecTrans {
                     tnx();
                 }
                 if (ustrEq(prj, "-CAR") && !attrs.carLin) {
-                    car();
+                    shiftCar();
                 }
             }
             restfreq(s);
@@ -865,6 +867,31 @@ final class FitsSpecTrans {
             return type == null ? null : withSuffix(type, suffix);
         }
 
+        /**
+         * {@link #classTrans} uses the GLS projection for an axis that has no projection code. If both
+         * axes now have the same code, it is noted so that it is translated with the others.
+         */
+        private void classProjection() {
+            if (prj.isEmpty()) {
+                return;
+            }
+            String lon = getString2(key("CTYPE", axlon + 1, ' '));
+            if (lon == null) {
+                return;
+            }
+            lontype = first10(lon);
+            String lat = getString2(key("CTYPE", axlat + 1, ' '));
+            if (lat != null && projection(lontype).equals(projection(lat))) {
+                lattype = first10(lat);
+                prj = projection(lat);
+            }
+        }
+
+        /** C's {@code strncpy( type, cval, 10 )}. */
+        private static String first10(String cval) {
+            return cval.length() > 10 ? cval.substring(0, 10) : cval;
+        }
+
         /** Sets both celestial CTYPEs to their values with {@code suffix} (C's paired {@code SetValue} calls). */
         private void setCelestialSuffix(char s, String suffix) {
             lontype = rewrite(lontype, suffix);
@@ -896,14 +923,14 @@ final class FitsSpecTrans {
                         || (nc > 2 && at(cval, 2, "LN"))) {
                     axlon = j;
                     prj = projection(cval);
-                    lontype = cval.length() > 10 ? cval.substring(0, 10) : cval;
+                    lontype = first10(cval);
                 } else if (at(cval, 0, "DEC-")
                         || at(cval, 0, "EL--")
                         || (nc > 1 && at(cval, 1, "LAT"))
                         || (nc > 2 && at(cval, 2, "LT"))) {
                     axlat = j;
                     prj = projection(cval);
-                    lattype = cval.length() > 10 ? cval.substring(0, 10) : cval;
+                    lattype = first10(cval);
                 } else {
                     earlySpectral(cval, key("CTYPE", j + 1, s));
                 }
@@ -1329,10 +1356,48 @@ final class FitsSpecTrans {
             }
             if (ustrEq(prj, "-GLS")) {
                 setCelestialSuffix(s, "-SFL");
-                // C reads both CRVAL values to decide whether to shift the native latitude of the
-                // fiducial point, a change it has disabled ("if( 0 && shifted )").
-                getFloat2(key("CRVAL", axlon + 1, ' '), false);
-                getFloat2(key("CRVAL", axlat + 1, ' '), false);
+                if (!glsIsSfl(s)) {
+                    aipsGls(s);
+                }
+            }
+        }
+
+        /**
+         * Whether GLS is another name for SFL in this header. It has two meanings, which differ if the
+         * reference latitude is not zero. IRAF uses it for SFL (see the IRAF file {@code wfgls.x}), as did
+         * the draft of FITS-WCS paper II that the FITS-PC encoding is based on. The AIPS convention has
+         * none of the keywords which these use for the rotation of an image (CDi_j, CDiiijjj or PCiiijjj)
+         * and for secondary axis descriptions (CmVALi).
+         */
+        private boolean glsIsSfl(char s) {
+            return src.keyFields(versioned("CD%d_%d", s), 0).n > 0
+                    || src.keyFields("CD%3d%3d", 0).n > 0
+                    || src.keyFields("PC%3d%3d", 0).n > 0
+                    || src.keyFields("C%1dVAL%d", 0).n > 0;
+        }
+
+        /**
+         * Gives an SFL projection the parameters that make it the AIPS GLS projection, in which the
+         * graticule is not rotated, whatever its reference position. FITS-WCS paper II (section 6.1.4)
+         * describes how to handle this, but requires that the axes are not rotated. Instead, the native
+         * latitude of the fiducial point is changed, as wcslib's {@code celfix} does ({@code wcsfix.c};
+         * see also section 2.5 of the paper). This is only needed if the reference latitude is not zero.
+         */
+        private void aipsGls(char s) {
+            Double crval = getFloat2(key("CRVAL", axlat + 1, s), false);
+            if (crval == null || crval == 0.0) {
+                return;
+            }
+            replaceFloat(key2("PV", axlon + 1, 2, s), crval);
+            replaceFloat(key2("PV", axlon + 1, 1, s), 0.0);
+            replaceFloat(key2("PV", axlon + 1, 0, s), 1.0);
+
+            // If the reference point is at the north pole, the default value of LONPOLE (zero) would
+            // rotate the graticule through 180 degrees. FitsNativePole uses the same tolerance to see if
+            // the reference point is at a pole.
+            String lonpole = versioned("LONPOLE", s);
+            if (MappingHelpers.astEqual(Math.sin(crval * AST__DD2R), 1.0) && getFloat2(lonpole, false) == null) {
+                replaceFloat(lonpole, 180.0);
             }
         }
 
@@ -1474,23 +1539,129 @@ final class FitsSpecTrans {
         }
 
         /**
-         * A CAR projection has valid projection plane points only for native longitudes from -180
-         * to +180 degrees, so CRPIX is moved by whole turns of longitude to bring the middle of the
-         * image into that range (fitschan.c:32473-32503).
+         * C's {@code ShiftCAR}: the CAR projection is only defined for native longitudes from -180 to
+         * +180 degrees, where zero is the native longitude of the reference pixel. If the centre of the
+         * image is outside this range, new CRPIX values change the native longitude of every pixel by the
+         * same number of whole turns, and leave the values on all the other world axes unchanged. Any
+         * pixel axis may contribute to the native longitude, so the whole of the PCi_j matrix is used.
+         *
+         * <p>If the header does not give the size of the image, the reference pixel is taken to be at its
+         * centre, unless the image would then be more than 360 degrees across. The reference pixel is then
+         * taken to be a long way from the image, and the first pixel is used in place of the centre.
+         *
+         * <p>The header is left unchanged if no CRPIX values have the required effect, which can only
+         * happen if the matrix is singular.
          */
-        private void car() {
-            double cdelti = getFloat2(key("CDELT", axlon + 1, ' '), true);
-            Double crpix = getFloat2(key("CRPIX", axlon + 1, ' '), false);
-            if (crpix == null) {
+        private void shiftCar() {
+            int naxis = Math.max(axlon, axlat) + 1;
+            naxis = Math.max(naxis, highestIndex("CTYPE%d", 1));
+            naxis = Math.max(naxis, highestIndex("CRPIX%d", 1));
+            naxis = Math.max(naxis, highestIndex("PC%d_%d", 2));
+
+            // The matrix that converts an offset in pixels into an offset on each world axis. An axis with
+            // no CDELT has the default of 1.0, except that the longitude axis must have one.
+            double[] mat = new double[naxis * naxis];
+            for (int i = 0; i < naxis; i++) {
+                Double cdelt = getFloat2(key("CDELT", i + 1, ' '), i == axlon);
+                for (int j = 0; j < naxis; j++) {
+                    Double pc = getFloat2(key2("PC", i + 1, j + 1, ' '), false);
+                    double element = pc == null ? (i == j ? 1.0 : 0.0) : pc;
+                    mat[i * naxis + j] = element * (cdelt == null ? 1.0 : cdelt);
+                }
+            }
+
+            double[] crpix = new double[naxis];
+            double x = centreLongitude(naxis, mat, crpix);
+            double turns = 0.0;
+            if (Double.isFinite(x)) {
+                turns = Math.floor((x - AST__DR2D * Pal.drange(AST__DD2R * x)) / 360.0 + 0.5);
+            }
+            if (turns == 0.0) {
                 return;
             }
-            FitsCardValue.Got naxis = getValue(src, key("NAXIS", axlon + 1, ' '), FitsCardValue.Want.INT, false);
-            int dim = naxis == null ? 0 : (int) naxis.i;
-            if (cdelti != 0.0) {
-                double offset = 0.5 * (dim + 1.0);
-                double dval = offset + AST__DR2D * Pal.drange(AST__DD2R * (crpix - offset) * cdelti) / cdelti;
-                setFloat(key("CRPIX", axlon + 1, ' '), dval, commentOf(key("CRPIX", axlon + 1, ' ')));
+
+            // If there is a pixel axis that affects the longitude and no other world axis, all that is
+            // needed is to change the reference pixel on that axis, which works even if some unrelated part
+            // of the matrix is singular. Otherwise, find the change in pixel position that is equivalent
+            // to the turns in longitude and no change on any other world axis.
+            double[] shift = new double[naxis];
+            int jlon = longitudePixelAxis(naxis, mat);
+            if (jlon != -1) {
+                shift[jlon] = 360.0 * turns / mat[axlon * naxis + jlon];
+            } else {
+                shift[axlon] = 360.0 * turns;
+                if (!MtrSolve.mtrSolveVec(naxis, mat, shift)) {
+                    return;
+                }
             }
+            for (int j = 0; j < naxis; j++) {
+                if (shift[j] != 0.0) {
+                    replaceFloat(key("CRPIX", j + 1, ' '), crpix[j] + shift[j]);
+                }
+            }
+        }
+
+        /**
+         * The highest axis index in the first {@code nfld} fields of the keywords that match {@code
+         * template}, among the cards as supplied and their translations; zero if there are none.
+         */
+        private int highestIndex(String template, int nfld) {
+            int highest = 0;
+            for (FitsCardList list : Arrays.asList(src, cards)) {
+                FitsCardList.KeyFields kf = list.keyFields(template, nfld);
+                for (int k = 0; kf.n > 0 && k < nfld; k++) {
+                    highest = Math.max(highest, kf.hi[k]);
+                }
+            }
+            return highest;
+        }
+
+        /**
+         * The native longitude, in degrees, of the centre of an image with a CAR projection, for {@link
+         * #shiftCar}. The CRPIX value of each pixel axis is stored in {@code crpix}.
+         */
+        private double centreLongitude(int naxis, double[] mat, double[] crpix) {
+            double x = 0.0;
+            // The effect on x of using the first pixel instead, where the image size is unknown.
+            double xfirst = 0.0;
+            boolean distant = false;
+            for (int j = 0; j < naxis; j++) {
+                Double v = getFloat2(key("CRPIX", j + 1, ' '), false);
+                crpix[j] = v == null ? 0.0 : v;
+                double lon = mat[axlon * naxis + j];
+                FitsCardValue.Got dim = getValue(src, key("NAXIS", j + 1, ' '), FitsCardValue.Want.INT, false);
+                if (dim != null) {
+                    x += lon * (0.5 * (dim.i + 1.0) - crpix[j]);
+                } else {
+                    // The reference pixel cannot be at the centre if it is before the start of the image, or
+                    // if that would make the image more than 360 degrees across. Images of the whole sky
+                    // often have an extra pixel, so allow for one at each end.
+                    xfirst += lon * (0.5 - crpix[j]);
+                    double scale = Math.hypot(lon, mat[axlat * naxis + j]);
+                    if (scale != 0.0 && (crpix[j] < 0.5 || scale * (crpix[j] - 1.5) > 180.0)) {
+                        distant = true;
+                    }
+                }
+            }
+            return distant ? x + xfirst : x;
+        }
+
+        /**
+         * The pixel axis that affects the longitude and no other world axis, or -1 if there is none. The
+         * one with the same index as the longitude axis is used if possible.
+         */
+        private int longitudePixelAxis(int naxis, double[] mat) {
+            for (int k = 0; k < naxis; k++) {
+                int j = (axlon + k) % naxis;
+                boolean alone = mat[axlon * naxis + j] != 0.0;
+                for (int i = 0; alone && i < naxis; i++) {
+                    alone = i == axlon || mat[i * naxis + j] == 0.0;
+                }
+                if (alone) {
+                    return j;
+                }
+            }
+            return -1;
         }
 
         /**

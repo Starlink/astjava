@@ -270,10 +270,7 @@ class FitsChanWriteTest {
      * TNX or ZPX projection read as TPN or ZPN; for FITS-WCS, crota-3d, a spectral cube whose
      * celestial axes are rotated: C probe {@code write_probe} of Task 8; for FITS-CLASS, class-noproj,
      * class-spec and class-spec-hel: C probe {@code classrt.c} of Task 10), or C's cards read back give values where C's read
-     * of the header gives BAD (the CAR headers whose longitude range the projection bounds, among
-     * them the FITS-AIPS header cmap_3years_GP_D2), or BAD where C's read of the header gives values
-     * (the CAR sweep headers car and car-oblique, 800 pixels at 0.45 degrees a pixel, at every
-     * sampled point), or other values (hpx-chipass, whose
+     * of the header gives BAD (the CAR headers whose longitude range the projection bounds), or other values (hpx-chipass, whose
      * PC matrix turns the axes through 45 degrees, so that each WCS axis is at nearly the same
      * angle to both pixel axes and C's write, without multiply-add contraction, gives GLAT to
      * pixel axis 1, and the cards read back give the two outputs swapped, where the build that
@@ -319,14 +316,13 @@ class FitsChanWriteTest {
                 "wcsconv/inputs/zpx.head")) {
             m.put(h, WRITE_FAILS);
         }
+        // pin c0962e3d: Task 9
+        m.put("wcsconv/inputs/gls-rotated.head", WRITE_FAILS);
         // pin c0962e3d: Task 7
         m.put("ifu.head", DIFFERS);
         for (String h : Arrays.asList(
                 "programs/joye_car_headers/car1.head",
                 "programs/joye_car_headers/car2.head",
-                "programs/joye_car_headers/cmap_3years_GP_D2.head",
-                "plot/proj/car-oblique.head",
-                "plot/proj/car.head",
                 "wcsconv/inputs/hpx-chipass.head",
                 "wcsconv/inputs/car1.head",
                 "wcsconv/inputs/car2.head",
@@ -470,8 +466,8 @@ class FitsChanWriteTest {
                     s.path + ": the round trip here differs from C's at " + misses.size() + " values");
         }
         Map<String, String> want = new LinkedHashMap<>();
-        want.put("plot/proj/car.head", DIFFERS);
-        want.put("plot/proj/car-oblique.head", DIFFERS);
+        want.put("plot/proj/car.head", null);
+        want.put("plot/proj/car-oblique.head", null);
         want.put("plot/proj/csc-oblique.head", null);
         want.put("wcsconv/inputs/hpx-chipass.head", null);
         assertEquals(want, contracted, "C's round trips with contraction");

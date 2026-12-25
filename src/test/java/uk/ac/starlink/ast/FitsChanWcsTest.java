@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.Fixtures;
 import uk.ac.starlink.ast.testsupport.OracleSection;
@@ -192,7 +191,6 @@ class FitsChanWcsTest {
     }
 
     @Test
-    @Disabled("pin c0962e3d: Task 6")
     void classNoprojBuildsSfl() {
         // class-noproj.head is a FITS-CLASS header whose celestial CTYPEs have no projection code,
         // which C's ClassTrans makes -GLS. Forward rows 1, 4, 2 and 6 (pixel 1, 512.5, 1024 and
@@ -214,7 +212,6 @@ class FitsChanWcsTest {
     }
 
     @Test
-    @Disabled("pin c0962e3d: Task 5")
     void glsLonpoleDefaultMatchesC() {
         // GLS (SFL) has theta0 = 0, so the LONPOLE default WcsNatPole chooses is 0, not 180.
         checkForwardRows("gls.head", new int[] {1, 4}, 1e-9);

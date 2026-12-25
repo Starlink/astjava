@@ -72,11 +72,9 @@ class FitsChanClassTest {
     }
 
     @Test
-    void blankClassProjectionKeepsTheGlsDescription() {
-        // C's ClassTrans gives a blank projection code -GLS; SpecTrans translates -GLS to -SFL only
-        // when the projection it took from the CTYPE values before ClassTrans ran was -GLS, so the
-        // WcsMap is a GLS one, described as sinusoidal.
-        assertEquals("sinusoidal", projection(CLASS_BLANK_PROJECTION));
+    void blankClassProjectionBecomesSfl() {
+        // C's ClassTrans gives a blank projection code -GLS, which SpecTrans translates to -SFL.
+        assertEquals("Sanson-Flamsteed", projection(CLASS_BLANK_PROJECTION));
     }
 
     @Test

@@ -6,15 +6,10 @@ fiducial-defpole_fits-wcs | pin c0962e3d: Task 8
 fiducial-sfl_fits-wcs | pin c0962e3d: Task 8
 class-spec_native | pin c0962e3d: Task 6
 class-hel_native | pin c0962e3d: Task 6
-gls_native | pin c0962e3d: Task 5
-gls_fits-wcs | pin c0962e3d: Task 5
-gls_fits-aips++ | pin c0962e3d: Task 5
+gls_fits-wcs | pin c0962e3d: Task 8
+gls_fits-aips++ | pin c0962e3d: Task 9
 gls_fits-aips | pin c0962e3d: Task 9
-gls-rotated_native | pin c0962e3d: Task 5
-gls-rotated_fits-wcs | pin c0962e3d: Task 5
 gls-rotated_fits-aips | pin c0962e3d: Task 9
-gls-alternate_native | pin c0962e3d: Task 5
-gls-alternate_fits-wcs | pin c0962e3d: Task 5
 sfl-oblique_fits-pc | pin c0962e3d: Task 8
 class-noproj_native | pin c0962e3d: Task 6
 class-noproj_fits-class | pin c0962e3d: Task 9
