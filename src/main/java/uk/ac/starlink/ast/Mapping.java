@@ -1277,6 +1277,28 @@ public abstract class Mapping extends AstObject {
     }
 
     /**
+     * Fits a quadratic to each output of the forward transformation of a Mapping that has two
+     * inputs, over a box of input positions, by least squares (C's {@code astQuadApprox}). The
+     * Mapping is evaluated on a regular grid that includes the edges of the box, and positions
+     * where an output is bad are left out of its fit.
+     *
+     * @param lbnd the lower bound of the box on each input axis
+     * @param ubnd the upper bound of the box on each input axis
+     * @param nx the number of grid points along the first axis; 3 are used if it is less
+     * @param ny the number of grid points along the second axis; 3 are used if it is less
+     * @return two arrays, or null if the fit to any output cannot be made. The first holds six
+     *     coefficients for each output in turn, {@code a0} to {@code a5} of {@code a0 + a1*x + a2*y +
+     *     a3*x*y + a4*x*x + a5*y*y}; the second holds one value, the root mean square residual of the
+     *     fits to all the outputs
+     * @throws AstException with status {@code AST__BADNI} if the Mapping does not have two inputs,
+     *     {@code AST__DIMIN} if a bound array is too short, {@code AST__EXSPIX} if the grid has too
+     *     many positions, or {@code AST__TRNND} if the forward transformation is not defined
+     */
+    public double[][] quadApprox(double[] lbnd, double[] ubnd, int nx, int ny) {
+        return QuadApprox.quadApprox(this, lbnd, ubnd, nx, ny);
+    }
+
+    /**
      * Transforms every position of a regular grid, applying the forward transformation if {@code
      * forward} is true and the inverse otherwise. The grid holds the integer positions from {@code
      * lbnd} to {@code ubnd} inclusive on each axis, each the centre of a pixel of unit extent.

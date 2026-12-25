@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -23,8 +24,7 @@ import uk.ac.starlink.ast.testsupport.Fixtures;
  * Whether a matrix can be inverted does not depend on the units of its axes: a translation of C's
  * {@code ast_tester/testmatrixinv.c}, one test for each of its functions.
  *
- * <p>C's {@code testquadapprox} and the half of {@code testflux} that uses {@code astRebinSeq} have no
- * counterpart, this library having neither function.
+ * <p>The half of C's {@code testflux} that uses {@code astRebinSeq} has no counterpart.
  */
 class MatrixInvTest {
 
@@ -662,6 +662,45 @@ class MatrixInvTest {
             });
         }
         assertAll(checks);
+    }
+
+    /** The quadratic fit to a Mapping does not depend on the size of the region or on its distance from the origin. */
+    @Test
+    void aQuadraticFitDoesNotDependOnTheSizeOrOriginOfTheRegion() {
+        for (double h : d(10.0, 1.0E-3, 1.0E-6, 1.0E6)) {
+            for (double offset : d(0.0, 10.0, 1.0E3, 1.0E4)) {
+                checkQuadraticFit(h, h * offset);
+            }
+        }
+    }
+
+    private static void checkQuadraticFit(double h, double x0) {
+        String test = "a region of " + h + " at " + x0;
+        double y0 = -0.5 * x0;
+        double[] rows = {
+            1.0 / h, 1.0, 1.0, 0.0,
+            0.2 / h, 1.0, 0.0, 1.0,
+            0.1 / (h * h), 1.0, 2.0, 0.0,
+            1.0 / h, 2.0, 0.0, 1.0,
+            0.1 / (h * h), 2.0, 1.0, 1.0,
+            0.3 / (h * h), 2.0, 0.0, 2.0
+        };
+        Mapping map = new CmpMap(new ShiftMap(d(-x0, -y0)), new PolyMap(2, 2, 6, rows, 0, null), true);
+        double[][] fit = map.quadApprox(d(x0 - h, y0 - h), d(x0 + h, y0 + h), 10, 10);
+        assertNotNull(fit, test + ": there is no fit");
+        assertTrue(fit[1][0] <= 1.0E-6, test + ": RMS residual " + fit[1][0]);
+        for (int ix = -2; ix <= 2; ix++) {
+            for (int iy = -2; iy <= 2; iy++) {
+                double x = x0 + 0.5 * h * ix;
+                double y = y0 + 0.5 * h * iy;
+                double[] want = tran(map, d(x, y), true);
+                for (int k = 0; k < 2; k++) {
+                    double[] f = Arrays.copyOfRange(fit[0], 6 * k, 6 * k + 6);
+                    double got = f[0] + f[1] * x + f[2] * y + f[3] * x * y + f[4] * x * x + f[5] * y * y;
+                    assertEquals(want[k], got, 1.0E-6, test);
+                }
+            }
+        }
     }
 
     /**

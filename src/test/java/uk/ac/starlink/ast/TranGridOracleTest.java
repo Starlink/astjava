@@ -22,19 +22,15 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * the inverse transformation. The Mappings here but {@code tan} do only arithmetic, which Java and
  * C carry out alike, so every value must equal C's.
  *
- * <p>{@code grids_match_c} runs the grids of the Mappings in the first phase, and those of the
- * FrameSet of a TAN header with a {@code CROTA1} card ({@code tan}), which the FitsChan guesses to
- * be FITS-AIPS. The {@code tan} grids hold values that java.lang.Math's elementary functions give
- * one unit in the last place away from C's libm, so they are compared as {@link #RUNTIME_MATH}
- * says. The MathMap grids ({@code cubic}) are outside the first phase. In {@code
- * grid_errors_match_c}, a Mapping with no inverse stands in for the MathMap whose inverse is
- * undefined. {@code
- * quadratic_fits_match_c} and {@code quadratic_fit_needs_two_inputs} test {@code astQuadApprox},
- * which jniast does not have.
+ * <p>The FrameSet of a TAN header with a {@code CROTA1} card ({@code tan}) is one the FitsChan
+ * guesses to be FITS-AIPS. The {@code tan} grids hold values that java.lang.Math's elementary
+ * functions give one unit in the last place away from C's libm, so they are compared as {@link
+ * #RUNTIME_MATH} says. In {@code grid_errors_match_c}, a Mapping with no inverse stands in for the
+ * MathMap whose inverse is undefined. The quadratic fits are those of C's {@code astQuadApprox}.
  */
 class TranGridOracleTest {
 
-    /** The probe's Mapping for a case's Mapping name, or null for one outside the first phase. */
+    /** The probe's Mapping for a case's Mapping name. */
     private static Mapping mapping(String name) {
         switch (name) {
             case "zoom2":
@@ -57,9 +53,11 @@ class TranGridOracleTest {
             case "tan":
                 return tan();
             case "cubic":
+                return new MathMap(1, 1, new String[] {"y=x**3"}, new String[] {"x=sign((abs(y)**(1/3)),y)"});
             case "sqrt_part":
+                return new MathMap(2, 1, new String[] {"o=sqrt(x)*y"}, new String[] {"x", "y"});
             case "second_bad":
-                return null;
+                return new MathMap(2, 2, new String[] {"o1=x+2*y*y", "o2=sqrt(-1-x*x)"}, new String[] {"x", "y"});
             default:
                 throw new IllegalArgumentException("no Mapping " + name);
         }
@@ -87,6 +85,20 @@ class TranGridOracleTest {
 
     /** The absolute tolerance of a {@link #RUNTIME_MATH} grid: one unit in the last place of pi/2 radians. */
     private static final double TAN_ATOL = Math.ulp(Math.PI / 2);
+
+    /**
+     * The absolute tolerances of the six coefficients of each output of the quadratic fit to {@code
+     * tan}: {@link #TAN_ATOL} times the sum of the absolute weights that the least-squares fit gives
+     * the values at the 70 positions, rounded up.
+     */
+    private static final double[] TAN_FIT_ATOL = {4.2e-16, 6.3e-17, 7.0e-17, 2.5e-18, 5.0e-18, 2.2e-18};
+
+    /**
+     * The greatest RMS residual of that fit. The residual is found by subtraction from the sum of the
+     * squares of the 140 values, 9E-6, whose rounding errors are far greater than any difference
+     * between the runtimes: a hundred of 1.1E-16 of the sum make an RMS of 2.7E-11.
+     */
+    private static final double TAN_RMS = 3.0e-11;
 
     /**
      * The FrameSet the probe reads from a TAN header with a {@code CROTA1} card, which the FitsChan
@@ -152,9 +164,6 @@ class TranGridOracleTest {
         for (JsonNode c : ProbeData.load("tran_grid").get("GRIDS")) {
             String name = c.get(0).asText();
             Mapping m = mapping(c.get(1).asText());
-            if (m == null) {
-                continue;
-            }
             int[] lbnd = ints(c.get(2));
             int[] ubnd = ints(c.get(3));
             double tol = ProbeData.toDouble(c.get(4));
@@ -185,13 +194,20 @@ class TranGridOracleTest {
                             Math.abs(gotArr[i] - want[i]) <= TAN_ATOL,
                             name + ": sampled value " + i + " is " + gotArr[i] + ", C gives " + want[i]);
                 }
+            } else if ("cubic_inverse".equals(name)) {
+                // Every position is a cube root from Math.pow, which like C's pow is allowed one unit in
+                // the last place of error: 130 of the 2001 differ from C by one unit.
+                assertEquals(want.length, gotArr.length, name + ": sampled positions");
+                for (int i = 0; i < want.length; i++) {
+                    assertTrue(CValues.ulpClose(gotArr[i], want[i], 2), name + ": sampled value " + i);
+                }
             } else {
                 CValues.assertCValues(gotArr, want, name + ": sampled positions");
                 assertEquals(wantHash, hash(out), name + ": every position");
             }
             ran++;
         }
-        assertEquals(19, ran, "grids run");
+        assertEquals(22, ran, "grids run");
     }
 
     @Test
@@ -206,6 +222,49 @@ class TranGridOracleTest {
             code(() -> zoom.tranGrid(1, new int[] {0}, new int[] {4}, 0.5, 100, true, 2))
         };
         assertArrayEquals(ints(want), codes);
+    }
+
+    @Test
+    void quadraticFitsMatchC() {
+        for (JsonNode c : ProbeData.load("tran_grid").get("QUADS")) {
+            String name = c.get(0).asText();
+            Mapping map = mapping(c.get(1).asText());
+            double[][] got = map.quadApprox(
+                    doubles(c.get(2)),
+                    doubles(c.get(3)),
+                    c.get(4).asInt(),
+                    c.get(5).asInt());
+            assertEquals(c.get(6).asBoolean(), got != null, name + ": returned value");
+            if (got == null) {
+                continue;
+            }
+            double[] want = doubles(c.get(8));
+            if ("tan".equals(name)) {
+                assertEquals(want.length, got[0].length);
+                for (int i = 0; i < want.length; i++) {
+                    assertEquals(want[i], got[0][i], TAN_FIT_ATOL[i % 6], name + ": coefficient " + i);
+                }
+                assertTrue(got[1][0] <= TAN_RMS, name + ": rms " + got[1][0]);
+            } else {
+                assertArrayEquals(want, got[0], name + ": coefficients");
+                assertArrayEquals(new double[] {ProbeData.toDouble(c.get(7))}, got[1], name + ": rms");
+            }
+        }
+    }
+
+    @Test
+    void quadraticFitNeedsTwoInputs() {
+        int want = ProbeData.load("tran_grid").get("QUAD_ONE_INPUT").asInt();
+        Mapping cubic = mapping("cubic");
+        assertEquals(want, code(() -> cubic.quadApprox(new double[2], new double[] {1.0, 1.0}, 5, 5)));
+    }
+
+    private static double[] doubles(JsonNode n) {
+        double[] v = new double[n.size()];
+        for (int i = 0; i < v.length; i++) {
+            v[i] = ProbeData.toDouble(n.get(i));
+        }
+        return v;
     }
 
     private static int code(org.junit.jupiter.api.function.Executable e) {

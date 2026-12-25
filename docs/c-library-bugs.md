@@ -103,6 +103,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [Writing a cylindrical image on the equator after a change of system is an error](#writing-a-cylindrical-image-on-the-equator-after-a-change-of-system-is-an-error)
 - [The size of a SwitchMap is found by reading past an array](#the-size-of-a-switchmap-is-found-by-reading-past-an-array)
 - [Downsizing a Polygon whose boundary crosses itself uses the index of a vertex that was never set](#downsizing-a-polygon-whose-boundary-crosses-itself-uses-the-index-of-a-vertex-that-was-never-set)
+- [The number of points of a quadratic fit overflows](#the-number-of-points-of-a-quadratic-fit-overflows)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -1217,6 +1218,16 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: takes the vertex least far to the left where C has none (`PolygonDownsize`; `RegionOutlineOracleTest.downsizeKeepsVerticesOfACrossedPolygon`).
 - Rust: takes the first vertex of the Segment, which can give a Polygon of one vertex repeated; not in its quirks file.
 - Reproducer: `downsize_unset_vertex`: AddressSanitizer reports a read of an unknown address in `FindMax`.
+
+### The number of points of a quadratic fit overflows
+
+- C location: `mapping.c` `QuadApprox` (8750) at the pin, `c0962e3d`.
+- What happens: the number of grid points is `nx*ny` in an `int`, and overflows.
+- Consequence: with 65536 by 65537 points it is 65536, so the array of points is made that long and then written for every point of the grid.
+  The fix: work the product out as an `AstDim`, and report an error if it is too many for a PointSet.
+- Java: `AST__EXSPIX` for more points than an array holds (`QuadApprox`; `QuadApproxTest.moreThanAnArrayOfPointsIsAnError`).
+- Rust: works the product out as a `usize`.
+- Reproducer: `quadapprox_overflow`: UndefinedBehaviorSanitizer reports the overflow and AddressSanitizer a heap-buffer-overflow.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

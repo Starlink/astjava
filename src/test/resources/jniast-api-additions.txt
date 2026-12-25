@@ -153,3 +153,4 @@ Polygon.outlineI(int,int,int[],int[],int[],double,int,int[],boolean) | C's astOu
 Polygon.outlineL(long,int,long[],int[],int[],double,int,int[],boolean) | C's astOutlineL, which jniast lacks
 Polygon.outlineF(float,int,float[],int[],int[],double,int,int[],boolean) | C's astOutlineF, which jniast lacks
 Polygon.outlineD(double,int,double[],int[],int[],double,int,int[],boolean) | C's astOutlineD, which jniast lacks
+Mapping.quadApprox(double[],double[],int,int) | C's astQuadApprox, which jniast lacks
