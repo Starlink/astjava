@@ -19,7 +19,7 @@ import uk.ac.starlink.ast.testsupport.Fixtures;
 class YamlRoundTripTest {
 
     /** The number of {@code .map}, {@code .simp} and {@code .ast} files of the C library's fixtures. */
-    private static final int FIXTURES = 1072;
+    private static final int FIXTURES = 1089;
 
     /** What a YamlChan reads back from what another with the Full {@code full} writes for {@code obj}. */
     private static AstObject throughYaml(AstObject obj, int full) throws IOException {

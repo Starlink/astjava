@@ -16,17 +16,24 @@ class OracleFileTest {
         return OracleFile.parse(Fixtures.root().resolve("oracle").resolve(name));
     }
 
+    /** The forward section of {@code headers.oracle} for the header {@code path}. */
+    private static OracleSection forwardSection(String path) {
+        return load("headers.oracle").stream()
+                .filter(s -> s.forward && path.equals(s.path))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no forward section for " + path));
+    }
+
     @Test
     void sectionCounts() {
-        assertEquals(417, load("headers.oracle").size());
-        assertEquals(367, load("framesets.oracle").size());
+        assertEquals(454, load("headers.oracle").size());
+        assertEquals(402, load("framesets.oracle").size());
         assertEquals(1720, load("simplify_fixtures.oracle").size());
     }
 
     @Test
-    void firstHeaderSection() {
-        OracleSection s = load("headers.oracle").get(0);
-        assertEquals("plot/proj/air-oblique.head", s.path);
+    void aCelestialHeaderSection() {
+        OracleSection s = forwardSection("plot/proj/air-oblique.head");
         assertEquals(2, s.nin);
         assertEquals(2, s.nout);
         assertTrue(s.forward);
@@ -82,10 +89,10 @@ class OracleFileTest {
         assertTrue(secs.get(1).axisKinds.isEmpty());
         assertTrue(secs.get(1).axisUnits.isEmpty());
 
-        // The committed oracles: the first headers section is of a celestial header.
-        OracleSection first = load("headers.oracle").get(0);
-        assertEquals(Arrays.asList("lon", "lat"), first.axisKinds);
-        assertEquals(Arrays.asList("rad", "rad"), first.axisUnits);
+        // The committed oracles: the section of a celestial header.
+        OracleSection sky = forwardSection("plot/proj/air-oblique.head");
+        assertEquals(Arrays.asList("lon", "lat"), sky.axisKinds);
+        assertEquals(Arrays.asList("rad", "rad"), sky.axisUnits);
         // C writes the line for the forward section of every fixture that loads as a FrameSet.
         int withAxes = 0;
         for (String name : Arrays.asList("headers.oracle", "framesets.oracle", "simplify_fixtures.oracle")) {
@@ -97,7 +104,7 @@ class OracleFileTest {
                 }
             }
         }
-        assertEquals(209 + 159 + 4, withAxes);
+        assertEquals(227 + 176 + 4, withAxes);
     }
 
     @Test

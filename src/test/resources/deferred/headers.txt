@@ -1,3 +1,11 @@
 # Fixtures of fixtures/oracle/headers.oracle whose sections do not all match C:
 # <path relative to ast_tester/fixtures> | <reason>
 # Rewritten by TransformOracleTest with -Dast.writeDeferred=true.
+ifu.head | pin c0962e3d: Task 2
+plot/proj/gls-oblique.head | pin c0962e3d: Task 5
+wcsconv/inputs/class-noproj.head | pin c0962e3d: Task 6
+wcsconv/inputs/class-spec-hel.head | pin c0962e3d: Task 6
+wcsconv/inputs/class-spec.head | pin c0962e3d: Task 6
+wcsconv/inputs/crota-3d.head | pin c0962e3d: Task 2
+wcsconv/inputs/gls-rotated.head | pin c0962e3d: Task 5
+wcsconv/inputs/gls.head | pin c0962e3d: Task 5

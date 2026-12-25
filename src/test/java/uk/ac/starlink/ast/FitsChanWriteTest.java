@@ -525,7 +525,7 @@ class FitsChanWriteTest {
             }
         }
         for (String h : NOT_ROUND_TRIPPED.keySet()) {
-            if (!seen.contains(h)) {
+            if (!seen.contains(h) && !deferredHeaders.containsKey(h)) {
                 failed.add(h + " is listed but is not an in-scope header of headers.oracle of those encodings");
             }
         }

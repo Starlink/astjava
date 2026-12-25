@@ -54,7 +54,7 @@ class SerialisationCorpusTest {
     static final int SIMPLIFY_FIXTURES = 884;
 
     /** The number of fixtures {@link #framesetFixtures} gives. */
-    static final int FRAMESET_FIXTURES = 144;
+    static final int FRAMESET_FIXTURES = 161;
 
     /** The number of fixtures {@link #serialisationFixtures} gives. */
     static final int SERIALISATION_FIXTURES = 34;

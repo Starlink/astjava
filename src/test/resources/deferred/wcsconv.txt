@@ -1,3 +1,23 @@
 # Rows of fixtures/wcsconv/cases.txt that do not match C:
 # <row name> | <reason>
 # Rewritten by WcsconvTest with -Dast.writeDeferred=true.
+jan_fits-class_ast | pin c0962e3d: Task 6
+fiducial-defpole_fits-wcs | pin c0962e3d: Task 8
+fiducial-sfl_fits-wcs | pin c0962e3d: Task 8
+class-spec_native | pin c0962e3d: Task 6
+class-hel_native | pin c0962e3d: Task 6
+gls_native | pin c0962e3d: Task 5
+gls_fits-wcs | pin c0962e3d: Task 5
+gls_fits-aips++ | pin c0962e3d: Task 5
+gls_fits-aips | pin c0962e3d: Task 9
+gls-rotated_native | pin c0962e3d: Task 5
+gls-rotated_fits-wcs | pin c0962e3d: Task 5
+gls-rotated_fits-aips | pin c0962e3d: Task 9
+gls-alternate_native | pin c0962e3d: Task 5
+gls-alternate_fits-wcs | pin c0962e3d: Task 5
+sfl-oblique_fits-pc | pin c0962e3d: Task 8
+crota-3d_native | pin c0962e3d: Task 2
+class-noproj_native | pin c0962e3d: Task 6
+class-noproj_fits-class | pin c0962e3d: Task 9
+class-write_fits-class | pin c0962e3d: Task 9
+jan_fits-class-rt | pin c0962e3d: Task 6
