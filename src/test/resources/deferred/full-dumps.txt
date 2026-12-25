@@ -3,7 +3,4 @@
 # Rewritten by FixtureFullDumpOracleTest with -Dast.writeDeferred=true.
 programs/testmocchan/backcompat_json.ast | needs MocChan
 programs/testmocchan/backcompat_string.ast | needs MocChan
-wcsconv/inputs/a20070718_00010_02_cube.ast | pin c0962e3d: Task 2
-wcsconv/inputs/degen1.ast | pin c0962e3d: Task 2
-wcsconv/inputs/timj.ast | pin c0962e3d: Task 2
 xml/stcschan.native | needs StcsChan

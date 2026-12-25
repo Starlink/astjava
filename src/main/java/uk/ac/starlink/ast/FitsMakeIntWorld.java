@@ -1,7 +1,6 @@
 package uk.ac.starlink.ast;
 
 import java.util.Arrays;
-import uk.ac.starlink.ast.internal.pal.Pal;
 
 /**
  * C's {@code MakeIntWorld} and {@code NearestPix} (fitschan.c): the CRPIX, PC, CDELT and WCSAXES
@@ -195,7 +194,7 @@ final class FitsMakeIntWorld {
         }
 
         // CRPIX: w0 = fullmat * (g0 - crpix), solved for y = g0 - crpix, with g0 zero on the
-        // degenerate axes. C ignores palDmat's singularity flag.
+        // degenerate axes. There are no CRPIX values if the matrix is singular.
         double[] mat = new double[nout * nout];
         double[] y = w0.clone();
         int m = 0;
@@ -204,7 +203,9 @@ final class FitsMakeIntWorld {
                 mat[m++] = fullmat[j][i];
             }
         }
-        Pal.dmat(nout, mat, y);
+        if (MtrSolve.mtrSolve(nout, mat, y) == AST__BAD) {
+            return false;
+        }
 
         for (int j = 0; j < nout; j++) {
             double[] colvec = fullmat[j];

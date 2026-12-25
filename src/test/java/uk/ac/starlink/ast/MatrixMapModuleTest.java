@@ -10,7 +10,7 @@ import uk.ac.starlink.ast.internal.pal.Pal;
 
 /**
  * Translation of the unit tests in Rust {@code src/mappings/matrix.rs}, which invert a full
- * matrix as C's {@code InvertMatrix} (matrixmap.c) does, through {@code palDmat}.
+ * matrix as C's {@code InvertMatrix} (matrixmap.c) does, through {@code astMtrSolve}.
  */
 class MatrixMapModuleTest {
 

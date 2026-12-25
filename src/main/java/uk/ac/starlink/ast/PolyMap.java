@@ -3,7 +3,6 @@ package uk.ac.starlink.ast;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import uk.ac.starlink.ast.internal.pal.Pal;
 
 /**
  * A Mapping which performs a general polynomial transformation. Each output coordinate is a
@@ -1943,11 +1942,9 @@ public class PolyMap extends Mapping {
      * <p>The first guess is the inverse transformation of {@link #linearGuess}. Each iteration
      * transforms the guesses with the forward transformation and with the PolyMaps of {@link
      * #getJacobian}, and solves the Jacobian equation for each position not yet converged with
-     * {@code palDmat}; a singular Jacobian makes the position bad. A position has converged when its
+     * {@link MtrSolve#mtrSolveVec}; a singular Jacobian, or a bad value in it or in the offset, makes the position bad on every axis. A position has converged when its
      * step {@code dx} satisfies {@code |dx|^2 <= tol^2 |x|^2}; one that has not converged after
-     * NiterInverse iterations keeps its last position. Bad values are carried through the
-     * arithmetic as C carries them, so a position bad on one axis can keep a value on another, and
-     * the bad axis can become minus infinity, the sum of two bad values. A NaN, such as the offset of
+     * NiterInverse iterations keeps its last position. A NaN, such as the offset of
      * an infinite target from an infinite guess, is carried through the iteration as C carries it,
      * which spreads it to every axis of the position, and is made bad in the result.
      */
@@ -2001,13 +1998,21 @@ public class PolyMap extends Mapping {
                 if (flags[ip]) {
                     continue;
                 }
+                boolean ok = true;
                 for (int irow = 0; irow < ncoord; irow++) {
                     for (int icol = 0; icol < ncoord; icol++) {
-                        mat[irow * ncoord + icol] = psJac[icol][irow][ip];
+                        double el = psJac[icol][irow][ip];
+                        mat[irow * ncoord + icol] = el;
+                        if (el == AST__BAD) {
+                            ok = false;
+                        }
                     }
                     vec[irow] = work[irow][ip];
+                    if (vec[irow] == AST__BAD) {
+                        ok = false;
+                    }
                 }
-                if (!Pal.dmat(ncoord, mat, vec)) {
+                if (!ok || !MtrSolve.mtrSolveVec(ncoord, mat, vec)) {
                     for (int ic = 0; ic < ncoord; ic++) {
                         res[ic][ip] = AST__BAD;
                     }

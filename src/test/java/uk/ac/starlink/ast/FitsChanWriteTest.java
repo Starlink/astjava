@@ -321,6 +321,8 @@ class FitsChanWriteTest {
                 "wcsconv/inputs/zpx.head")) {
             m.put(h, WRITE_FAILS);
         }
+        // pin c0962e3d: Task 7
+        m.put("ifu.head", DIFFERS);
         for (String h : Arrays.asList(
                 "programs/joye_car_headers/car1.head",
                 "programs/joye_car_headers/car2.head",
@@ -381,7 +383,14 @@ class FitsChanWriteTest {
             }
             return READ_FAILS;
         }
-        double[][] live = back.tranP(s.npoint(), s.nin, s.inputs(), true, s.nout);
+        // A header has a pixel axis for each WCS axis, and one that the original lacks is degenerate.
+        int nin = Math.max(s.nin, s.nout);
+        double[][] inputs = Arrays.copyOf(s.inputs(), nin);
+        for (int i = s.nin; i < nin; i++) {
+            inputs[i] = new double[s.npoint()];
+            Arrays.fill(inputs[i], 1.0);
+        }
+        double[][] live = back.tranP(s.npoint(), nin, inputs, true, s.nout);
         List<TransformOracleTest.AxisMiss> misses = new ArrayList<>();
         if (!overrides.goldenOff(s.path, true)) {
             misses = TransformOracleTest.compareGolden(

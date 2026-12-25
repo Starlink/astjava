@@ -378,14 +378,13 @@ class PolyMapTest {
                 });
         assertClose(3.0, inv[0][0], 1e-3, "point 0 x");
         assertClose(4.0, inv[1][0], 1e-3, "point 0 y");
-        // C's iteration carries a bad value through its arithmetic without spoiling the other axis:
-        // the bad guess plus the bad offset, -DBL_MAX twice, is minus infinity.
-        assertEquals(Double.NEGATIVE_INFINITY, inv[0][1]);
-        assertEquals(4.0, inv[1][1]);
+        // A position bad on one axis has no inverse on either.
+        assertEquals(BAD, inv[0][1]);
+        assertEquals(BAD, inv[1][1]);
         assertClose(4.0, inv[0][2], 1e-3, "point 2 x");
         assertClose(5.0, inv[1][2], 1e-3, "point 2 y");
-        assertEquals(3.0, inv[0][3]);
-        assertEquals(Double.NEGATIVE_INFINITY, inv[1][3]);
+        assertEquals(BAD, inv[0][3]);
+        assertEquals(BAD, inv[1][3]);
     }
 
     /**

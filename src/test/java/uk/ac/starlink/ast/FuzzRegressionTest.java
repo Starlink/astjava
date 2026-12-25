@@ -63,12 +63,13 @@ class FuzzRegressionTest {
 
     /**
      * The Rust port's 6 Native inputs, the one it keeps open for its memory that this library reads
-     * and writes within the bounds, and 2 the fuzz driver found.
+     * and writes within the bounds, the one it keeps open for its time that this library finishes at
+     * once, and 2 the fuzz driver found.
      */
     @TestFactory
     @SuppressWarnings("PMD.UnitTestShouldIncludeAssert") // replay asserts.
     List<DynamicTest> nativeReadFindings() {
-        return replay(FuzzEntry.Target.NATIVE_READ, 9);
+        return replay(FuzzEntry.Target.NATIVE_READ, 10);
     }
 
     /**

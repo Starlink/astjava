@@ -15,7 +15,9 @@ import org.junit.jupiter.api.Test;
  * Translation of the unit tests of Rust {@code mappings/helpers/analyse_poly.rs} (C {@code
  * AnalysePoly}, fitschan.c, and the {@code astMergeShift} it uses, polymap.c). The expected values
  * were captured from C by the Rust repository's {@code tools/oracle_fixtures/analyse_poly.c}, which
- * gives the coefficients of the middle PolyMap in the order {@code astPolyCoeffs} returns them.
+ * gives the coefficients of the middle PolyMap in the order {@code astPolyCoeffs} returns them. That
+ * program sets the output index of a coefficient before it tests whether the coefficient is kept, so writes
+ * past the end of its array; the values are from a copy that sets the index of each coefficient it keeps.
  */
 class AnalysePolyTest {
 
@@ -66,19 +68,19 @@ class AnalysePolyTest {
                 polyWithIterInverse(5.0, 1, 0, 0, 1.0, 1, 1, 0, 1.0, 1, 1, 1, 7.0, 2, 0, 0, 1.0, 2, 0, 1, 1.0, 2, 2, 0);
         Mapping[] maps = analyse(pm);
         double[] shift = shift(maps[0]);
-        assertEquals(-3.712254771232298, shift[0]);
+        assertEquals(-3.712254771232301, shift[0]);
         assertEquals(6.496117295794907, shift[1]);
         assertInstanceOf(MatrixMap.class, maps[2]);
         double[] mat = matrix(maps[2]);
-        assertArrayEquals(new double[] {-5.496117295794907, 3.712254771232298, 7.424509542464596, 1.0}, mat);
+        assertArrayEquals(new double[] {-5.496117295794907, 3.712254771232301, 7.424509542464602, 1.0}, mat);
         double[] coeffs = ((PolyMap) maps[1]).polyCoeffs(true);
         double[] wantCoeffs = flat(
                 term(1.0, 1, 1, 0),
-                term(-0.030250057622327978, 1, 1, 1),
-                term(0.11229592073853897, 1, 2, 0),
+                term(-0.030250057622327936, 1, 1, 1),
+                term(0.11229592073853892, 1, 2, 0),
                 term(1.0, 2, 0, 1),
-                term(0.22459184147707795, 2, 1, 1),
-                term(0.16625786489686933, 2, 2, 0));
+                term(0.22459184147707784, 2, 1, 1),
+                term(0.16625786489686914, 2, 2, 0));
         assertArrayEquals(wantCoeffs, coeffs);
     }
 

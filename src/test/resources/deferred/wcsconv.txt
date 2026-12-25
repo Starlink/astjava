@@ -16,7 +16,6 @@ gls-rotated_fits-aips | pin c0962e3d: Task 9
 gls-alternate_native | pin c0962e3d: Task 5
 gls-alternate_fits-wcs | pin c0962e3d: Task 5
 sfl-oblique_fits-pc | pin c0962e3d: Task 8
-crota-3d_native | pin c0962e3d: Task 2
 class-noproj_native | pin c0962e3d: Task 6
 class-noproj_fits-class | pin c0962e3d: Task 9
 class-write_fits-class | pin c0962e3d: Task 9

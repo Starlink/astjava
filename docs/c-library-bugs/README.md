@@ -25,14 +25,13 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `unitnormmap_bad_centre` | none | A UnitNormMap with a bad centre writes outside its output |
 | `chebymap_polymap_cancel` | none | A ChebyMap cancels with a PolyMap of the same coefficients |
 | `skyaxis_infinite_angle` | none, or `large` | SkyAxis `AxisIn` never returns for an infinite angle |
-| `polymap_bad_target` | none | A PolyMap's iterative inverse gives minus infinity for a bad target |
 | `polymap_empty_jacobian` | none | The Jacobian of a PolyMap whose forward transformation has no terms is written through a null pointer |
 | `merge_invert` | none | Simplifying a CmpMap changes the Invert attribute of a component it holds |
 | `cmpmap_equal_shared` | none | Comparing two CmpMaps that share a component gives a wrong answer and changes the component |
 | `fitsdigits_int_min` | none | A FitsDigits of `INT_MIN` overflows `int` |
 | `specframe_top_recursion` | none, or `time` | A Top, Bottom or Direction that is not a number set on a SpecFrame or TimeFrame recurses without end |
 | `fuzz_entry` | `fits ../../src/test/resources/fuzz/open/fitschan_read_write/slow-write-of-ten-axes` | Writing a FITS header takes about eight times as long for each axis WCSAXES adds |
-| `fuzz_entry` | `native ../../src/test/resources/fuzz/open/native_read/polymap-niterinverse-of-two-billion` | A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours |
+| `fuzz_entry` | `native ../../src/test/resources/fuzz/open/native_read/polymap-niterinverse-that-never-converges` | A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours |
 | `fuzz_entry` | `fits ../../src/test/resources/fuzz/open/fitschan_read_write/write-of-a-spectral-header-of-40-axes` | Writing a FITS header with a spectral axis takes minutes for some tens of WCS axes |
 | `fuzz_entry` | `fits ../../src/test/resources/fuzz/open/fitschan_read_write/cd-keyword-with-a-last-index-of-300` | The last index of one CD keyword sets the size of the CD matrix a FITS read translates |
 | `fuzz_entry` | `native ../../src/test/resources/fuzz/regressions/native_read/wcsmap-of-a-bad-type-with-one-axis-and-a-parameter` | A WcsMap with no projection whose latitude axis lies outside it reads past its parameters |

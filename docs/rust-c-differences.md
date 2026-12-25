@@ -565,10 +565,9 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### Values that are not finite in a PolyMap
 
 - C: `astTransform` replaces values that are not finite in its result with AST__BAD only when the environment variable `AST_REPLACE_NAN` is set (`mapping.c:24815`, `pointset.c:1896`); by default a NaN or an infinity a polynomial makes, including one inside `IterInverse`, is kept.
-- C: in `IterInverse` a bad target runs through the arithmetic as a number, so where each output depends on one input the bad axis comes out as minus infinity, `-DBL_MAX` twice, and the other axis keeps its value.
-- Rust: `mappings/polymap.rs` writes a NaN output of a polynomial as bad, and replaces each NaN in each set of values inside the iterative inverse with bad (`substitute_nan_to_bad_in_place`); an infinity is kept as C keeps it, a bad target's minus infinity included (its quirks entry "A PolyMap's iterative inverse gives minus infinity for a bad target").
-  A NaN inside the iterative inverse is therefore a bad value there, which runs on as a number: the inverse of an infinite target can come out as an infinity of either sign, and leaves the other axes good, where C gives NaN on every axis.
-- Java: a NaN output is bad, as in Rust, but the iterative inverse carries a NaN on through its arithmetic as C does and makes it bad in the result, so an infinite target is bad on every axis (`PolyMap.iterInverse`; `OverflowStepsCTest`, `PolyMapTest.polymapBulkNrInverseBadValues`, and the C values of `poly_iter_inverse.json`).
+- C: since `e256cf92` `IterInverse` makes a position bad on every axis if its target, or an element of the Jacobian there, is bad on any; before, the bad value ran through the arithmetic as a number.
+- Rust: as C since `0f7be038` for a bad value, but `mappings/polymap.rs` writes a NaN output of a polynomial as bad, and replaces each NaN in each set of values inside the iterative inverse with bad (`substitute_nan_to_bad_in_place`), so an infinite target is bad on every axis, where C gives NaN on every axis.
+- Java: a NaN output is bad, as in Rust, but the iterative inverse carries a NaN on through its arithmetic as C does and makes it bad in the result, so an infinite target is bad on every axis (`PolyMap.iterInverse`; `OverflowStepsCTest`, `PolyMapTest.polymapBulkNrInverseBadValues`, `MatrixInvTest`, and the C values of `poly_iter_inverse.json`).
 
 ### PolyMap `StoreArrays` caches
 
@@ -3298,6 +3297,15 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - Java: finds that the matrix is singular, and writes nothing.
 
 ## Test harness
+
+### The generator of the `AnalysePoly` values writes past its array
+
+- C: `AnalysePoly` in `fitschan.c` is not at fault; the generator holds its own copy of it.
+- Rust: `tools/oracle_fixtures/analyse_poly.c` (lines 183 and 202 at `a9052bf4`) sets the output index of the next coefficient, `pw[ 1 ]`, before it tests whether that coefficient is kept, so after the last one kept it writes past the end of `coeffs_f_new`.
+  The sanitiser build stops there with a heap buffer overflow.
+  The fix is to set the index inside the test.
+  The table in `mappings/helpers/analyse_poly.rs` still holds the values from before the C pin moved to `c0962e3d`: a shift of -3.7122547712322982, where C now gives -3.7122547712323009.
+- Java: `AnalysePolyTest` has the values of a corrected copy of the generator at `c0962e3d`.
 
 ### Box corners of the STC-X rows
 

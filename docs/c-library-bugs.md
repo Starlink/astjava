@@ -74,7 +74,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [STC-X `PolygonReader` reads a Polygon across longitude zero as the rest of the band](#stc-x-polygonreader-reads-a-polygon-across-longitude-zero-as-the-rest-of-the-band)
 - [STC-X `AstroCoordsReader` crashes on a name that is not on the first axis](#stc-x-astrocoordsreader-crashes-on-a-name-that-is-not-on-the-first-axis)
 - [SkyAxis `AxisIn` never returns for an infinite angle](#skyaxis-axisin-never-returns-for-an-infinite-angle)
-- [A PolyMap's iterative inverse gives minus infinity for a bad target](#a-polymaps-iterative-inverse-gives-minus-infinity-for-a-bad-target)
 - [A linear fit whose error is NaN is accepted](#a-linear-fit-whose-error-is-nan-is-accepted)
 - [The XmlChan loader crashes on an `XmlLen` that is not an integer](#the-xmlchan-loader-crashes-on-an-xmllen-that-is-not-an-integer)
 - [A YamlChan crashes on an Object in an entry called `SOURCE_TEXT`](#a-yamlchan-crashes-on-an-object-in-an-entry-called-source_text)
@@ -352,11 +351,11 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - C location: `polymap.c` `SetNiterInverse` and `GetNiterInverse` (6481 to 6485 at `51123135`; 6617 to 6625 at `8f08a9bd`, the newest upstream commit checked), the loader's `astReadInt( channel, "niterinv", ... )` (7752; 7919), and `IterInverse` (2501; 2561), which takes the attribute as its limit on iterations at 2656 (2731).
   `4aae11f8` ("Reject unusable TolInverse and NiterInverse values"), in the pin, rejects a negative value but sets no upper limit.
 - What happens: NiterInverse, the most iterations the iterative inverse of a PolyMap makes for each point, defaults to 4, and any value is accepted, from a setting or from a dump's `NiterInv`.
-  A dump of a FrameSet whose PolyMap has `IterInv = 1` and `NiterInv = 2147483647` makes the inverse transformation iterate each point that does not converge two billion times.
-- Consequence: a dump of a few kilobytes makes any program that uses the inverse of the Mapping it reads stop responding.
-- Java: as C (`PolyMap.iterInverse`): the inverse of six points has not finished after 120 s; the dump is the input `fuzz/open/native_read/polymap-niterinverse-of-two-billion` of `src/test/resources`, which `OpenFindingsTest` holds.
-- Rust: the same; its `docs/issues/c-library-quirks.md` records it as "A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours", with the same input among its fuzz targets' open findings.
-- Reproducer: `fuzz_entry native ../../src/test/resources/fuzz/open/native_read/polymap-niterinverse-of-two-billion`, run from this directory: the forward transformation takes 0.000 s, and the inverse has not finished after 150 s (after 120 s at `8f08a9bd`).
+  A dump of a PolyMap with `IterInv = 1` and `NiterInv = 2147483647` makes the inverse transformation iterate each point that does not converge two billion times, as none does for `x**2 + 0.5*x + 100` and a target of zero.
+- Consequence: a dump of a few lines makes any program that uses the inverse of the Mapping it reads stop responding.
+- Java: as C (`PolyMap.iterInverse`): the inverse of six points has not finished after 10 s; the dump is the input `fuzz/open/native_read/polymap-niterinverse-that-never-converges` of `src/test/resources`, which `OpenFindingsTest` holds.
+- Rust: the same; its `docs/issues/c-library-quirks.md` records it as "A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours", with a dump of a FrameSet among its fuzz targets' open findings; since `e256cf92` C finds every position of that one bad at the first step (`fuzz/regressions/native_read/polymap-niterinverse-of-two-billion` of `src/test/resources`).
+- Reproducer: `fuzz_entry native ../../src/test/resources/fuzz/open/native_read/polymap-niterinverse-that-never-converges`, run from this directory: the forward transformation takes 0.000 s, and the inverse has not finished after 40 s at `c0962e3d`.
 
 ### The Jacobian of a PolyMap whose forward transformation has no terms is written through a null pointer
 
@@ -924,16 +923,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: takes an angle outside the interval that a turn does not change not to be in it (`SkyAxis.axisIn`; `RegionInfinitePointTest.anAngleThatATurnDoesNotChangeIsInNoInterval`).
 - Rust: takes an infinite angle to be in no interval, and hangs as C does for a large finite one; its quirks file records the bug under the same title.
 - Reproducer: `skyaxis_infinite_angle`, and `skyaxis_infinite_angle large` for an angle of 1e300: `still in astTran2 after 5 seconds`, where the program stops itself.
-
-### A PolyMap's iterative inverse gives minus infinity for a bad target
-
-- C location: `polymap.c` `IterInverse` (2559), at the pin, `68ece4ad`, the newest upstream commit checked.
-- What happens: an offset whose target or current output is bad is set to `AST__BAD`, and is then given to `palDmat` as the number `-DBL_MAX`; where each output of the PolyMap depends on one input, the step on that axis is `-DBL_MAX`, which added to a guess of `AST__BAD` is minus infinity, and the test for convergence, of one infinity against another, passes.
-- Consequence: the inverse of a position that is bad on one axis has minus infinity on that axis and a value on the other, where every other Mapping gives `AST__BAD`, so a caller testing for `AST__BAD` takes it to be good.
-  The fix: take a position with a bad target to be converged, and bad, before the iteration.
-- Java: as C (`PolyMapTest.polymapBulkNrInverseBadValues`; `docs/rust-c-differences.md`, "Values that are not finite in a PolyMap").
-- Rust: as C; its quirks file records the bug under the same title.
-- Reproducer: `polymap_bad_target`: `(3, -inf) bad 0 0` and `(-inf, 4) bad 0 0` for the inverse of (4, bad) and (bad, 6) through `x + 1`, `y + 2`.
 
 ### A linear fit whose error is NaN is accepted
 

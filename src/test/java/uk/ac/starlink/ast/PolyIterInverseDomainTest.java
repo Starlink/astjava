@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>C's iterative inverse (polymap.c {@code IterInverse}, from line 2481) runs at most
  * NiterInverse Newton-Raphson iterations (line 2643). In each, a point not yet converged takes the
- * step {@code palDmat} solves for (line 2699) and is marked converged when the step is within
+ * step {@code astMtrSolveVec} solves for (line 2699) and is marked converged when the step is within
  * TolInverse of the new position (line 2723); a singular Jacobian makes it bad (line 2703). Nothing
  * else marks a point: one that has not converged when the iterations run out keeps its last
  * position (line 2716), which is what C returns. So the inverse after NiterInverse iterations is

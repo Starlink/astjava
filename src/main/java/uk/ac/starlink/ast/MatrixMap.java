@@ -1,7 +1,6 @@
 package uk.ac.starlink.ast;
 
 import java.util.Arrays;
-import uk.ac.starlink.ast.internal.pal.Dmat;
 
 /**
  * A Mapping which performs a general linear transformation. Each set of input coordinates,
@@ -656,7 +655,7 @@ public class MatrixMap extends Mapping {
      * The inverse of a matrix, as C's {@code InvertMatrix} (matrixmap.c) forms it: null for no
      * matrix or a unit matrix; for a diagonal matrix the reciprocal of each element, bad for a zero
      * or bad one, whatever its shape; for a full matrix, which must be square and free of bad
-     * elements, its inverse through {@code palDmat}, or null if it is singular.
+     * elements, its inverse from {@link MtrSolve#mtrSolve}, or null if it is singular.
      *
      * @param form the storage form of {@code matrix}
      * @param nrow the number of rows of the matrix
@@ -687,8 +686,7 @@ public class MatrixMap extends Mapping {
             }
         }
         double[] out = Arrays.copyOf(matrix, nel);
-        double det = Dmat.dmat(nrow, out, new double[nrow]);
-        return det == 0.0 ? null : out;
+        return MtrSolve.mtrSolve(nrow, out, null) == AST__BAD ? null : out;
     }
 
     /**
@@ -1106,8 +1104,8 @@ public class MatrixMap extends Mapping {
         } else if (createdNin() != createdNout() || Arrays.stream(fMatrix).anyMatch(v -> v == AST__BAD)) {
             return Double.NaN;
         } else {
-            double det = Dmat.dmat(createdNin(), fMatrix.clone(), new double[createdNin()]);
-            return det == 0.0 ? Double.NaN : det;
+            double det = MtrSolve.mtrSolve(createdNin(), fMatrix.clone(), null);
+            return det == AST__BAD ? Double.NaN : det;
         }
     }
 

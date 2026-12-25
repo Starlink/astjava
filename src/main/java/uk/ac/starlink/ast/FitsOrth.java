@@ -1,7 +1,5 @@
 package uk.ac.starlink.ast;
 
-import uk.ac.starlink.ast.internal.pal.Pal;
-
 /**
  * Completion of a set of vectors with unit vectors orthogonal to it: C's {@code OrthVector} and
  * {@code OrthVectorSet} (fitschan.c), with which a FitsChan write invents the CD matrix columns of
@@ -66,7 +64,7 @@ final class FitsOrth {
             }
             rhs[i] = -d[colperm[m]];
         }
-        if (!Pal.dmat(m, mat, rhs)) {
+        if (MtrSolve.mtrSolve(m, mat, rhs) == AstObject.AST__BAD) {
             return null;
         }
 

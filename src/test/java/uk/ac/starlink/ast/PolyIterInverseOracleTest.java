@@ -14,7 +14,7 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * PolyMaps with no inverse coefficients, against C's bit for bit (polymap.c {@code Transform} with
  * IterInverse set), from {@code oracle/poly_iter_inverse.json}: an initial guess from the linear
  * truncation of the forward transformation ({@code LinearGuess}), Newton-Raphson steps solved by
- * {@code palDmat}, and convergence when |dx|^2 &lt;= tol^2 |x|^2. The iteration is arithmetic
+ * C's {@code astMtrSolveVec}, and convergence when |dx|^2 &lt;= tol^2 |x|^2. The iteration is arithmetic
  * only, so every value must equal C's.
  */
 class PolyIterInverseOracleTest {
