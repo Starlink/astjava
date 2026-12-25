@@ -634,10 +634,11 @@ public class FitsChan extends Channel {
     }
 
     /**
-     * C's {@code astReadFits}: reads the source again, appending any cards it now gives and making
-     * the first of them current. The SourceFile is not read again.
+     * Reads cards from the source again, appending any it now gives and making the first of them
+     * the current card. The source is otherwise read once, when the FitsChan is first used. The
+     * SourceFile is not read again.
      */
-    void readFits() {
+    public void readFits() {
         readFromSource();
         if (sourceSaved) {
             sourcePending = true;
@@ -646,13 +647,13 @@ public class FitsChan extends Channel {
     }
 
     /**
-     * C's {@code astWriteFits}: writes the cards to the SinkFile, if set, or else to the sink, then
-     * deletes every card, even when the writing fails.
+     * Writes the cards to the SinkFile, if set, or else to the sink, then deletes every card, even
+     * when the writing fails. Cards that a read has consumed are deleted but not written.
      *
      * @throws AstException with status {@code AST__WRERR} if the SinkFile cannot be created or a
      *     card cannot be written, or {@code AST__BDFTS} if a card cannot be formatted
      */
-    void writeFits() {
+    public void writeFits() {
         readFromSource();
         try {
             writeToSink();
@@ -1331,8 +1332,8 @@ public class FitsChan extends Channel {
         }
     }
 
-    /** C's {@code astEmptyFits}: deletes every card, consumed ones included, and every table. */
-    void emptyFits() {
+    /** Deletes every card, those that a read has consumed included, and every table. */
+    public void emptyFits() {
         readFromSource();
         emptyFitsInner();
     }
@@ -1565,36 +1566,77 @@ public class FitsChan extends Channel {
         }
     }
 
-    /** C's {@code astGetFitsI}: the value as an {@code int}, or null if the keyword is absent. */
-    Integer getFitsI(String name) {
+    /**
+     * Gets the value of a keyword as an {@code int}, converting it from its own type if need be.
+     *
+     * <p>The card after the current one is looked at first, then the others from the first. The card
+     * found becomes the current card; if there is none, the FitsChan is left at end-of-file.
+     *
+     * @param name the keyword, or a whole header card to take it from; or null for the current card
+     * @return the value, or null if the keyword is absent
+     * @throws AstException with status {@code AST__FUNDEF} if the card has no value, {@code
+     *     AST__FTCNV} if the value cannot be converted or the card is a commentary card (or, with a
+     *     null name, at end-of-file), {@code AST__BDFTS} if the keyword name holds an '=',
+     *     or {@code AST__BDFMT} if it holds an illegal field specifier
+     */
+    public Integer getFitsI(String name) {
         FitsCardValue.Got g = getValue(name, FitsCardValue.Want.INT, "astGetFitsI");
         return g == null ? null : (int) g.i;
     }
 
-    /** C's {@code astGetFitsK}: the value as a {@code long}, or null if the keyword is absent. */
-    Long getFitsK(String name) {
+    /**
+     * Gets the value of a keyword as a {@code long}, converting it from its own type if need be.
+     *
+     * <p>The card after the current one is looked at first, then the others from the first. The card
+     * found becomes the current card; if there is none, the FitsChan is left at end-of-file.
+     *
+     * @param name the keyword, or a whole header card to take it from; or null for the current card
+     * @return the value, or null if the keyword is absent
+     * @throws AstException with status {@code AST__FUNDEF} if the card has no value, {@code
+     *     AST__FTCNV} if the value cannot be converted or the card is a commentary card (or, with a
+     *     null name, at end-of-file), {@code AST__BDFTS} if the keyword name holds an '=',
+     *     or {@code AST__BDFMT} if it holds an illegal field specifier
+     */
+    public Long getFitsK(String name) {
         FitsCardValue.Got g = getValue(name, FitsCardValue.Want.KINT, "astGetFitsK");
         return g == null ? null : g.i;
     }
 
     /**
-     * C's {@code astGetFitsF}: the value as a {@code double}, or null if the keyword is absent.
+     * Gets the value of a keyword as a {@code double}, converting it from its own type if need be.
      *
+     * <p>The card after the current one is looked at first, then the others from the first. The card
+     * found becomes the current card; if there is none, the FitsChan is left at end-of-file.
+     *
+     * @param name the keyword, or a whole header card to take it from; or null for the current card
+     * @return the value, or null if the keyword is absent
      * @throws AstException with status {@code AST__FUNDEF} if the card has no value, {@code
      *     AST__FTCNV} if the value cannot be converted or the card is a commentary card (or, with a
-     *     null name, at end-of-file), {@code AST__BDFTS} if the keyword name holds an '=', or {@code
-     *     AST__BDFMT} if it holds an illegal field specifier
+     *     null name, at end-of-file), {@code AST__BDFTS} if the keyword name holds an '=',
+     *     or {@code AST__BDFMT} if it holds an illegal field specifier
      */
-    Double getFitsF(String name) {
+    public Double getFitsF(String name) {
         FitsCardValue.Got g = getValue(name, FitsCardValue.Want.FLOAT, "astGetFitsF");
         return g == null ? null : g.d;
     }
 
     /**
-     * C's {@code astGetFitsS}: the value as a string, or null if the keyword is absent. A string of
-     * 8 characters or fewer, trailing spaces included, is returned without its trailing spaces.
+     * Gets the value of a keyword as a string, converting it from its own type if need be.
+     *
+     * <p>A string of 8 characters or fewer, trailing spaces included, is returned without its
+     * trailing spaces, with which FITS pads it.
+     *
+     * <p>The card after the current one is looked at first, then the others from the first. The card
+     * found becomes the current card; if there is none, the FitsChan is left at end-of-file.
+     *
+     * @param name the keyword, or a whole header card to take it from; or null for the current card
+     * @return the value, or null if the keyword is absent
+     * @throws AstException with status {@code AST__FUNDEF} if the card has no value, {@code
+     *     AST__FTCNV} if the value cannot be converted or the card is a commentary card (or, with a
+     *     null name, at end-of-file), {@code AST__BDFTS} if the keyword name holds an '=',
+     *     or {@code AST__BDFMT} if it holds an illegal field specifier
      */
-    String getFitsS(String name) {
+    public String getFitsS(String name) {
         FitsCardValue.Got g = getValue(name, FitsCardValue.Want.STRING, "astGetFitsS");
         if (g == null) {
             return null;
@@ -1609,26 +1651,74 @@ public class FitsChan extends Channel {
         return g.s;
     }
 
-    /** C's {@code astGetFitsCN}: the value as a {@code CONTINUE} string, or null. */
-    String getFitsCN(String name) {
+    /**
+     * Gets the value of a keyword as a {@code CONTINUE} string, converting it from its own type if need be.
+     *
+     * <p>The card after the current one is looked at first, then the others from the first. The card
+     * found becomes the current card; if there is none, the FitsChan is left at end-of-file.
+     *
+     * @param name the keyword, or a whole header card to take it from; or null for the current card
+     * @return the value, or null if the keyword is absent
+     * @throws AstException with status {@code AST__FUNDEF} if the card has no value, {@code
+     *     AST__FTCNV} if the value cannot be converted or the card is a commentary card (or, with a
+     *     null name, at end-of-file), {@code AST__BDFTS} if the keyword name holds an '=',
+     *     or {@code AST__BDFMT} if it holds an illegal field specifier
+     */
+    public String getFitsCN(String name) {
         FitsCardValue.Got g = getValue(name, FitsCardValue.Want.CONTINUE, "astGetFitsCN");
         return g == null ? null : g.s;
     }
 
-    /** C's {@code astGetFitsL}: the value as a logical, or null if the keyword is absent. */
-    Boolean getFitsL(String name) {
+    /**
+     * Gets the value of a keyword as a logical value, converting it from its own type if need be.
+     *
+     * <p>The card after the current one is looked at first, then the others from the first. The card
+     * found becomes the current card; if there is none, the FitsChan is left at end-of-file.
+     *
+     * @param name the keyword, or a whole header card to take it from; or null for the current card
+     * @return the value, or null if the keyword is absent
+     * @throws AstException with status {@code AST__FUNDEF} if the card has no value, {@code
+     *     AST__FTCNV} if the value cannot be converted or the card is a commentary card (or, with a
+     *     null name, at end-of-file), {@code AST__BDFTS} if the keyword name holds an '=',
+     *     or {@code AST__BDFMT} if it holds an illegal field specifier
+     */
+    public Boolean getFitsL(String name) {
         FitsCardValue.Got g = getValue(name, FitsCardValue.Want.LOGICAL, "astGetFitsL");
         return g == null ? null : g.b;
     }
 
-    /** C's {@code astGetFitsCF}: the real and imaginary parts of the value, or null. */
-    double[] getFitsCF(String name) {
+    /**
+     * Gets the value of a keyword as a complex floating value, its real and imaginary parts, converting it from its own type if need be.
+     *
+     * <p>The card after the current one is looked at first, then the others from the first. The card
+     * found becomes the current card; if there is none, the FitsChan is left at end-of-file.
+     *
+     * @param name the keyword, or a whole header card to take it from; or null for the current card
+     * @return the value, or null if the keyword is absent
+     * @throws AstException with status {@code AST__FUNDEF} if the card has no value, {@code
+     *     AST__FTCNV} if the value cannot be converted or the card is a commentary card (or, with a
+     *     null name, at end-of-file), {@code AST__BDFTS} if the keyword name holds an '=',
+     *     or {@code AST__BDFMT} if it holds an illegal field specifier
+     */
+    public double[] getFitsCF(String name) {
         FitsCardValue.Got g = getValue(name, FitsCardValue.Want.COMPLEXF, "astGetFitsCF");
         return g == null ? null : new double[] {g.d, g.dIm};
     }
 
-    /** C's {@code astGetFitsCI}: the real and imaginary parts of the value, or null. */
-    int[] getFitsCI(String name) {
+    /**
+     * Gets the value of a keyword as a complex integer value, its real and imaginary parts, converting it from its own type if need be.
+     *
+     * <p>The card after the current one is looked at first, then the others from the first. The card
+     * found becomes the current card; if there is none, the FitsChan is left at end-of-file.
+     *
+     * @param name the keyword, or a whole header card to take it from; or null for the current card
+     * @return the value, or null if the keyword is absent
+     * @throws AstException with status {@code AST__FUNDEF} if the card has no value, {@code
+     *     AST__FTCNV} if the value cannot be converted or the card is a commentary card (or, with a
+     *     null name, at end-of-file), {@code AST__BDFTS} if the keyword name holds an '=',
+     *     or {@code AST__BDFMT} if it holds an illegal field specifier
+     */
+    public int[] getFitsCI(String name) {
         FitsCardValue.Got g = getValue(name, FitsCardValue.Want.COMPLEXI, "astGetFitsCI");
         return g == null ? null : new int[] {(int) g.i, (int) g.iIm};
     }
@@ -1792,8 +1882,19 @@ public class FitsChan extends Channel {
         setValue(name, FitsCard.Value.ofContinue(value), comment, overwrite, "astSetFitsCN");
     }
 
-    /** C's {@code astSetFitsK}: stores a 64-bit integer value. */
-    void setFitsK(String name, long value, String comment, boolean overwrite) {
+    /**
+     * Stores a 64-bit integer value under keyword {@code name}, as {@link #setFits(String, double,
+     * String, boolean)} stores a floating value.
+     *
+     * @param name the keyword
+     * @param value the value
+     * @param comment the comment, or null or blank to keep that in {@code name} or of the card
+     *     overwritten
+     * @param overwrite whether to replace the current card rather than insert in front of it
+     * @throws AstException with status {@code AST__BDFTS} if the keyword name holds an '=', or the
+     *     card would hold a character that is not printable ASCII
+     */
+    public void setFitsK(String name, long value, String comment, boolean overwrite) {
         setValue(name, FitsCard.Value.ofKInt(value), comment, overwrite, "astSetFitsK");
     }
 
@@ -1802,13 +1903,31 @@ public class FitsChan extends Channel {
         setValue(name, FitsCard.Value.ofInt(value), comment, overwrite, "astSetFitsI");
     }
 
-    /** C's {@code astSetFitsU}: stores a keyword with no value. */
-    void setFitsU(String name, String comment, boolean overwrite) {
+    /**
+     * Stores a keyword with no value, as {@link #setFits(String, double, String, boolean)} stores a
+     * floating value.
+     *
+     * @param name the keyword
+     * @param comment the comment, or null or blank to keep that in {@code name} or of the card
+     *     overwritten
+     * @param overwrite whether to replace the current card rather than insert in front of it
+     * @throws AstException with status {@code AST__BDFTS} if the keyword name holds an '=', or the
+     *     card would hold a character that is not printable ASCII
+     */
+    public void setFitsU(String name, String comment, boolean overwrite) {
         setValue(name, FitsCard.Value.UNDEF, comment, overwrite, "astSetFitsU");
     }
 
-    /** C's {@code astSetFitsCM}: stores a commentary card with a blank keyword. */
-    void setFitsCM(String comment, boolean overwrite) {
+    /**
+     * Stores a comment card with no keyword at the current card.
+     *
+     * @param comment the text of the card, or null or blank for a blank card
+     * @param overwrite whether to replace the current card, making the card after it current, rather
+     *     than insert in front of the current card, which stays current
+     * @throws AstException with status {@code AST__BDFTS} if the card would hold a character that is
+     *     not printable ASCII
+     */
+    public void setFitsCM(String comment, boolean overwrite) {
         setFitsCom("", comment, overwrite, true);
     }
 

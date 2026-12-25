@@ -235,7 +235,7 @@ public class CmpFrame extends Frame {
      */
     @Override
     @SuppressWarnings({"ReferenceEquality", "PMD.CompareObjectsWithEquals"}) // C compares the pointers.
-    Frame removeRegions() {
+    public Frame removeRegions() {
         Frame new1 = frame1.removeRegions();
         Frame new2 = frame2.removeRegions();
         if (new1 == frame1 && new2 == frame2) {

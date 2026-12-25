@@ -64,19 +64,19 @@ class NormPointsTest {
             double[][] got;
             switch (name) {
                 case "sky":
-                    got = sky.normPoints(points(2, 0), npoint, false);
+                    got = sky.normPoints(npoint, 2, points(2, 0), false, 2);
                     break;
                 case "sky_contig":
-                    got = sky.normPoints(points(2, 0), npoint, true);
+                    got = sky.normPoints(npoint, 2, points(2, 0), true, 2);
                     break;
                 case "sky_swapped_contig":
-                    got = swapped.normPoints(points(2, 1), npoint, true);
+                    got = swapped.normPoints(npoint, 2, points(2, 1), true, 2);
                     break;
                 case "frameset_contig":
-                    got = fs.normPoints(points(2, 0), npoint, true);
+                    got = fs.normPoints(npoint, 2, points(2, 0), true, 2);
                     break;
                 case "cmpframe_contig":
-                    got = cmp.normPoints(points(3, 0), npoint, true);
+                    got = cmp.normPoints(npoint, 3, points(3, 0), true, 3);
                     break;
                 default:
                     throw new IllegalStateException("unexpected case " + name);
@@ -152,7 +152,8 @@ class NormPointsTest {
                     Arrays.fill(row, 0.5);
                 }
                 for (boolean contig : new boolean[] {false, true}) {
-                    AstException e = assertThrows(AstException.class, () -> frame.normPoints(in, 1, contig));
+                    AstException e = assertThrows(
+                            AstException.class, () -> frame.normPoints(1, ncoord, in, contig, frame.getNaxes()));
                     assertEquals(AstException.AST__DIMIN, e.getStatus(), cls + ", " + ncoord + " coordinates");
                     String want = "astNormPoints(" + cls + "): The number of input axes (" + ncoord
                             + ") is not the same as the number of axes in the " + cls + " (" + frame.getNaxes()

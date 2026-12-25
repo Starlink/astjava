@@ -242,6 +242,18 @@ public final class Escapes {
     }
 
     /**
+     * Removes the graphical escape sequences from a text, unless {@link #setEscapes} has switched
+     * them on, when the text is returned as it is. A text that holds an escape sequence is also cut
+     * to its first 50 characters, as C cuts it.
+     *
+     * @param text the text
+     * @return the text without its escape sequences
+     */
+    public static String stripEscapes(String text) {
+        return KEEP.get() ? text : strip(text);
+    }
+
+    /**
      * The value of a string attribute as C's {@code astGetC} gives it, which jniast's typed getters
      * return: the escape sequences removed unless {@link #getEscapes} is on.
      *

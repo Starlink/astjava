@@ -680,14 +680,16 @@ public class PolyMap extends Mapping {
     }
 
     /**
-     * C's {@code astPolyCoeffs}: the coefficients of the forward ({@code forward}) or inverse
-     * transformation of the PolyMap as it stands, in the form the constructor takes them, grouped
-     * by the output each defines, in output order, and within each output in the order they were
-     * given. The forward coefficients of an inverted PolyMap are the inverse ones it was created
-     * with. The array is empty when the transformation has no coefficients, such as an iterative
-     * inverse.
+     * Gets the coefficients of one of the transformations of the PolyMap as it stands, in the form
+     * the constructor takes them, grouped by the output each defines, in output order, and within
+     * each output in the order they were given. The forward coefficients of an inverted PolyMap are
+     * the inverse ones it was created with.
+     *
+     * @param forward true for the forward transformation, false for the inverse
+     * @return a new array of the coefficients, empty when the transformation has none, such as an
+     *     iterative inverse
      */
-    double[] polyCoeffs(boolean forward) {
+    public double[] polyCoeffs(boolean forward) {
         boolean origForward = forward != getInvert();
         int[] nco = origForward ? ncoeffF : ncoeffI;
         if (nco == null) {
@@ -1412,7 +1414,7 @@ public class PolyMap extends Mapping {
     // ------------------------------------------------------------------
 
     /**
-     * C's {@code astPolyTran}: a copy of this PolyMap in which the forward ({@code forward}) or,
+     * Makes a copy of this PolyMap in which the forward ({@code forward}) or,
      * more usually, inverse transformation has been replaced by a polynomial fitted by least
      * squares to samples of the other transformation, which must have coefficients. Only PolyMaps
      * with one input and one output, or two of each, can be used.
@@ -1431,13 +1433,19 @@ public class PolyMap extends Mapping {
      * of {@code maxorder} or more are not included. IterInverse is cleared in the result, so that it
      * uses the new fit rather than an iterative inverse.
      *
+     * @param forward true to replace the forward transformation, false to replace the inverse
+     * @param acc the accuracy aimed at
+     * @param maxacc the worst accuracy accepted from a fit of the maximum order
+     * @param maxorder the maximum order of the fit
+     * @param lbnd the lower bounds of the box to sample
+     * @param ubnd the upper bounds of the box to sample
      * @return the new PolyMap, or null if the fit fails to achieve {@code maxacc}
      * @throws AstException with status {@code AST__BADNI} if the PolyMap does not have one input
      *     and one output or two of each, {@code AST__NODEF} if the transformation to be sampled has
      *     no coefficients, a bound is null or an upper bound is not above its lower bound, {@code
      *     AST__DIMIN} if a bounds array is too short, or {@code AST__MNPCK} if the minimiser fails
      */
-    PolyMap polyTran(boolean forward, double acc, double maxacc, int maxorder, double[] lbnd, double[] ubnd) {
+    public PolyMap polyTran(boolean forward, double acc, double maxacc, int maxorder, double[] lbnd, double[] ubnd) {
         PolyMap result = (PolyMap) copy();
         result.clearIsSimple();
         if (!PolyTran.replaceTransformation(result, this, forward, acc, maxacc, maxorder, lbnd, ubnd)) {

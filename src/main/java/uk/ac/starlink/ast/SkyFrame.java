@@ -1488,14 +1488,16 @@ public class SkyFrame extends Frame {
     // ------------------------------------------------------------------
 
     /**
-     * The Mapping from the SkyFrame's System to its offset coordinates (C's {@code
-     * SkyOffsetMap}): a UnitMap unless SkyRef is set and SkyRefIs is not Ignored, otherwise a
-     * rotation, in Cartesian coordinates, that puts the pole or the origin at SkyRef and the
-     * primary meridian through SkyRefP.
+     * Gets the Mapping from the coordinates given by the SkyFrame's System to its offset
+     * coordinates, those the SkyRef, SkyRefP and SkyRefIs attributes define. It is a UnitMap unless
+     * SkyRef is set and SkyRefIs is not Ignored; otherwise it is a rotation, in Cartesian
+     * coordinates, that puts the pole or the origin at SkyRef and the primary meridian through
+     * SkyRefP.
      *
+     * @return the Mapping
      * @throws AstException with status {@code AST__BADOC} if SkyRefP is at, or opposite to, SkyRef
      */
-    Mapping skyOffsetMap() {
+    public Mapping skyOffsetMap() {
         if (getSkyRefIsValue() == AST__IGNORED_REF || (!testSkyRef(1) && !testSkyRef(2))) {
             return new UnitMap(2);
         }

@@ -6,10 +6,12 @@
 # and on a listed member that does not exist.
 ChebyMap|constructor|public||<init>(int,int,int,double[],int,double[],double[],double[],double[],double[])
 ChebyMap|method|public|double[][]|chebyDomain(boolean)
+ChebyMap|method|public|PolyMap|polyTran(boolean,double,double,int,double[],double[])
 ChebyMap|type|public|class|ChebyMap
 Escapes|method|public static|boolean|getEscapes()
 Escapes|method|public static|boolean|setEscapes(boolean)
 Escapes|method|public static|int|findEscape(String,int,int[])
+Escapes|method|public static|String|stripEscapes(String)
 Escapes|type|public|class|Escapes
 FitsTable.ColumnNull|method|public|boolean|hasNull()
 FitsTable.ColumnNull|method|public|boolean|wasSet()
@@ -45,6 +47,7 @@ FitsTable|method|public|void|putColumnData(String,short[])
 FitsTable|method|public|void|putTableHeader(FitsChan)
 FitsTable|type|public|class|FitsTable
 NormMap|constructor|public||<init>(Frame)
+NormMap|method|public|Mapping|removeRegions()
 NormMap|type|public|class|NormMap
 SplineMap|constructor|public||<init>(int,int,int,int,double[],double[],double[],double[])
 SplineMap|method|public|boolean|getOutUnit()

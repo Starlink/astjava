@@ -85,3 +85,39 @@ FitsChan.getTables() | C's astGetTables, which jniast's FitsChan lacks
 FitsChan.removeTables(String) | C's astRemoveTables, which jniast's FitsChan lacks
 FitsChan.setTableSource(TableSource) | C's astTableSource, which jniast's FitsChan lacks: registers a source of the tables a -TAB read asks for
 FitsChan.clearTableSource() | C's astTableSource with a null function, which jniast's FitsChan lacks
+Mapping.removeRegions() | C's astRemoveRegions, which jniast lacks
+Frame.removeRegions() | C's astRemoveRegions, which jniast lacks: for a Frame the result is a Frame
+Frame.matchAxes(Frame) | C's astMatchAxes, which jniast lacks
+Frame.axNorm(int,int,double[]) | C's astAxNorm, which jniast lacks
+Frame.normPoints(int,int,double[][],boolean,int) | C's astNormPoints, which jniast lacks, with the arguments of jniast's tranP
+SkyFrame.skyOffsetMap() | C's astSkyOffsetMap, which jniast lacks
+FrameSet.addVariant(Mapping,String) | C's astAddVariant, which jniast lacks
+FrameSet.mirrorVariants(int) | C's astMirrorVariants, which jniast lacks
+PolyMap.polyCoeffs(boolean) | C's astPolyCoeffs, which jniast lacks
+PolyMap.polyTran(boolean,double,double,int,double[],double[]) | C's astPolyTran, which jniast lacks
+Region.pointInRegion(double[]) | C's astPointInRegion, which jniast lacks
+FitsChan.emptyFits() | C's astEmptyFits, which jniast lacks
+FitsChan.readFits() | C's astReadFits, which jniast lacks
+FitsChan.writeFits() | C's astWriteFits, which jniast lacks
+FitsChan.setFitsK(String,long,String,boolean) | C's astSetFitsK, which jniast lacks; as an overload of setFits it would change what a call with a long reaches
+FitsChan.setFitsU(String,String,boolean) | C's astSetFitsU, which jniast lacks
+FitsChan.setFitsCM(String,boolean) | C's astSetFitsCM, which jniast lacks
+FitsChan.getFitsF(String) | C's astGetFitsF, which jniast lacks
+FitsChan.getFitsI(String) | C's astGetFitsI, which jniast lacks
+FitsChan.getFitsK(String) | C's astGetFitsK, which jniast lacks
+FitsChan.getFitsL(String) | C's astGetFitsL, which jniast lacks
+FitsChan.getFitsS(String) | C's astGetFitsS, which jniast lacks
+FitsChan.getFitsCN(String) | C's astGetFitsCN, which jniast lacks
+FitsChan.getFitsCF(String) | C's astGetFitsCF, which jniast lacks
+FitsChan.getFitsCI(String) | C's astGetFitsCI, which jniast lacks
+CmpFrame.removeRegions() | overrides C's astRemoveRegions, which jniast lacks
+CmpMap.removeRegions() | overrides C's astRemoveRegions, which jniast lacks
+FrameSet.axNorm(int,int,double[]) | overrides C's astAxNorm, which jniast lacks
+FrameSet.matchAxes(Frame) | overrides C's astMatchAxes, which jniast lacks
+FrameSet.removeRegions() | overrides C's astRemoveRegions, which jniast lacks
+RateMap.removeRegions() | overrides C's astRemoveRegions, which jniast lacks
+Region.axNorm(int,int,double[]) | overrides C's astAxNorm, which jniast lacks
+Region.matchAxes(Frame) | overrides C's astMatchAxes, which jniast lacks
+Region.removeRegions() | overrides C's astRemoveRegions, which jniast lacks
+SwitchMap.removeRegions() | overrides C's astRemoveRegions, which jniast lacks
+TranMap.removeRegions() | overrides C's astRemoveRegions, which jniast lacks

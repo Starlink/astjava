@@ -663,7 +663,7 @@ public class CmpMap extends Mapping {
      */
     @Override
     @SuppressWarnings({"ReferenceEquality", "PMD.CompareObjectsWithEquals"}) // C compares the pointers.
-    Mapping removeRegions() {
+    public Mapping removeRegions() {
         Mapping new1 = map1.removeRegions();
         Mapping new2 = map2.removeRegions();
         if (new1 == map1 && new2 == map2) {

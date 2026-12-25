@@ -1484,7 +1484,7 @@ public abstract class Mapping extends AstObject {
      *
      * @return this Mapping, or a new Mapping holding no Regions
      */
-    Mapping removeRegions() {
+    public Mapping removeRegions() {
         return this;
     }
 

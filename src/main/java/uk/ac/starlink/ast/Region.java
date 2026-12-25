@@ -987,7 +987,7 @@ public abstract class Region extends Frame {
      * UnitMap.
      */
     @Override
-    Frame removeRegions() {
+    public Frame removeRegions() {
         return getRegionFrame();
     }
 
@@ -1973,10 +1973,15 @@ public abstract class Region extends Frame {
     }
 
     /**
-     * Whether a point, in the Frame the Region represents, is in the Region (C's {@code
-     * astPointInRegion}): whether its first good coordinate is left good by the Region.
+     * Finds whether a point is in the Region. A point with a coordinate that is {@link #AST__BAD}
+     * is judged as {@link #tranN} would judge it, and one with no good coordinate is outside.
+     *
+     * @param point the point, in the Frame the Region represents, with a value for each axis
+     * @return whether the point is in the Region
+     * @throws AstException with status {@code AST__DIMIN} if {@code point} has too few values
      */
-    final boolean pointInRegion(double[] point) {
+    public final boolean pointInRegion(double[] point) {
+        checkPoint("astPointInRegion", point);
         int naxes = getNaxes();
         double[][] in = new double[naxes][1];
         for (int i = 0; i < naxes; i++) {
@@ -2966,7 +2971,7 @@ public abstract class Region extends Frame {
 
     /** The axes of the current Frame that correspond to those of {@code frm2} (C's {@code MatchAxes}, region.c). */
     @Override
-    int[] matchAxes(Frame frm2) {
+    public int[] matchAxes(Frame frm2) {
         return frm2.matchAxesX(frameset.getFrame(FrameSet.AST__CURRENT));
     }
 
@@ -3053,7 +3058,7 @@ public abstract class Region extends Frame {
     }
 
     @Override
-    void axNorm(int axis, int oper, double[] values) {
+    public void axNorm(int axis, int oper, double[] values) {
         validateAxis(axis, true, "astAxNorm");
         frameset.axNorm(axis, oper, values);
     }

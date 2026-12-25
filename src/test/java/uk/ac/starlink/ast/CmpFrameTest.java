@@ -215,7 +215,7 @@ class CmpFrameTest {
         double[] px = {-100.0, -10.0, 10.0, 100.0};
         double[][] pts = {ra.clone(), px.clone(), dec.clone()};
 
-        double[][] normed = cmp.normPoints(pts, 4, true);
+        double[][] normed = cmp.normPoints(4, cmp.getNaxes(), pts, true, cmp.getNaxes());
         for (int i = 0; i < 4; i++) {
             double wantRa = i < 2 ? ra[i] - 2.0 * Math.PI : ra[i];
             assertEquals(wantRa, normed[0][i], "Errors 1-4, point " + i);
@@ -223,7 +223,7 @@ class CmpFrameTest {
             assertEquals(dec[i], normed[2][i], "Error 6, point " + i);
         }
 
-        double[][] passed = cmp.normPoints(pts, 4, false);
+        double[][] passed = cmp.normPoints(4, cmp.getNaxes(), pts, false, cmp.getNaxes());
         for (int i = 0; i < 4; i++) {
             assertArrayEquals(
                     new double[] {ra[i], px[i], dec[i]},
