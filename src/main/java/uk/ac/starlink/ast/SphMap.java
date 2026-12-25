@@ -210,7 +210,7 @@ public class SphMap extends Mapping {
         if ("unitradius".equals(attrib)) {
             return Integer.toString(getUnitRadius() ? 1 : 0);
         } else if ("polarlong".equals(attrib)) {
-            return CFormat.format("%.15g", getPolarLong());
+            return CFormat.format("%." + NativeWriter.DBL_DIG + "g", getPolarLong());
         }
         return super.getAttrib(attrib);
     }

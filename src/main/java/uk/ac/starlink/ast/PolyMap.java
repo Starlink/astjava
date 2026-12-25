@@ -1362,7 +1362,7 @@ public class PolyMap extends Mapping {
         } else if ("niterinverse".equals(attrib)) {
             return Integer.toString(getNiterInverse());
         } else if ("tolinverse".equals(attrib)) {
-            return CFormat.format("%.15g", getTolInverse());
+            return CFormat.format("%." + NativeWriter.DBL_DIG + "g", getTolInverse());
         }
         return super.getAttrib(attrib);
     }

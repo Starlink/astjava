@@ -953,17 +953,17 @@ public class WcsMap extends Mapping {
         int[] pvmax = scanIndices(attrib, "pvmax(", ")");
         int[] axis = scanIndices(attrib, "wcsaxis(", ")");
         if (projp != null) {
-            return CFormat.format("%.15g", getPV(axes[1], projp[0]));
+            return CFormat.format("%." + NativeWriter.DBL_DIG + "g", getPV(axes[1], projp[0]));
         } else if (pvim != null) {
-            return CFormat.format("%.15g", getPV(pvim[0] - 1, pvim[1]));
+            return CFormat.format("%." + NativeWriter.DBL_DIG + "g", getPV(pvim[0] - 1, pvim[1]));
         } else if ("wcstype".equals(attrib)) {
             return Integer.toString(getWcsType());
         } else if (pvmax != null) {
             return Integer.toString(getPVMax(pvmax[0] - 1));
         } else if ("natlat".equals(attrib)) {
-            return CFormat.format("%.15g", natLat());
+            return CFormat.format("%." + NativeWriter.DBL_DIG + "g", natLat());
         } else if ("natlon".equals(attrib)) {
-            return CFormat.format("%.15g", natLon());
+            return CFormat.format("%." + NativeWriter.DBL_DIG + "g", natLon());
         } else if (axis != null) {
             return Integer.toString(wcsAxis(axis[0] - 1) + 1);
         }

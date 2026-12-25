@@ -35,7 +35,7 @@ final class FitsWcsCelestial {
     private static final double AST__BAD = AstObject.AST__BAD;
 
     /** C's {@code %.*g} with {@code AST__DBL_DIG}, as the {@code badlat} warning writes angles. */
-    private static final String G15 = "%.15g";
+    private static final String FULL = "%." + NativeWriter.DBL_DIG + "g";
 
     // C's RADESYS codes in WcsSkyFrame (fitschan.c), with NORADEC for none.
     private static final int NORADEC = 0;
@@ -560,8 +560,8 @@ final class FitsWcsCelestial {
             warnings.push(new FitsWarnings.Warning(
                     "badlat",
                     "The original FITS header specified a fiducial point with latitude "
-                            + CFormat.format(G15, unlimited * AST__DR2D) + ". A value of "
-                            + CFormat.format(G15, delta0 * AST__DR2D) + " is being used instead. "));
+                            + CFormat.format(FULL, unlimited * AST__DR2D) + ". A value of "
+                            + CFormat.format(FULL, delta0 * AST__DR2D) + " is being used instead. "));
         }
 
         // LONPOLE and LATPOLE, from parameters 3 and 4 of the longitude axis if set, and

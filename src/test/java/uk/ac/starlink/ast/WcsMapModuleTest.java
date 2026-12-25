@@ -32,7 +32,7 @@ class WcsMapModuleTest {
         assertTrue(wcsmap(WcsMap.AST__AIT).lonRange().tested);
     }
 
-    /** The attribute strings of wcsmap.c GetAttrib, formatted with %.15g and %d. */
+    /** The attribute strings of wcsmap.c GetAttrib, formatted with 17 significant digits and %d. */
     @Test
     void attributeStringsFollowC() {
         WcsMap map = new WcsMap(3, WcsMap.AST__COO, 2, 3);
@@ -46,7 +46,7 @@ class WcsMapModuleTest {
         assertEquals("21", map.getC("WcsType"));
         assertEquals("2", map.getC("WcsAxis(1)"));
         assertEquals("3", map.getC("WcsAxis(2)"));
-        assertEquals("0.785398163397448", map.getC("NatLat"));
+        assertEquals("0.78539816339744828", map.getC("NatLat"));
         assertEquals("0", map.getC("NatLon"));
         assertEquals("4", map.getC("PVMax(2)"));
         assertEquals("2", map.getC("PVMax(3)"));

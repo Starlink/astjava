@@ -2163,6 +2163,12 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: `finish_foreign_read` in `fitschan/mod.rs` calls `fix_used` first, so the cards already used are passed over by the search for the NAXIS card the warnings go in front of.
 - Java: as C.
 
+### The digits of the angles in a BadLat warning
+
+- C: `WcsNative` gives the latitudes `AST__DBL_DIG` significant digits, 17, so a CRVAL2 of 95.3 is `95.299999999999997` (`fitschan.c`, `c0962e3d`).
+- Rust: `fitschan/wcs_celestial.rs` gives them 15, so it is `95.3`.
+- Java: as C.
+
 ### The Domain of unclassified axes
 
 - C: `WcsOthers` cuts the Domain made by joining the CTYPE values to 499 characters after each join (`fitschan.c:39316`). **C quirk.**

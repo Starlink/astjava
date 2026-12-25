@@ -665,7 +665,7 @@ public abstract class Region extends Frame {
             case "adaptive":
                 return getAdaptive() ? "1" : "0";
             case "fillfactor":
-                return CFormat.format("%.15g", getFillFactor());
+                return CFormat.format("%." + NativeWriter.DBL_DIG + "g", getFillFactor());
             case "meshsize":
                 return Integer.toString(getMeshSize());
             case "bounded":

@@ -1,0 +1,12 @@
+== digits
+SphMap PolarLong 0.10000000000000001
+PolyMap TolInverse 1.1000000000000001e-07
+Circle FillFactor 0.69999999999999996
+WcsMap ProjP(1) 0.10000000000000001
+WcsMap PV2_1 0.10000000000000001
+WcsMap PV2_2 0.69999999999999996
+WcsMap NatLat 1.5707963267948966
+WcsMap NatLon 0
+ASTWARN The original FITS header specified a fiducial point with
+ASTWARN latitude 95.299999999999997. A value of 90 is being used
+ASTWARN instead.
