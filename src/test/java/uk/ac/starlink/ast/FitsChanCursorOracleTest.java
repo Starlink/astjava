@@ -82,9 +82,8 @@ class FitsChanCursorOracleTest {
         // compares them.
         m.put("alt_axes_offset", RUNTIME_MATH + " SphMap and TAN WcsMap transforms 1 ULP from C's libm");
         m.put("alt_axes_offset_none", RUNTIME_MATH + " SphMap and TAN WcsMap transforms 1 ULP from C's libm");
-        // The absolute description of the offset SkyFrame of alternate description B passes C's
-        // LogAxis test on its first axis and fails MakeIntWorld with the -LOG Mapping, so C writes
-        // the offset description SKY_POLE, fitted to the Mapping from pixel coordinates to the
+        // C writes the offset descriptions SKY_POLE of alternate descriptions A and B, each fitted to the
+        // Mapping from pixel coordinates to the
         // offset SkyFrame. Probe probes/alt_offset_probe.c: the simplified Mapping (a WinMap, an
         // inverse TAN WcsMap, SphMaps and a MatrixMap) dumps as C's does; at its 101 x 11 grid
         // over the image, 484 of the 1111 first outputs and 493 of the second differ from C's,
@@ -93,7 +92,8 @@ class FitsChanCursorOracleTest {
         // values differ by about 1e-20 rad per pixel in each slope: 4e-16 of the diagonal slope
         // (CDELT1B differs from C's by 1.5e-15 of its value) and 5e-10 of the cross slope
         // (-2.6e-11), whose ratio to the diagonal is PC2_1B (-1.5e-6; the card differs by
-        // 2.3e-15, 1.5e-9 of its value). PC2_1B passes withinLibmRounding only because a PC
+        // 2.3e-15, 1.5e-9 of its value). The CRVALA values, taken at a pixel position, differ by 1 ULP. PC2_1B passes
+        // withinLibmRounding only because a PC
         // element is compared relative to 1. runtimeMathCasesMatchCButForLicensedCards compares
         // the cards.
         m.put("alt_axes_alt_offset", RUNTIME_MATH + " SphMap and TAN WcsMap transforms 1 ULP from C's libm");
@@ -649,7 +649,7 @@ class FitsChanCursorOracleTest {
         Map<String, List<String>> m = new LinkedHashMap<>();
         m.put("alt_axes_offset", Arrays.asList("CDELT2", "CDELT2A"));
         m.put("alt_axes_offset_none", Arrays.asList("CDELT2"));
-        m.put("alt_axes_alt_offset", Arrays.asList("CDELT1B", "PC2_1B"));
+        m.put("alt_axes_alt_offset", Arrays.asList("CRVAL1A", "CRVAL2A", "CDELT1A", "PC2_1A", "CDELT1B", "PC2_1B"));
         m.put("sky_offset_system_rw", Arrays.asList("CDELT1", "CDELT2", "PC1_2", "PC2_1"));
         return Collections.unmodifiableMap(m);
     }

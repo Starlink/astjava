@@ -2,7 +2,6 @@ package uk.ac.starlink.ast;
 
 import java.util.Arrays;
 import java.util.Objects;
-import uk.ac.starlink.ast.internal.pal.Dmat;
 
 /**
  * Resampling a grid of data through a Mapping, as C's {@code astResample<X>} does.
@@ -686,9 +685,8 @@ final class Resample {
         } else if (ndim == 2) {
             return sqmat[0] * sqmat[3] - sqmat[1] * sqmat[2];
         } else {
-            double[] y = new double[ndim];
-            Arrays.fill(y, 1.0);
-            return Dmat.dmat(ndim, sqmat, y);
+            double det = MtrSolve.mtrSolve(ndim, sqmat, null);
+            return det == AstObject.AST__BAD ? 0.0 : det;
         }
     }
 }

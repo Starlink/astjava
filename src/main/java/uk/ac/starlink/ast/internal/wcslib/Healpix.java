@@ -227,9 +227,10 @@ final class Healpix {
             }
         }
 
-        // phi is also recomputed from chi to avoid rounding problems.
+        // phi is also recomputed from chi to avoid rounding problems. The largest value below 180
+        // gives a sum that rounds to 360, which is the far edge of the last facet.
         chi += 180.0;
-        double psi = chi % 90.0;
+        double psi = chi < 360.0 ? chi % 90.0 : 90.0;
         double chiPhi = chi - 180.0;
 
         // Do theta dependence.
@@ -245,10 +246,10 @@ final class Healpix {
         } else {
             // Polar regime.
             double sigma;
-            if (theta < prm.w[5]) {
+            if (Math.abs(theta) < prm.w[5]) {
                 sigma = Math.sqrt(3.0 * (1.0 - abssin));
             } else {
-                sigma = (90.0 - theta) * prm.w[6];
+                sigma = (90.0 - Math.abs(theta)) * prm.w[6];
             }
 
             xi = 45.0 + (psi - 45.0) * sigma;
@@ -308,7 +309,7 @@ final class Healpix {
         double abseta = Math.abs(eta);
 
         double theta;
-        if (abseta <= 90.0) {
+        if (abseta <= 90.0 + XPH_REV_TOL) {
             if (abseta <= 45.0) {
                 // Equatorial regime.
                 phi += xi;
@@ -319,10 +320,12 @@ final class Healpix {
                     return badPoint(out);
                 }
             } else {
-                // Polar regime.
-                double sigma = (90.0 - abseta) / 45.0;
+                // Polar regime. In the north eta1 is used, because eta is rounded and so gives a sigma
+                // of zero for points that are very close to the pole.
+                double sigma = (eta > 0.0 ? -eta1 : 90.0 - abseta) / 45.0;
 
-                // Ensure an exact result for points on the boundary.
+                // Ensure an exact result for points on the boundary. The south pole is the tip of each
+                // facet, and is given the longitude of its centre.
                 if (xr == 0.0) {
                     if (yr <= 0.0) {
                         phi = 0.0;
@@ -335,6 +338,9 @@ final class Healpix {
                     } else {
                         phi = 90.0;
                     }
+                } else if (eta < 0.0 && sigma * 45.0 <= XPH_REV_TOL) {
+                    phi += 45.0;
+                    sigma = 0.0;
                 } else {
                     phi += 45.0 + xi1 / sigma;
                 }

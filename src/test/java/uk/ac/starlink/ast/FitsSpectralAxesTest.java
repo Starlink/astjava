@@ -4,8 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -216,8 +217,8 @@ class FitsSpectralAxesTest {
         "CTYPE2  = 'RA---TAN'           / Type of co-ordinate on axis 2", // codespell:ignore
         "CTYPE3  = 'DEC--TAN'           / Type of co-ordinate on axis 3", // codespell:ignore
         "CDELT1  =            1000000.0 / Pixel size on axis 1",
-        "CDELT2  = -0.017453292519943295 / Pixel size on axis 2",
-        "CDELT3  = 0.017453292519943295 / Pixel size on axis 3",
+        "CDELT2  =                 -1.0 / Pixel size on axis 2",
+        "CDELT3  =                  1.0 / Pixel size on axis 3",
         "CUNIT1  = 'Hz      '           / Units for axis 1",
         "MJD-OBS =   53370.749257130272 / Modified Julian Date of observation",
         "DATE-OBS= '2004-12-31T17:58:55.816' / Date of observation",
@@ -365,10 +366,13 @@ class FitsSpectralAxesTest {
         "wrote 1",
         "NAXIS   =                    1",
         "NAXIS1  =                  100",
-        "CRPIX1  =                 50.0 / Reference pixel on axis 1",
-        "CRVAL1  =                 0.05 / Value at ref. pixel on axis 1",
+        "CRPIX1  =                 51.0 / Reference pixel on axis 1",
+        "CRVAL1  =                0.051 / Value at ref. pixel on axis 1",
         "CTYPE1  = 'FREQ    '           / Type of co-ordinate on axis 1", // codespell:ignore
         "CDELT1  =                0.001 / Pixel size on axis 1",
+        "CUNIT1  = 'GHz     '           / Units for axis 1",
+        "SPECSYS = 'HELIOCEN'           / Standard of rest for spectral axis",
+        "VELOSYS =   29336.889452278185 / [m/s] Topo. apparent velocity of rest frame",
     };
 
     /** A FrameSet from a 2-D pixel Frame to a CmpFrame of a 1-D Frame and {@code spec}. */
@@ -824,13 +828,12 @@ class FitsSpectralAxesTest {
 
     @Test
     void axisNoAlgorithmDescribesIsNotWritten() {
-        // Without TabOK, a quadratic spectral axis is left to OtherAxes, whose linear description
-        // MakeIntWorld rejects.
+        // Without TabOK, a quadratic spectral axis is described as linear, which MakeIntWorld rejects.
         assertWritesAsC(C_QUAD_NOTAB, oneAxis(spec("System=FREQ"), quadratic(1.4, 0.001, 0.0001)), "", 100, 0);
     }
 
     @Test
-    void forceTabWithoutTabOkLeavesTheAxisToOtherAxes() {
+    void forceTabWithoutTabOkDescribesTheAxisAsLinear() {
         assertWritesAsC(C_FORCETAB_NOTABOK, oneAxis(spec("System=FREQ"), new ZoomMap(1, 0.001)), "ForceTab=1", 100, 0);
     }
 
@@ -908,8 +911,9 @@ class FitsSpectralAxesTest {
         assertInstanceOf(UnitMap.class, replacement[0]);
         assertEquals(1, replacement[0].getNin());
         assertEquals(1, replacement[0].getNout());
-        // C clones the GrismMap: the one extracted is the one given.
-        assertSame(g, extracted, "the GrismMap is shared, as C clones it");
+        // C copies the GrismMap, so inverting the one extracted does not change the Mapping it is part of.
+        assertNotSame(g, extracted, "the GrismMap is copied");
+        assertEquals(g.toString(), extracted.toString());
     }
 
     @Test
@@ -927,7 +931,7 @@ class FitsSpectralAxesTest {
         CmpMap chain = new CmpMap(new ShiftMap(new double[] {3.5}), g, true);
         Mapping[] replacement = new Mapping[1];
         GrismMap extracted = FitsSpectralAxes.extractGrismMap(chain, 0, replacement);
-        assertSame(g, extracted, "the GrismMap at the end is extracted");
+        assertEquals(g.toString(), extracted.toString(), "the GrismMap at the end is extracted");
         assertEquals(1, replacement[0].getNin());
         assertEquals(1, replacement[0].getNout());
         assertEquals(4.5, replacement[0].tran1(1, new double[] {1.0}, true)[0]);
@@ -946,7 +950,7 @@ class FitsSpectralAxesTest {
         CmpMap chain = new CmpMap(new UnitMap(1), g, false);
         Mapping[] replacement = new Mapping[1];
         GrismMap extracted = FitsSpectralAxes.extractGrismMap(chain, 1, replacement);
-        assertSame(g, extracted, "the GrismMap producing output 1 is extracted");
+        assertEquals(g.toString(), extracted.toString(), "the GrismMap producing output 1 is extracted");
         assertEquals(2, replacement[0].getNin());
         assertEquals(2, replacement[0].getNout());
     }
@@ -973,7 +977,9 @@ class FitsSpectralAxesTest {
         GrismMap g = new GrismMap();
         CmpMap chain = new CmpMap(new ShiftMap(new double[] {1.0}), g, true);
         g.invert();
-        assertSame(g, FitsSpectralAxes.extractGrismMap(chain, 0, new Mapping[1]));
+        GrismMap extracted = FitsSpectralAxes.extractGrismMap(chain, 0, new Mapping[1]);
+        assertNotNull(extracted);
+        assertFalse(extracted.getInvert());
         assertTrue(g.getInvert());
     }
 }

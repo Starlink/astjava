@@ -159,9 +159,9 @@ class FitsCelestialAxesTest {
         assertEquals("RA---CAR", r.store.ctype[0]);
         assertEquals("DEC--CAR", r.store.ctype[1]);
         assertEquals("ICRS", r.store.radesys);
-        // C writes 348.54084409738351.
-        assertEquals(348.5408440973835, r.store.lonpole, 1e-12);
-        assertEquals(348.5408440973835, r.store.pv[0][3], 1e-12);
+        // The celestial poles are at the native poles, so LONPOLE has no effect and is left out.
+        assertNull(r.store.lonpole);
+        assertNull(r.store.pv[0][3]);
         assertNull(r.store.latpole);
         assertNull(r.store.pv[0][4]);
         assertNull(r.store.equinox);

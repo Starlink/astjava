@@ -215,10 +215,19 @@ final class FitsEncDss {
             return false;
         }
 
-        // LONPOLE unset or 180, FK5, and the equinox unset or 2000.
-        if (st.lonpole != null && st.lonpole != 180.0) {
+        // The projection parameters of a TAN projection must not shift its fiducial point.
+        if (st.isShifted(0, 1)) {
             return false;
         }
+
+        // LONPOLE of 180, which is the default unless the fiducial point is the celestial north pole.
+        Double lat = at(st.crval, 1);
+        double deflonpole = lat != null && lat >= 90.0 ? 0.0 : 180.0;
+        if ((st.lonpole != null ? st.lonpole : deflonpole) != 180.0) {
+            return false;
+        }
+
+        // FK5, and the equinox unset or 2000.
         if (!"FK5".equals(st.radesys)) {
             return false;
         }

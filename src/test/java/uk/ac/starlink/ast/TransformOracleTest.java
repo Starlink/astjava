@@ -1684,7 +1684,7 @@ class TransformOracleTest {
         for (String oracle : ORACLES) {
             total += parseOracle(oracle).size();
         }
-        assertEquals(2504, total);
+        assertEquals(2576, total);
     }
 
     // ------------------------------------------------------------------
@@ -2391,7 +2391,7 @@ class TransformOracleTest {
     @Test
     void runsFramesetsOracleWithoutPanicking() {
         assertEquals(
-                367,
+                402,
                 runOracle("framesets", committedOverrides(), committedOracleRows())
                         .size());
     }
@@ -2415,7 +2415,7 @@ class TransformOracleTest {
     @Test
     void headSectionsMatchOracle() {
         List<String> problems =
-                gate(Collections.singletonList("headers"), TransformOracleTest::isHeadSection, 417, 205, 0);
+                gate(Collections.singletonList("headers"), TransformOracleTest::isHeadSection, 454, 224, 0);
         assertTrue(problems.isEmpty(), "head gate:\n" + String.join("\n", problems));
     }
 
@@ -2430,13 +2430,13 @@ class TransformOracleTest {
         List<String> problems = gate(
                 Arrays.asList("simplify_fixtures", "framesets"),
                 TransformOracleTest::isSimplifySection,
-                1951,
+                1986,
                 RTRIP_SIMPLIFY,
                 324);
         assertTrue(problems.isEmpty(), "simplify gate:\n" + String.join("\n", problems));
     }
 
-    private static final int RTRIP_SIMPLIFY = 181;
+    private static final int RTRIP_SIMPLIFY = 199;
 
     @Test
     void everyOracleSectionIsGated() {
@@ -2451,7 +2451,7 @@ class TransformOracleTest {
             }
         }
         assertTrue(ungated.isEmpty(), "sections no gate covers: " + ungated);
-        assertEquals(2504, total);
+        assertEquals(2576, total);
     }
 
     /**

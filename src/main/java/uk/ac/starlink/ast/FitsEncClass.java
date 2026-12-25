@@ -35,18 +35,22 @@ final class FitsEncClass {
     /**
      * C's {@code CLASSFromStore}: writes the primary description in {@code store} to {@code fc} as
      * FITS-CLASS cards, each in front of the current card, if FITS-CLASS can hold it. The spectral
-     * and celestial axes must be among the first three; the projection TAN, ARC or STG, AIT or SFL
-     * with the reference point at the origin (written with the older codes ATF and GLS), or SIN
-     * with zero parameters; the longitude RA or galactic; the spectral axis FREQ in the source's
+     * and celestial axes must be among the first three; the projection TAN, ARC or STG, AIT with the
+     * reference point at the origin (written with the older code ATF), SFL if it is the AIPS GLS
+     * projection ({@link FitsStore#isGls}, written with the older code GLS), or SIN with zero
+     * parameters; no projection parameters that shift the fiducial point ({@link
+     * FitsStore#isShifted}); the longitude RA or galactic; the spectral axis FREQ in the source's
      * rest frame (SPECSYS SOURCE), in Hz, kHz, MHz or GHz; no rotation unless both celestial
      * pixel axes span one pixel; an FK4 or FK5 system (when there is one) whose equinox the IAU
-     * 1984 rule allows; a rest frequency; and, unless both celestial pixel axes span one pixel, no
-     * LATPOLE and no LONPOLE but +180 or -180 degrees.
+     * 1984 rule allows; a rest frequency; and, unless both celestial pixel axes span one pixel or
+     * the projection is GLS, no LATPOLE and no LONPOLE but +180 or -180 degrees, which are the
+     * default of a zenithal projection unless its reference point is the celestial north pole.
      *
      * <p>When the image has three or more pixel axes and the celestial pixel axes span one pixel,
      * C first puts the reference point at the centre of the first pixel, transforming it with
      * {@code fs} and taking the longitude and latitude from the axes of its current Frame, when
-     * both are good; it looks up the sizes of the celestial pixel axes in {@code dim} at the
+     * both are good. The position of the pixel then does not depend on the projection, so any SFL
+     * projection is accepted, and any shifted fiducial point. It looks up the sizes of the celestial pixel axes in {@code dim} at the
      * indices of the celestial WCS axes. A description
      * of one pixel axis, to which celestial axes were added, is written as an image of three with
      * NAXIS2 and NAXIS3 of 1.
@@ -84,6 +88,9 @@ final class FitsEncClass {
         String lontype = null;
         String lattype = null;
         String spectype = null;
+        double latval = BAD;
+        boolean gls = false; // the AIPS GLS projection
+        boolean single = false; // the reference point is the centre of the only celestial pixel
 
         // The primary celestial and spectral axes.
         int[] axes = st.lonLatSpecAxes(store.naxis);
@@ -106,57 +113,54 @@ final class FitsEncClass {
                 double[] xout = fs.tranN(1, nin, xin, true, nout);
                 // The celestial axes of the current Frame may not be the FITS axes of those
                 // indices, so the values are taken from its longitude and latitude axes.
-                double lonval = BAD;
-                double latval = BAD;
+                double pixlon = BAD;
+                double pixlat = BAD;
                 for (int i = 0; i < nout; i++) {
                     Boolean isLon = isLonAxis(curfrm, i + 1);
                     if (isLon != null) {
                         if (isLon) {
-                            lonval = xout[i];
+                            pixlon = xout[i];
                         } else {
-                            latval = xout[i];
+                            pixlat = xout[i];
                         }
                     }
                 }
-                if (lonval != BAD && latval != BAD) {
-                    st.crval[axlon] = lonval * AST__DR2D;
-                    st.crval[axlat] = latval * AST__DR2D;
+                if (pixlon != BAD && pixlat != BAD) {
+                    st.crval[axlon] = pixlon * AST__DR2D;
+                    st.crval[axlat] = pixlat * AST__DR2D;
                     st.crpix[axlon] = 1.0;
                     st.crpix[axlat] = 1.0;
+                    single = true;
                 }
             }
 
-            // The reference point, and the CTYPE values, the projection from the latitude one. C
-            // sets ok here, and clears it for a missing CRVAL or CTYPE of either celestial axis,
-            // but the test of the projection sets it again whatever it was; a missing CRVAL is BAD, which fails the
-            // test of AIT and SFL. The CTYPE values are never missing, as they name the celestial
-            // axes.
-            double latval = value(at(st.crval, axlat));
+            // The reference point, and the CTYPE values, the projection from the latitude one. The
+            // CTYPE values are never missing, as they name the celestial axes. A missing CRVAL
+            // refuses SFL here, and AIT by the test of the origin; C lets the tests of the other
+            // projections pass without it, and it then stops the cards below.
+            latval = value(at(st.crval, axlat));
             double lonval = value(at(st.crval, axlon));
             lontype = at(st.ctype, axlon);
             lattype = at(st.ctype, axlat);
             int prj = lattype == null ? WcsMap.AST__WCSBAD : FitsWcsCelestial.wcsPrjType(lattype.substring(4));
             if (prj == WcsMap.AST__WCSBAD) {
                 ok = false;
+            } else if (prj == WcsMap.AST__SFL) {
+                // CLASS, like AIPS, has the older code GLS, with a graticule that is never rotated.
+                gls = st.isGls(axlon, axlat);
+                ok = (gls || single) && latval != BAD && lonval != BAD;
+                lontype = withCode(lontype, "-GLS");
+                lattype = withCode(lattype, "-GLS");
+            } else if (!single && st.isShifted(axlon, axlat)) {
+                // CLASS has no projection parameters to shift the fiducial point.
+                ok = false;
+            } else if (prj == WcsMap.AST__AIT) {
+                // The reference point must be the origin of the celestial coordinates.
+                ok = latval == 0.0 && lonval == 0.0;
+                lontype = withCode(lontype, "-ATF");
+                lattype = withCode(lattype, "-ATF");
             } else if (prj != WcsMap.AST__SIN) {
-                ok = prj == WcsMap.AST__TAN
-                        || prj == WcsMap.AST__ARC
-                        || prj == WcsMap.AST__STG
-                        || prj == WcsMap.AST__AIT
-                        || prj == WcsMap.AST__SFL;
-                // AIT and SFL need the reference point at the origin of the celestial coordinates,
-                // and are written with the older codes ATF and GLS.
-                if (ok && (prj == WcsMap.AST__AIT || prj == WcsMap.AST__SFL)) {
-                    if (latval != 0.0 || lonval != 0.0) {
-                        ok = false;
-                    } else if (prj == WcsMap.AST__SFL) {
-                        lontype = withCode(lontype, "-GLS");
-                        lattype = withCode(lattype, "-GLS");
-                    } else {
-                        lontype = withCode(lontype, "-ATF");
-                        lattype = withCode(lattype, "-ATF");
-                    }
-                }
+                ok = prj == WcsMap.AST__TAN || prj == WcsMap.AST__ARC || prj == WcsMap.AST__STG;
             } else {
                 // A SIN projection whose parameters are both zero.
                 double p1 = value(at(st.pv, axlat, 1));
@@ -255,10 +259,11 @@ final class FitsEncClass {
             ok = false;
         }
 
-        // No LATPOLE, and a LONPOLE of +180 or -180 degrees, unless the celestial pixel axes span
-        // one pixel.
-        if (ok && (naxis2 != 1 || naxis3 != 1)) {
-            if (st.lonpole != null && st.lonpole != -180.0 && st.lonpole != 180.0) {
+        // No LATPOLE, and no LONPOLE but +180 or -180 degrees, and not even that at the celestial
+        // north pole, where the default is 0, unless the celestial pixel axes span one pixel or
+        // the GLS code implies the values.
+        if (ok && !gls && (naxis2 != 1 || naxis3 != 1)) {
+            if (st.lonpole != null && (Math.abs(st.lonpole) != 180.0 || latval >= 90.0)) {
                 ok = false;
             }
             if (st.latpole != null) {

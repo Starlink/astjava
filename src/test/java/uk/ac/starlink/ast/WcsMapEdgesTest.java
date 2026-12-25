@@ -1,5 +1,6 @@
 package uk.ac.starlink.ast;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -58,7 +59,7 @@ class WcsMapEdgesTest {
             fail(label + ": " + which + " is bad, wanted " + want);
         }
         double deg = got * DR2D;
-        boolean bad = tol == 0.0 ? deg != want : Math.abs(deg - want) > tol;
+        boolean bad = tol == 0.0 ? deg != want : Double.isNaN(deg) || Math.abs(deg - want) > tol;
         if (bad) {
             fail(label + ": " + which + " is " + deg + ", wanted " + want + " (tolerance " + tol + ")");
         }
@@ -107,7 +108,7 @@ class WcsMapEdgesTest {
 
     /**
      * Forward then reverse at a pole. The longitude of a pole is arbitrary, so only theta is
-     * compared; phi must not be bad.
+     * compared; phi must not be bad or a NaN.
      */
     private static void checkPoleRoundTrip(String label, int type, String pv, double phi, double theta, double tol) {
         WcsMap map = wcsmap(type, pv);
@@ -115,6 +116,7 @@ class WcsMapEdgesTest {
         assertTrue(xy[0] != BAD && xy[1] != BAD, label + ": the forward projection was bad");
         double[] pt = tran(map, false, xy[0], xy[1]);
         assertNotEquals(BAD, pt[0], label + ": phi at the pole is bad");
+        assertFalse(Double.isNaN(pt[0]), label + ": phi at the pole is a NaN");
         checkValue(label, "theta", pt[1], theta, tol);
     }
 
@@ -288,5 +290,49 @@ class WcsMapEdgesTest {
         checkRoundTrip("par round trip at -180", par, "", -180.0, -58.68, -180.0, -58.68, 1.0e-9);
         checkRoundTrip("mol round trip at -180", WcsMap.AST__MOL, "", -180.0, -59.76, -180.0, -59.76, 1.0e-9);
         checkRev("par 5.5e-12 below -180", par, "", -99.29743646562997, -60.26288541919301, BAD, BAD, 0.0);
+    }
+
+    /**
+     * XPH at the last native longitude below +180: adding 180 to find the facet gives a sum that rounds to
+     * 360, but the point is still on the far edge of the last facet. wcslib 8.6 puts it on the near edge, at
+     * longitude 90. The wanted values are wcslib's for the previous longitude, 179.99999999999994.
+     */
+    @Test
+    void xphJustBelowLongitude180() {
+        int xph = WcsMap.AST__XPH;
+        double phi = 179.99999999999997;
+        checkFwd("xph phi just below +180, north", xph, "", phi, 60.0, 0.0, 40.34589624756239, 1.0e-10);
+        checkFwd("xph phi just below +180, equator", xph, "", phi, 0.0, 31.819805153394675, 95.45941546018386, 1.0e-10);
+        checkFwd("xph phi just below +180, south", xph, "", phi, -60.0, 86.93332436601617, 127.27922061357852, 1.0e-10);
+    }
+
+    /**
+     * XPH reverse next to the centre, which is the north pole. The distance from the pole must not be found by
+     * subtracting from 90, since that gives zero and then a NaN for the longitude, as it does in wcslib 8.6.
+     * The reference pixel of an image is often this close to the centre because of rounding errors.
+     */
+    @Test
+    void xphNextToTheCentre() {
+        int xph = WcsMap.AST__XPH;
+        checkRev("xph next to the centre, x=y", xph, "", 1.0e-15, 1.0e-15, 135.0, 90.0, 1.0e-10);
+        checkRev("xph next to the centre", xph, "", -3.0e-15, 1.0e-15, -112.5, 90.0, 1.0e-10);
+        checkRev("xph centre", xph, "", 0.0, 0.0, 0.0, 90.0, 1.0e-10);
+    }
+
+    /**
+     * XPH at the south pole, which is at the tip of each facet, and close to it, where the sine of the latitude
+     * does not define the latitude accurately. The wanted value 5e-7 degrees from the pole was found using 50
+     * digits.
+     */
+    @Test
+    void xphSouthPole() {
+        int xph = WcsMap.AST__XPH;
+        double edge = 127.27922027349118;
+        checkPoleRoundTrip("xph south pole phi=-135", xph, "", -135.0, -90.0, 1.0e-10);
+        checkPoleRoundTrip("xph south pole phi=45", xph, "", 45.0, -90.0, 1.0e-10);
+        checkFwd("xph near the south pole", xph, "", -135.0, -89.9999995, -edge, edge, 1.0e-12);
+        checkRev("xph near the south pole reverse", xph, "", -edge, edge, -135.0, -89.9999995, 1.0e-10);
+        double beyond = 127.27922061357866;
+        checkRev("xph 1e-13 beyond the south pole", xph, "", beyond, beyond, 135.0, -90.0, 1.0e-10);
     }
 }

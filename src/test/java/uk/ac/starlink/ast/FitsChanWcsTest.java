@@ -1,7 +1,6 @@
 package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -343,15 +342,15 @@ class FitsChanWcsTest {
     }
 
     @Test
-    void crota3dForwardMatchesOracleInverseUndefined() {
+    void crota3dMatchesOracleAndHasAnInverse() {
         // crota-3d.head (WAVE, RA---TAN, DEC--TAN with a CROTA3 coupling the celestial axes) is
         // read with the FITS-AIPS encoding C guesses for it.
         Mapping map = readFixture("crota-3d.head");
         assertEquals(3, map.getNin());
         assertEquals(3, map.getNout());
         checkForwardRows("crota-3d.head", new int[] {1, 2, 5}, 1e-12);
-        // The pixel to IWC MatrixMap is near-singular, so C leaves the inverse undefined.
         assertTrue(map.getTranForward(), "forward defined");
-        assertFalse(map.getTranInverse(), "inverse undefined, as C's astGetTranInverse gives 0");
+        assertTrue(
+                map.getTranInverse(), "inverse defined, although the determinant of the pixel to IWC matrix is tiny");
     }
 }

@@ -1,6 +1,7 @@
 package uk.ac.starlink.ast;
 
 import java.util.Arrays;
+import uk.ac.starlink.ast.internal.pal.Pal;
 
 /**
  * The FITS-WCS keyword values of one axis description, extracted from a header in a structured
@@ -15,6 +16,9 @@ final class FitsStore {
 
     /** The number of PV (and PS) parameters held for each axis. */
     static final int MAX_PV_PARAMS = 40;
+
+    /** C's {@code AST__DD2R}: degrees to radians. */
+    private static final double DD2R = 0.017453292519943295;
 
     /** The number of WCS axes. */
     int naxis;
@@ -520,6 +524,101 @@ final class FitsStore {
             return a == AstObject.AST__BAD && b == AstObject.AST__BAD;
         }
         return Math.abs(a - b) <= Math.max(1.0e5 * (Math.abs(a) + Math.abs(b)) * Math.ulp(1.0), 1.0e-9);
+    }
+
+    /** Projection parameter {@code m} of the zero-based axis {@code i}, or null if it has not been set. */
+    private Double pvItem(int i, int m) {
+        return i < pv.length && m < pv[i].length ? pv[i][m] : null;
+    }
+
+    /**
+     * C's {@code IsGLS}: whether the SFL projection described here is the AIPS GLS projection, in which the
+     * native latitude of the fiducial point is equal to its celestial latitude, and the native and celestial
+     * poles coincide, so that the graticule is not rotated. The {@code -GLS} projection code can then
+     * describe it without any projection parameters, LONPOLE or LATPOLE. {@link FitsSpecTrans} does the
+     * reverse of this.
+     *
+     * @param axlon the zero-based longitude axis
+     * @param axlat the zero-based latitude axis
+     */
+    boolean isGls(int axlon, int axlat) {
+        Double lat = axlat < crval.length ? crval[axlat] : null;
+        if (lat == null) {
+            return false;
+        }
+
+        // The native coordinates of the fiducial point, in degrees. This is the reference point of the
+        // projection, (0,0), unless projection parameter 0 for the longitude axis is non-zero.
+        double phi0 = 0.0;
+        double theta0 = 0.0;
+        Double pv0 = pvItem(axlon, 0);
+        if (pv0 != null && pv0 != 0.0) {
+            phi0 = pvItem(axlon, 1) != null ? pvItem(axlon, 1) : 0.0;
+            theta0 = pvItem(axlon, 2) != null ? pvItem(axlon, 2) : 0.0;
+        }
+        if (!FitsCelestialAxes.zeroAng(phi0 * DD2R) || !equalAng(theta0 * DD2R, lat * DD2R)) {
+            return false;
+        }
+
+        // The poles do not coincide if LATPOLE has been set.
+        if (latpole != null) {
+            return false;
+        }
+        double defpole = lat >= theta0 ? 0.0 : 180.0;
+        double pole = (lonpole != null ? lonpole : defpole) * DD2R;
+
+        // If the fiducial point is at a pole, LONPOLE gives the direction of the meridian on which longitude
+        // is zero in the native system, so only one value gives a graticule that is not rotated. The
+        // tolerance is the one FitsNativePole.wcsNatPole uses to see if the fiducial point is at a pole.
+        double sinTheta0 = Math.sin(theta0 * DD2R);
+        if (MappingHelpers.astEqual(sinTheta0, 1.0)) {
+            return FitsCelestialAxes.zeroAng(Pal.drange(pole - Math.PI));
+        } else if (MappingHelpers.astEqual(sinTheta0, -1.0)) {
+            return FitsCelestialAxes.zeroAng(Pal.drange(pole));
+        }
+
+        // Otherwise, the poles coincide if LONPOLE is 0 or 180 degrees, and the position of the fiducial
+        // point fixes the zero of native longitude.
+        return FitsCelestialAxes.zeroAng(Math.sin(pole));
+    }
+
+    /**
+     * C's {@code IsShifted}: whether projection parameters 0, 1 and 2 of the longitude axis move the
+     * fiducial point, whose celestial coordinates the CRVAL keywords give, away from the reference point of
+     * the projection (see FITS-WCS paper II section 2.5). If so, an encoding that has no projection
+     * parameters for the longitude axis cannot describe the projection.
+     *
+     * @param axlon the zero-based longitude axis
+     * @param axlat the zero-based latitude axis
+     */
+    boolean isShifted(int axlon, int axlat) {
+        // Parameters 1 and 2 have no effect if parameter 0 is zero.
+        Double pv0 = pvItem(axlon, 0);
+        if (pv0 == null || pv0 == 0.0) {
+            return false;
+        }
+
+        // The parameters of a TPN projection are polynomial coefficients.
+        String type = axlat < ctype.length ? ctype[axlat] : null;
+        int prj =
+                type != null && type.length() > 4 ? FitsWcsCelestial.wcsPrjType(type.substring(4)) : WcsMap.AST__WCSBAD;
+        if (prj == WcsMap.AST__WCSBAD || prj == WcsMap.AST__TPN) {
+            return false;
+        }
+
+        // A WcsMap for the projection gives its reference point. In a conic projection this depends on
+        // parameter 1 for the latitude axis.
+        WcsMap map = new WcsMap(2, prj, 1, 2);
+        Double lat1 = pvItem(axlat, 1);
+        if (lat1 != null) {
+            map.setPV(1, 1, lat1);
+        }
+
+        // The reference point of a zenithal projection is a native pole, which has no definite longitude.
+        Double phi0 = pvItem(axlon, 1);
+        Double theta0 = pvItem(axlon, 2);
+        return (phi0 != null && !map.isZenithal() && !equalAng(phi0 * DD2R, map.natLon()))
+                || (theta0 != null && !equalAng(theta0 * DD2R, map.natLat()));
     }
 
     /**

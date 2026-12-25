@@ -226,7 +226,12 @@ final class FitsSkySys {
         }
 
         // The last four characters name the projection.
-        String prjName = wcstype == 0 ? "-TAB" : WcsMap.wcsPrjName(wcsproj);
+
+        // AST__GLS is another name for AST__SFL, but GLS is not one of the FITS-WCS projection codes. Software
+        // that knows it, including a read, can take it to be the AIPS projection of that name, which differs from
+        // SFL if the reference latitude is not zero.
+        int code = wcsproj == WcsMap.AST__GLS ? WcsMap.AST__SFL : wcsproj;
+        String prjName = wcstype == 0 ? "-TAB" : WcsMap.wcsPrjName(code);
         store.ctype[axlon] = lontype + prjName;
         store.ctype[axlat] = lattype + prjName;
 

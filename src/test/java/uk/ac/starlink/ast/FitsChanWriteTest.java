@@ -268,14 +268,9 @@ class FitsChanWriteTest {
      * {@code rt7.c} and {@code rtc.c} of the final review fixes for the offset SkyFrames): C's
      * write returns 0 (for FITS-IRAF, a description with a LONPOLE or projection parameters, or a
      * TNX or ZPX projection read as TPN or ZPN; for FITS-WCS, crota-3d, a spectral cube whose
-     * celestial axes are rotated: C probe {@code write_probe} of Task 8; for FITS-CLASS, class-noproj,
-     * class-spec and class-spec-hel: C probe {@code classrt.c} of Task 10), or C's cards read back give values where C's read
-     * of the header gives BAD (the CAR headers whose longitude range the projection bounds, among
-     * them the FITS-AIPS header cmap_3years_GP_D2), or BAD where C's read of the header gives values
-     * (the CAR sweep headers car and car-oblique, 800 pixels at 0.45 degrees a pixel, at every
-     * sampled point), or other values (csc-oblique, whose written description C reads back with
-     * CSC's single-precision polynomials at a reference point of its own, giving positions up to
-     * 3e-4 radians from those of the header at 14 of the 24 sampled points; and hpx-chipass, whose
+     * celestial axes are rotated: C probe {@code write_probe} of Task 8; for FITS-CLASS, class-spec
+     * and class-spec-hel: C probe {@code classrt.c} of Task 10), or C's cards read back give values where C's read
+     * of the header gives BAD (the CAR headers whose longitude range the projection bounds), or other values (hpx-chipass, whose
      * PC matrix turns the axes through 45 degrees, so that each WCS axis is at nearly the same
      * angle to both pixel axes and C's write, without multiply-add contraction, gives GLAT to
      * pixel axis 1, and the cards read back give the two outputs swapped, where the build that
@@ -287,15 +282,7 @@ class FitsChanWriteTest {
      * linearly in frequency or wavelength, C writes with the {@code -X2P} algorithm, the reference
      * at pixel 1 and a CDELT from the numerical rate of the conversion there, so that the cards
      * read back give velocities up to 1e-3 m/s from those of the header, the same values as C's
-     * read of C's cards: C probe {@code roundtrip_probe} of Task 8; and freq-log, whose axis
-     * spans so narrow a range (1 Hz at 1.42e9 Hz) that it is linear, and C's IsMapLinear rejects
-     * the conversion from Hz to GHz over it, so that C writes the axis in GHz and the cards read
-     * back give GHz where the header gives Hz: case {@code freq_log_head} of {@code
-     * probes/fitslog_probe.c}; and ener-vel, an energy axis in joules sampled linearly in velocity,
-     * which C's IsMapLinear takes to be linear, its values being below the absolute floor of {@code
-     * astEQUAL}, so that C writes a linear ENER axis whose cards read back give energies up to ten
-     * pixels from those of the header: {@code docs/c-library-bugs.md}, "{@code IsMapLinear} takes an
-     * axis whose values are all below 1e-12 to be linear"), or C's read of the cards written fails (skyref, whose
+     * read of C's cards: C probe {@code roundtrip_probe} of Task 8), or C's read of the cards written fails (skyref, whose
      * alternate description, CTYPE1A {@code RA} and CTYPE2A {@code Dec}, C's read rejects as a longitude axis without a
      * latitude axis).
      */
@@ -306,7 +293,6 @@ class FitsChanWriteTest {
         for (String h : Arrays.asList(
                 "programs/joye_car_headers/CHIPASS_Equ.head",
                 "wcsconv/inputs/car6.head",
-                "wcsconv/inputs/class-noproj.head",
                 "wcsconv/inputs/class-spec-hel.head",
                 "wcsconv/inputs/class-spec.head",
                 "wcsconv/inputs/crota-3d.head",
@@ -324,15 +310,9 @@ class FitsChanWriteTest {
         for (String h : Arrays.asList(
                 "programs/joye_car_headers/car1.head",
                 "programs/joye_car_headers/car2.head",
-                "programs/joye_car_headers/cmap_3years_GP_D2.head",
-                "plot/proj/car-oblique.head",
-                "plot/proj/car.head",
-                "plot/proj/csc-oblique.head",
                 "wcsconv/inputs/hpx-chipass.head",
                 "wcsconv/inputs/car1.head",
                 "wcsconv/inputs/car2.head",
-                "wcsconv/inputs/ener-vel.head",
-                "wcsconv/inputs/freq-log.head",
                 "wcsconv/inputs/offset-sky-pole.head",
                 "wcsconv/inputs/offset-sky.head",
                 "wcsconv/inputs/offset-sref.head",
@@ -381,7 +361,14 @@ class FitsChanWriteTest {
             }
             return READ_FAILS;
         }
-        double[][] live = back.tranP(s.npoint(), s.nin, s.inputs(), true, s.nout);
+        // A header has a pixel axis for each WCS axis, and one that the original lacks is degenerate.
+        int nin = Math.max(s.nin, s.nout);
+        double[][] inputs = Arrays.copyOf(s.inputs(), nin);
+        for (int i = s.nin; i < nin; i++) {
+            inputs[i] = new double[s.npoint()];
+            Arrays.fill(inputs[i], 1.0);
+        }
+        double[][] live = back.tranP(s.npoint(), nin, inputs, true, s.nout);
         List<TransformOracleTest.AxisMiss> misses = new ArrayList<>();
         if (!overrides.goldenOff(s.path, true)) {
             misses = TransformOracleTest.compareGolden(
@@ -430,7 +417,7 @@ class FitsChanWriteTest {
      * compared with the outputs {@code headers.oracle} records by the golden rule, gives the
      * outcome {@link #NOT_ROUND_TRIPPED} lists for it in the build without multiply-add contraction,
      * which the round trip here reproduces value for value; in the build that contracts,
-     * hpx-chipass round-trips and the others do not.
+     * hpx-chipass round-trips too.
      */
     @Test
     void cRoundTripsTheProbeHeadersAsListed() {
@@ -464,9 +451,9 @@ class FitsChanWriteTest {
                     s.path + ": the round trip here differs from C's at " + misses.size() + " values");
         }
         Map<String, String> want = new LinkedHashMap<>();
-        want.put("plot/proj/car.head", DIFFERS);
-        want.put("plot/proj/car-oblique.head", DIFFERS);
-        want.put("plot/proj/csc-oblique.head", DIFFERS);
+        want.put("plot/proj/car.head", null);
+        want.put("plot/proj/car-oblique.head", null);
+        want.put("plot/proj/csc-oblique.head", null);
         want.put("wcsconv/inputs/hpx-chipass.head", null);
         assertEquals(want, contracted, "C's round trips with contraction");
         assertEquals(probe.keySet(), contract.keySet());
@@ -525,7 +512,7 @@ class FitsChanWriteTest {
             }
         }
         for (String h : NOT_ROUND_TRIPPED.keySet()) {
-            if (!seen.contains(h)) {
+            if (!seen.contains(h) && !deferredHeaders.containsKey(h)) {
                 failed.add(h + " is listed but is not an in-scope header of headers.oracle of those encodings");
             }
         }

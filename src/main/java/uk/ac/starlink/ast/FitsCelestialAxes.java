@@ -410,10 +410,7 @@ final class FitsCelestialAxes {
         Mapping tmap3 = new CmpMap(pm, tmap2, true);
         PermMap pmInv = (PermMap) pm.copy();
         pmInv.invert();
-        tmap2 = new CmpMap(tmap3, pmInv, true);
-
-        // Then into FITS axis order.
-        return new CmpMap(tmap2, FitsMapTab.fitsOrderPerm(wperm), true);
+        return new CmpMap(tmap3, pmInv, true);
     }
 
     /**
@@ -494,7 +491,7 @@ final class FitsCelestialAxes {
     }
 
     /** C's {@code ZEROANG}: an angle less than 1.0E-9 in magnitude. */
-    private static boolean zeroAng(double a) {
+    static boolean zeroAng(double a) {
         return Math.abs(a) < 1.0e-9;
     }
 

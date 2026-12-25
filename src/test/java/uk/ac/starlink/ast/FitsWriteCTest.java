@@ -505,11 +505,11 @@ class FitsWriteCTest {
     }
 
     /**
-     * A degenerate axis of a SkyFrame outside the SKY Domain keeps the unit scale of an ordinary
-     * axis, not the scale of its partner axis.
+     * A degenerate axis of a SkyFrame outside the SKY Domain has the scale of its partner axis, with the
+     * opposite sign, as in the SKY Domain.
      */
     @Test
-    void aDegenerateAxisOutsideTheSkyDomainHasAUnitScale() {
+    void aDegenerateAxisOutsideTheSkyDomainHasTheScaleOfItsPartner() {
         FrameSet sky = tanFrameSet();
         SkyFrame second = new SkyFrame();
         second.setDomain("POLANAL");
@@ -527,7 +527,7 @@ class FitsWriteCTest {
             FitsChan fc = fitsChan("Encoding=" + encoding);
             checkWrite(fc, fs, 1);
             checkCard(fc, "CDELT3", true, " 0.57295779513082312");
-            checkCard(fc, "CDELT4", true, "                 1.0 ");
+            checkCard(fc, "CDELT4", true, "-0.57295779513082312");
             checkCard(fc, "CRVAL4", true, "  28.647889756541161");
         }
     }

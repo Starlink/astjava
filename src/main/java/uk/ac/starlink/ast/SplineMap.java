@@ -2,7 +2,6 @@ package uk.ac.starlink.ast;
 
 import java.util.Arrays;
 import java.util.Objects;
-import uk.ac.starlink.ast.internal.pal.Pal;
 
 /**
  * Map coordinates using spline functions.
@@ -776,7 +775,7 @@ public class SplineMap extends Mapping {
      * the output position, or the output itself where that is bad. Each iteration holds every
      * guess that is not bad to the knots, shrunk by a tiny amount, transforms the guesses forward,
      * and solves the Jacobian, from the splines' derivatives, for the step to the required output
-     * ({@code palDmat}); a bad value or a singular Jacobian makes the point bad, and a point
+     * ({@link MtrSolve#mtrSolveVec}); a bad value or a singular Jacobian makes the point bad, and a point
      * converges when the squared length of its step is no more than InvTol squared times the
      * squared length of its position. Iterations stop when every point has converged or after
      * InvNiter of them, and a point that has not converged is bad.
@@ -871,7 +870,7 @@ public class SplineMap extends Mapping {
                         && mat[1] != AST__BAD
                         && mat[2] != AST__BAD
                         && mat[3] != AST__BAD) {
-                    sing = !Pal.dmat(2, mat, vec);
+                    sing = !MtrSolve.mtrSolveVec(2, mat, vec);
                 } else {
                     sing = true;
                 }

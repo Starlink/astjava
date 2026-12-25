@@ -3,7 +3,6 @@ package uk.ac.starlink.ast;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import uk.ac.starlink.ast.internal.pal.Pal;
 
 /**
  * A Mapping which performs a Chebyshev polynomial transformation. Each output coordinate is a
@@ -1300,7 +1299,7 @@ public class ChebyMap extends PolyMap {
                     sing = true;
                 }
                 if (!sing) {
-                    sing = !Pal.dmat(ncoord, mat, vec);
+                    sing = !MtrSolve.mtrSolveVec(ncoord, mat, vec);
                 }
 
                 if (sing) {

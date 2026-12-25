@@ -1,9 +1,9 @@
 # Open bugs in the C library
 
 Bugs in the C AST library (`reference/starlink-ast`) found while porting it to Java, each a candidate for an upstream fix.
-Line numbers are at the commit an entry names, which for most entries is `8f08a9bd`, a pin before the present one, `68ece4ad`.
+Line numbers are at the commit an entry names, which for most entries is `8f08a9bd`, a pin before the present one, `c0962e3d`.
 Where an entry names no commit, they are those of `3d3f255f`, an earlier pin, and, after a semicolon or in parentheses, of `1d0714fb`, the tip of the upstream pull request that hardens the library (Starlink/ast PR #104).
-Every reproducer here was rerun against the sanitiser build of the pin, `68ece4ad`, and shows its bug there; the times and sizes in an entry were measured on the build with the default flags of the commit the entry names.
+Every reproducer here was rerun against the sanitiser build of the pin, `c0962e3d`, and shows its bug there, but for one whose entry names another build; the times and sizes in an entry were measured on the build with the default flags of the commit the entry names.
 Bugs that PR #104 fixes are not listed.
 
 Each entry gives the C location, what happens, the consequence for a caller, what Java does, and a reproducer in [`c-library-bugs/`](c-library-bugs/), whose [`README.md`](c-library-bugs/README.md) says how to build and run them.
@@ -42,7 +42,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A WcsMap with no projection whose latitude axis lies outside it reads past its parameters](#a-wcsmap-with-no-projection-whose-latitude-axis-lies-outside-it-reads-past-its-parameters)
 - [A QV card with a string value crashes `SpecTrans`](#a-qv-card-with-a-string-value-crashes-spectrans)
 - [A FrameSet whose nodes form a long chain overflows the stack](#a-frameset-whose-nodes-form-a-long-chain-overflows-the-stack)
-- [`IsMapLinear` takes an axis whose values are all below 1e-12 to be linear](#ismaplinear-takes-an-axis-whose-values-are-all-below-1e-12-to-be-linear)
 - [A dump of a few kilobytes of large LutMaps needs gigabytes of memory](#a-dump-of-a-few-kilobytes-of-large-lutmaps-needs-gigabytes-of-memory)
 - [An Ellipse whose primary axis has a length that is not a number reads uninitialised values](#an-ellipse-whose-primary-axis-has-a-length-that-is-not-a-number-reads-uninitialised-values)
 - [A Region with a coordinate at infinity reaches `AST__INTER`](#a-region-with-a-coordinate-at-infinity-reaches-ast__inter)
@@ -57,7 +56,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [The length of a Table column whose element count an `int` cannot hold overflows](#the-length-of-a-table-column-whose-element-count-an-int-cannot-hold-overflows)
 - [The public `astMapPut1A` skips a Table's checks of the cell](#the-public-astmapput1a-skips-a-tables-checks-of-the-cell)
 - [The public `astMapGet0A`, `astMapGet1A` and `astMapGetElemA` skip a Table's checks of the key](#the-public-astmapget0a-astmapget1a-and-astmapgetelema-skip-a-tables-checks-of-the-key)
-- [The FITS axis order of a `-TAB` axis is built from a FITS axis past the last](#the-fits-axis-order-of-a--tab-axis-is-built-from-a-fits-axis-past-the-last)
 - [XmlChan reads and writes XML that breaks XML 1.0 and Namespaces in XML](#xmlchan-reads-and-writes-xml-that-breaks-xml-10-and-namespaces-in-xml)
 - [`ReadContent` formats a null string in two messages](#readcontent-formats-a-null-string-in-two-messages)
 - [`ReadContent` uses an element it failed to make](#readcontent-uses-an-element-it-failed-to-make)
@@ -74,7 +72,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [STC-X `PolygonReader` reads a Polygon across longitude zero as the rest of the band](#stc-x-polygonreader-reads-a-polygon-across-longitude-zero-as-the-rest-of-the-band)
 - [STC-X `AstroCoordsReader` crashes on a name that is not on the first axis](#stc-x-astrocoordsreader-crashes-on-a-name-that-is-not-on-the-first-axis)
 - [SkyAxis `AxisIn` never returns for an infinite angle](#skyaxis-axisin-never-returns-for-an-infinite-angle)
-- [A PolyMap's iterative inverse gives minus infinity for a bad target](#a-polymaps-iterative-inverse-gives-minus-infinity-for-a-bad-target)
 - [A linear fit whose error is NaN is accepted](#a-linear-fit-whose-error-is-nan-is-accepted)
 - [The XmlChan loader crashes on an `XmlLen` that is not an integer](#the-xmlchan-loader-crashes-on-an-xmllen-that-is-not-an-integer)
 - [A YamlChan crashes on an Object in an entry called `SOURCE_TEXT`](#a-yamlchan-crashes-on-an-object-in-an-entry-called-source_text)
@@ -98,6 +95,12 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A YamlChan reads a ChebyMap with an output of no terms with the wrong domain](#a-yamlchan-reads-a-chebymap-with-an-output-of-no-terms-with-the-wrong-domain)
 - [Checking the lock of a TranMap or CmpMap takes twice as long for each one that holds one Mapping twice](#checking-the-lock-of-a-tranmap-or-cmpmap-takes-twice-as-long-for-each-one-that-holds-one-mapping-twice)
 - [A YamlChan writes a bad element of a matrix as a number](#a-yamlchan-writes-a-bad-element-of-a-matrix-as-a-number)
+- [The inverse of a TPN projection can fail at the reference pixel](#the-inverse-of-a-tpn-projection-can-fail-at-the-reference-pixel)
+- [An image centred on the south pole at a longitude of 180 degrees is not written with the SFL projection](#an-image-centred-on-the-south-pole-at-a-longitude-of-180-degrees-is-not-written-with-the-sfl-projection)
+- [A write that returns 0 leaves its table in the FitsChan](#a-write-that-returns-0-leaves-its-table-in-the-fitschan)
+- [The reference position of an offset SkyFrame is written with its axes exchanged](#the-reference-position-of-an-offset-skyframe-is-written-with-its-axes-exchanged)
+- [A singular matrix has an inverse if the scales of its axes differ enough](#a-singular-matrix-has-an-inverse-if-the-scales-of-its-axes-differ-enough)
+- [Writing a cylindrical image on the equator after a change of system is an error](#writing-a-cylindrical-image-on-the-equator-after-a-change-of-system-is-an-error)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -338,12 +341,13 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
   WCSAXES =                    9
   ```
 
-  Reading them is immediate, but writing the FrameSet read from them back to a FitsChan with the Encoding that read it (FITS-WCS) splits the pixel-to-WCS CmpMap once for each output `IsMapLinear` tests, and the time grows about eightfold with each axis `WCSAXES` adds: the build of the pin with the default flags takes 0.41 s, 3.1 s, 28 s and 307 s for 7, 8, 9 and 10 axes on macOS AArch64.
+  Reading them is immediate, but writing the FrameSet read from them back to a FitsChan with the Encoding that read it (FITS-WCS) splits the pixel-to-WCS CmpMap once for each output `IsMapLinear` tests, and the time grows about eightfold with each axis `WCSAXES` adds: the build of `c0962e3d` with the default flags takes 0.33 s, 2.6 s and 26 s for 7, 8 and 9 axes on macOS AArch64, and 10 axes took 307 s at `8f08a9bd`.
   `WCSAXES` may be as large as 99.
 - Consequence: a header of a few cards makes any program that writes the WCS it reads (a copy, a reprojection) run for minutes or longer.
-- Java: as C, since `FitsIsMapLinear.isMapLinear` and `CmpMap.mapSplit` follow it: 0.27 s, 0.81 s, about 10 s and 168 s for 7, 8, 9 and 10 axes on the same machine, nine axes at the fuzz targets' limit of 10 s, on one side of it or the other from run to run.
+- Java: as C, since `FitsIsMapLinear.isMapLinear` and `CmpMap.mapSplit` follow it: 0.22 s, 1.0 s and 11 s for 7, 8 and 9 axes, and 168 s for 10 when last timed, on the same machine, nine axes at the fuzz targets' limit of 10 s, on one side of it or the other from run to run.
   So the input `fuzz/open/fitschan_read_write/slow-write-of-ten-axes` of `src/test/resources`, which `OpenFindingsTest` holds, is these cards with `WCSAXES = 10`, well over the limit.
   A SIP distortion makes each split slower: `fuzz/open/fitschan_read_write/write-of-nine-axes-with-sip`, which the fuzz driver made from a header of three axes, a SIP distortion and a frequency axis by adding `WCSAXES = 9`, has not finished its write after 80 s here, nor after 100 s in C at `8f08a9bd`, where Java and C split the CmpMap holding the SIP PolyMap for each output.
+  `fuzz/open/fitschan_read_write/write-of-nine-axes-with-sip-and-an-undefined-crval` is a second such header, with a CRVAL1 that cannot be read, whose write has not finished after 45 s here nor after 60 s in C at `c0962e3d`.
 - Rust: the same; its `docs/issues/c-library-quirks.md` records it as "Writing a FITS header takes about eight times as long for each axis WCSAXES adds", with the five cards above among its fuzz targets' open findings (`slow-write-of-nine-axes`).
 - Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/slow-write-of-ten-axes`, run from this directory: `write to a FitsChan 306.528 s` with the build of the pin with the default flags; with `write-of-nine-axes-with-sip` in its place the write has not finished after 100 s at `8f08a9bd`.
 
@@ -352,11 +356,11 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - C location: `polymap.c` `SetNiterInverse` and `GetNiterInverse` (6481 to 6485 at `51123135`; 6617 to 6625 at `8f08a9bd`, the newest upstream commit checked), the loader's `astReadInt( channel, "niterinv", ... )` (7752; 7919), and `IterInverse` (2501; 2561), which takes the attribute as its limit on iterations at 2656 (2731).
   `4aae11f8` ("Reject unusable TolInverse and NiterInverse values"), in the pin, rejects a negative value but sets no upper limit.
 - What happens: NiterInverse, the most iterations the iterative inverse of a PolyMap makes for each point, defaults to 4, and any value is accepted, from a setting or from a dump's `NiterInv`.
-  A dump of a FrameSet whose PolyMap has `IterInv = 1` and `NiterInv = 2147483647` makes the inverse transformation iterate each point that does not converge two billion times.
-- Consequence: a dump of a few kilobytes makes any program that uses the inverse of the Mapping it reads stop responding.
-- Java: as C (`PolyMap.iterInverse`): the inverse of six points has not finished after 120 s; the dump is the input `fuzz/open/native_read/polymap-niterinverse-of-two-billion` of `src/test/resources`, which `OpenFindingsTest` holds.
-- Rust: the same; its `docs/issues/c-library-quirks.md` records it as "A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours", with the same input among its fuzz targets' open findings.
-- Reproducer: `fuzz_entry native ../../src/test/resources/fuzz/open/native_read/polymap-niterinverse-of-two-billion`, run from this directory: the forward transformation takes 0.000 s, and the inverse has not finished after 150 s (after 120 s at `8f08a9bd`).
+  A dump of a PolyMap with `IterInv = 1` and `NiterInv = 2147483647` makes the inverse transformation iterate each point that does not converge two billion times, as none does for `x**2 + 0.5*x + 100` and a target of zero.
+- Consequence: a dump of a few lines makes any program that uses the inverse of the Mapping it reads stop responding.
+- Java: as C (`PolyMap.iterInverse`): the inverse of six points has not finished after 10 s; the dump is the input `fuzz/open/native_read/polymap-niterinverse-that-never-converges` of `src/test/resources`, which `OpenFindingsTest` holds.
+- Rust: the same; its `docs/issues/c-library-quirks.md` records it as "A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours", with a dump of a FrameSet among its fuzz targets' open findings; since `e256cf92` C finds every position of that one bad at the first step (`fuzz/regressions/native_read/polymap-niterinverse-of-two-billion` of `src/test/resources`).
+- Reproducer: `fuzz_entry native ../../src/test/resources/fuzz/open/native_read/polymap-niterinverse-that-never-converges`, run from this directory: the forward transformation takes 0.000 s, and the inverse has not finished after 40 s at `c0962e3d`.
 
 ### The Jacobian of a PolyMap whose forward transformation has no terms is written through a null pointer
 
@@ -370,26 +374,16 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### Writing a FITS header with a spectral axis takes minutes for some tens of WCS axes
 
-- C location: `fitschan.c` `MakeFitsFrameSet` (22040 at `8f08a9bd`, the newest upstream commit checked), which sets the SpecFrame's reference position (RefRA and RefDec, 22454 and 22455), and `SpectralAxes` (31348), which clears the spectral axis's Unit (31617, 31689) and sets its System (31688), each through the FrameSet; `frameset.c` `RestoreIntegrity` (9398), which then converts the old current Frame to the new; `cmpframe.c` `Match` (5254) and `PartMatch` (6825), which match the CmpFrame of the WCS axes against itself.
-- What happens: six cards describe a FrameSet of 40 WCS axes, one of them spectral:
-
-  ```text
-  WCSAXES =                   40
-  CTYPE1  = 'RA---TAN'
-  CTYPE2  = 'DEC--TAN'
-  CTYPE3  = 'VELO-LSD'
-  CD1_1   =                    0
-  CRPIX1  =              180.500
-  ```
-
+- C location: `fitschan.c` `MakeFitsFrameSet` at `c0962e3d`, which sets the SpecFrame's reference position (RefRA and RefDec) through the FrameSet; `frameset.c` `RestoreIntegrity`, which then converts the old current Frame to the new; `cmpframe.c` `Match` and `PartMatch`, which match the CmpFrame of the WCS axes against itself.
+- What happens: a few cards that give `WCSAXES` as some tens, two celestial axes and a spectral one (such as `CTYPE3  = 'VELO-LSD'`) describe a FrameSet of that many WCS axes.
   Reading them is immediate, but writing the FrameSet back to a FitsChan with the Encoding that read it changes attributes of the spectral axis through the FrameSet, and each time the conversion that keeps the FrameSet's Mappings consistent matches every part of the CmpFrame of the WCS axes, splitting it into subframes and simplifying their unit Mappings.
-  The build of the pin with the default flags takes 0.56 s, 1.6 s, 4.4 s, 9.9 s and 121 s for 9, 12, 16, 20 and 40 axes on macOS AArch64.
+  The header `write-of-99-axes-with-a-velocity-axis-and-car-cards` with `WCSAXES` changed to 12, 16, 20 and 30 takes the build of `c0962e3d` 1.3 s, 3.3 s, 6.6 s and 24 s on macOS AArch64, and with 40 it has not finished after 50 s.
+  Since `e8880df5` `SpectralAxes` no longer sets the System through the FrameSet, which removes part of the time.
 - Consequence: a header of a few cards makes any program that writes the WCS it reads run for minutes or longer.
-- Java: as C (`FitsFsetToStore.setReferencePosition`, `FitsSpectralAxes.spectralAxes`, `FrameSet.restoreIntegrity`, `CmpFrame.match`), though faster: 1.6 s, 2.8 s, 11 s, 30 s and 46 s for 16, 20, 30, 40 and 45 axes on the same machine; the six cards are the input `fuzz/open/fitschan_read_write/write-of-a-spectral-header-of-40-axes` of `src/test/resources`, which `OpenFindingsTest` holds.
-  The fuzz driver also makes, from the fixtures added in `8f08a9bd`, three headers of `WCSAXES = 99` with a `VELO-LSD` axis whose write has not finished after 100 s in C at `8f08a9bd` (built with the default flags) nor within the limit here: `fuzz/open/fitschan_read_write/write-of-99-axes-with-a-velocity-axis`, `fuzz/open/fitschan_read_write/write-of-99-axes-with-a-velocity-axis-and-car-cards` and `fuzz/open/fitschan_read_write/write-of-99-axes-after-a-velocity-card`, which `OpenFindingsTest` holds.
-  The fuzz driver reached it from headers whose `WCSAXES` it set to 99 or whose keyword it gave an axis index such as 30 (`CRPIX30`), and from one whose CDELT of `1e-320` C turns into a NaN, which `IsMapLinear` takes for a linear axis, where this library, as the Rust port, finds a bad value and goes on to the spectral system that is (`docs/rust-c-differences.md`, "Simplifying an inverted WinMap with a subnormal scale").
+- Java: as C (`FitsFsetToStore.setReferencePosition`, `FrameSet.restoreIntegrity`, `CmpFrame.match`), though faster: 3.2 s and 9.8 s for 20 and 30 axes on the same machine.
+  Three headers of `WCSAXES = 99` that the fuzz driver made have not finished their write after 50 s in C nor within the limit here: `fuzz/open/fitschan_read_write/write-of-99-axes-with-a-velocity-axis`, `fuzz/open/fitschan_read_write/write-of-99-axes-with-a-velocity-axis-and-car-cards` and `fuzz/open/fitschan_read_write/write-of-99-axes-after-a-velocity-card` of `src/test/resources`, which `OpenFindingsTest` holds.
 - Rust: not in its quirks file; its write follows the same C functions.
-- Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/write-of-a-spectral-header-of-40-axes`, run from this directory: `write to a FitsChan 121.041 s`.
+- Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/write-of-99-axes-with-a-velocity-axis-and-car-cards`, run from this directory: the write has not finished after 50 s at `c0962e3d`.
 
 ### The last index of one CD keyword sets the size of the CD matrix a FITS read translates
 
@@ -438,20 +432,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Rust: finds the path by a breadth-first search (`find_path`), and joins its Mappings in series one at a time (`compose_path`), whose transformation recurses (`CmpMap::transform_into`, `series_batches`): its fuzz target, built for release, overflows a 2 MB thread's stack at 1500 nodes (not at 1000) and the 8 MB stack of the main thread at 5000 (not at 3000); not in its quirks file.
 - Reproducer: `frameset_chain` (50000 nodes), against the build with the default flags: `read a FrameSet of 50000 nodes, status 0`, then a SIGSEGV; against the sanitiser build, AddressSanitizer reports a stack-overflow in `Span` at `frameset.c:10466`, called from `Span` at `frameset.c:10499`.
   `frameset_chain 40000` transforms 5 to 5; `frameset_chain cmpmap 50000` gives `joined 49999 UnitMaps, status 0` and then a SIGSEGV in the transformation (the sanitiser build overflows already while the CmpMap is made, in `ManageLock` at `cmpmap.c:1231`).
-
-### `IsMapLinear` takes an axis whose values are all below 1e-12 to be linear
-
-- C location: `fitschan.c` `IsMapLinear` (20077), which compares the bounds of the output with `astEQUAL` at 20257, replaces them with -1 and 1 when their mean is no larger than `1.0E-15` at 20259, and ignores an input whose range is zero by `astEQUAL` at 20347; called by `SpectralAxes` (31616, 31655, 31694, 31822) and `OtherAxes` (25313) as `Write` describes each axis.
-  The same at `8f08a9bd`, the newest upstream commit checked.
-- What happens: the values of an axis carry its units, so they may all be far below the absolute floor of 1e-12 that `astEQUAL` applies, as the energies of a spectral axis in joules are (about 9e-25 J).
-  `IsMapLinear` then finds the lowest and highest values of the axis equal, and, their mean being below 1e-15, tests the range -1 to 1 in place of the axis's own; there the inverse of a velocity-sampled energy axis gives the same pixel coordinate everywhere, so the pixel axis is taken to be independent of the axis and the axis to be linear.
-  Upstream `39f2484b`, `2c2d387a` and `7530e827` (`astEQUALREL`) made the same correction in the Mapping classes, but not here.
-  An infinite range is taken to have no width in the same way: `astEQUAL` finds minus and plus infinity equal, its tolerance being infinite, and their mean is NaN, so the range -1 to 1 is tested instead.
-- Consequence: FITS-WCS describes an energy axis in joules sampled linearly in velocity (`CTYPE1 = 'ENER-VEL'`) as a linear `ENER` axis, with CRPIX 1 and the rate at pixel 1, so the header written gives energies that differ from those of the header read by up to 1.1e-27 J, more than ten pixels, at the reference pixel (`wcsconv/inputs/ener-vel.head`).
-  The first output of a TAN WcsMap over a box that reaches the native equator, where the projection is infinite, is found linear.
-- Java: as C (`FitsIsMapLinear`); `FitsChanWriteTest.everyInScopeHeaderRoundTrips` lists `ener-vel.head` as not round-tripped, and `FitsIsMapLinearTest.tanReachingTheNativeEquatorIsFoundLinearAsInC` holds the infinite range.
-- Rust: compares as C does (`fset_to_store/is_map_linear.rs`); its quirks file has the infinite range ("`IsMapLinear` takes an infinite output range to have zero width"), not the small values.
-- Reproducer, for the small values: `ismaplinear_small_units`: `CTYPE1  = 'ENER    '`, and at pixel 512.5 `header 9.425e-25 J, read back 9.413835505e-25 J`.
 
 ### A dump of a few kilobytes of large LutMaps needs gigabytes of memory
 
@@ -644,17 +624,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Rust: `Table::get_0a`, `get_1a` and `get_elem_a` (`table/mod.rs`, the `typed_access` macro) check the key through `gettable` as the other getters do; not in its quirks file.
 - Reproducer: `table_get_a_bypass` gives, for each case, status 233934250 (`AST__MPKER`) for the Object getter and 233934266 (`AST__BADKEY`) for `astMapGet0I`, status 0 for `astMapGet0I` of a cell beyond Nrow, and `found 1` for `astMapGet0A` of the cell beyond Nrow that `astMapPut1A` stored with Nrow left at 1, on the sanitiser build and the build with the default flags.
 
-### The FITS axis order of a `-TAB` axis is built from a FITS axis past the last
-
-- C location: `fitschan.c` at the pin, `8f08a9bd`: `OtherAxes` (25104) at 25386-25395, `SpectralAxes` (31348) at 32000-32009 and `CelestialAxes` (5272) at 5903-5946, each building the PermMap into FITS axis order with `inperm[ i ] = wperm[ i ]; outperm[ wperm[ i ] ] = i;`.
-- What happens: when two world axes depend on one pixel axis, `WorldAxes` (41113) gives a world axis a FITS axis past the last, so `wperm` holds an index equal to the number of world axes.
-  The loop then writes `outperm` one element past its last, and leaves the element no world axis names uninitialised; the PermMap takes the index in `inperm` as giving a bad value, and the uninitialised element as whatever it holds.
-  The two arrays are allocated with `sizeof( double )` for each `int` element, so the write lands inside the allocation and the sanitisers do not see it.
-- Consequence: the PermMap of the `-TAB` axis depends on uninitialised memory; for the FrameSet of the reproducer the write goes on to return 0.
-- Java: an index past the last gives a bad value, as C's PermMap takes it, and so does an output no world axis feeds (`FitsMapTab.fitsOrderPerm`); `docs/rust-c-differences.md`, "The FITS axis order of a `-TAB` axis".
-- Rust: `fits_order_perm` in `fitschan/fset_to_store/map_tab.rs` does the same, its comment noting C's write past the array; not in its quirks file.
-- Reproducer: `tab_wperm_past_end` prints `written 0` and `status 0`; under a debugger, with a breakpoint at `fitschan.c:25383`, `wperm` holds {2, 0} with `nwcs` 2, so `outperm[ 2 ]` is written and `outperm[ 1 ]` is not.
-
 ### XmlChan reads and writes XML that breaks XML 1.0 and Namespaces in XML
 
 - C location: `xml.c` and `xmlchan.c` at the pin, `bd21b6d2`, the same at `9b7bba62`, the newest upstream commit checked: the reader's state machine, `xml.c` `ReadContent` (6037), and what it calls (`CheckName` 3002, `CleanText` 3312, `DefaultURI` 3535, `InitXmlAttribute` 4342, `RemoveEscapes` 5493, `ResolvePrefix` 5663, `astXmlAddAttr` 756, `astXmlAddURI` 1218, `memory.c` `astChrLen` 4469, and `xmlchan.c` `IsUsable` 5217); the writer's `xml.c` `Format` (3924), through `AddEscapes` (405), and `xmlchan.c` `WriteBegin` (12156), `WriteEnd` (12427) and `OutputText` (6031), which cuts the lines at XmlLength.
@@ -821,7 +790,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### Five teststc STC-X documents use the prefix `reg` without declaring it
 
-- C location: the test documents `ast_tester/fixtures/programs/teststc/teststc_eg6.xml` to `teststc_eg10.xml`, which `teststc.c` reads in `misc` (195-237), and their copies `ast_tester/fixtures/xml/ivoa/teststc-eg6.xml` to `teststc-eg10.xml`, rows of the XML corpus (`8ddbfbcc`), at `25a8d20c` and the same at the pin, `68ece4ad`.
+- C location: the test documents `ast_tester/fixtures/programs/teststc/teststc_eg6.xml` to `teststc_eg10.xml`, which `teststc.c` reads in `misc` (195-237), and their copies `ast_tester/fixtures/xml/ivoa/teststc-eg6.xml` to `teststc-eg10.xml`, rows of the XML corpus (`8ddbfbcc`), at `25a8d20c` and the same at the pin, `c0962e3d`.
   Each root element is `<STCResourceProfile xmlns="http://www.ivoa.net/xml/STC/stc-v1.20.xsd">`, declaring no other namespace, and the documents use `reg:AllSky` (eg6 and eg9, line 42), `reg:Circle` (eg7 and eg8, line 42) and `reg:Box` (eg10, from line 12).
 - What happens: Namespaces in XML 1.0 (Third Edition) §5, Namespace constraint: Prefix Declared, says that a prefix other than `xml` and `xmlns` must have been declared in the start tag of the element that uses it or of an element around it, so the ten documents are not namespace-well-formed, and a conforming parser refuses them: `xmllint` gives `namespace error : Namespace prefix reg on AllSky is not defined` for eg6, and the like for the others.
   C's reader takes an element with an unbound prefix as having no namespace (`xml.c` `ResolvePrefix`), and the STC-X readers match elements by their local names, so C reads the documents, and reads each to the same Object with `reg` declared.
@@ -835,7 +804,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### STC-X `AstroCoordAreaReader` formats the reference position with the value and axis of `astFormat` swapped
 
-- C location: `xmlchan.c` `AstroCoordAreaReader` (562) at `25a8d20c`, the same at `9b7bba62` and, each a line earlier, at the pin, `68ece4ad`: `astFormat( fs, raref, 0 )` (964) and `astFormat( fs, decref, 1 )` (969), where `frame.h` declares `astFormat(this,axis,value)` (1178).
+- C location: `xmlchan.c` `AstroCoordAreaReader` (562) at `25a8d20c`, the same at `9b7bba62` and, each a line earlier, at the pin, `c0962e3d`: `astFormat( fs, raref, 0 )` (964) and `astFormat( fs, decref, 1 )` (969), where `frame.h` declares `astFormat(this,axis,value)` (1178).
 - What happens: when the spatial intervals of an `AstroCoordArea` cover one position, the reader converts it to FK5 J2000 and formats it for the `refra=` and `refdec=` settings with the axis and value swapped, so it formats the value 0.0 on axis `(int)raref` and the value 1.0 on axis `(int)decref`.
   The settings go to the spectral, redshift and ancillary Regions through `astRegSetAttrib`, while the coordinate system's SpecFrames get the true `raref` and `decref` through `astSetRefRA` and `astSetRefDec` (985-986, 998-999).
 - Consequence: an RA of 2 rad or more fails the read with AST__AXIIN, `astFormat(FrameSet): Axis index (3) invalid - it should be in the range 1 to 2.`, and an RA below 2 rad with a Dec of -1 rad or less with `Axis index (0)`; any other position gives every Region's base Frame a RefRA of 0 and a RefDec of 1/15 rad (or 1 rad for a Dec of 1 rad or more), so the Region's FrameSet holds a SpecMap from the garbled position to the true one, which moves a spectral interval of 1 to 2 GHz by 22 parts per million at RA 30, Dec 40 degrees and by 41 at RA 80, Dec 70, while `astGetRegionFrame` reports the true position.
@@ -847,7 +816,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### The STC-X readers give a per-axis unit list such as `deg deg` to the unit mapper whole
 
-- C location: `xmlchan.c` `BoxReader` (2599, 2622), `CircleReader` (2772, 2783), `Coord2VecIntervalReader` (3216), `EllipseReader` (3834, 3845) and `PolygonReader` (6284, 6310), and `unit.c` `astUnitMapper` (its prologue, 5420-5423) and `MakeTree` (3846-3847), at `25a8d20c`, the same at `9b7bba62`; at the pin, `68ece4ad`, each line of `xmlchan.c` is one earlier, and those of `unit.c` are 5427-5430 and 3852-3853.
+- C location: `xmlchan.c` `BoxReader` (2599, 2622), `CircleReader` (2772, 2783), `Coord2VecIntervalReader` (3216), `EllipseReader` (3834, 3845) and `PolygonReader` (6284, 6310), and `unit.c` `astUnitMapper` (its prologue, 5420-5423) and `MakeTree` (3846-3847), at `25a8d20c`, the same at `9b7bba62`; at the pin, `c0962e3d`, each line of `xmlchan.c` is one earlier, and those of `unit.c` are 5427-5430 and 3852-3853.
 - What happens: in a SkyFrame each of these readers gives the element's whole `unit` attribute to `astUnitMapper( unit, "rad", NULL, NULL )`, where `Position2DReader` (6664-6694) splits it into a unit per axis with `astChrSplit` first; the unit grammar takes a space between two units as multiplication, so `deg deg` is deg squared, and its mapping to radians is the square root of the area conversion, a MathMap `output_units=sqrt(0.00030461741978670857*input_units)`.
 - Consequence: a Circle in a SkyFrame whose `unit` lists a unit per axis, `unit="deg deg"` as in `teststc_eg7.xml` and `teststc_eg8.xml`, is read with its centre and radius converted wrongly: a centre at 90 degrees becomes 0.16557647109660167 rad rather than pi/2, and a radius of 2 degrees 0.024682682989768698 rad rather than 0.034906585039886591; the two conversions agree only at 1.
   The corpus's `teststc-eg7.native` and `teststc-eg8.native` hold these values.
@@ -859,7 +828,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### The STC-X readers crash on a `<Name>` with no character data and on an `<Error2PA>` without a `<PosAngle>`
 
-- C location: `xmlchan.c` at `25a8d20c`, the same at `9b7bba62` and, each a line earlier, at the pin, `68ece4ad`: `SpaceFrameReader` (9687), `SpectralFrameReader` (10220) and `RedshiftFrameReader` (8242) call `astSetTitle( new, astXmlGetValue( name, 0 ) )`, which `frame.c` `SetTitle` (14147) passes to `strlen`; `Position2DReader` (6661), `RedshiftReader` (8500), `SpectralReader` (9915) and `TimeReader` (11415) store `astXmlGetValue( scan->el[0][0], 0 )` under `AST__STCNAME` with `astMapPut0C`, and `MakePos2D` (5634) passes the same value to `astXmlAddCharData`; `Error2PAReader` passes `scan->el[1][0]` to `PosAngleReader` (3974), its scan allowing no `<PosAngle>`.
+- C location: `xmlchan.c` at `25a8d20c`, the same at `9b7bba62` and, each a line earlier, at the pin, `c0962e3d`: `SpaceFrameReader` (9687), `SpectralFrameReader` (10220) and `RedshiftFrameReader` (8242) call `astSetTitle( new, astXmlGetValue( name, 0 ) )`, which `frame.c` `SetTitle` (14147) passes to `strlen`; `Position2DReader` (6661), `RedshiftReader` (8500), `SpectralReader` (9915) and `TimeReader` (11415) store `astXmlGetValue( scan->el[0][0], 0 )` under `AST__STCNAME` with `astMapPut0C`, and `MakePos2D` (5634) passes the same value to `astXmlAddCharData`; `Error2PAReader` passes `scan->el[1][0]` to `PosAngleReader` (3974), its scan allowing no `<PosAngle>`.
 - What happens: `astXmlGetValue` gives NULL for a `<Name>` that is empty or holds anything but one item of character data, such as `<Name/>`, and the readers pass it on to `strlen` unchecked; `TimeFrameReader` (11183-11186) tests the value first.
   An `<Error2PA>` without a `<PosAngle>` passes the NULL element on, and it is dereferenced.
 - Consequence: a document holding such an element crashes the program, where it should be read or fail with an error.
@@ -874,7 +843,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### STC-X `RedshiftSys` tests for an angular unit with its `strstr` arguments the other way round
 
-- C location: `xmlchan.c` `RedshiftSys` (8701), the test at 8770-8780, at `25a8d20c`, the same at `9b7bba62` and, each a line earlier, at the pin, `68ece4ad`.
+- C location: `xmlchan.c` `RedshiftSys` (8701), the test at 8770-8780, at `25a8d20c`, the same at `9b7bba62` and, each a line earlier, at the pin, `c0962e3d`.
 - What happens: `RedshiftSys` means to report a `unit` attribute that is not a linear measure, and tests `strstr( "m", punit ) && strstr( "km", punit ) && ...` over `m`, `km`, `mm`, `AU`, `kpc`, `Mpc` and `lyr`; with the haystack and needle swapped the test holds only when the unit is a substring of all seven names, which only the empty string is.
 - Consequence: `unit="deg"` on a `RedshiftInterval` or `Redshift` is not reported as angular, and the read goes on until the unit fails elsewhere, while `unit=""` is reported as "contains an angular unit attribute".
   The fix: test that the unit is one of the seven names, with `strcmp`, and report it otherwise.
@@ -884,7 +853,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### STC-X `AstronTimeReader` takes an `<MJDTime>` or `<JDTime>` in the unit of the `<Time>` that holds it
 
-- C location: `xmlchan.c` `AstronTimeReader` (2054), at `25a8d20c`, the same at the pin, `68ece4ad` (2053), the newest upstream commit checked.
+- C location: `xmlchan.c` `AstronTimeReader` (2054), at `25a8d20c`, the same at the pin, `c0962e3d` (2053), the newest upstream commit checked.
 - What happens: the value of an `<MJDTime>` or `<JDTime>` is a number of days, and `AstronTimeReader` gives it to the TimeFrame with the public `astSetD( cfrm, "TimeOrigin", val )`, which takes it in the TimeFrame's current Unit; `TimeReader` has already given the TimeFrame the `unit` of the `<Time>`, so with `unit="s"` the days are taken as seconds.
   An `<ISOTime>` is not affected, as `astUnformat` gives its value in the current Unit.
 - Consequence: the time read is wrong, with no error or warning: MJD 53005 in a `<Time unit="s">` gives an Epoch of 1858.8788, and JD 2453005.5 one of -4712.0288, where both are 2003.9986.
@@ -896,7 +865,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### STC-X `PolygonReader` reads a Polygon across longitude zero as the rest of the band
 
-- C location: `xmlchan.c` `PolygonReader` (6369-6395), at `25a8d20c`, the same at the pin, `68ece4ad` (from 6368), the newest upstream commit checked.
+- C location: `xmlchan.c` `PolygonReader` (6369-6395), at `25a8d20c`, the same at the pin, `c0962e3d` (from 6368), the newest upstream commit checked.
 - What happens: a `<Polygon>` of four vertices whose edges follow constant longitude and constant latitude is made as a Box between the least and the greatest value on each axis, with no allowance for a longitude that passes 360 degrees.
 - Consequence: a Polygon across longitude zero is read as the rest of its band of latitude, with no error or warning: one with vertices (359,0), (1,0), (1,2) and (359,2) degrees does not hold (0,1) and holds (180,1).
   The same Polygon with -1 for 359 is read correctly.
@@ -907,7 +876,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### STC-X `AstroCoordsReader` crashes on a name that is not on the first axis
 
-- C location: `xmlchan.c` `AstroCoordsReader` (1624-1630), at `25a8d20c`, the same at the pin, `68ece4ad` (from 1623), the newest upstream commit checked.
+- C location: `xmlchan.c` `AstroCoordsReader` (1624-1630), at `25a8d20c`, the same at the pin, `c0962e3d` (from 1623), the newest upstream commit checked.
 - What happens: the loop that looks for the first axis with a name frees the name of each axis it passes, and then gives the whole array to `astMapPut1C`, so the names of the axes before the first named one are null pointers.
 - Consequence: an `<AstroCoords>` with a named `<Time>` or `<Spectral>` and no name on the first axis, such as one with no `<Position2D>` in a system that has a SpaceFrame, crashes (SEGV in `strlen`, called from `MapPut1C`).
   The fix: free the names in a loop of their own after the first loop.
@@ -917,7 +886,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### SkyAxis `AxisIn` never returns for an infinite angle
 
-- C location: `skyaxis.c` `AxisIn` (1005), at the pin, `68ece4ad`, the newest upstream commit checked.
+- C location: `skyaxis.c` `AxisIn` (1005), at the pin, `c0962e3d`, the newest upstream commit checked.
 - What happens: the function subtracts or adds whole turns until the angle is within the interval; an infinite angle, or a finite one too large for a turn to change it (about 1e17 and more), is the same after each step, so the loop never ends.
 - Consequence: transforming a position with such a longitude or latitude through a Box or an Interval in a SkyFrame hangs the caller.
   The fix: test the angle with `astISFINITE` first, and reduce it with `fmod`.
@@ -925,19 +894,9 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Rust: takes an infinite angle to be in no interval, and hangs as C does for a large finite one; its quirks file records the bug under the same title.
 - Reproducer: `skyaxis_infinite_angle`, and `skyaxis_infinite_angle large` for an angle of 1e300: `still in astTran2 after 5 seconds`, where the program stops itself.
 
-### A PolyMap's iterative inverse gives minus infinity for a bad target
-
-- C location: `polymap.c` `IterInverse` (2559), at the pin, `68ece4ad`, the newest upstream commit checked.
-- What happens: an offset whose target or current output is bad is set to `AST__BAD`, and is then given to `palDmat` as the number `-DBL_MAX`; where each output of the PolyMap depends on one input, the step on that axis is `-DBL_MAX`, which added to a guess of `AST__BAD` is minus infinity, and the test for convergence, of one infinity against another, passes.
-- Consequence: the inverse of a position that is bad on one axis has minus infinity on that axis and a value on the other, where every other Mapping gives `AST__BAD`, so a caller testing for `AST__BAD` takes it to be good.
-  The fix: take a position with a bad target to be converged, and bad, before the iteration.
-- Java: as C (`PolyMapTest.polymapBulkNrInverseBadValues`; `docs/rust-c-differences.md`, "Values that are not finite in a PolyMap").
-- Rust: as C; its quirks file records the bug under the same title.
-- Reproducer: `polymap_bad_target`: `(3, -inf) bad 0 0` and `(-inf, 4) bad 0 0` for the inverse of (4, bad) and (bad, 6) through `x + 1`, `y + 2`.
-
 ### A linear fit whose error is NaN is accepted
 
-- C location: `mapping.c` `LinearApprox`, whose test of the fit at 6992 (at `68ece4ad`) is `if ( sqrt( err ) > (tol*(ndim_out - bad_output))/ndim_out )`; used by `astLinearApprox`, `astTranGrid`, `astResample<X>` and `astRebin<X>`.
+- C location: `mapping.c` `LinearApprox`, whose test of the fit at 7007 (at `c0962e3d`) is `if ( sqrt( err ) > (tol*(ndim_out - bad_output))/ndim_out )`; used by `astLinearApprox`, `astTranGrid`, `astResample<X>` and `astRebin<X>`.
 - What happens: where the Mapping overflows at the centre of a face of the box, or at a test point, the coefficients of the fit are infinite or NaN and its error is NaN.
   A comparison with NaN is false, so the fit is taken to be within the tolerance.
 - Consequence: `astLinearApprox` returns 1 with NaN coefficients, and `astTranGrid` gives NaN for every point of the grid, where many are finite without a tolerance.
@@ -948,7 +907,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### The XmlChan loader crashes on an `XmlLen` that is not an integer
 
-- C location: `xmlchan.c` `astLoadXmlChan_` (14291) at the pin, `68ece4ad`: `text = astReadString( channel, "xmlfmt", UNKNOWN_STRING )`, then `strcmp( text, UNKNOWN_STRING )` (14440) with no test of `text`.
+- C location: `xmlchan.c` `astLoadXmlChan_` (14291) at the pin, `c0962e3d`: `text = astReadString( channel, "xmlfmt", UNKNOWN_STRING )`, then `strcmp( text, UNKNOWN_STRING )` (14440) with no test of `text`.
 - What happens: `astReadInt` reports the value of `XmlLen`, the status is then set, so `astReadString` returns NULL, and `strcmp` reads through it.
 - Consequence: reading a dump of an XmlChan with a damaged `XmlLen`, through any class of Channel, crashes the program where it should fail with AST__BADIN.
   The fix: test `text` first, as the loaders of FitsChan (`fitschan.c` 46194), MocChan (`mocchan.c` 2057) and YamlChan (`yamlchan.c` 22406) do.
@@ -958,7 +917,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan crashes on an Object in an entry called `SOURCE_TEXT`
 
-- C location: `yamlchan.c` `GetNextData` (4917) at the pin, `68ece4ad`: `astMapGet0C( texts, key, &cptr )` and then `strlen( cptr )` (5163) with no test of `cptr`.
+- C location: `yamlchan.c` `GetNextData` (4917) at the pin, `c0962e3d`: `astMapGet0C( texts, key, &cptr )` and then `strlen( cptr )` (5163) with no test of `cptr`.
 - What happens: the reader keeps the texts of a mapping's scalars in a KeyMap under the key `SOURCE_TEXT`, and takes a document's own mapping of that name to be it; an Object there under the name of an item cannot be read as a string, so the status is set, `cptr` stays null, and `strlen` reads through it.
 - Consequence: a small NATIVE document crashes the program.
   The fix: return when the status is set, before using `cptr`.
@@ -968,7 +927,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan scales an `arcsec` celestial axis as `arcmin`
 
-- C location: `yamlchan.c` `ReadCelestialFrame` (8101) at the pin, `68ece4ad`.
+- C location: `yamlchan.c` `ReadCelestialFrame` (8101) at the pin, `c0962e3d`.
 - What happens: the factor for `arcsec` is `AST__DD2R/60.0`, the line for `arcmin` repeated.
 - Consequence: positions of such a frame are 60 times too large.
   The fix: divide by 3600.
@@ -978,7 +937,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan scales a `rad` axis beside a scaled one by an unset value
 
-- C location: `yamlchan.c` `ReadCelestialFrame` (8092 to 8112) at the pin, `68ece4ad`.
+- C location: `yamlchan.c` `ReadCelestialFrame` (8092 to 8112) at the pin, `c0962e3d`.
 - What happens: `rad` sets no element of `scale`, which the MatrixMap for two different factors then uses.
 - Consequence: the axis is scaled by what the stack holds.
   The fix: set the factor to 1.
@@ -988,7 +947,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan reads a Julian or Besselian epoch or a Julian date given as a number as an MJD
 
-- C location: `yamlchan.c` `GetTime` (5818 to 5839) at the pin, `68ece4ad`.
+- C location: `yamlchan.c` `GetTime` (5818 to 5839) at the pin, `c0962e3d`.
 - What happens: the prefix `B`, `J`, `JD` or `MJD` is left out if the *format* starts with that letter, which it always does; the test should be of the value.
 - Consequence: the epoch 2010.5 is read as MJD 2010.5, in 1864, with no error, though astropy writes these formats as numbers.
   The open upstream pull request #91 changes it.
@@ -998,7 +957,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan names a time format wrongly after another error
 
-- C location: `yamlchan.c` `GetTime` (5782 to 5803) at the pin, `68ece4ad`.
+- C location: `yamlchan.c` `GetTime` (5782 to 5803) at the pin, `c0962e3d`.
 - What happens: once the `scale` of a time is found missing, `astFandl` returns 1 for the first character of a string, which it does for any string when the status is set, so `format` is advanced past its first character and then found to be unsupported.
 - Consequence: a second message, about a format such as `so` that the document does not have; for an empty format the pointer passes the end of the string, which is then read.
   The fix: return when the status is set.
@@ -1008,7 +967,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan reports a minor version that is too new as one that is too old
 
-- C location: `yamlchan.c` the `MAKE_TEST` macro (6223 to 6226) at the pin, `68ece4ad`.
+- C location: `yamlchan.c` the `MAKE_TEST` macro (6223 to 6226) at the pin, `c0962e3d`.
 - What happens: the class of a leaf is refused if its minor version is greater than the greatest known, with a message that says it "should be at least" that.
 - Consequence: a user is told the opposite of what is wrong; a document of a newer gwcs is refused with it.
   The fix: "at most".
@@ -1019,7 +978,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan swaps the two numbers when a property has the wrong length
 
-- C location: `yamlchan.c` `Get1A`, `Get1C`, `Get1D` and `Get1I` (4317, 4434, 4539 and 4639) at the pin, `68ece4ad`.
+- C location: `yamlchan.c` `Get1A`, `Get1C`, `Get1D` and `Get1I` (4317, 4434, 4539 and 4639) at the pin, `c0962e3d`.
 - What happens: the arguments of "(is %d, should be %d)" are the wrong way round.
 - Consequence: the message is misleading.
   The fix: swap them.
@@ -1029,7 +988,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan refuses a `rotate3d` that does not rotate
 
-- C location: `yamlchan.c` `ReadRotate3d` (10494) at the pin, `68ece4ad`.
+- C location: `yamlchan.c` `ReadRotate3d` (10494) at the pin, `c0962e3d`.
 - What happens: if the celestial and native systems are the same, a UnitMap of two axes takes the place of the rotation matrix, but it is joined to SphMaps that need three.
 - Consequence: a valid document is refused with `AST__INNCO`.
   The fix: `astUnitMap( 3, ...)`.
@@ -1039,7 +998,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan loses the domain of an `ortho_polynomial` that has a window
 
-- C location: `yamlchan.c` `ReadPoly` (10047) at the pin, `68ece4ad`.
+- C location: `yamlchan.c` `ReadPoly` (10047) at the pin, `c0962e3d`.
 - What happens: the corners of the domain are set to -1 and 1, for the ChebyMap, before the WinMap that should map the domain onto the window is made from them.
 - Consequence: the polynomial is evaluated at the wrong place, with no error, for any window but [-1, 1].
   The fix: make the WinMap first.
@@ -1049,7 +1008,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan reads every `ortho_polynomial` as a Chebyshev polynomial
 
-- C location: `yamlchan.c` `ReadOrthoPolynomial` and `ReadPoly` at the pin, `68ece4ad`.
+- C location: `yamlchan.c` `ReadOrthoPolynomial` and `ReadPoly` at the pin, `c0962e3d`.
 - What happens: `polynomial_type`, which may be `legendre` or `hermite`, is never read.
 - Consequence: such a polynomial gives wrong values with no error.
   The fix: refuse the types AST has no Mapping for.
@@ -1059,7 +1018,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan writes a TranMap of one Mapping twice with its forward transformation inverted
 
-- C location: `yamlchan.c` `WriteTranMap` (18915 to 18937) at the pin, `68ece4ad`.
+- C location: `yamlchan.c` `WriteTranMap` (18915 to 18937) at the pin, `c0962e3d`.
 - What happens: the function sets the Invert attribute of each component to the value the TranMap uses, and then inverts the second, whose inverse transformation ASDF gives as a forward one; if both components are the same Mapping, that inverts the first too.
 - Consequence: `astTranMap( map, map )` is written, with no error, with its forward transformation inverted, so positions are wrong when the document is read.
   The fix: copy the second component if it is the first, as `IsAsdfTransform` does for a Mapping that a CmpMap holds twice.
@@ -1069,7 +1028,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan names every `wcs` with an empty string
 
-- C location: `yamlchan.c` `WriteAsdfWcs` (17535) at the pin, `68ece4ad`.
+- C location: `yamlchan.c` `WriteAsdfWcs` (17535) at the pin, `c0962e3d`.
 - What happens: the `name` of the `wcs` is the ID, or with PreserveName the Ident, of the FrameSet that `astFrameChain` makes, which has neither, and not of the FrameSet written.
 - Consequence: the name of a FrameSet is lost, though the prologue of the function says that it is written.
   The fix: take the name from the FrameSet that is written.
@@ -1079,7 +1038,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan overwrites the Proxy of what it writes, and takes any Proxy for its own mark
 
-- C location: `yamlchan.c` `SetNotAsdf` (13286), `WritePermMap` (18187) and `WritePolyMap` (18427) at the pin, `68ece4ad`.
+- C location: `yamlchan.c` `SetNotAsdf` (13286), `WritePermMap` (18187) and `WritePolyMap` (18427) at the pin, `c0962e3d`.
 - What happens: the writer marks a CmpMap that is no single ASDF transform, and a Mapping it writes as the inverse of another, by storing small integers as their Proxy, which `astSetProxy` documents as a pointer for the use of an interface to another language.
 - Consequence: a CmpMap that such an interface holds loses the interface's pointer, which is then 0x1 or 0x3; and a PermMap or PolyMap that has any Proxy is written without its inverse.
   The fix: keep the marks elsewhere, and test for the mark and not for any Proxy.
@@ -1089,7 +1048,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan overflows the stack writing a Mapping of many axes
 
-- C location: `yamlchan.c` `WriteShiftMap` (18826), `WriteZoomMap` (21163) and `WriteWinMap` (19562) at the pin, `68ece4ad`.
+- C location: `yamlchan.c` `WriteShiftMap` (18826), `WriteZoomMap` (21163) and `WriteWinMap` (19562) at the pin, `c0962e3d`.
 - What happens: each writes its first axis, or first two, and calls the writer again for the rest, so the calls nest a level for each axis; a chain of CmpMaps nests them in the same way.
 - Consequence: a small dump of a Mapping of many axes crashes a program that writes it as ASDF.
   The build with the default flags overflows a 1 MB stack at 2,000 axes (not at 1,000), and the time grows faster than the number of axes: 0.3 s for 1,000 and 3.3 s for 4,000.
@@ -1099,7 +1058,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan writes the inverse of a projection or a SphMap between scalings to degrees
 
-- C location: `yamlchan.c` `WriteWcsMap` (19442, 19445), `WriteSphMap` (21055, 21060) and `WriteProxyRotate3d` (18554, 18555) at the pin, `68ece4ad`, with `AddR2D`.
+- C location: `yamlchan.c` `WriteWcsMap` (19442, 19445), `WriteSphMap` (21055, 21060) and `WriteProxyRotate3d` (18554, 18555) at the pin, `c0962e3d`, with `AddR2D`.
 - What happens: ASDF's transforms of angles take degrees, so each is written in a `compose` with scalings from and to radians; an explicit inverse, such as the second component of a TranMap, takes and gives radians, but is stored in the transform within the scalings.
 - Consequence: the inverse transformation of the document is wrong, with no error; the forward one is right.
   The fix: store the inverse in the outer `compose`.
@@ -1109,7 +1068,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan loses a factor when it merges two scalings between degrees and radians
 
-- C location: `yamlchan.c` `MergeAsdf` (7457 to 7463) at the pin, `68ece4ad`.
+- C location: `yamlchan.c` `MergeAsdf` (7457 to 7463) at the pin, `c0962e3d`.
 - What happens: a `scale` named `AST__DR2D` or `AST__DD2R` is known by its name as a conversion that can be merged into its neighbour; one that has taken another scaling in keeps the name, and is then merged by it as if it were the conversion alone.
 - Consequence: positions are wrong by a factor of 57.3, with no error, for a FrameSet with two conversions in the same direction beside another scaling, such as one from a SkyFrame whose Mapping starts with a ZoomMap of pi/180.
   The fix: remove the name from the merged transform.
@@ -1119,7 +1078,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan writes a matrix that is not 2 by 2 as an `affine`
 
-- C location: `yamlchan.c` `FindAffine` (3049 to 3079) at the pin, `68ece4ad`.
+- C location: `yamlchan.c` `FindAffine` (3049 to 3079) at the pin, `c0962e3d`.
 - What happens: the number of inputs of the MatrixMap is tested before its Invert attribute is set to the value the CmpMap uses, so if it has been inverted since the CmpMap was made, the test is of its outputs; four elements are then taken from the matrix, whatever its shape.
 - Consequence: the document describes another Mapping, with no error, and a matrix of fewer than four elements is read past its end, so that the document holds whatever number is there.
   The fix: set the Invert attribute first.
@@ -1129,7 +1088,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan reports a null pointer for a SphMap whose inverse it cannot write
 
-- C location: `yamlchan.c` `WriteSphMap` (21055, 21060) and `WriteProxyRotate3d` (18554) at the pin, `68ece4ad`.
+- C location: `yamlchan.c` `WriteSphMap` (21055, 21060) and `WriteProxyRotate3d` (18554) at the pin, `c0962e3d`.
 - What happens: neither tests the KeyMap that it gives to `AddR2D`, which is null if the explicit inverse has no equivalent in ASDF; `WriteWcsMap` does.
 - Consequence: a write that should give 0 with no error fails with `AST__OBJIN`, "astIsAObject(<NULL>): Invalid Object pointer given (points at address 0x0)."
   The fix: test it, as `WriteWcsMap` does.
@@ -1139,7 +1098,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan reads a ChebyMap with an output of no terms with the wrong domain
 
-- C location: `yamlchan.c` `IsPolyMap` (6892 to 6950) at the pin, `68ece4ad`.
+- C location: `yamlchan.c` `IsPolyMap` (6892 to 6950) at the pin, `c0962e3d`.
 - What happens: each output of a ChebyMap is a polynomial of its own in ASDF, and the reader joins them into one ChebyMap on the domain they share; that of a polynomial with no terms is bad, and is taken into the domain as a number.
 - Consequence: the other outputs are wrong, with no error.
   The fix: leave a bad bound out.
@@ -1149,7 +1108,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### Checking the lock of a TranMap or CmpMap takes twice as long for each one that holds one Mapping twice
 
-- C location: `tranmap.c` `ManageLock` (659, 660) at the pin, `68ece4ad`, and the same function of `cmpmap.c`, in a library built with thread support.
+- C location: `tranmap.c` `ManageLock` (659, 660) at the pin, `c0962e3d`, and the same function of `cmpmap.c`, in a library built with thread support.
 - What happens: the function goes to both components of the Object, and so goes twice to a Mapping that is both of them, at every level; `astCheckLock` calls it for each Object given to a public function.
 - Consequence: a few tens of TranMaps, each holding the last as both its components, take hours to make or use, writing them included.
 - Java: has no locks; a YamlChan writes 131 such TranMaps at once (`YamlAsdfWriteLimitsTest.nestedTranMapsThatShareTheirComponentsAreWrittenInTime`).
@@ -1159,13 +1118,81 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan writes a bad element of a matrix as a number
 
-- C location: `yamlchan.c` `MergeAsdf` (7288) at the pin, `68ece4ad`.
+- C location: `yamlchan.c` `MergeAsdf` (7288) at the pin, `c0962e3d`.
 - What happens: a scaling between degrees and radians is merged into an `affine` by multiplying each element of its matrix, and a bad one is multiplied as if it were a number.
 - Consequence: an element written as `.nan` for a MatrixMap alone is written, beside a SkyFrame, as `-.inf`, or as -3.1375664143845866e+306 where the scaling is to radians, with no error, and is not bad when it is read.
   The fix: leave a bad element bad.
 - Java: as C (`YamlAsdfSimplify`).
 - Rust: not in its quirks file.
 - Reproducer: `yamlchan_asdf_write bad-element`.
+
+### The inverse of a TPN projection can fail at the reference pixel
+
+- C location: `wcslib/tpn.c` `astTPNfwd` (258) at the pin, `c0962e3d`.
+- What happens: Newton's method stops when each correction to x and y is no larger than 1e-5 of x and y themselves, and gives up after 50 steps.
+  At the reference pixel of an image x and y are zero, so if the polynomial has a constant term (`PVi_0`) the corrections, which are rounding errors, need not be small enough.
+- Consequence: the pixel position of the reference point is bad for some positions and right for others that differ in the last bit: 502 of 1681 for the header of the reproducer, where the others are right to 4.5e-13 pixels.
+  The fix: also stop when the corrections are negligible beside the size of the terms.
+- Java: as C, so which positions are bad depends on the last bit of the elementary functions (`FitsFiducialOracleTest`, header `TPN_at_20_35`).
+- Rust: as C; not in its quirks file.
+- Reproducer: `tpn_reference_pixel`, with a library compiled with `-ffp-contract=off`; built with fused multiply-add the library finds every position of this header.
+
+### An image centred on the south pole at a longitude of 180 degrees is not written with the SFL projection
+
+- C location: `sphmap.c` `MapMerge` (816-905) at the pin, `c0962e3d`.
+- What happens: a half turn about the polar axis between two SphMaps is replaced by a shift of longitude by pi, which, unlike the SphMaps, does not bring the result into one turn.
+  `CelestialAxes` makes the same rotation again with the poles of the header, and the two no longer cancel, so pixels beyond the edge of the projection, more than half a turn from its reference longitude, make the Mapping to intermediate world coordinates look non-linear.
+- Consequence: `astWrite` returns 0 for an image with the AIPS GLS projection (or the equal SFL projection) and its reference point at right ascension 180 and declination -90, in every encoding, though it writes one at 179.999999 or 180.000001.
+  Whether it does depends on the size of the image, which decides the pixels that are tested.
+  The fix: do not make the shift, or test the linearity only at pixels inside the projection.
+- Java: as C (`SphMap`; `FitsProjectionsTest.glsIsWrittenWhereTheEncodingHasIt` leaves the case out, as C's `testgls` does).
+- Rust: not in its quirks file; not tried.
+- Reproducer: `gls_pole_half_turn`.
+
+### A write that returns 0 leaves its table in the FitsChan
+
+- C location: `fitschan.c` `FitsFromStore` (12739-12746) at the pin, `c0962e3d`.
+- What happens: the tables made for `-TAB` axes are moved from the FitsStore to the FitsChan before the return value is looked at, so they are kept when the encoding cannot describe the header.
+- Consequence: `astWrite` returns 0 and leaves the cards as they were, but `astGetTables` then returns a table that no card refers to.
+  It is still there after a later write that needs no table, so a caller that writes out the tables adds one that belongs to nothing.
+- Java: as C (`FitsChan`).
+- Rust: not in its quirks file; not tried.
+- Reproducer: `fits_write_faults table`.
+
+### The reference position of an offset SkyFrame is written with its axes exchanged
+
+- C location: `fitschan.c` `CelestialAxes` (6382-6430) at the pin, `c0962e3d`.
+- What happens: when each celestial axis changes most along the other's FITS axis, as in an image turned by a quarter of a turn, the values stored for the two axes are exchanged.
+  CRVAL, CTYPE, CNAME and the projection parameters are, but SREF, SREFP and the comments of the CTYPE cards are not.
+- Consequence: for a SkyFrame that gives offsets from a reference position (`SkyRefIs` of `Origin` or `Pole`), SREF1 holds the latitude and SREF2 the longitude.
+  The header is written and read with no error, and gives wrong positions: in the reproducer an offset of (-0.005, 0.007) radians is read back as (-0.889, 0.279).
+  The fix: exchange SREF, SREFP and the CTYPE comments too.
+- Java: as C (`FitsCelestialAxes.swapAxes`).
+- Rust: not in its quirks file; not tried.
+- Reproducer: `fits_write_faults sref`.
+
+### A singular matrix has an inverse if the scales of its axes differ enough
+
+- C location: `matrixmap.c` `CompressMatrix` (840-905), with `MTRZERO` at 320, at the pin, `c0962e3d`.
+- What happens: an element off the diagonal is set to zero if it is no more than 1000 times `DBL_EPSILON` of the largest element of both its row and its column.
+  In the singular matrix [1, 1e13; 1e-13, 1] that removes the 1e-13, and what is left is not singular.
+- Consequence: `TranInverse` is 1, and the inverse transformation gives positions where there are none.
+  With scales of 1e12 and 1e-12 the matrix is found singular, as it should be.
+  `astMtrSolve` itself is right: it is given the changed matrix.
+- Java: as C (`MatrixMap`).
+- Rust: its quirks file describes the limit, not this effect; not tried.
+- Reproducer: `matrixmap_scaled_singular`.
+
+### Writing a cylindrical image on the equator after a change of system is an error
+
+- C location: `fitschan.c` `WcsNative` (40533, the report at 40783), called by `CelestialAxes`, at the pin, `c0962e3d`.
+- What happens: for an image with the CAR projection and its reference point at (0,0), a change from FK5 to FK4 moves the reference point by a small amount that is not a pure rotation.
+  No position of the native pole then satisfies the header, and `WcsNative` reports an error.
+- Consequence: `astWrite` ends with `AST__BDFTS`, "ill-conditioned", where it returns 0 and no error for other FrameSets that a header cannot describe.
+  Images with the SFL, GLS, AIT and MER projections do the same.
+- Java: as C (`FitsWcsCelestial`).
+- Rust: not in its quirks file; not tried.
+- Reproducer: `fits_write_faults conditioning`.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

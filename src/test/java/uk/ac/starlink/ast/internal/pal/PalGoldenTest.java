@@ -47,7 +47,7 @@ class PalGoldenTest {
 
     /** Every root the file must cover. */
     private static final String[] ROOTS = {
-        "epj", "epj2d", "epb", "epb2d", "dcs2c", "dcc2s", "dmxv", "dimxv", "dmxm", "dvxv", "dvdv", "dvn", "dmat",
+        "epj", "epj2d", "epb", "epb2d", "dcs2c", "dcc2s", "dmxv", "dimxv", "dmxm", "dvxv", "dvdv", "dvn",
         "galeq", "eqgal", "galsup", "supgal", "fk45z", "fk54z", "fk5hz", "hfk5z", "prec", "prebn", "ecmat", "deuler",
         "addet", "subet", "mappa", "ampqk", "mapqkz", "drange", "dranrm", "dsep", "dbear", "evp", "geoc", "dav2m",
         "dat", "gmst", "eqeqx", "gd2gc", "gc2gd", "pvobs", "rvgalc", "rvlg", "rvlsrd", "rvlsrk", "djcl", "cldj",
@@ -60,8 +60,8 @@ class PalGoldenTest {
      * for bit.
      */
     private static final Set<String> EXACT_ROOTS = new HashSet<>(Arrays.asList(
-            "epj", "epj2d", "epb", "epb2d", "dmxv", "dimxv", "dmxm", "dvxv", "dvdv", "dvn", "dmat", "drange", "dranrm",
-            "dat", "djcl", "cldj", "dd2tf", "dtf2d"));
+            "epj", "epj2d", "epb", "epb2d", "dmxv", "dimxv", "dmxm", "dvxv", "dvdv", "dvn", "drange", "dranrm", "dat",
+            "djcl", "cldj", "dd2tf", "dtf2d"));
 
     private static double bits(String tok) {
         if ("nan".equals(tok)) {
@@ -126,18 +126,6 @@ class PalGoldenTest {
             case "dvn": {
                 Pn.Result r = Pal.dvn(v3(x, 0));
                 return new double[] {r.unit[0], r.unit[1], r.unit[2], r.modulus};
-            }
-            case "dmat": {
-                int n = (int) x[0];
-                double[] a = Arrays.copyOfRange(x, 1, 1 + n * n);
-                double[] y = Arrays.copyOfRange(x, 1 + n * n, 1 + n * n + n);
-                double d = Pal.dmatDet(n, a, y);
-                double[] out = new double[2 + a.length + y.length];
-                out[0] = d != 0.0 ? 1.0 : 0.0;
-                out[1] = d;
-                System.arraycopy(a, 0, out, 2, a.length);
-                System.arraycopy(y, 0, out, 2 + a.length, y.length);
-                return out;
             }
             case "galeq":
                 return Pal.galeq(x[0], x[1]);

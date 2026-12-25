@@ -276,28 +276,28 @@ class FitsEncClassTest {
                 "NAXIS   =                    3 / Number of dimensions",
                 "NAXIS1  =                 1024 / Spectral axis",
                 "CTYPE1  = 'FREQ    '           / spectral axis is frequency",
-                "CRVAL1  =  -110201350647.34827 / Value at ref. pixel on axis 1",
-                "CDELT1  =   19531.672938506857 / Pixel size",
+                "CRVAL1  =   1934155.0225524902 / Value at ref. pixel on axis 1",
+                "CDELT1  =   39063.183000393808 / Pixel size",
                 "CRPIX1  =                579.0 / Reference pixel on axis 1",
                 "NAXIS2  =                    1",
                 "NAXIS3  =                    1",
                 "LINE    = '13co10  '           / Line name",
                 "RESTFREQ=       110201354300.0 / Rest frequency",
-                "VELO-LSR=   299792438.17278373 / [m/s] Reference velocity",
+                "VELO-LSR=  -2761.6436218364133 / [m/s] Reference velocity",
                 "CRPIX2  =                  1.0 / Reference pixel on axis 2",
                 "CRPIX3  =                  1.0 / Reference pixel on axis 3",
                 "CRVAL2  =                150.0 / Value at ref. pixel on axis 2",
                 "CRVAL3  =                 20.0 / Value at ref. pixel on axis 3",
                 "CTYPE2  = 'RA---TAN'           / Type of co-ordinate on axis 2", // codespell:ignore
                 "CTYPE3  = 'DEC--TAN'           / Type of co-ordinate on axis 3", // codespell:ignore
-                "CDELT2  = -0.017453292519943295 / Pixel size",
-                "CDELT3  = 0.017453292519943295 / Pixel size",
+                "CDELT2  =                 -1.0 / Pixel size",
+                "CDELT3  =                  1.0 / Pixel size",
                 "EQUINOX =               2000.0 / Epoch of reference equinox",
                 "DATE-OBS= '2000-01-01T11:58:55.816' / Date of observation",
                 "OBJECT  = '        '",
-                "VLSR    =   299792438.17278373 / [m/s] Reference velocity",
-                "DELTAV  =  -106.31700652837753 / [m/s] Velocity resolution",
-                "IMAGFREQ=    97250382992.51059 / [Hz] Image frequency",
+                "VLSR    =  -2761.6436218364133 / [m/s] Reference velocity",
+                "DELTAV  =  -106.26684280672407 / [m/s] Velocity resolution",
+                "IMAGFREQ=   97250382992.510651 / [Hz] Image frequency",
                 "END");
         List<String> got = FitsHeaders.foundCards(fc);
         assertTrue(FitsHeaders.cardsMatchC(got, want), "--- Java\n" + String.join("\n", got));
@@ -423,5 +423,30 @@ class FitsEncClassTest {
         assertFalse(FitsEncClass.classFromStore(
                 fc, stores, new FrameSet(new Frame(3)), unknownDims(), "astWrite", "FitsChan"));
         assertEquals(0, fc.getNcard());
+    }
+
+    /**
+     * A single spatial pixel whose position is not known leaves the reference point where it was: Rust's
+     * {@code a_single_pixel_with_no_sky_position_does_not_move_the_reference_point}.
+     */
+    @Test
+    void aSinglePixelWithNoSkyPositionDoesNotMoveTheReferencePoint() {
+        FrameSet fs = new FrameSet(new Frame(3));
+        SpecFrame spec = new SpecFrame();
+        spec.set("System=FREQ");
+        fs.addFrame(
+                FrameSet.AST__BASE,
+                new PermMap(3, new int[] {1, 2, 3}, 3, new int[] {1, -1, -1}, new double[] {AstObject.AST__BAD}),
+                new CmpFrame(spec, new SkyFrame()));
+        FitsPlaneStores stores = writeStores("RA---SIN", "DEC--SIN", 10.0, 20.0);
+        FitsStore st = stores.get(' ');
+        st.crpix[1] = 1000.0;
+        st.crpix[2] = 1000.0;
+        double[] dim = {10.0, 1.0, 1.0};
+        FitsEncClass.classFromStore(new FitsChan(), stores, fs, dim, "astWrite", "FitsChan");
+        assertEquals(10.0, st.crval[1]);
+        assertEquals(20.0, st.crval[2]);
+        assertEquals(1000.0, st.crpix[1]);
+        assertEquals(1000.0, st.crpix[2]);
     }
 }

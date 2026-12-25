@@ -563,9 +563,7 @@ public class WcsMap extends Mapping {
      * C's {@code IsZenithal} (wcsmap.c): whether the projection is zenithal. TAN, STG, ARC, ZPN,
      * ZEA, AIR and TPN always are; AZP is when parameter 2 of the latitude axis is unset or zero;
      * SIN when parameters 1 and 2 of the latitude axis are both unset or zero; and SZP when
-     * parameter 2 of the latitude axis, defaulting to 90, is +/-90. C tests parameter 2 of SZP,
-     * whose default is 0, where the point of projection is given by parameter 3, so a default SZP
-     * projection is not zenithal; this C quirk is kept.
+     * parameter 3 of the latitude axis, defaulting to 90, is +/-90.
      */
     final boolean isZenithal() {
         int type = getWcsType();
@@ -593,7 +591,7 @@ public class WcsMap extends Mapping {
             }
             ret = p1 == 0.0 && p2 == 0.0;
         } else if (type == AST__SZP) {
-            double p3 = getPV(latax, 2);
+            double p3 = getPV(latax, 3);
             if (p3 == AST__BAD) {
                 p3 = 90.0;
             }
@@ -955,17 +953,17 @@ public class WcsMap extends Mapping {
         int[] pvmax = scanIndices(attrib, "pvmax(", ")");
         int[] axis = scanIndices(attrib, "wcsaxis(", ")");
         if (projp != null) {
-            return CFormat.format("%.15g", getPV(axes[1], projp[0]));
+            return CFormat.format("%." + NativeWriter.DBL_DIG + "g", getPV(axes[1], projp[0]));
         } else if (pvim != null) {
-            return CFormat.format("%.15g", getPV(pvim[0] - 1, pvim[1]));
+            return CFormat.format("%." + NativeWriter.DBL_DIG + "g", getPV(pvim[0] - 1, pvim[1]));
         } else if ("wcstype".equals(attrib)) {
             return Integer.toString(getWcsType());
         } else if (pvmax != null) {
             return Integer.toString(getPVMax(pvmax[0] - 1));
         } else if ("natlat".equals(attrib)) {
-            return CFormat.format("%.15g", natLat());
+            return CFormat.format("%." + NativeWriter.DBL_DIG + "g", natLat());
         } else if ("natlon".equals(attrib)) {
-            return CFormat.format("%.15g", natLon());
+            return CFormat.format("%." + NativeWriter.DBL_DIG + "g", natLon());
         } else if (axis != null) {
             return Integer.toString(wcsAxis(axis[0] - 1) + 1);
         }

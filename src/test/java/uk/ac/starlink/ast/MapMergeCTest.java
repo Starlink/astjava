@@ -16,7 +16,7 @@ import org.junit.jupiter.api.function.Executable;
  * Simplifying a Mapping does not change what it does: a translation of C {@code
  * ast_tester/testmapmerge.c}, through Rust {@code tests/test_mapmerge.rs}. Each case is a small
  * Mapping for which one class's merge or swap step gave a Mapping that was not equivalent, or
- * reported an error. The case names are C's, and there is one test for each of the 44 cases of
+ * reported an error. The case names are C's, and there is one test for each of the 52 cases of
  * the C program.
  *
  * <p>Divergences from the C test:
@@ -139,6 +139,20 @@ class MapMergeCTest {
         return new CmpMap(a, b, false);
     }
 
+    /**
+     * C's {@code check_cancel}: that the inverse of a WcsMap with the attributes {@code attrs1}, followed by
+     * one with the attributes {@code attrs2}, simplifies to a UnitMap if {@code cancel}, and only then.
+     */
+    private void cancel(String what, int type, String attrs1, String attrs2, boolean cancel) {
+        add(what, () -> {
+            WcsMap wcs1 = wcs(2, type);
+            wcs1.set(attrs1);
+            WcsMap wcs2 = wcs(2, type);
+            wcs2.set(attrs2);
+            check(series(inverted(wcs1), wcs2), cancel ? "UnitMap" : "CmpMap series(WcsMap^-1,WcsMap)", null, null);
+        });
+    }
+
     private static <T extends Mapping> T inverted(T m) {
         m.invert();
         return m;
@@ -204,7 +218,7 @@ class MapMergeCTest {
         matrixMaps();
         winMaps();
         mathMaps();
-        assertEquals(44, cases.size(), "the cases of testmapmerge.c");
+        assertEquals(52, cases.size(), "the cases of testmapmerge.c");
         notInTheCTest();
         return cases;
     }
@@ -278,6 +292,22 @@ class MapMergeCTest {
             Mapping simp = check(series(inverted(wcs1), wcs2), "UnitMap", null, null);
             assertInstanceOf(UnitMap.class, simp, "an AZP projection did not cancel its own inverse");
         });
+        // A parameter that is set to its default value makes no difference.
+        int sin = WcsMap.AST__SIN;
+        cancel("SIN projection with default parameters", sin, "", "PV2_1=0,PV2_2=0", true);
+        cancel("SIN projection with a different parameter", sin, "PV2_1=0", "PV2_1=0,PV2_2=0.1", false);
+        // Parameters 1 to 4 of the longitude axis describe how the native spherical coordinates are related
+        // to the sky, which is not part of the projection. The TPN projection is the exception, since they
+        // are the coefficients of a polynomial there.
+        int tan = WcsMap.AST__TAN;
+        cancel("TAN projection with LONPOLE", tan, "", "PV1_3=180", true);
+        cancel("TAN projection with LONPOLE and LATPOLE", tan, "PV1_3=180,PV1_4=45", "PV1_3=30", true);
+        cancel("CAR projection with a fiducial point", WcsMap.AST__CAR, "", "PV1_0=1,PV1_1=20,PV1_2=30", true);
+        int tpn = WcsMap.AST__TPN;
+        String pv = "PV1_1=1,PV1_4=0.1,PV2_1=1";
+        cancel("TPN projection with one more coefficient", tpn, "PV1_1=1,PV2_1=1", pv, false);
+        cancel("TPN projection with a different coefficient", tpn, "PV1_1=1,PV1_4=0.2,PV2_1=1", pv, false);
+        cancel("TPN projection with the same coefficients", tpn, pv, pv, true);
         add(
                 "PermMap then a WcsMap",
                 () -> check(

@@ -223,27 +223,6 @@ public final class Pal {
         return Pn.pn(v);
     }
 
-    /**
-     * Matrix inversion and linear-system solution, {@code palDmat}. {@code a} is an {@code n} by
-     * {@code n} matrix in row order and {@code y} the right-hand side vector of length {@code n}.
-     * On success (returns true) {@code a} is replaced by its inverse and {@code y} by the solution
-     * of {@code a.x = y} (for the original {@code a}). Returns false when the matrix is singular (a
-     * pivot magnitude below {@code palDmat}'s 1e-20); {@code a} and {@code y} then hold what {@code
-     * palDmat} leaves in them, the rows it could pivot on having been reduced, which C's fitschan.c
-     * {@code MakeIntWorld} uses regardless.
-     */
-    public static boolean dmat(int n, double[] a, double[] y) {
-        return dmatDet(n, a, y) != 0.0;
-    }
-
-    /**
-     * {@link #dmat}, returning {@code palDmat}'s determinant of {@code a}, which is zero exactly
-     * when the matrix is singular.
-     */
-    public static double dmatDet(int n, double[] a, double[] y) {
-        return Dmat.dmat(n, a, y);
-    }
-
     // ---------------------------------------------------------------------------
     // Coordinate conversions
     // ---------------------------------------------------------------------------

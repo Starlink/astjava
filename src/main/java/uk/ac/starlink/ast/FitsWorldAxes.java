@@ -18,7 +18,11 @@ final class FitsWorldAxes {
      * coordinates is transformed back to pixel coordinates, and pixel axes are assigned to world
      * axes in order of the smallest angle between them, ties going to the longest projection;
      * world axes left over take the unused pixel axes in turn, numbering past the pixel axes when
-     * they run out. A Mapping with only a forward transformation is analysed when the FitsChan's
+     * they run out. If the Mapping has more outputs than inputs that affect them, the array is a slice
+     * through the space spanned by the world axes, and it is usually not possible to vary one of them on its
+     * own without leaving the slice. Each pixel axis is then associated instead with the world axis from which
+     * most of the pixel value is found when transforming a position from world to pixel coordinates. A Mapping
+     * with only a forward transformation is analysed when the FitsChan's
      * TabOK is positive: each output takes the input that alone feeds it, and an input feeding
      * several outputs keeps one (the output of the same index if it is one of them, else the
      * first), the others taking unused inputs.
@@ -45,8 +49,19 @@ final class FitsWorldAxes {
                 return ret;
             }
             double[] g0 = new double[nin];
+
+            // The change in each output caused by moving one pixel along each input axis, and the number of inputs
+            // that have an effect on the outputs.
+            double[] jac = new double[nout * nin];
+            int nused = 0;
             for (int j = 0; j < nin; j++) {
                 g0[j] = ptrg[j][0];
+                boolean used = false;
+                for (int i = 0; i < nout; i++) {
+                    jac[j + nin * i] = ptrw[i][j + 1] - ptrw[i][0];
+                    used |= jac[j + nin * i] != 0.0;
+                }
+                nused += used ? 1 : 0;
             }
 
             // The root position and a position 1 pixel away along every pixel axis, in world
@@ -97,6 +112,22 @@ final class FitsWorldAxes {
                     ptr1 = map.transform(ptr2, 2, false);
                     ptr2[i][0] = w0[i];
                     for (int j = 0; j < nin; j++) {
+                        // First deal with arrays that have fewer (useful) pixel axes than WCS axes. Multiply the rate
+                        // at which the WCS value changes along the pixel axis by the rate at which the pixel position
+                        // changes along the WCS axis. The sum of these products over all WCS axes is one, so each is
+                        // the fraction of the pixel position that is found from the WCS axis. If the WCS value is
+                        // constant, it is zero except for rounding errors. The pixel axis should be assigned to the
+                        // WCS axis with the largest fraction, so store the reciprocal in place of the tan.
+                        if (nused < nout) {
+                            if (ptr1[j][0] != AST__BAD) {
+                                double frac = jac[j + nin * i] * (ptr1[j][0] - g0[j]) / dw[i];
+                                if (frac > 1.0e-6) {
+                                    tn[ntn + j] = 1.0 / frac;
+                                    wt[ntn + j] = 1.0;
+                                }
+                            }
+                            continue;
+                        }
                         double s = 0.0;
                         double sj = 0.0;
                         for (int j2 = 0; j2 < nin; j2++) {

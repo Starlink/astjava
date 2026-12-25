@@ -1,6 +1,6 @@
 # YamlChan read oracle
 
-The files of this directory are copied unchanged from the Rust port, `crates/starlink-ast/tests/yamlchan_read_oracle` at commit `5b504981`, where they were captured from the C library; paths, tests and tools named below are those of the Rust port.
+The files of this directory are copied unchanged from the Rust port, `crates/starlink-ast/tests/yamlchan_read_oracle` at commit `a9052bf4`, where they were captured from the C library; paths, tests and tools named below are those of the Rust port.
 Here `YamlCorpusTest` reads every document, with none excluded.
 
 ASDF documents the C library has read through a YamlChan, each beside what it gave, for the reads the YAML corpus (`tests/fixtures/yaml/`, a mirror of the C library's own) does not make.

@@ -81,7 +81,7 @@ class FitsSkyPoleTest {
         assertNull(store.pv[0][4]);
     }
 
-    /** C's {@code IsZenithal}, including its reading of SZP parameter 2 (a C quirk). */
+    /** C's {@code IsZenithal}. */
     @Test
     void isZenithalFollowsC() {
         assertTrue(new WcsMap(2, WcsMap.AST__TAN, 1, 2).isZenithal());
@@ -96,10 +96,12 @@ class FitsSkyPoleTest {
         assertTrue(azp.isZenithal());
         azp.setPV(1, 2, 10.0);
         assertFalse(azp.isZenithal());
-        // SZP parameter 2 defaults to 0, so a default SZP projection is not zenithal.
-        assertFalse(new WcsMap(2, WcsMap.AST__SZP, 1, 2).isZenithal());
+        // PVi_3 of an SZP projection is the native latitude towards which it is slanted, and PVi_2 the longitude.
         WcsMap szp = new WcsMap(2, WcsMap.AST__SZP, 1, 2);
-        szp.setPV(1, 2, 90.0);
+        assertTrue(szp.isZenithal());
+        szp.set("PV2_1=2,PV2_2=90,PV2_3=60");
+        assertFalse(szp.isZenithal());
+        szp.set("PV2_2=30,PV2_3=90");
         assertTrue(szp.isZenithal());
     }
 

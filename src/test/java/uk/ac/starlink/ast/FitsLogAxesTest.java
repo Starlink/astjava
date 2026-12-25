@@ -281,8 +281,8 @@ class FitsLogAxesTest {
 
     /**
      * The fixture {@code wcsconv/inputs/freq-log.head}: its logarithmic increment is so small that
-     * the axis is linear, and C writes it back as a linear FREQ axis in GHz, since over its range
-     * of 1 Hz at 1.42e9 Hz IsMapLinear does not find the conversion from Hz to GHz linear.
+     * the axis is linear, and C writes it back as a linear FREQ axis in Hz, although its range is only 1 Hz
+     * at 1.42e9 Hz.
      */
     @Test
     void freqLogFixtureIsWrittenAsLinear() {

@@ -1,6 +1,6 @@
 # Differences between the C library and the Rust port
 
-The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `68ece4ad`, the commit the Rust port pins at `5b504981`).
+The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `c0962e3d`, the commit the Rust port pins at `a9052bf4`).
 Porting class by class, with the C source as the final reference, turns up places where the Rust port does not behave as C does.
 This document records each one, so that the Rust port can be brought into line with C, and so that the Java and Rust ports stay in agreement.
 
@@ -352,10 +352,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### Cancelling WcsMaps whose projection parameters differ
 
-- C: since `f0230815`, `CanMerge` (`wcsmap.c`) requires the two WcsMaps to hold the same number of parameters on each axis, as well as equal parameters; before, it compared the first WcsMap's count with itself, so an AZP WcsMap with no parameters followed by the inverse of one with `PV2_1 = 0.5` simplified to a UnitMap.
-  A parameter set and then cleared leaves the count as it was, so such a WcsMap does not cancel with one that never had the parameter until it is written and read back.
-- Rust: as C since `34bc473f`.
-- Java: as C (`WcsMapTest.aWcsMapDoesNotCancelWithAnInverseHavingParametersItLacks`, `wcsmapsWithDifferentParameterCountsDoNotMerge`).
+- C: since `ca623e22`, `CanMerge` (`wcsmap.c`) compares every parameter that either WcsMap holds, one that is not set having its default value, and ignores those of the longitude axis except in a TPN projection, since they have no effect on the WcsMap.
+  Between `f0230815` and then it required the two to hold the same number of parameters on each axis, so a projection did not cancel with its inverse if only one of them came from a header with LONPOLE; before `f0230815` it compared the first WcsMap's count with itself, so an AZP WcsMap with no parameters followed by the inverse of one with `PV2_1 = 0.5` simplified to a UnitMap.
+- Rust: as C since `968ab3b4`.
+- Java: as C (`WcsMapMerge.canMerge`; `MapMergeCTest`, `AlignTest`, `WcsMapTest.aWcsMapDoesNotCancelWithAnInverseHavingParametersItLacks`, `aClearedParameterDoesNotStopWcsMapsCancelling`).
 
 ### Swapping a PermMap past a WcsMap
 
@@ -565,10 +565,9 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### Values that are not finite in a PolyMap
 
 - C: `astTransform` replaces values that are not finite in its result with AST__BAD only when the environment variable `AST_REPLACE_NAN` is set (`mapping.c:24815`, `pointset.c:1896`); by default a NaN or an infinity a polynomial makes, including one inside `IterInverse`, is kept.
-- C: in `IterInverse` a bad target runs through the arithmetic as a number, so where each output depends on one input the bad axis comes out as minus infinity, `-DBL_MAX` twice, and the other axis keeps its value.
-- Rust: `mappings/polymap.rs` writes a NaN output of a polynomial as bad, and replaces each NaN in each set of values inside the iterative inverse with bad (`substitute_nan_to_bad_in_place`); an infinity is kept as C keeps it, a bad target's minus infinity included (its quirks entry "A PolyMap's iterative inverse gives minus infinity for a bad target").
-  A NaN inside the iterative inverse is therefore a bad value there, which runs on as a number: the inverse of an infinite target can come out as an infinity of either sign, and leaves the other axes good, where C gives NaN on every axis.
-- Java: a NaN output is bad, as in Rust, but the iterative inverse carries a NaN on through its arithmetic as C does and makes it bad in the result, so an infinite target is bad on every axis (`PolyMap.iterInverse`; `OverflowStepsCTest`, `PolyMapTest.polymapBulkNrInverseBadValues`, and the C values of `poly_iter_inverse.json`).
+- C: since `e256cf92` `IterInverse` makes a position bad on every axis if its target, or an element of the Jacobian there, is bad on any; before, the bad value ran through the arithmetic as a number.
+- Rust: as C since `0f7be038` for a bad value, but `mappings/polymap.rs` writes a NaN output of a polynomial as bad, and replaces each NaN in each set of values inside the iterative inverse with bad (`substitute_nan_to_bad_in_place`), so an infinite target is bad on every axis, where C gives NaN on every axis.
+- Java: a NaN output is bad, as in Rust, but the iterative inverse carries a NaN on through its arithmetic as C does and makes it bad in the result, so an infinite target is bad on every axis (`PolyMap.iterInverse`; `OverflowStepsCTest`, `PolyMapTest.polymapBulkNrInverseBadValues`, `MatrixInvTest`, and the C values of `poly_iter_inverse.json`).
 
 ### PolyMap `StoreArrays` caches
 
@@ -2124,21 +2123,21 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### Tolerance of `WcsNatPole`
 
-- C: `TOL1` is `10.0*DBL_EPSILON` (`fitschan.c:1587`), as `WcsNatPole` uses it (`fitschan.c:39094`).
+- C: `TOL1` is `10.0*DBL_EPSILON` (`fitschan.c:1948`), as `WcsNatPole` uses it (`fitschan.c:41095`).
 - Rust: `fitschan/fset_to_store/sky_pole.rs` uses `1.0e-13`.
 - Java: as C.
 
 ### LONPOLE and LATPOLE from projection parameters 3 and 4
 
 - C: `WcsNative` takes LONPOLE and LATPOLE from `PVi_3` and `PVi_4` of the longitude axis when they are set, except for TPN, and only otherwise from the LONPOLE and LATPOLE keywords (`fitschan.c:38746-38759`).
-- Rust: `fitschan/wcs_celestial.rs` always uses the keywords, so a header with `PV1_3` and no LONPOLE gets the default pole and a `nolonpole` warning.
-- Java: as C.
+- Rust: as C since `800db148`; before, `fitschan/wcs_celestial.rs` always used the keywords.
+- Java: as C (`FitsFiducialOracleTest`).
 
 ### A fiducial point moved by `PVi_0`
 
 - C: `WcsCelestial` adds a ShiftMap for the projection-plane coordinates of the fiducial point (`GetFiducialPPC`) when `PVi_0` of the longitude axis is not zero and the projection is not TPN (`fitschan.c:36491-36520`).
-- Rust: `fitschan/wcs_celestial.rs` has no such shift, so CRVAL does not map to the origin of intermediate world coordinates then.
-- Java: as C.
+- Rust: as C since `800db148`; before, `fitschan/wcs_celestial.rs` had no such shift.
+- Java: as C (`FitsFiducialOracleTest`).
 
 ### The native to celestial rotation of a FITS-WCS read
 
@@ -2162,6 +2161,12 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 - C: `Read` stores the warnings, then calls `FixUsed` (`fitschan.c:26007`).
 - Rust: `finish_foreign_read` in `fitschan/mod.rs` calls `fix_used` first, so the cards already used are passed over by the search for the NAXIS card the warnings go in front of.
+- Java: as C.
+
+### The digits of the angles in a BadLat warning
+
+- C: `WcsNative` gives the latitudes `AST__DBL_DIG` significant digits, 17, so a CRVAL2 of 95.3 is `95.299999999999997` (`fitschan.c`, `c0962e3d`).
+- Rust: `fitschan/wcs_celestial.rs` gives them 15, so it is `95.3`.
 - Java: as C.
 
 ### The Domain of unclassified axes
@@ -2191,8 +2196,8 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### Celestial axes in `MakeIntWorld`
 
-- C: `MakeIntWorld` finds the longitude axis for `SIPIntWorld` with `astIsASkyFrame`, and calls it when SipOK is set and there is a longitude axis; when scaling degenerate axes it pairs celestial axes with the file's `IsASkyFrame` macro, which also needs the Domain to be `SKY` (`fitschan.c` `MakeIntWorld`).
-- Rust: `fitschan/fset_to_store/make_int_world.rs` calls `sip_int_world` only when both a longitude and a latitude axis are found, and pairs any SkyFrame axes whatever their Domain.
+- C: `MakeIntWorld` finds the longitude axis for `SIPIntWorld` with `astIsASkyFrame`, and calls it when SipOK is set and there is a longitude axis (`fitschan.c` `MakeIntWorld`).
+- Rust: `fitschan/fset_to_store/make_int_world.rs` calls `sip_int_world` only when both a longitude and a latitude axis are found.
 - Java: as C.
 
 ### CDELT values of a failed `MakeIntWorld`
@@ -2201,19 +2206,6 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
   Before, it stored the CDELT array `SplitMat` had not set when no linear description was found.
 - Rust: stores nothing on failure.
 - Java: as C (`FitsMakeIntWorld`); `FsetToStore` discards the store when the primary description fails, but keeps an alternate description's partial values.
-
-### Dimensions of degenerate axes in `MakeInvertable`
-
-- C: since `68708cb5`, `MakeInvertable` is given the number of pixel axes and patches only an input that has a pixel dimension.
-  Before, it read a dimension for every input of the square matrix, past the end of its caller's array for degenerate axes.
-- Rust: stops at the end of the array.
-- Java: as C: an input with no dimension is not patched (`FitsInvertable`).
-
-### `OrthVector` with no vectors, and its normalisation
-
-- C: `OrthVector` with no vectors solves an empty system, which `palDmat` does not find singular, and gives the unit vector of the first column, so `OrthVectorSet` with no vectors gives the unit basis; it normalises by dividing by the length (`fitschan.c` `OrthVector`).
-- Rust: `fitschan/fset_to_store/orth.rs` `orth_vector` returns `None` with no vectors, and normalises by multiplying by the reciprocal of the length, which can differ in the last bit.
-- Java: as C.
 
 ### `WorldAxes`
 
@@ -2288,9 +2280,14 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### The pole of a non-zenithal projection in `SkyPole`
 
-- C: `SkyPole` passes a bad native longitude of the celestial pole to `WcsNatPole`, which replaces it with its default, and stores LONPOLE and LATPOLE, bad (unset) when they take their defaults, replacing earlier values, and copies them, bad or not, to parameters 3 and 4 of the longitude axis (`fitschan.c` `SkyPole`).
-- Rust: `fitschan/fset_to_store/sky_pole.rs` stores nothing when the pole's native coordinates are not finite or its Mapping cannot be inverted, and stores or copies only values that are set, leaving earlier ones.
-- Java: as C.
+- C: `SkyPole` works out LONPOLE and LATPOLE from the Mappings unless the projection is zenithal and its fiducial point is the native pole, when it keeps the values the WcsMap holds (`fitschan.c` `SkyPole`, since `6d7ba3b5`).
+  It passes a bad native longitude of the celestial pole to `WcsNatPole`, which replaces it with its default, and stores LONPOLE and LATPOLE, bad (unset) when they take their defaults, replacing earlier values, and copies them, bad or not, to parameters 3 and 4 of the longitude axis.
+  Since `941b08e9` and `3ad6a14e` it finds LONPOLE from the celestial equator if the fiducial point is a native pole near a celestial pole, and uses the default if the celestial and native poles coincide.
+- **C quirk**: if the poles coincide, the native longitude of the fiducial point is not zero, and its native and celestial latitudes are equal, the LONPOLE written depends on the last bit of the celestial latitude, which C finds by transforming the fiducial point.
+  An SFL image with its fiducial point at native longitude 20 is written with LONPOLE 200 if that latitude is 30 or 40, and 20 if it is 10, 20, 50 or 60.
+  Either value describes the same image.
+- Rust: `fitschan/fset_to_store/sky_pole.rs` stores nothing when the pole's native coordinates are not finite or its Mapping cannot be inverted, and stores or copies only values that are set, leaving earlier ones; otherwise as C.
+- Java: as C (`FitsSkyPole.skyPole`), but the functions of `java.lang.Math` give another last bit than C's for some latitudes, so an image of the last kind at latitude 50 is written with LONPOLE 200 (`FitsFiducialOracleTest`).
 
 ### The WcsMap `SplitMap2` makes for a projection found in parallel
 
@@ -2454,34 +2451,23 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: `read_from_cards` in `fitschan/enc_dss.rs` does not read PLTSCALE, PPO1, PPO2, PPO4 or PPO5, so they stay unused; it takes the declination to be negative when PLTDECSN starts with `-` (so `-5` is negative where C's is positive); and it sets no WCSAXES.
 - Java: as C (`FitsEncDss`).
 
-### `CLASSFromStore` with celestial pixel axes of one pixel
+### The azimuth and elevation `CLASSFromStore` writes
 
-- C: when the image has three or more pixel axes and both celestial pixel axes span one pixel, `CLASSFromStore` transforms the centre of the first pixel with the FrameSet written, with as many coordinates as it has inputs and outputs, takes the longitude and latitude from the axes of its current Frame, and, when both are good, stores them as CRVAL, with CRPIX 1, before its other checks (since `4ae0505f`).
-  Before, it transformed three coordinates whatever the FrameSet, so one with four pixel axes made the write fail with `AST__NCPIN`.
-  It looks up the sizes of those pixel axes in `dim` at the indices of the celestial WCS axes (`fitschan.c` `CLASSFromStore`). **C quirk** (WCS axis indices into the pixel dimensions).
-- Rust: `class_store_ok` in `fitschan/enc_class.rs` reads the NAXIS cards for the rotation and LONPOLE checks but neither moves the reference point nor transforms anything.
-- Java: as C (`FitsEncClass`; `FitsWriteCTest.aFourAxisCubeWithOneSpatialPixel`).
-
-### The cards `CLASSFromStore` writes
-
-- C: `CLASSFromStore` needs a CRPIX on each of the first three axes, and writes CRPIX, CRVAL and CTYPE of them, each loop stopping at a missing value or a `-TAB` axis; since `31541c4a` it writes CDELT, EQUINOX, DATE-OBS (and MJD-OBS over a card the header has), RESTFREQ, IMAGFREQ, OBJECT, LINE, the velocities and the azimuth and elevation only if all those values were found, and otherwise returns 0, leaving the cards for `Write` to remove.
-  Before, it wrote them whatever was missing.
-  Each CTYPE comment is the description's, if it has one.
-  EQUINOX is 1950 for FK4 and 2000 for FK5 when the description has a RADESYS and no equinox.
-  A description of one pixel axis, to which `MakeFitsFrameSet` added celestial axes, is written with NAXIS 3 and NAXIS2 and NAXIS3 of 1.
-  VELO-LSR, VLSR and DELTAV convert the spectral CRVAL and CRVAL plus CDELT, both in Hz, with a SpecFrame matched in the current Frame of the FrameSet written; AZIMUTH and ELEVATIO convert the celestial CRVAL with SkyFrames matched there, and are normalised with the AZEL template SkyFrame (`fitschan.c` `CLASSFromStore`).
-- Rust: `class_store_ok` in `fitschan/enc_class.rs` checks every value before `write_to_cards` writes any; `write_to_cards` gives every CTYPE the default comment, writes EQUINOX only when the description has one, and leaves NAXIS alone; `write_velocities_from_frameset` takes the frequencies from the cards written, finding the spectral axis by its CTYPE; `write_azel_from_frameset` finds the celestial axes by their CTYPE and normalises with the matched AZEL Frame.
+- C: AZIMUTH and ELEVATIO convert the celestial CRVAL with SkyFrames matched in the current Frame of the FrameSet written; the result is normalised with the AZEL template SkyFrame, and its first value is taken as the azimuth (`fitschan.c` `CLASSFromStore`).
+- Rust: `write_azel` in `fitschan/enc_class.rs` normalises with the matched AZEL Frame, and takes the azimuth from its longitude axis.
 - Java: as C (`FitsEncClass`).
 
 ### `ClassTrans`
 
 - C: `SpecTrans` calls `ClassTrans` for the primary description of a FITS-CLASS header after translating DATE-OBS and before the SAO, NCP, ATF and GLS translations.
-  It reports `AST__BDFTS` when there is neither RESTFRQ nor RESTFREQ, when the spectral CTYPE (of the one of the first three axes that is not celestial, axis 2 when there are none) is not FREQ, ignoring case and trailing spaces, and when that axis has no CRVAL.
-  It writes the CRVAL plus the rest frequency, SPECSYS `SOURCE`, SSYSSRC and ZSOURCE with no comment, and warns (`badval`) when there is no VELO-xxx keyword, assuming LSRK and a velocity of zero.
-  A blank projection code becomes `-GLS`, which the GLS translation does not change to `-SFL`, since it tests the projection code `SpecTrans` took before `ClassTrans` ran.
-  The reference frequency of the radio velocity is the spectral axis's CRVAL when it has a CTYPE, and since `31541c4a` zero otherwise; before, it was a variable not initialised then, and the recorded outputs of the wcsconv fixtures `class-spec.head` and `class-spec-hel.head`, whose one axis is not axis 2, encode 0 (`fitschan.c` `ClassTrans`).
-- Rust: `translate_class` in `fitschan/spec_trans.rs` runs after every other translation, and skips what C reports: no rest frequency, a spectral CTYPE other than FREQ (compared after trimming spaces at both ends) and a missing CRVAL; it gives the cards it writes comments.
-- Java: as C (`FitsSpecTrans`).
+  Since `0abd763a` the frequency axis is the first with a CTYPE of FREQ, ignoring case and trailing spaces, where before it was found from the indices of the celestial axes; its CRVAL has the rest frequency added, and SPECSYS becomes `SOURCE`.
+  It reports `AST__BDFTS` when there is neither RESTFRQ nor RESTFREQ, when there are celestial axes and the first other axis is not a frequency, and when the frequency axis has no CRVAL.
+  ZSOURCE comes from the ratio of the reference channel's frequencies in the two rest frames, and is left out if that frequency is within a factor of 1000 of zero or the velocity is not below that of light; before `0abd763a` it came from the difference of two radio velocities, which do not add.
+  It writes these with no comment, and warns (`badval`) when there is no VELO-xxx keyword, assuming LSRK and a velocity of zero.
+  Since `f8e8fc3a` every CLASS velocity keyword is used, not only the first found.
+  A blank projection code becomes `-GLS`; since `e5ffdda6` `SpecTrans` then reads the codes again, so this is translated to `-SFL` as the AIPS GLS projection, where before it gave a WcsMap of type `AST__GLS`.
+- Rust: as C, but the cards it writes have comments (`translate_class`, `fitschan/spec_trans.rs`).
+- Java: as C (`FitsSpecTrans`; `FitsChanClassTest`).
 
 ### Which CTYPE values `WcsSpectral` takes as spectral
 
@@ -2497,8 +2483,8 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### How `SpectralAxes` tries the non-linear and grism algorithms
 
-- C: `SpectralAxes` tries each System of the `-X2P` algorithm (FREQ, WAVE, AWAV and VELO, the axis's own System among them) and of the grism algorithm (WAVE and AWAV in m) by setting it, and clearing or setting the Unit, through the FrameSet being written, which remaps its current Frame, and sets the original System and the linear Unit back after each, so the FrameSet's Mapping goes through each conversion and back, and a Unit that was not set is left set; it gives `IsMapTab1D` no unit (`fitschan.c` `SpectralAxes`).
-- Rust: `try_x2p_cascade` and `try_grism_cascade` in `fitschan/fset_to_store/spectral_axes.rs` convert clones of the SpecFrame and join the conversion to the pixel to world Mapping themselves, leaving the FrameSet unchanged; they skip the axis's own System, and pass to the next System when the reference value or the rate does not convert; `is_map_tab_1d` is given the linear Unit.
+- C: `SpectralAxes` tries each System of the `-X2P` algorithm (FREQ, WAVE, AWAV and VELO, but not the one the axis's own System is linearly related to) by converting a copy of the SpecFrame, and each of the grism algorithm (WAVE and AWAV in m) by setting it on a copy of the FrameSet being written; it uses a System whether or not the reference value and the rate convert, and gives `IsMapTab1D` no unit (`fitschan.c` `SpectralAxes`).
+- Rust: `try_x2p_cascade` and `try_grism_cascade` in `fitschan/fset_to_store/spectral_axes.rs` convert clones of the SpecFrame and join the conversion to the pixel to world Mapping themselves; they pass to the next System when the reference value or the rate does not convert; `is_map_tab_1d` is given the linear Unit.
 - Java: as C (`FitsSpectralAxes`).
 
 ### The keywords `SpectralAxes` stores
@@ -2509,21 +2495,11 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### The default reference value of `SpectralAxes`
 
-- C: the default reference value is the middle of the spectral range when the size of the one pixel axis that feeds the spectral axis is known, found by splitting the inverted pixel to world Mapping, and the value at pixel 1 otherwise (`fitschan.c` `SpectralAxes`).
+- C: the default reference value is the middle of the spectral range when the size of the one pixel axis that feeds the spectral axis is known, found by splitting the inverted pixel to world Mapping, and otherwise the lowest value over the pixels assumed for the axis, or, since `c0962e3d`, the value at pixel 1 if that value is not at a corner of the pixel grid (`fitschan.c` `SpectralAxes`).
   The Rust repository's `docs/issues/c-library-quirks.md` lists this as a fix made after the pin (upstream e09bc221), but the pinned C has it, as commit 0dfd0f74.
   It also has the fixes the same file lists as upstream 85e75a4e (`IsMapLinear` centres the values it fits, as d2c047eb) and 7f4ba71d (`AddVersion` takes the pixel to world Mapping again after the axes are described, as 12e9ed4a).
 - Rust: as C.
 - Java: as C (`FitsSpectralAxes`, `FitsIsMapLinear`, `FitsFsetToStore.addVersion`).
-
-### `SpectralAxes` changes Hz to GHz for a narrow spectral range
-
-**C quirk.**
-
-- C: `SpectralAxes` keeps the SpecFrame's Unit only if `IsMapLinear` finds the conversion from it to the default Unit linear over the spectral range of the image (`fitschan.c` `SpectralAxes`), and `IsMapLinear` requires every residual of its fit to be within 1e-7 of the range.
-  For a range that is narrow beside its values the conversion fails the test although it is a ZoomMap: the axis of `wcsconv/inputs/freq-log.head` spans about 1 Hz at 1.4204e9 Hz, so its values in GHz are rounded to about 2e-7 of their range, and C clears the Unit and writes the axis as `FREQ` in GHz (`CRVAL1 = 1.4204`, `CDELT1 = 1.000000023045475E-12`), where a range of 1e8 Hz keeps Hz.
-  The Unit is cleared on the FrameSet the write describes, which is not the caller's, so the caller's FrameSet keeps its Unit.
-- Rust: as C (`is_map_linear` has the same tolerance, and `spectral_axes` makes the same test).
-- Java: as C (`FitsSpectralAxes`, `FitsIsMapLinear`); probe `src/test/resources/probes/fitslog_probe.c` cases `freq_log_head` and `freq_log_head_unit`.
 
 ### The MathMap of `LogAxis`
 
@@ -2883,14 +2859,6 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: reports `AST__NOTAB` for any entry that is not a FitsTable (`TabReader::named_table`).
 - Java: as Rust (`FitsWcsTab.namedTable`).
 
-## FitsChan -TAB writes
-
-### The FITS axis order of a `-TAB` axis
-
-- C: `OtherAxes`, `SpectralAxes` and `CelestialAxes` build the PermMap into FITS axis order with `outperm[ wperm[ i ] ] = i`, so when two world axes depend on one pixel axis and `WorldAxes` gives one a FITS axis past the last, they write past the end of `outperm` and leave an element of it uninitialised, which the PermMap uses (a **C bug**, `docs/c-library-bugs.md`, "The FITS axis order of a `-TAB` axis is built from a FITS axis past the last").
-- Rust: `fits_order_perm` in `fitschan/fset_to_store/map_tab.rs` gives a bad value for the index past the last, as C's PermMap does, and for the output no world axis feeds.
-- Java: as Rust, since C's element is undefined (`FitsMapTab.fitsOrderPerm`; `FitsWriteCTest.twoAxesThatDependOnOnePixelAxis`, which returns 0 as C does).
-
 ## XmlChan
 
 Java reads and writes XML by XML 1.0 (Fifth Edition) and Namespaces in XML 1.0 (Third Edition) where C and Rust depart from them, and follows C elsewhere, but for the Rust departures listed at the end of this section.
@@ -3081,7 +3049,7 @@ The Rust files are under `crates/starlink-ast/src/channel/xmlchan/`.
 ## XmlChan: STC-X
 
 Java reads STC-X V1.20 with a port of Rust's `channel/xmlchan/ivoa/` (`IvoaReader`, `IvoaFrames`, `IvoaRegions`, `IvoaCoordArea`, `IvoaCoords` and `IvoaStc`), and follows C but for the departures Rust lists in its module documentation and its `docs/issues/c-library-quirks.md`, which Java follows unless an entry here says otherwise.
-The C line numbers are those of `xmlchan.c` at `25a8d20c`; Rust's quirks entries give the same lines at `9b7bba62`, between which `xmlchan.c` did not change, and at the pin, `68ece4ad`, each is a line earlier.
+The C line numbers are those of `xmlchan.c` at `25a8d20c`; Rust's quirks entries give the same lines at `9b7bba62`, between which `xmlchan.c` did not change, and at the pin, `c0962e3d`, each is a line earlier.
 C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with reproducers.
 
 ### STC-X 1.30
@@ -3292,12 +3260,16 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - Java: tests the matrix as it is applied, and writes nothing for one that is not 2 by 2 (`YamlAsdfPatterns.affine`).
   Which Mapping is written should not depend on what was done to a component since; this is a fault to harden C against, not behaviour to match.
 
-### The inverse of an exactly singular matrix written as ASDF
-
-- C: compiled with fused multiply-add, as on ARM, can find an inverse for a MatrixMap that has none, with elements near 1e16 that are rounding errors, and writes an `affine` of it.
-- Java: finds that the matrix is singular, and writes nothing.
-
 ## Test harness
+
+### The generator of the `AnalysePoly` values writes past its array
+
+- C: `AnalysePoly` in `fitschan.c` is not at fault; the generator holds its own copy of it.
+- Rust: `tools/oracle_fixtures/analyse_poly.c` (lines 183 and 202 at `a9052bf4`) sets the output index of the next coefficient, `pw[ 1 ]`, before it tests whether that coefficient is kept, so after the last one kept it writes past the end of `coeffs_f_new`.
+  The sanitiser build stops there with a heap buffer overflow.
+  The fix is to set the index inside the test.
+  The table in `mappings/helpers/analyse_poly.rs` still holds the values from before the C pin moved to `c0962e3d`: a shift of -3.7122547712322982, where C now gives -3.7122547712323009.
+- Java: `AnalysePolyTest` has the values of a corrected copy of the generator at `c0962e3d`.
 
 ### Box corners of the STC-X rows
 

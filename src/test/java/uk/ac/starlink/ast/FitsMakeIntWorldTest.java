@@ -160,17 +160,13 @@ class FitsMakeIntWorldTest {
         assertEquals(0.001, store.cdelt[1], 1e-15);
     }
 
-    /**
-     * C's MakeIntWorld pairs celestial axes with its IsASkyFrame macro, which also needs the Domain
-     * SKY; with another Domain the degenerate column keeps a unit diagonal element and CRPIX is 1
-     * - 0.02.
-     */
+    /** The Domain of the SkyFrame makes no difference, as in C, which writes these values for each. */
     @Test
-    void degenerateSkyAxisNeedsTheSkyDomain() {
+    void degenerateSkyAxisDoesNotNeedTheSkyDomain() {
         FitsStore store = degenerateSky("OTHER");
-        assertEquals(0.98, store.crpix[1], 1e-12);
+        assertEquals(-19.0, store.crpix[1], 1e-9);
         assertEquals(-0.001, store.cdelt[0], 1e-15);
-        assertEquals(1.0, store.cdelt[1], 1e-15);
+        assertEquals(0.001, store.cdelt[1], 1e-15);
     }
 
     /**

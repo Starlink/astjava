@@ -78,11 +78,12 @@ final class FitsEncIraf {
                 }
             } else {
                 // A SIN projection whose parameters are both zero, or the first zero and the
-                // second the cotangent of the reference latitude (the old NCP projection).
+                // second the cotangent of the reference latitude (the old NCP projection). Those
+                // for the longitude axis must not shift the fiducial point.
                 double p1 = value(at(st.pv, axlat, 1), 0.0);
                 double p2 = value(at(st.pv, axlat, 2), 0.0);
                 Double val = at(st.crval, axlat);
-                if (val != null && p1 == 0.0) {
+                if (val != null && p1 == 0.0 && !st.isShifted(axlon, axlat)) {
                     if (p2 == 0.0) {
                         ok = true;
                     } else if (Math.abs(p2) >= 1.0e14 && val == 0.0) {
