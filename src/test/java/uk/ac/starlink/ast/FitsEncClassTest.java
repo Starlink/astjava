@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
 import java.util.List;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -260,7 +259,6 @@ class FitsEncClassTest {
     }
 
     @Test
-    @Disabled("pin c0962e3d: Task 9")
     void aSpectrumWithAReferencePositionIsWrittenAsACube() {
         // The one-axis FITS-CLASS header class-spec.head, read, given RefRA and RefDec, and
         // written back as FITS-CLASS: MakeFitsFrameSet adds celestial axes at the reference

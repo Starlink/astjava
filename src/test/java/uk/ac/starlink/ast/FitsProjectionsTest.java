@@ -16,7 +16,8 @@ import org.junit.jupiter.api.function.Executable;
 
 /**
  * How a FitsChan reads and writes the projections whose meaning depends on more than the projection code: a
- * translation of {@code testgls}, {@code testglssfl}, {@code testshifted} and {@code testequator} of C's {@code ast_tester/testfitschan.c}, and of
+ * translation of {@code testgls}, {@code testglssfl}, {@code testshifted}, {@code testequator} and
+ * {@code testclass} of C's {@code ast_tester/testfitschan.c}, and of
  * {@code testcar} and {@code testcarsize} of {@code ast_tester/testfitsaxes.c}.
  */
 class FitsProjectionsTest {
@@ -383,6 +384,83 @@ class FitsProjectionsTest {
         return out;
     }
 
+    /** C's {@code glsencs}. */
+    private static final String[] GLS_ENCODINGS = {"FITS-WCS", "FITS-AIPS++", "FITS-PC", "FITS-IRAF", "FITS-AIPS"};
+
+    /**
+     * An image with the AIPS GLS projection is written in FITS-WCS and in the encodings that use the code
+     * GLS, and in FITS-PC and FITS-IRAF, where that code means SFL, if the reference latitude is zero, when
+     * the two are the same. The header then gives the same positions.
+     */
+    @Test
+    void glsIsWrittenWhereTheEncodingHasIt() {
+        List<Executable> checks = new ArrayList<>();
+        for (double lat : new double[] {0.0, 5.0, 45.0, -33.7, 62.93279, -71.123456789}) {
+            for (double lon : new double[] {80.0, 180.0}) {
+                checks.add(() -> checkGlsEncodings(fitsChan(glsHeader("GLS", lon, lat, ' ')), lon, lat));
+                String ctype1 = lon == 180.0 ? "RA--    " : null;
+                checks.add(() -> checkGlsEncodings(classHeader("GLS", lon, lat, ctype1), lon, lat));
+            }
+        }
+        // The reference point can be at a pole.
+        for (double lat : new double[] {90.0, -90.0}) {
+            checks.add(() -> checkGlsEncodings(fitsChan(glsHeader("GLS", 80.0, lat, ' ')), 80.0, lat));
+        }
+        assertAll(checks);
+    }
+
+    private static void checkGlsEncodings(FitsChan fc, double lon, double lat) {
+        FrameSet fs = FitsHeaders.readFrameSet(fc);
+        for (String encoding : GLS_ENCODINGS) {
+            String test = encoding + ", reference latitude " + lat;
+            boolean sfl = "FITS-PC".equals(encoding) || "FITS-IRAF".equals(encoding);
+            FitsChan out = write(fs, encoding);
+            assertEquals(!sfl || lat == 0.0, out != null, test + ": written");
+            if (out != null) {
+                out.clear("Encoding");
+                checkGls(test, FitsHeaders.readFrameSet(out), lon, lat);
+            }
+        }
+    }
+
+    /**
+     * An image with the SFL projection is written with the code SFL in FITS-WCS and FITS-AIPS++, and GLS in
+     * FITS-PC and FITS-IRAF, and in FITS-AIPS only if the reference latitude is zero. The same is so if the
+     * WcsMap has the type GLS, as one read from a dump may have.
+     */
+    @Test
+    void sflIsWrittenWithTheCodeOfEachEncoding() {
+        List<Executable> checks = new ArrayList<>();
+        for (double lat : new double[] {0.0, 45.0, -33.7}) {
+            for (boolean gal : new boolean[] {false, true}) {
+                List<String> cards = glsHeader("SFL", 80.0, lat, ' ');
+                FrameSet sfl = FitsHeaders.readFrameSet(fitsChan(gal ? galactic(cards) : cards));
+                String dump = sfl.toString();
+                assertTrue(dump.contains("Type = \"SFL\""), dump);
+                FrameSet gls = (FrameSet) ChannelText.read(dump.replace("Type = \"SFL\"", "Type = \"GLS\""));
+                String test = "latitude " + lat + (gal ? ", Galactic" : "");
+                checks.add(() -> checkSflEncodings("SFL, " + test, sfl, lat));
+                checks.add(() -> checkSflEncodings("GLS WcsMap, " + test, gls, lat));
+            }
+        }
+        assertAll(checks);
+    }
+
+    private static void checkSflEncodings(String text, FrameSet fs, double lat) {
+        for (String encoding : GLS_ENCODINGS) {
+            String test = text + " in " + encoding;
+            FitsChan out = write(fs, encoding);
+            assertEquals(!"FITS-AIPS".equals(encoding) || lat == 0.0, out != null, test + ": written");
+            if (out != null) {
+                boolean sfl = "FITS-WCS".equals(encoding) || "FITS-AIPS++".equals(encoding);
+                assertEquals(sfl ? "SFL" : "GLS", out.getFitsS("CTYPE1").substring(5, 8), test);
+                out.clear("Card");
+                out.clear("Encoding");
+                checkSame(test, fs, FitsHeaders.readFrameSet(out));
+            }
+        }
+    }
+
     // ---- Shifted fiducial points ----
 
     /** Writes {@code fs} in an encoding, for an image of 100 by 80 pixels; null if it is not written. */
@@ -521,5 +599,141 @@ class FitsProjectionsTest {
             }
         }
         assertAll(checks);
+    }
+
+    // ---- FITS-CLASS ----
+
+    /**
+     * C's {@code skyplane}: the Mapping from the two spatial pixel axes of a cube whose first pixel axis is
+     * spectral to celestial longitude and latitude, on one plane of the cube.
+     */
+    private static FrameSet skyPlane(FrameSet fs) {
+        int[] inperm = new int[3];
+        int[] outperm = new int[2];
+        for (int i = 0; i < 3; i++) {
+            if ("SKY".equals(fs.getC("Domain(" + (i + 1) + ")"))) {
+                inperm[i] = fs.getI("IsLonAxis(" + (i + 1) + ")") != 0 ? 1 : 2;
+                outperm[inperm[i] - 1] = i + 1;
+            }
+        }
+        PermMap plane = new PermMap(2, new int[] {2, 3}, 3, new int[] {-1, 1, 2}, new double[] {512.0});
+        PermMap sky = new PermMap(3, inperm, 2, outperm, null);
+        Mapping map = new CmpMap(plane, fs.getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT), true);
+        FrameSet result = new FrameSet(new Frame(2));
+        result.addFrame(FrameSet.AST__BASE, new CmpMap(map, sky, true), new SkyFrame());
+        return result;
+    }
+
+    /**
+     * C's {@code testclass}: a cube, and one with a single spatial pixel, with each projection. It is
+     * written as FITS-CLASS only if CLASS has that projection, and then each pixel has the same position. The
+     * last two values of each case are whether the cube and the single pixel must be written.
+     */
+    @Test
+    void aClassCubeIsWrittenOnlyInAProjectionThatClassHas() {
+        Object[][] cases = {
+            {"TAN", 80.0, 35.0, null, null, true, true},
+            {"SIN", 80.0, 35.0, null, null, true, true},
+            {"ARC", 80.0, 35.0, null, null, true, true},
+            {"STG", 80.0, 35.0, null, null, true, true},
+            {"AIT", 0.0, 0.0, null, null, true, false},
+            {"AIT", 80.0, 35.0, null, null, false, false},
+            // The AIPS projection, at any reference point.
+            {"GLS", 0.0, 0.0, null, null, true, true},
+            {"GLS", 80.0, 0.0, null, null, true, true},
+            {"GLS", 80.0, 45.0, null, null, true, true},
+            {"GLS", 180.0, -33.7, null, null, true, true},
+            {"GLS", 80.0, 90.0, null, null, true, true},
+            {"GLS", 80.0, -90.0, null, null, true, true},
+            {"SFL", 80.0, 0.0, null, null, true, true},
+            {"SFL", 80.0, 35.0, 35.0, null, true, true},
+            // An SFL projection with a graticule that is rotated.
+            {"SFL", 80.0, 35.0, null, null, false, true},
+            {"SFL", 80.0, 35.0, 35.0, "LATPOLE = -20.0", false, true},
+            // Shifted fiducial points.
+            {"TAN", 80.0, 35.0, 70.0, null, false, true},
+            {"SIN", 80.0, 35.0, 70.0, null, false, true},
+            {"ARC", 80.0, 35.0, 70.0, null, false, true},
+            {"STG", 80.0, 35.0, 70.0, null, false, true},
+            {"AIT", 0.0, 0.0, 20.0, null, false, false},
+            {"SFL", 0.0, 0.0, 20.0, null, false, true},
+            // The default LONPOLE is 180 degrees, except at the celestial north pole.
+            {"TAN", 80.0, 35.0, null, "LONPOLE = 180.0", true, true},
+            {"TAN", 80.0, 35.0, null, "LONPOLE = -180.0", true, true},
+            {"TAN", 80.0, 35.0, null, "LONPOLE = 90.0", false, true},
+            {"TAN", 80.0, 90.0, null, null, true, true},
+            {"TAN", 80.0, 90.0, null, "LONPOLE = 180.0", false, true}
+        };
+        List<Executable> checks = new ArrayList<>();
+        for (Object[] c : cases) {
+            checks.add(() -> checkClass(c, false));
+            checks.add(() -> checkClass(c, true));
+        }
+        assertAll(checks);
+    }
+
+    private static void checkClass(Object[] c, boolean single) {
+        String prj = (String) c[0];
+        double crval1 = (Double) c[1];
+        double crval2 = (Double) c[2];
+        String test =
+                (single ? "single " : "cube ") + prj + " (" + crval1 + "," + crval2 + ") theta0 " + c[3] + " " + c[4];
+        List<String> size = new ArrayList<>();
+        size.add("NAXIS   = 3");
+        size.add("NAXIS1  = 1024");
+        size.add("NAXIS2  = " + (single ? 1 : 100));
+        size.add("NAXIS3  = " + (single ? 1 : 80));
+        List<String> cards = new ArrayList<>(size);
+        cards.add("CTYPE1  = 'FREQ'");
+        cards.add("CRPIX1  = 512.0");
+        cards.add("CRVAL1  = 1.102E11");
+        cards.add("CDELT1  = 39062.5");
+        cards.add("CUNIT1  = 'Hz'");
+        cards.add("SPECSYS = 'SOURCE'");
+        cards.add("RESTFRQ = 1.10201354E11");
+        cards.add("CTYPE2  = 'RA---" + prj + "'");
+        cards.add("CTYPE3  = 'DEC--" + prj + "'");
+        cards.add("CRVAL2  = " + crval1);
+        cards.add("CRVAL3  = " + crval2);
+        cards.add("CRPIX2  = 50.0");
+        // A single pixel must not be beyond the pole.
+        cards.add("CRPIX3  = " + (single && crval2 < 0.0 ? -40.0 : 40.0));
+        cards.add("CDELT2  = -0.25");
+        cards.add("CDELT3  = 0.25");
+        cards.add("EQUINOX = 2000.0");
+        if (c[3] != null) {
+            cards.add("PV2_0   = 1.0");
+            cards.add("PV2_1   = 0.0");
+            cards.add("PV2_2   = " + c[3]);
+        }
+        if (c[4] != null) {
+            cards.add((String) c[4]);
+        }
+        FrameSet fs = FitsHeaders.readFrameSet(fitsChan(cards));
+        FrameSet sky = skyPlane(fs);
+        FitsChan out = fitsChan(size);
+        out.setI("Card", 5);
+        out.setEncoding("FITS-CLASS");
+        boolean written = out.write(fs) != 0;
+        assertEquals(c[single ? 6 : 5], written, test + ": written");
+        if (!written) {
+            return;
+        }
+
+        // Each pixel still has the same position. That of a pixel in a GLS projection is given by a formula.
+        out.clear("Card");
+        FrameSet sky2 = skyPlane(FitsHeaders.readFrameSet(out));
+        if (single) {
+            double[] a = tran(sky, 1.0, 1.0);
+            double[] b = tran(sky2, 1.0, 1.0);
+            assertTrue(a[0] != BAD && b[0] != BAD, test + " is bad");
+            assertEquals(0.0, Math.sin(0.5 * (b[0] - a[0])) * Math.cos(a[1]), 1.0E-11, test);
+            assertEquals(a[1], b[1], 1.0E-11, test);
+        } else if ("GLS".equals(prj)) {
+            checkGls(test + ", read", sky, crval1, crval2);
+            checkGls(test + ", written", sky2, crval1, crval2);
+        } else {
+            checkSame(test, sky, sky2);
+        }
     }
 }

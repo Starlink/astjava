@@ -2445,23 +2445,10 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: `read_from_cards` in `fitschan/enc_dss.rs` does not read PLTSCALE, PPO1, PPO2, PPO4 or PPO5, so they stay unused; it takes the declination to be negative when PLTDECSN starts with `-` (so `-5` is negative where C's is positive); and it sets no WCSAXES.
 - Java: as C (`FitsEncDss`).
 
-### `CLASSFromStore` with celestial pixel axes of one pixel
+### The azimuth and elevation `CLASSFromStore` writes
 
-- C: when the image has three or more pixel axes and both celestial pixel axes span one pixel, `CLASSFromStore` transforms the centre of the first pixel with the FrameSet written, with as many coordinates as it has inputs and outputs, takes the longitude and latitude from the axes of its current Frame, and, when both are good, stores them as CRVAL, with CRPIX 1, before its other checks (since `4ae0505f`).
-  Before, it transformed three coordinates whatever the FrameSet, so one with four pixel axes made the write fail with `AST__NCPIN`.
-  It looks up the sizes of those pixel axes in `dim` at the indices of the celestial WCS axes (`fitschan.c` `CLASSFromStore`). **C quirk** (WCS axis indices into the pixel dimensions).
-- Rust: `class_store_ok` in `fitschan/enc_class.rs` reads the NAXIS cards for the rotation and LONPOLE checks but neither moves the reference point nor transforms anything.
-- Java: as C (`FitsEncClass`; `FitsWriteCTest.aFourAxisCubeWithOneSpatialPixel`).
-
-### The cards `CLASSFromStore` writes
-
-- C: `CLASSFromStore` needs a CRPIX on each of the first three axes, and writes CRPIX, CRVAL and CTYPE of them, each loop stopping at a missing value or a `-TAB` axis; since `31541c4a` it writes CDELT, EQUINOX, DATE-OBS (and MJD-OBS over a card the header has), RESTFREQ, IMAGFREQ, OBJECT, LINE, the velocities and the azimuth and elevation only if all those values were found, and otherwise returns 0, leaving the cards for `Write` to remove.
-  Before, it wrote them whatever was missing.
-  Each CTYPE comment is the description's, if it has one.
-  EQUINOX is 1950 for FK4 and 2000 for FK5 when the description has a RADESYS and no equinox.
-  A description of one pixel axis, to which `MakeFitsFrameSet` added celestial axes, is written with NAXIS 3 and NAXIS2 and NAXIS3 of 1.
-  VELO-LSR, VLSR and DELTAV convert the spectral CRVAL and CRVAL plus CDELT, both in Hz, with a SpecFrame matched in the current Frame of the FrameSet written; AZIMUTH and ELEVATIO convert the celestial CRVAL with SkyFrames matched there, and are normalised with the AZEL template SkyFrame (`fitschan.c` `CLASSFromStore`).
-- Rust: `class_store_ok` in `fitschan/enc_class.rs` checks every value before `write_to_cards` writes any; `write_to_cards` gives every CTYPE the default comment, writes EQUINOX only when the description has one, and leaves NAXIS alone; `write_velocities_from_frameset` takes the frequencies from the cards written, finding the spectral axis by its CTYPE; `write_azel_from_frameset` finds the celestial axes by their CTYPE and normalises with the matched AZEL Frame.
+- C: AZIMUTH and ELEVATIO convert the celestial CRVAL with SkyFrames matched in the current Frame of the FrameSet written; the result is normalised with the AZEL template SkyFrame, and its first value is taken as the azimuth (`fitschan.c` `CLASSFromStore`).
+- Rust: `write_azel` in `fitschan/enc_class.rs` normalises with the matched AZEL Frame, and takes the azimuth from its longitude axis.
 - Java: as C (`FitsEncClass`).
 
 ### `ClassTrans`

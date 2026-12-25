@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
@@ -157,6 +156,22 @@ class FitsChanClassTest {
     }
 
     /**
+     * A source whose velocity cannot be found is taken to be at rest in the standard of rest that the CLASS
+     * keyword names, and a FITS-WCS header says so too, from C's {@code testclassref}.
+     */
+    @Test
+    void theRestFrameOfASourceWithNoVelocityIsWritten() {
+        FrameSet fs = FitsHeaders.readFrameSet(spectrum("VELO-LSR= 299792458.0"));
+        FitsChan fc = new FitsChan();
+        fc.setEncoding("FITS-WCS");
+        assertEquals(1, fc.write(fs));
+        fc.clear("Card");
+        FrameSet fs2 = FitsHeaders.readFrameSet(fc);
+        assertEquals(0.0, fs2.getD("SourceVel(1)"));
+        assertEquals("LSRK", fs2.getC("SourceVRF(1)"));
+    }
+
+    /**
      * Every CLASS velocity keyword is used by a read, whichever of them gives the velocity, since they all
      * describe the same axis. A header that kept one would still be taken to be FITS-CLASS after its
      * description had been replaced by one in another encoding.
@@ -254,7 +269,6 @@ class FitsChanClassTest {
 
     /** As {@link #aFitsWcsHeaderWrittenOverAClassHeaderIsTheSame}, writing FITS-CLASS. */
     @Test
-    @Disabled("pin c0962e3d: Task 9")
     void aClassHeaderWrittenOverItselfIsTheSame() {
         assertEquals("FITS-CLASS", checkWrittenOver("FITS-CLASS"));
     }

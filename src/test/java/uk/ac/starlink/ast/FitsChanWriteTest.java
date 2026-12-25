@@ -268,8 +268,8 @@ class FitsChanWriteTest {
      * {@code rt7.c} and {@code rtc.c} of the final review fixes for the offset SkyFrames): C's
      * write returns 0 (for FITS-IRAF, a description with a LONPOLE or projection parameters, or a
      * TNX or ZPX projection read as TPN or ZPN; for FITS-WCS, crota-3d, a spectral cube whose
-     * celestial axes are rotated: C probe {@code write_probe} of Task 8; for FITS-CLASS, class-noproj,
-     * class-spec and class-spec-hel: C probe {@code classrt.c} of Task 10), or C's cards read back give values where C's read
+     * celestial axes are rotated: C probe {@code write_probe} of Task 8; for FITS-CLASS, class-spec
+     * and class-spec-hel: C probe {@code classrt.c} of Task 10), or C's cards read back give values where C's read
      * of the header gives BAD (the CAR headers whose longitude range the projection bounds), or other values (hpx-chipass, whose
      * PC matrix turns the axes through 45 degrees, so that each WCS axis is at nearly the same
      * angle to both pixel axes and C's write, without multiply-add contraction, gives GLAT to
@@ -293,7 +293,6 @@ class FitsChanWriteTest {
         for (String h : Arrays.asList(
                 "programs/joye_car_headers/CHIPASS_Equ.head",
                 "wcsconv/inputs/car6.head",
-                "wcsconv/inputs/class-noproj.head",
                 "wcsconv/inputs/class-spec-hel.head",
                 "wcsconv/inputs/class-spec.head",
                 "wcsconv/inputs/crota-3d.head",
