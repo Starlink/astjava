@@ -1,6 +1,6 @@
 # Phase 20: sync with upstream matrix solving, projections and FITS headers
 
-Status: proposed 2026-12-24.
+Status: approved 2026-12-24.
 
 ## Intent
 
@@ -15,8 +15,8 @@ Java takes the same fixes, so that the three libraries agree again.
 | `reference/starlink-ast` | `68ece4ad` | `c0962e3d`, the commit Rust pins |
 | `reference/starjava` | `e3eab2b2` | unchanged |
 
-C's `master` is one pull request ahead, #121, which evaluates PolyMaps and MatrixMaps in blocks for speed.
-Rust does not have it, so it waits.
+C's `master` is ahead of it by pull requests 121 and 128, which evaluate PolyMaps, MatrixMaps and ChebyMaps in blocks for speed.
+Rust does not have them yet, so they are the next sync.
 
 ## What changes
 
@@ -26,10 +26,9 @@ Rust follows it in five commits, and fixes some faults of its own.
 ### To port
 
 1. **Matrix solving** (C `bdc810fc`, `e256cf92`, `bf82358f`, `5a7e2bde`, `66d0ad2f`; Rust `0f7be038`, `6260eaba`).
-   `astMtrSolve` and `astMtrSolveVec` replace `palDmat` everywhere: MatrixMap, PolyMap, ChebyMap, SplineMap, resampling, `quadApprox` and the FITS writer.
+   `astMtrSolve` and `astMtrSolveVec` replace `palDmat` everywhere: MatrixMap, PolyMap, ChebyMap, SplineMap, resampling and the FITS writer.
    Whether a matrix is singular depends on rounding error, not on the units of its axes.
    `Dmat` goes when nothing calls it.
-   `quadApprox` fits offsets from the centre of the box.
    An iterative inverse gives bad values for a bad target.
 2. **Small elements of a MatrixMap** (C `7a839528`, `8abdf2d5`; Rust `6260eaba`).
    Constants and very small rotations are kept.
@@ -55,7 +54,7 @@ Java was ported with C as the final reference and may not have them.
 
 ### Not applicable
 
-`astRebinSeq`, which Java does not have; the PLplot graphics module; C's build and compiler warnings; Rust's lints and guide.
+`astRebinSeq` and `astQuadApprox`, which Java does not have; the PLplot graphics module; C's build and compiler warnings; Rust's lints and guide.
 
 ## What a trial move of the pins showed
 
@@ -82,7 +81,7 @@ Most of the changed behaviour is held only by C's new tests, so translating thos
 
 ## Non-goals
 
-- C's pull request 121.
+- C's pull requests 121 and 128.
 - The four ASDF writing bugs that give wrong positions, which pull request 136 does not touch.
 - Faults C has recorded as open in `docs/issues`: Java does as C does.
 - A new `starlink-ast.jar` for starjava, which follows the merge.
