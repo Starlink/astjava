@@ -2190,8 +2190,8 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### Celestial axes in `MakeIntWorld`
 
-- C: `MakeIntWorld` finds the longitude axis for `SIPIntWorld` with `astIsASkyFrame`, and calls it when SipOK is set and there is a longitude axis; when scaling degenerate axes it pairs celestial axes with the file's `IsASkyFrame` macro, which also needs the Domain to be `SKY` (`fitschan.c` `MakeIntWorld`).
-- Rust: `fitschan/fset_to_store/make_int_world.rs` calls `sip_int_world` only when both a longitude and a latitude axis are found, and pairs any SkyFrame axes whatever their Domain.
+- C: `MakeIntWorld` finds the longitude axis for `SIPIntWorld` with `astIsASkyFrame`, and calls it when SipOK is set and there is a longitude axis (`fitschan.c` `MakeIntWorld`).
+- Rust: `fitschan/fset_to_store/make_int_world.rs` calls `sip_int_world` only when both a longitude and a latitude axis are found.
 - Java: as C.
 
 ### CDELT values of a failed `MakeIntWorld`
@@ -2200,19 +2200,6 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
   Before, it stored the CDELT array `SplitMat` had not set when no linear description was found.
 - Rust: stores nothing on failure.
 - Java: as C (`FitsMakeIntWorld`); `FsetToStore` discards the store when the primary description fails, but keeps an alternate description's partial values.
-
-### Dimensions of degenerate axes in `MakeInvertable`
-
-- C: since `68708cb5`, `MakeInvertable` is given the number of pixel axes and patches only an input that has a pixel dimension.
-  Before, it read a dimension for every input of the square matrix, past the end of its caller's array for degenerate axes.
-- Rust: stops at the end of the array.
-- Java: as C: an input with no dimension is not patched (`FitsInvertable`).
-
-### `OrthVector` with no vectors, and its normalisation
-
-- C: `OrthVector` with no vectors solves an empty system, which `palDmat` does not find singular, and gives the unit vector of the first column, so `OrthVectorSet` with no vectors gives the unit basis; it normalises by dividing by the length (`fitschan.c` `OrthVector`).
-- Rust: `fitschan/fset_to_store/orth.rs` `orth_vector` returns `None` with no vectors, and normalises by multiplying by the reciprocal of the length, which can differ in the last bit.
-- Java: as C.
 
 ### `WorldAxes`
 
@@ -2498,8 +2485,8 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### How `SpectralAxes` tries the non-linear and grism algorithms
 
-- C: `SpectralAxes` tries each System of the `-X2P` algorithm (FREQ, WAVE, AWAV and VELO, the axis's own System among them) and of the grism algorithm (WAVE and AWAV in m) by setting it, and clearing or setting the Unit, through the FrameSet being written, which remaps its current Frame, and sets the original System and the linear Unit back after each, so the FrameSet's Mapping goes through each conversion and back, and a Unit that was not set is left set; it gives `IsMapTab1D` no unit (`fitschan.c` `SpectralAxes`).
-- Rust: `try_x2p_cascade` and `try_grism_cascade` in `fitschan/fset_to_store/spectral_axes.rs` convert clones of the SpecFrame and join the conversion to the pixel to world Mapping themselves, leaving the FrameSet unchanged; they skip the axis's own System, and pass to the next System when the reference value or the rate does not convert; `is_map_tab_1d` is given the linear Unit.
+- C: `SpectralAxes` tries each System of the `-X2P` algorithm (FREQ, WAVE, AWAV and VELO, but not the one the axis's own System is linearly related to) by converting a copy of the SpecFrame, and each of the grism algorithm (WAVE and AWAV in m) by setting it on a copy of the FrameSet being written; it uses a System whether or not the reference value and the rate convert, and gives `IsMapTab1D` no unit (`fitschan.c` `SpectralAxes`).
+- Rust: `try_x2p_cascade` and `try_grism_cascade` in `fitschan/fset_to_store/spectral_axes.rs` convert clones of the SpecFrame and join the conversion to the pixel to world Mapping themselves; they pass to the next System when the reference value or the rate does not convert; `is_map_tab_1d` is given the linear Unit.
 - Java: as C (`FitsSpectralAxes`).
 
 ### The keywords `SpectralAxes` stores
@@ -2510,21 +2497,11 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### The default reference value of `SpectralAxes`
 
-- C: the default reference value is the middle of the spectral range when the size of the one pixel axis that feeds the spectral axis is known, found by splitting the inverted pixel to world Mapping, and the value at pixel 1 otherwise (`fitschan.c` `SpectralAxes`).
+- C: the default reference value is the middle of the spectral range when the size of the one pixel axis that feeds the spectral axis is known, found by splitting the inverted pixel to world Mapping, and otherwise the lowest value over the pixels assumed for the axis, or, since `c0962e3d`, the value at pixel 1 if that value is not at a corner of the pixel grid (`fitschan.c` `SpectralAxes`).
   The Rust repository's `docs/issues/c-library-quirks.md` lists this as a fix made after the pin (upstream e09bc221), but the pinned C has it, as commit 0dfd0f74.
   It also has the fixes the same file lists as upstream 85e75a4e (`IsMapLinear` centres the values it fits, as d2c047eb) and 7f4ba71d (`AddVersion` takes the pixel to world Mapping again after the axes are described, as 12e9ed4a).
 - Rust: as C.
 - Java: as C (`FitsSpectralAxes`, `FitsIsMapLinear`, `FitsFsetToStore.addVersion`).
-
-### `SpectralAxes` changes Hz to GHz for a narrow spectral range
-
-**C quirk.**
-
-- C: `SpectralAxes` keeps the SpecFrame's Unit only if `IsMapLinear` finds the conversion from it to the default Unit linear over the spectral range of the image (`fitschan.c` `SpectralAxes`), and `IsMapLinear` requires every residual of its fit to be within 1e-7 of the range.
-  For a range that is narrow beside its values the conversion fails the test although it is a ZoomMap: the axis of `wcsconv/inputs/freq-log.head` spans about 1 Hz at 1.4204e9 Hz, so its values in GHz are rounded to about 2e-7 of their range, and C clears the Unit and writes the axis as `FREQ` in GHz (`CRVAL1 = 1.4204`, `CDELT1 = 1.000000023045475E-12`), where a range of 1e8 Hz keeps Hz.
-  The Unit is cleared on the FrameSet the write describes, which is not the caller's, so the caller's FrameSet keeps its Unit.
-- Rust: as C (`is_map_linear` has the same tolerance, and `spectral_axes` makes the same test).
-- Java: as C (`FitsSpectralAxes`, `FitsIsMapLinear`); probe `src/test/resources/probes/fitslog_probe.c` cases `freq_log_head` and `freq_log_head_unit`.
 
 ### The MathMap of `LogAxis`
 
@@ -2883,14 +2860,6 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: `GetNamedTable` takes whatever Object the entry of the tables KeyMap holds (`astMapGet0A`, fitschan.c:14431), so a Table that is not a FitsTable is read as one, an Object of another class fails in `astHasColumn` (`astCheckTable`), and an entry that is not an Object fails with `AST__MPGER`; only a FitsChan read from a dump can hold such an entry, since `astPutTables` stores only FitsTables.
 - Rust: reports `AST__NOTAB` for any entry that is not a FitsTable (`TabReader::named_table`).
 - Java: as Rust (`FitsWcsTab.namedTable`).
-
-## FitsChan -TAB writes
-
-### The FITS axis order of a `-TAB` axis
-
-- C: `OtherAxes`, `SpectralAxes` and `CelestialAxes` build the PermMap into FITS axis order with `outperm[ wperm[ i ] ] = i`, so when two world axes depend on one pixel axis and `WorldAxes` gives one a FITS axis past the last, they write past the end of `outperm` and leave an element of it uninitialised, which the PermMap uses (a **C bug**, `docs/c-library-bugs.md`, "The FITS axis order of a `-TAB` axis is built from a FITS axis past the last").
-- Rust: `fits_order_perm` in `fitschan/fset_to_store/map_tab.rs` gives a bad value for the index past the last, as C's PermMap does, and for the output no world axis feeds.
-- Java: as Rust, since C's element is undefined (`FitsMapTab.fitsOrderPerm`; `FitsWriteCTest.twoAxesThatDependOnOnePixelAxis`, which returns 0 as C does).
 
 ## XmlChan
 

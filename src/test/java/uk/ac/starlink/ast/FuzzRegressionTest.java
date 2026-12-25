@@ -79,7 +79,7 @@ class FuzzRegressionTest {
     @TestFactory
     @SuppressWarnings("PMD.UnitTestShouldIncludeAssert") // replay asserts.
     List<DynamicTest> fitschanReadWriteFindings() {
-        return replay(FuzzEntry.Target.FITSCHAN_READ_WRITE, 24);
+        return replay(FuzzEntry.Target.FITSCHAN_READ_WRITE, 25);
     }
 
     @Test

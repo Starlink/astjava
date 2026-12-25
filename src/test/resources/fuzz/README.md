@@ -60,14 +60,15 @@ These were found by `FuzzDriverTest`, and minimised by hand, but for the PolyMap
 | `regressions/fitschan_read_write/a-character-across-column-8` | A keyword name ending inside a character of two bytes, which this library read as a value card where C and the Rust port read a commentary card | `docs/rust-c-differences.md` |
 | `regressions/fitschan_read_write/a-character-across-column-8-of-99-axes` | The header of 99 axes in which it was found, which this library read and then wrote slowly; C refuses it at once, and so does this library now, though with another error: column 8 holds a lone byte `0xF0`, which the harness gives this library as U+FFFD, three bytes, so `CDELT2` becomes a commentary card and the read fails with AST__FTCNV, where C reads one byte, finds no `CDELT1` and fails with AST__BDFTS | `docs/rust-c-differences.md` |
 | `open/native_read/polymap-niterinverse-that-never-converges` | Written by C: a PolyMap of one axis whose iterative inverse never converges and may iterate 2147483647 times | `docs/c-library-bugs.md` |
-| `open/fitschan_read_write/write-of-a-spectral-header-of-40-axes` | A header of 40 WCS axes with a spectral axis, whose write takes minutes in C | `docs/c-library-bugs.md` |
+| `regressions/fitschan_read_write/write-of-a-spectral-header-of-40-axes` | A header of 40 WCS axes with a spectral axis, whose write took minutes in C before `c0962e3d`, and tens of seconds here | `docs/c-library-bugs.md` |
 | `open/fitschan_read_write/cd-keyword-with-a-last-index-of-300` | A header whose commentary card `CD2_300` makes a read translate a CD matrix of 300 by 300 elements, as in C | `docs/c-library-bugs.md` |
 | `open/fitschan_read_write/write-of-99-axes-with-a-velocity-axis` | A header of 99 WCS axes with a spectral axis, whose write takes minutes in C | `docs/c-library-bugs.md` |
 | `open/fitschan_read_write/write-of-99-axes-with-a-velocity-axis-and-car-cards` | The same, with CAR cards spliced in | `docs/c-library-bugs.md` |
 | `open/fitschan_read_write/write-of-99-axes-after-a-velocity-card` | The same, with a `CTYPE3` card before `WCSAXES` | `docs/c-library-bugs.md` |
 | `open/fitschan_read_write/write-of-nine-axes-with-sip` | A header of three axes with a SIP distortion given `WCSAXES = 9`, whose write takes minutes in C | `docs/c-library-bugs.md` |
+| `open/fitschan_read_write/write-of-nine-axes-with-sip-and-an-undefined-crval` | Another such header, with a frequency axis and a `CRVAL1` that cannot be read | `docs/c-library-bugs.md` |
 
-The last four are kept as the driver made them, not minimised; it skips them, as it skips every input of `open/`, when a run makes them again.
+The last five are kept as the driver made them, not minimised; it skips them, as it skips every input of `open/`, when a run makes them again.
 
 Six inputs the Rust port keeps among its open findings are regressions here.
 `polymap-niterinverse-of-two-billion` is one because its inverse is bad at the first step.

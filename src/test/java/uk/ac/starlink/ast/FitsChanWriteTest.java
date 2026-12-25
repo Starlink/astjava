@@ -282,15 +282,7 @@ class FitsChanWriteTest {
      * linearly in frequency or wavelength, C writes with the {@code -X2P} algorithm, the reference
      * at pixel 1 and a CDELT from the numerical rate of the conversion there, so that the cards
      * read back give velocities up to 1e-3 m/s from those of the header, the same values as C's
-     * read of C's cards: C probe {@code roundtrip_probe} of Task 8; and freq-log, whose axis
-     * spans so narrow a range (1 Hz at 1.42e9 Hz) that it is linear, and C's IsMapLinear rejects
-     * the conversion from Hz to GHz over it, so that C writes the axis in GHz and the cards read
-     * back give GHz where the header gives Hz: case {@code freq_log_head} of {@code
-     * probes/fitslog_probe.c}; and ener-vel, an energy axis in joules sampled linearly in velocity,
-     * which C's IsMapLinear takes to be linear, its values being below the absolute floor of {@code
-     * astEQUAL}, so that C writes a linear ENER axis whose cards read back give energies up to ten
-     * pixels from those of the header: {@code docs/c-library-bugs.md}, "{@code IsMapLinear} takes an
-     * axis whose values are all below 1e-12 to be linear"), or C's read of the cards written fails (skyref, whose
+     * read of C's cards: C probe {@code roundtrip_probe} of Task 8), or C's read of the cards written fails (skyref, whose
      * alternate description, CTYPE1A {@code RA} and CTYPE2A {@code Dec}, C's read rejects as a longitude axis without a
      * latitude axis).
      */
@@ -318,16 +310,12 @@ class FitsChanWriteTest {
         }
         // pin c0962e3d: Task 9
         m.put("wcsconv/inputs/gls-rotated.head", WRITE_FAILS);
-        // pin c0962e3d: Task 7
-        m.put("ifu.head", DIFFERS);
         for (String h : Arrays.asList(
                 "programs/joye_car_headers/car1.head",
                 "programs/joye_car_headers/car2.head",
                 "wcsconv/inputs/hpx-chipass.head",
                 "wcsconv/inputs/car1.head",
                 "wcsconv/inputs/car2.head",
-                "wcsconv/inputs/ener-vel.head",
-                "wcsconv/inputs/freq-log.head",
                 "wcsconv/inputs/offset-sky-pole.head",
                 "wcsconv/inputs/offset-sky.head",
                 "wcsconv/inputs/offset-sref.head",

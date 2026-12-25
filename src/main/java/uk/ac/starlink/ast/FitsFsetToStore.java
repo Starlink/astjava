@@ -29,9 +29,6 @@ final class FitsFsetToStore {
     /** C's {@code AST__DBL_DIG}: the significant digits C's {@code %.*g} gives a double. */
     private static final int AST__DBL_DIG = 17;
 
-    /** Machine precision, C's {@code DBL_EPSILON}. */
-    private static final double DBL_EPSILON = Math.ulp(1.0);
-
     private FitsFsetToStore() {}
 
     /**
@@ -105,10 +102,8 @@ final class FitsFsetToStore {
      * axes ({@link FitsSpectralAxes#spectralAxes}) and the rest ({@link FitsOtherAxes#otherAxes}) give the Mapping
      * from world to intermediate world coordinates, and {@link FitsMakeIntWorld#makeIntWorld} the
      * CRPIX, PC and CDELT values that make the pixel to intermediate world Mapping. For a
-     * description it makes, WCSNAME is the Frame's Domain if that is set, the primary description
-     * stores DUT1 (in days) and DTAI if they are set, a CRVAL smaller than {@code
-     * sqrt(DBL_EPSILON)} times the pixel size becomes zero, and each CRPIX is rounded to a
-     * millionth of a pixel.
+     * description it makes, WCSNAME is the Frame's Domain if that is set, and the primary
+     * description stores DUT1 (in days) and DTAI if they are set.
      *
      * <p>The description cannot be made if the Frames cannot ({@link #makeFitsFrameSet}), if the
      * Mapping has no inverse and TabOK is not positive, if no FITS axis order is found, or if the
@@ -210,33 +205,6 @@ final class FitsFsetToStore {
             }
             if (wcsfrm.testDtai() && s == ' ') {
                 store.dtai = wcsfrm.getDtai();
-            }
-
-            // CRVAL values very small compared with the pixel size become zero.
-            for (int iax = 0; iax < nwcs; iax++) {
-                int fitsI = wperm[iax];
-                Double crval = store.crval[fitsI];
-                if (crval != null) {
-                    double cdelt2 = 0.0;
-                    for (int fitsJ = 0; fitsJ < nwcs; fitsJ++) {
-                        Double p = store.pc[fitsI][fitsJ];
-                        double pc = p != null ? p : (fitsI == fitsJ ? 1.0 : 0.0);
-                        cdelt2 += pc * pc;
-                    }
-                    double cdelt = store.cdelt[fitsI] != null ? store.cdelt[fitsI] : 1.0;
-                    cdelt2 *= cdelt * cdelt;
-                    if (Math.abs(crval) < Math.sqrt(DBL_EPSILON * cdelt2)) {
-                        store.crval[fitsI] = 0.0;
-                    }
-                }
-            }
-
-            // CRPIX values are rounded to the nearest millionth of a pixel.
-            for (int iax = 0; iax < nwcs; iax++) {
-                Double crpix = store.crpix[iax];
-                if (crpix != null) {
-                    store.crpix[iax] = Math.floor(crpix * 1.0e6 + 0.5) * 1.0e-6;
-                }
             }
         }
         return ret;
@@ -421,8 +389,7 @@ final class FitsFsetToStore {
      * The FrameSet {@link #makeFitsFrameSet} makes for a SpecFrame with a celestial reference
      * position and a world Frame with a SkyFrame: the world Frame, with the SpecFrame's RefRA and
      * RefDec set through the FrameSet to the FK5 J2000 position of the fiducial point of the
-     * celestial projection, formatted with 20 digits. The SkyFrame's System and Equinox are set to
-     * FK5 and J2000 meanwhile, and set back if they were set. With no projection, the reference
+     * celestial projection, formatted with 20 digits. With no projection, the reference
      * position is kept.
      *
      * @return the FrameSet, or null if the fiducial point is not found
@@ -431,50 +398,29 @@ final class FitsFsetToStore {
         FrameSet tfs = new FrameSet(pixfrm);
         tfs.addFrame(FrameSet.AST__BASE, map, wcsfrm);
 
-        String systemAttr = "System(" + (ilon + 1) + ")";
-        String skysys = tfs.test(systemAttr) ? tfs.getC(systemAttr) : null;
-        tfs.setC(systemAttr, "FK5");
-        String equinoxAttr = "Equinox(" + (ilon + 1) + ")";
-        String eqn = tfs.test(equinoxAttr) ? tfs.getC(equinoxAttr) : null;
-        tfs.setC(equinoxAttr, "J2000");
+        // A copy is used for this because the conversion to FK5, and the conversion back to the original system,
+        // would otherwise both be left in the Mapping. They do not always cancel when the Mapping is simplified, in
+        // which case the longitude and latitude axes cannot be separated.
+        FrameSet fk5fs = (FrameSet) tfs.copy();
+        fk5fs.setC("System(" + (ilon + 1) + ")", "FK5");
+        fk5fs.setC("Equinox(" + (ilon + 1) + ")", "J2000");
 
-        FrameSet ret = null;
-        Mapping tmap0 = tfs.getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT);
+        Mapping tmap0 = fk5fs.getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT);
         FitsCelestialAxes.Split split = FitsCelestialAxes.splitMap(tmap0, tmap0.getInvert(), ilon, ilat);
-        if (split != null) {
-            double[] fid = FitsFiducial.getFiducialWcs(split.map2, split.map3, ilon, ilat);
-            if (fid != null) {
-                // The Digits of the latitude and longitude axes are 20 while the position is
-                // formatted, so that no precision is lost, and then set back or cleared.
-                int[] digs = new int[2];
-                for (int iax = 0; iax < 2; iax++) {
-                    String digitsAttr = "Digits(" + ((iax != 0 ? ilon : ilat) + 1) + ")";
-                    digs[iax] = tfs.test(digitsAttr) ? tfs.getI(digitsAttr) : -1;
-                    tfs.setI(digitsAttr, 20);
-                }
-                tfs.setC("RefRA", tfs.format(ilon + 1, fid[0]));
-                tfs.setC("RefDec", tfs.format(ilat + 1, fid[1]));
-                for (int iax = 0; iax < 2; iax++) {
-                    String digitsAttr = "Digits(" + ((iax != 0 ? ilon : ilat) + 1) + ")";
-                    if (digs[iax] == -1) {
-                        tfs.clear(digitsAttr);
-                    } else {
-                        tfs.setI(digitsAttr, digs[iax]);
-                    }
-                }
-                ret = tfs;
-            }
-        } else {
-            ret = tfs;
+        if (split == null) {
+            return tfs;
+        }
+        double[] fid = FitsFiducial.getFiducialWcs(split.map2, split.map3, ilon, ilat);
+        if (fid == null) {
+            return null;
         }
 
-        if (skysys != null) {
-            tfs.setC(systemAttr, skysys);
-        }
-        if (eqn != null) {
-            tfs.setC(equinoxAttr, eqn);
-        }
-        return ret;
+        // The Digits are large so that no precision is lost.
+        fk5fs.setI("Digits(" + (ilon + 1) + ")", 20);
+        fk5fs.setI("Digits(" + (ilat + 1) + ")", 20);
+        tfs.setC("RefRA", fk5fs.format(ilon + 1, fid[0]));
+        tfs.setC("RefDec", fk5fs.format(ilat + 1, fid[1]));
+        return tfs;
     }
 
     /**

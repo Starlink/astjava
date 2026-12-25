@@ -32,12 +32,11 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `specframe_top_recursion` | none, or `time` | A Top, Bottom or Direction that is not a number set on a SpecFrame or TimeFrame recurses without end |
 | `fuzz_entry` | `fits ../../src/test/resources/fuzz/open/fitschan_read_write/slow-write-of-ten-axes` | Writing a FITS header takes about eight times as long for each axis WCSAXES adds |
 | `fuzz_entry` | `native ../../src/test/resources/fuzz/open/native_read/polymap-niterinverse-that-never-converges` | A PolyMap's NiterInverse has no upper limit, so a dump can make its inverse run for hours |
-| `fuzz_entry` | `fits ../../src/test/resources/fuzz/open/fitschan_read_write/write-of-a-spectral-header-of-40-axes` | Writing a FITS header with a spectral axis takes minutes for some tens of WCS axes |
+| `fuzz_entry` | `fits ../../src/test/resources/fuzz/open/fitschan_read_write/write-of-99-axes-with-a-velocity-axis-and-car-cards` | Writing a FITS header with a spectral axis takes minutes for some tens of WCS axes |
 | `fuzz_entry` | `fits ../../src/test/resources/fuzz/open/fitschan_read_write/cd-keyword-with-a-last-index-of-300` | The last index of one CD keyword sets the size of the CD matrix a FITS read translates |
 | `fuzz_entry` | `native ../../src/test/resources/fuzz/regressions/native_read/wcsmap-of-a-bad-type-with-one-axis-and-a-parameter` | A WcsMap with no projection whose latitude axis lies outside it reads past its parameters |
 | `fuzz_entry` | `fits ../../src/test/resources/fuzz/regressions/fitschan_read_write/qv-card-with-a-string-value` | A QV card with a string value crashes `SpecTrans` |
 | `frameset_chain` | none, `40000`, or `cmpmap 50000` | A FrameSet whose nodes form a long chain overflows the stack |
-| `ismaplinear_small_units` | none | `IsMapLinear` takes an axis whose values are all below 1e-12 to be linear |
 | `linear_fit_nan` | none | A linear fit whose error is NaN is accepted |
 | `lutmap_tree` | none, or a depth such as `2` | A dump of a few kilobytes of large LutMaps needs gigabytes of memory |
 | `cmpframe_centre_format` | none | CmpFrame `Centre` lends the Format of the wrong axis |
@@ -52,7 +51,6 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `table_column_length_overflow` | none | The length of a Table column whose element count an `int` cannot hold overflows |
 | `table_put1a_bypass` | none | The public `astMapPut1A` skips a Table's checks of the cell |
 | `table_get_a_bypass` | none | The public `astMapGet0A`, `astMapGet1A` and `astMapGetElemA` skip a Table's checks of the key |
-| `tab_wperm_past_end` | none | The FITS axis order of a `-TAB` axis is built from a FITS axis past the last |
 | `xml_conformance` | none | XmlChan reads and writes XML that breaks XML 1.0 and Namespaces in XML |
 | `xml_readcontent_crashes` | `end-tag` or `value-name` | `ReadContent` formats a null string in two messages |
 | `xml_readcontent_crashes` | `empty-tag-name` or `start-tag-name` | `ReadContent` uses an element it failed to make |

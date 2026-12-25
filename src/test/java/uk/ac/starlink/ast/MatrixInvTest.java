@@ -8,12 +8,16 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import uk.ac.starlink.ast.testsupport.Fixtures;
 
 /**
  * Whether a matrix can be inverted does not depend on the units of its axes: a translation of C's
@@ -78,6 +82,41 @@ class MatrixInvTest {
     }
 
     /**
+     * Writes a FrameSet as FITS-WCS, reads it back, and checks that the result gives the original world
+     * coordinates. Pixel axes that the original does not have are given the value 1.0. The difference on each WCS
+     * axis is compared with the range of values on that axis, or with the rounding error in the values if the axis is
+     * degenerate. CRPIX is written to the nearest millionth of a pixel, which is less than 1.0E-7 of the range of any
+     * axis used here.
+     */
+    private static void checkWrite(String test, FrameSet fs) {
+        FitsChan fc = new FitsChan();
+        fc.setEncoding("FITS-WCS");
+        assertEquals(1, fc.write(fs), test + ": the FrameSet could not be written");
+        fc.clear("Card");
+        FrameSet fs2 = FitsHeaders.readFrameSet(fc);
+        int nout = fs.getNout();
+        assertEquals(nout, fs2.getNin(), test);
+        assertEquals(nout, fs2.getNout(), test);
+        double[][] want = new double[nout][27];
+        double[][] got = new double[nout][27];
+        for (int k = 0; k < 27; k++) {
+            double[] out = tran(fs, grid(k, fs.getNin()), true);
+            double[] pixel = grid(k, nout);
+            Arrays.fill(pixel, Math.min(fs.getNin(), nout), nout, 1.0);
+            double[] out2 = tran(fs2, pixel, true);
+            for (int i = 0; i < nout; i++) {
+                want[i][k] = out[i];
+                got[i][k] = out2[i];
+            }
+        }
+        for (int i = 0; i < nout; i++) {
+            double lo = Arrays.stream(want[i]).min().getAsDouble();
+            double hi = Arrays.stream(want[i]).max().getAsDouble();
+            assertArrayEquals(want[i], got[i], 1.0E-7 * (hi - lo) + 1.0E-14 * Math.abs(hi), test + ": axis " + (i + 1));
+        }
+    }
+
+    /**
      * A cube rotated by 30 degrees on the sky, with square pixels of the given size in degrees and the
      * given spectral axis. The spectral axis is FITS axis {@code spec}, and the sky axes are the other
      * two.
@@ -113,7 +152,7 @@ class MatrixInvTest {
 
     /**
      * The same cube with its spectral axis in different units. The energies in joules are the photon
-     * energies of the wavelengths.
+     * energies of the wavelengths. The header written from each gives the same world coordinates.
      */
     @Test
     void aCubeHasAnInverseWhateverTheUnitOfItsSpectralAxis() {
@@ -126,6 +165,7 @@ class MatrixInvTest {
                     FrameSet fs = cube(pixel, axis, spec[i][0], spec[i][1], value[i][0], value[i][1]);
                     String test = String.join(" ", spec[i]) + " cube, axis " + axis + ", pixel " + pixel;
                     checks.add(() -> checkInverse(test, fs));
+                    checks.add(() -> checkWrite(test, fs));
                 }
             }
         }
@@ -183,6 +223,67 @@ class MatrixInvTest {
     void aHeaderWithMoreWcsAxesThanPixelAxesHasAnInverse() {
         checkInverse("integral-field image", read(IFU));
         checkInverse("cube with four WCS axes", read(FOUR));
+    }
+
+    @Test
+    void aHeaderWithMoreWcsAxesThanPixelAxesIsWrittenBack() throws IOException {
+        checkWrite("integral-field image", read(IFU));
+        checkWrite("cube with four WCS axes", read(FOUR));
+        checkWrite("ifu.head", FitsHeaders.readFrameSet(FitsHeaders.fixture("ifu.head")));
+        byte[] degen = Fixtures.read("wcsconv/inputs/degen1.ast").getBytes(StandardCharsets.UTF_8);
+        AstObject obj = new Channel(new ByteArrayInputStream(degen), null).read();
+        checkWrite("degen1.ast", assertInstanceOf(FrameSet.class, obj));
+    }
+
+    /**
+     * An integral-field image in which the spectral axis varies across the image at an angle to the pixel axes, with
+     * and without a rotation on the sky. The header written has a third pixel axis, and the matrix elements for that
+     * must not be so large that the others on the same row are lost.
+     */
+    @Test
+    void aTiltedSpectralAxisIsWrittenBack() {
+        String[][] spec = {{"WAVE", "m"}, {"WAVE", "nm"}, {"FREQ", "Hz"}, {"FREQ", "Hz"}, {"ENER", "J"}};
+        double[][] value = {
+            {6.563E-7, 2.5E-10}, {656.3, 0.25}, {4.5679E+14, -1.74E+11}, {1.4E+9, 1.0E+4}, {3.02675E-19, -1.153E-22}
+        };
+        double[][] tilt = {{1.0, 0.2}, {0.23, -0.028}, {-0.6, 1.3}, {0.0, 1.0}};
+        List<Executable> checks = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            for (double pixel : d(2.778E-4, 5.556E-5, 1.111E-6)) {
+                for (int k = 0; k < 8; k++) {
+                    double c = k < 4 ? 1.0 : 0.8;
+                    double s = k < 4 ? 0.0 : 0.6;
+                    FrameSet fs = read(Arrays.asList(
+                            "NAXIS   = 2",
+                            "NAXIS1  = 40",
+                            "NAXIS2  = 20",
+                            "WCSAXES = 3",
+                            "CTYPE1  = 'RA---TAN'",
+                            "CTYPE2  = 'DEC--TAN'",
+                            card("CTYPE3  = '%s'", spec[i][0]),
+                            card("CUNIT3  = '%s'", spec[i][1]),
+                            "CRPIX1  = 20.5",
+                            "CRPIX2  = 10.5",
+                            "CRVAL1  = 150.125",
+                            "CRVAL2  = 2.2",
+                            card("CRVAL3  = %s", value[i][0]),
+                            card("CDELT1  = %s", -pixel),
+                            card("CDELT2  = %s", pixel),
+                            card("CDELT3  = %s", value[i][1]),
+                            card("PC1_1   = %s", c),
+                            card("PC1_2   = %s", -s),
+                            card("PC2_1   = %s", s),
+                            card("PC2_2   = %s", c),
+                            card("PC3_1   = %s", tilt[k % 4][0]),
+                            card("PC3_2   = %s", tilt[k % 4][1]),
+                            "RADESYS = 'ICRS'",
+                            "SPECSYS = 'BARYCENT'"));
+                    String test = String.join(" ", spec[i]) + " image, pixel " + pixel + ", case " + k;
+                    checks.add(() -> checkWrite(test, fs));
+                }
+            }
+        }
+        assertAll(checks);
     }
 
     /**

@@ -113,7 +113,10 @@ final class FitsOtherAxes {
                 boolean forceTab = fc.getForceTab() != 0;
 
                 Mapping axmap = null;
-                if (!forceTab && FitsIsMapLinear.isMapLinear(map, lbndP, ubndP, iax, null)) {
+                // If the axis varies by a very small fraction of its value, rounding errors may stop it appearing to
+                // be linear, or make it appear to be logarithmic, so they are allowed for.
+                double err = FitsAxisError.axisError(wcsfrm, iax, null, crval, 0.0);
+                if (!forceTab && FitsIsMapLinear.isMapLinear(map, lbndP, ubndP, iax, err, null)) {
                     axmap = addUnitMaps(new ShiftMap(new double[] {-crval}), iax, nwcs);
                 } else {
                     if (!forceTab) {
@@ -144,8 +147,7 @@ final class FitsOtherAxes {
                                     interp[0],
                                     iax,
                                     fitsI,
-                                    nwcs,
-                                    wperm);
+                                    nwcs);
                             tables.table = table[0];
                         }
                     }
@@ -208,7 +210,7 @@ final class FitsOtherAxes {
         MathMap tmap1 = new MathMap(1, 1, new String[] {"logs=log(s)"}, new String[] {"s=exp(logs)"});
         tmap1.set("simpfi=1,simpif=1");
         Mapping tmap0 = new CmpMap(map, addUnitMaps(tmap1, iax, nwcs), true);
-        if (!FitsIsMapLinear.isMapLinear(tmap0, lbndP, ubndP, iax, null)) {
+        if (!FitsIsMapLinear.isMapLinear(tmap0, lbndP, ubndP, iax, 0.0, null)) {
             return null;
         }
         Mapping tmap3 = new CmpMap(new ZoomMap(1, 1.0 / crval), tmap1, true);

@@ -333,6 +333,17 @@ final class FitsMapTab {
                     // Both WCS axes fed by one grid axis: a PermMap duplicates it.
                     PermMap pm = PermMap.fromInternal(1, new int[] {0}, 2, new int[] {0, 0}, null);
                     ret = new CmpMap(ret, pm, true);
+                } else {
+                    // The outputs of a split are in the order of the grid axes, but the grid axis for the first
+                    // WCS axis must come first. If the Mapping cannot be split to find which that is, the 1-D
+                    // Mappings are used.
+                    MapSplit first = ret.mapSplit(new int[] {0});
+                    if (first == null || first.map.getNout() != 1) {
+                        ret = null;
+                    } else if (first.outputs[0] == 1) {
+                        ret = new CmpMap(
+                                ret, PermMap.fromInternal(2, new int[] {1, 0}, 2, new int[] {1, 0}, null), true);
+                    }
                 }
             }
             // Otherwise the two 1-D Mappings in parallel; they may not be independent, which is why
@@ -362,8 +373,8 @@ final class FitsMapTab {
      * version {@code extver} (PV<i>_1, and {@code EXTVER} in the table's header), the coordinate
      * column (PS<i>_1), any index column (PS<i>_2) and the interpolation method (PV<i>_4). Returns
      * the Mapping from world to intermediate world coordinates, which for {@code -TAB} are the
-     * grid coordinates of the look-up: a PermMap into FITS axis order, then {@code tmap0} for the
-     * axis beside UnitMaps for the other {@code nwcs - 1} axes.
+     * grid coordinates of the look-up: {@code tmap0} for the axis beside UnitMaps for the other
+     * {@code nwcs - 1} axes, in the order of the world Frame axes.
      */
     static Mapping storeTabAxis(
             FitsStore store,
@@ -375,8 +386,7 @@ final class FitsMapTab {
             int interp,
             int iax,
             int fitsI,
-            int nwcs,
-            int[] wperm) {
+            int nwcs) {
         store.ps[fitsI][0] = TABEXTNAME;
         store.setPv(fitsI, 1, (double) extver);
         setExtver(table, extver);
@@ -386,27 +396,7 @@ final class FitsMapTab {
         }
         store.setPv(fitsI, 4, (double) interp);
 
-        Mapping tmap1 = FitsOtherAxes.addUnitMaps(tmap0, iax, nwcs);
-        return new CmpMap(fitsOrderPerm(wperm), tmap1, true);
-    }
-
-    /**
-     * The PermMap from world axis order to the FITS axis order {@code wperm}. When two world axes
-     * depend on one pixel axis, {@code wperm} can name an axis past the last: the PermMap takes such
-     * an index as giving a bad value, as C's does, and an output no axis feeds gives a bad value
-     * too, where C stores past the end of its array and leaves that output uninitialised.
-     */
-    static PermMap fitsOrderPerm(int[] wperm) {
-        int n = wperm.length;
-        int[] inperm = Arrays.copyOf(wperm, n);
-        int[] outperm = new int[n];
-        Arrays.fill(outperm, n);
-        for (int i = 0; i < n; i++) {
-            if (wperm[i] < n) {
-                outperm[wperm[i]] = i;
-            }
-        }
-        return PermMap.fromInternal(n, inperm, n, outperm, null);
+        return FitsOtherAxes.addUnitMaps(tmap0, iax, nwcs);
     }
 
     /**

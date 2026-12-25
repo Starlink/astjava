@@ -42,7 +42,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A WcsMap with no projection whose latitude axis lies outside it reads past its parameters](#a-wcsmap-with-no-projection-whose-latitude-axis-lies-outside-it-reads-past-its-parameters)
 - [A QV card with a string value crashes `SpecTrans`](#a-qv-card-with-a-string-value-crashes-spectrans)
 - [A FrameSet whose nodes form a long chain overflows the stack](#a-frameset-whose-nodes-form-a-long-chain-overflows-the-stack)
-- [`IsMapLinear` takes an axis whose values are all below 1e-12 to be linear](#ismaplinear-takes-an-axis-whose-values-are-all-below-1e-12-to-be-linear)
 - [A dump of a few kilobytes of large LutMaps needs gigabytes of memory](#a-dump-of-a-few-kilobytes-of-large-lutmaps-needs-gigabytes-of-memory)
 - [An Ellipse whose primary axis has a length that is not a number reads uninitialised values](#an-ellipse-whose-primary-axis-has-a-length-that-is-not-a-number-reads-uninitialised-values)
 - [A Region with a coordinate at infinity reaches `AST__INTER`](#a-region-with-a-coordinate-at-infinity-reaches-ast__inter)
@@ -57,7 +56,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [The length of a Table column whose element count an `int` cannot hold overflows](#the-length-of-a-table-column-whose-element-count-an-int-cannot-hold-overflows)
 - [The public `astMapPut1A` skips a Table's checks of the cell](#the-public-astmapput1a-skips-a-tables-checks-of-the-cell)
 - [The public `astMapGet0A`, `astMapGet1A` and `astMapGetElemA` skip a Table's checks of the key](#the-public-astmapget0a-astmapget1a-and-astmapgetelema-skip-a-tables-checks-of-the-key)
-- [The FITS axis order of a `-TAB` axis is built from a FITS axis past the last](#the-fits-axis-order-of-a--tab-axis-is-built-from-a-fits-axis-past-the-last)
 - [XmlChan reads and writes XML that breaks XML 1.0 and Namespaces in XML](#xmlchan-reads-and-writes-xml-that-breaks-xml-10-and-namespaces-in-xml)
 - [`ReadContent` formats a null string in two messages](#readcontent-formats-a-null-string-in-two-messages)
 - [`ReadContent` uses an element it failed to make](#readcontent-uses-an-element-it-failed-to-make)
@@ -338,12 +336,13 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
   WCSAXES =                    9
   ```
 
-  Reading them is immediate, but writing the FrameSet read from them back to a FitsChan with the Encoding that read it (FITS-WCS) splits the pixel-to-WCS CmpMap once for each output `IsMapLinear` tests, and the time grows about eightfold with each axis `WCSAXES` adds: the build of the pin with the default flags takes 0.41 s, 3.1 s, 28 s and 307 s for 7, 8, 9 and 10 axes on macOS AArch64.
+  Reading them is immediate, but writing the FrameSet read from them back to a FitsChan with the Encoding that read it (FITS-WCS) splits the pixel-to-WCS CmpMap once for each output `IsMapLinear` tests, and the time grows about eightfold with each axis `WCSAXES` adds: the build of `c0962e3d` with the default flags takes 0.33 s, 2.6 s and 26 s for 7, 8 and 9 axes on macOS AArch64, and 10 axes took 307 s at `8f08a9bd`.
   `WCSAXES` may be as large as 99.
 - Consequence: a header of a few cards makes any program that writes the WCS it reads (a copy, a reprojection) run for minutes or longer.
-- Java: as C, since `FitsIsMapLinear.isMapLinear` and `CmpMap.mapSplit` follow it: 0.27 s, 0.81 s, about 10 s and 168 s for 7, 8, 9 and 10 axes on the same machine, nine axes at the fuzz targets' limit of 10 s, on one side of it or the other from run to run.
+- Java: as C, since `FitsIsMapLinear.isMapLinear` and `CmpMap.mapSplit` follow it: 0.22 s, 1.0 s and 11 s for 7, 8 and 9 axes, and 168 s for 10 when last timed, on the same machine, nine axes at the fuzz targets' limit of 10 s, on one side of it or the other from run to run.
   So the input `fuzz/open/fitschan_read_write/slow-write-of-ten-axes` of `src/test/resources`, which `OpenFindingsTest` holds, is these cards with `WCSAXES = 10`, well over the limit.
   A SIP distortion makes each split slower: `fuzz/open/fitschan_read_write/write-of-nine-axes-with-sip`, which the fuzz driver made from a header of three axes, a SIP distortion and a frequency axis by adding `WCSAXES = 9`, has not finished its write after 80 s here, nor after 100 s in C at `8f08a9bd`, where Java and C split the CmpMap holding the SIP PolyMap for each output.
+  `fuzz/open/fitschan_read_write/write-of-nine-axes-with-sip-and-an-undefined-crval` is a second such header, with a CRVAL1 that cannot be read, whose write has not finished after 45 s here nor after 60 s in C at `c0962e3d`.
 - Rust: the same; its `docs/issues/c-library-quirks.md` records it as "Writing a FITS header takes about eight times as long for each axis WCSAXES adds", with the five cards above among its fuzz targets' open findings (`slow-write-of-nine-axes`).
 - Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/slow-write-of-ten-axes`, run from this directory: `write to a FitsChan 306.528 s` with the build of the pin with the default flags; with `write-of-nine-axes-with-sip` in its place the write has not finished after 100 s at `8f08a9bd`.
 
@@ -370,26 +369,16 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### Writing a FITS header with a spectral axis takes minutes for some tens of WCS axes
 
-- C location: `fitschan.c` `MakeFitsFrameSet` (22040 at `8f08a9bd`, the newest upstream commit checked), which sets the SpecFrame's reference position (RefRA and RefDec, 22454 and 22455), and `SpectralAxes` (31348), which clears the spectral axis's Unit (31617, 31689) and sets its System (31688), each through the FrameSet; `frameset.c` `RestoreIntegrity` (9398), which then converts the old current Frame to the new; `cmpframe.c` `Match` (5254) and `PartMatch` (6825), which match the CmpFrame of the WCS axes against itself.
-- What happens: six cards describe a FrameSet of 40 WCS axes, one of them spectral:
-
-  ```text
-  WCSAXES =                   40
-  CTYPE1  = 'RA---TAN'
-  CTYPE2  = 'DEC--TAN'
-  CTYPE3  = 'VELO-LSD'
-  CD1_1   =                    0
-  CRPIX1  =              180.500
-  ```
-
+- C location: `fitschan.c` `MakeFitsFrameSet` at `c0962e3d`, which sets the SpecFrame's reference position (RefRA and RefDec) through the FrameSet; `frameset.c` `RestoreIntegrity`, which then converts the old current Frame to the new; `cmpframe.c` `Match` and `PartMatch`, which match the CmpFrame of the WCS axes against itself.
+- What happens: a few cards that give `WCSAXES` as some tens, two celestial axes and a spectral one (such as `CTYPE3  = 'VELO-LSD'`) describe a FrameSet of that many WCS axes.
   Reading them is immediate, but writing the FrameSet back to a FitsChan with the Encoding that read it changes attributes of the spectral axis through the FrameSet, and each time the conversion that keeps the FrameSet's Mappings consistent matches every part of the CmpFrame of the WCS axes, splitting it into subframes and simplifying their unit Mappings.
-  The build of the pin with the default flags takes 0.56 s, 1.6 s, 4.4 s, 9.9 s and 121 s for 9, 12, 16, 20 and 40 axes on macOS AArch64.
+  The header `write-of-99-axes-with-a-velocity-axis-and-car-cards` with `WCSAXES` changed to 12, 16, 20 and 30 takes the build of `c0962e3d` 1.3 s, 3.3 s, 6.6 s and 24 s on macOS AArch64, and with 40 it has not finished after 50 s.
+  Since `e8880df5` `SpectralAxes` no longer sets the System through the FrameSet, which removes part of the time.
 - Consequence: a header of a few cards makes any program that writes the WCS it reads run for minutes or longer.
-- Java: as C (`FitsFsetToStore.setReferencePosition`, `FitsSpectralAxes.spectralAxes`, `FrameSet.restoreIntegrity`, `CmpFrame.match`), though faster: 1.6 s, 2.8 s, 11 s, 30 s and 46 s for 16, 20, 30, 40 and 45 axes on the same machine; the six cards are the input `fuzz/open/fitschan_read_write/write-of-a-spectral-header-of-40-axes` of `src/test/resources`, which `OpenFindingsTest` holds.
-  The fuzz driver also makes, from the fixtures added in `8f08a9bd`, three headers of `WCSAXES = 99` with a `VELO-LSD` axis whose write has not finished after 100 s in C at `8f08a9bd` (built with the default flags) nor within the limit here: `fuzz/open/fitschan_read_write/write-of-99-axes-with-a-velocity-axis`, `fuzz/open/fitschan_read_write/write-of-99-axes-with-a-velocity-axis-and-car-cards` and `fuzz/open/fitschan_read_write/write-of-99-axes-after-a-velocity-card`, which `OpenFindingsTest` holds.
-  The fuzz driver reached it from headers whose `WCSAXES` it set to 99 or whose keyword it gave an axis index such as 30 (`CRPIX30`), and from one whose CDELT of `1e-320` C turns into a NaN, which `IsMapLinear` takes for a linear axis, where this library, as the Rust port, finds a bad value and goes on to the spectral system that is (`docs/rust-c-differences.md`, "Simplifying an inverted WinMap with a subnormal scale").
+- Java: as C (`FitsFsetToStore.setReferencePosition`, `FrameSet.restoreIntegrity`, `CmpFrame.match`), though faster: 3.2 s and 9.8 s for 20 and 30 axes on the same machine.
+  Three headers of `WCSAXES = 99` that the fuzz driver made have not finished their write after 50 s in C nor within the limit here: `fuzz/open/fitschan_read_write/write-of-99-axes-with-a-velocity-axis`, `fuzz/open/fitschan_read_write/write-of-99-axes-with-a-velocity-axis-and-car-cards` and `fuzz/open/fitschan_read_write/write-of-99-axes-after-a-velocity-card` of `src/test/resources`, which `OpenFindingsTest` holds.
 - Rust: not in its quirks file; its write follows the same C functions.
-- Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/write-of-a-spectral-header-of-40-axes`, run from this directory: `write to a FitsChan 121.041 s`.
+- Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/write-of-99-axes-with-a-velocity-axis-and-car-cards`, run from this directory: the write has not finished after 50 s at `c0962e3d`.
 
 ### The last index of one CD keyword sets the size of the CD matrix a FITS read translates
 
@@ -438,20 +427,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Rust: finds the path by a breadth-first search (`find_path`), and joins its Mappings in series one at a time (`compose_path`), whose transformation recurses (`CmpMap::transform_into`, `series_batches`): its fuzz target, built for release, overflows a 2 MB thread's stack at 1500 nodes (not at 1000) and the 8 MB stack of the main thread at 5000 (not at 3000); not in its quirks file.
 - Reproducer: `frameset_chain` (50000 nodes), against the build with the default flags: `read a FrameSet of 50000 nodes, status 0`, then a SIGSEGV; against the sanitiser build, AddressSanitizer reports a stack-overflow in `Span` at `frameset.c:10466`, called from `Span` at `frameset.c:10499`.
   `frameset_chain 40000` transforms 5 to 5; `frameset_chain cmpmap 50000` gives `joined 49999 UnitMaps, status 0` and then a SIGSEGV in the transformation (the sanitiser build overflows already while the CmpMap is made, in `ManageLock` at `cmpmap.c:1231`).
-
-### `IsMapLinear` takes an axis whose values are all below 1e-12 to be linear
-
-- C location: `fitschan.c` `IsMapLinear` (20077), which compares the bounds of the output with `astEQUAL` at 20257, replaces them with -1 and 1 when their mean is no larger than `1.0E-15` at 20259, and ignores an input whose range is zero by `astEQUAL` at 20347; called by `SpectralAxes` (31616, 31655, 31694, 31822) and `OtherAxes` (25313) as `Write` describes each axis.
-  The same at `8f08a9bd`, the newest upstream commit checked.
-- What happens: the values of an axis carry its units, so they may all be far below the absolute floor of 1e-12 that `astEQUAL` applies, as the energies of a spectral axis in joules are (about 9e-25 J).
-  `IsMapLinear` then finds the lowest and highest values of the axis equal, and, their mean being below 1e-15, tests the range -1 to 1 in place of the axis's own; there the inverse of a velocity-sampled energy axis gives the same pixel coordinate everywhere, so the pixel axis is taken to be independent of the axis and the axis to be linear.
-  Upstream `39f2484b`, `2c2d387a` and `7530e827` (`astEQUALREL`) made the same correction in the Mapping classes, but not here.
-  An infinite range is taken to have no width in the same way: `astEQUAL` finds minus and plus infinity equal, its tolerance being infinite, and their mean is NaN, so the range -1 to 1 is tested instead.
-- Consequence: FITS-WCS describes an energy axis in joules sampled linearly in velocity (`CTYPE1 = 'ENER-VEL'`) as a linear `ENER` axis, with CRPIX 1 and the rate at pixel 1, so the header written gives energies that differ from those of the header read by up to 1.1e-27 J, more than ten pixels, at the reference pixel (`wcsconv/inputs/ener-vel.head`).
-  The first output of a TAN WcsMap over a box that reaches the native equator, where the projection is infinite, is found linear.
-- Java: as C (`FitsIsMapLinear`); `FitsChanWriteTest.everyInScopeHeaderRoundTrips` lists `ener-vel.head` as not round-tripped, and `FitsIsMapLinearTest.tanReachingTheNativeEquatorIsFoundLinearAsInC` holds the infinite range.
-- Rust: compares as C does (`fset_to_store/is_map_linear.rs`); its quirks file has the infinite range ("`IsMapLinear` takes an infinite output range to have zero width"), not the small values.
-- Reproducer, for the small values: `ismaplinear_small_units`: `CTYPE1  = 'ENER    '`, and at pixel 512.5 `header 9.425e-25 J, read back 9.413835505e-25 J`.
 
 ### A dump of a few kilobytes of large LutMaps needs gigabytes of memory
 
@@ -643,17 +618,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: `Table.mapGet0A`, `mapGet1A` and `mapGetElemA` override KeyMap's and make the checks of the other getters (`TableTest.theObjectGettersCheckTheKey`).
 - Rust: `Table::get_0a`, `get_1a` and `get_elem_a` (`table/mod.rs`, the `typed_access` macro) check the key through `gettable` as the other getters do; not in its quirks file.
 - Reproducer: `table_get_a_bypass` gives, for each case, status 233934250 (`AST__MPKER`) for the Object getter and 233934266 (`AST__BADKEY`) for `astMapGet0I`, status 0 for `astMapGet0I` of a cell beyond Nrow, and `found 1` for `astMapGet0A` of the cell beyond Nrow that `astMapPut1A` stored with Nrow left at 1, on the sanitiser build and the build with the default flags.
-
-### The FITS axis order of a `-TAB` axis is built from a FITS axis past the last
-
-- C location: `fitschan.c` at the pin, `8f08a9bd`: `OtherAxes` (25104) at 25386-25395, `SpectralAxes` (31348) at 32000-32009 and `CelestialAxes` (5272) at 5903-5946, each building the PermMap into FITS axis order with `inperm[ i ] = wperm[ i ]; outperm[ wperm[ i ] ] = i;`.
-- What happens: when two world axes depend on one pixel axis, `WorldAxes` (41113) gives a world axis a FITS axis past the last, so `wperm` holds an index equal to the number of world axes.
-  The loop then writes `outperm` one element past its last, and leaves the element no world axis names uninitialised; the PermMap takes the index in `inperm` as giving a bad value, and the uninitialised element as whatever it holds.
-  The two arrays are allocated with `sizeof( double )` for each `int` element, so the write lands inside the allocation and the sanitisers do not see it.
-- Consequence: the PermMap of the `-TAB` axis depends on uninitialised memory; for the FrameSet of the reproducer the write goes on to return 0.
-- Java: an index past the last gives a bad value, as C's PermMap takes it, and so does an output no world axis feeds (`FitsMapTab.fitsOrderPerm`); `docs/rust-c-differences.md`, "The FITS axis order of a `-TAB` axis".
-- Rust: `fits_order_perm` in `fitschan/fset_to_store/map_tab.rs` does the same, its comment noting C's write past the array; not in its quirks file.
-- Reproducer: `tab_wperm_past_end` prints `written 0` and `status 0`; under a debugger, with a breakpoint at `fitschan.c:25383`, `wperm` holds {2, 0} with `nwcs` 2, so `outperm[ 2 ]` is written and `outperm[ 1 ]` is not.
 
 ### XmlChan reads and writes XML that breaks XML 1.0 and Namespaces in XML
 

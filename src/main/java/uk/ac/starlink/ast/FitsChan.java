@@ -976,9 +976,14 @@ public class FitsChan extends Channel {
         // The image dimensions, where known.
         int naxis = fs.getNin();
         double[] dim = new double[naxis];
+        int ndim = imageAxes(enc, naxis);
         for (int i = 0; i < naxis; i++) {
             Double d = getFitsF("NAXIS" + (i + 1));
-            dim[i] = d != null ? d : AST__BAD;
+            if (d != null) {
+                dim[i] = d;
+            } else {
+                dim[i] = i < ndim ? AST__BAD : 1.0;
+            }
         }
 
         // C's Write passes FsetToStore its method and class names in the wrong order, so the
@@ -999,6 +1004,26 @@ public class FitsChan extends Channel {
             tables.mapPut0A(FitsMapTab.TABEXTNAME, table, null);
         }
         return ret;
+    }
+
+    /**
+     * The number of the {@code naxis} pixel axes that should have an NAXISi keyword. A FITS-WCS header may describe
+     * axes that the image does not have. The FITS standard does not allow an NAXISi keyword for an axis with an index
+     * larger than the value of NAXIS, and FITS-WCS paper I (section 2.2) says that such an axis has a single pixel.
+     * The number is not known, and {@code naxis} is returned, if NAXIS does not describe the image. It is zero if there
+     * is no data array, and is the number of axes in the table if the image is in a binary table (as a compressed image
+     * is).
+     */
+    private int imageAxes(Encoding enc, int naxis) {
+        if (enc != Encoding.FITS_WCS) {
+            return naxis;
+        }
+        Integer ndim = getFitsI("NAXIS");
+        if (ndim == null || ndim < 1) {
+            return naxis;
+        }
+        String xtension = getFitsS("XTENSION");
+        return xtension != null && !xtension.startsWith("IMAGE") ? naxis : ndim;
     }
 
     /**

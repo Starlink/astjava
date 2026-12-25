@@ -73,7 +73,7 @@ class FitsChanSplitmapOracleTest {
         }
     }
 
-    @Disabled("pin c0962e3d: Task 7")
+    @Disabled("pin c0962e3d: Task 8")
     @Test
     void headersMatchC() {
         List<String> failed = new ArrayList<>();

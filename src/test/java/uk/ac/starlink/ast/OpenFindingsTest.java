@@ -109,7 +109,7 @@ class OpenFindingsTest {
 
     /**
      * Headers of ten WCS axes, and of nine with a SIP distortion, whose write takes about eight
-     * times as long for each axis; headers of 40 and of 99 WCS axes with a spectral axis, whose
+     * times as long for each axis; headers of 99 WCS axes with a spectral axis, whose
      * write matches every part of the WCS axes; and one whose read translates a CD matrix of 300 by
      * 300 elements.
      */
