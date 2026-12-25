@@ -85,6 +85,24 @@ public interface Grf {
     void flush() throws Exception;
 
     /**
+     * Starts a buffering context: graphics drawn from now on may be held
+     * back until the matching call of {@link #eBuf}, so that they appear
+     * together.  Contexts can be nested.  By default this does nothing,
+     * which suits an implementation that does not buffer.
+     *
+     * @throws  Exception  an Exception may be thrown if there is an error
+     */
+    default void bBuf() throws Exception {}
+
+    /**
+     * Ends the buffering context started by the last {@link #bBuf}.
+     * By default this does nothing.
+     *
+     * @throws  Exception  an Exception may be thrown if there is an error
+     */
+    default void eBuf() throws Exception {}
+
+    /**
      * Draws a polyline (a set of connected lines).
      * Nothing should be done if <code>n</code> is less than 2, or if
      * <code>x</code> or <code>y</code> are null.

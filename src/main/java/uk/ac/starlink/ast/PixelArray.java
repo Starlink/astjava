@@ -113,6 +113,20 @@ abstract class PixelArray {
      */
     abstract void add(int i, double c);
 
+    /**
+     * The square of {@code c}, a value of the type, in the type's arithmetic (C's {@code c*c} with
+     * {@code c} of the type): a {@code short} or {@code byte} is widened to {@code int} first, and
+     * an integer product wraps on overflow.
+     */
+    abstract double square(double c);
+
+    /**
+     * Subtracts the square of element {@code j} of {@code src}, an array of the same type, from
+     * element {@code i} in the type's arithmetic, as {@link #square} forms it (C's {@code a[i] -=
+     * b[j]*b[j]} with both of the type).
+     */
+    abstract void subtractSquare(int i, PixelArray src, int j);
+
     /** The underlying Java array. */
     abstract Object array();
 
@@ -238,6 +252,18 @@ abstract class PixelArray {
         }
 
         @Override
+        double square(double c) {
+            byte v = (byte) (int) c;
+            return v * v;
+        }
+
+        @Override
+        void subtractSquare(int i, PixelArray src, int j) {
+            byte b = ((Bytes) src).a[j];
+            a[i] = (byte) (a[i] - b * b);
+        }
+
+        @Override
         Object array() {
             return a;
         }
@@ -328,6 +354,18 @@ abstract class PixelArray {
         @Override
         void add(int i, double c) {
             a[i] = (short) (a[i] + (short) (int) c);
+        }
+
+        @Override
+        double square(double c) {
+            short v = (short) (int) c;
+            return v * v;
+        }
+
+        @Override
+        void subtractSquare(int i, PixelArray src, int j) {
+            short b = ((Shorts) src).a[j];
+            a[i] = (short) (a[i] - b * b);
         }
 
         @Override
@@ -424,6 +462,18 @@ abstract class PixelArray {
         }
 
         @Override
+        double square(double c) {
+            int v = (int) c;
+            return v * v;
+        }
+
+        @Override
+        void subtractSquare(int i, PixelArray src, int j) {
+            int b = ((Ints) src).a[j];
+            a[i] -= b * b;
+        }
+
+        @Override
         Object array() {
             return a;
         }
@@ -514,6 +564,18 @@ abstract class PixelArray {
         @Override
         void add(int i, double c) {
             a[i] += (long) c;
+        }
+
+        @Override
+        double square(double c) {
+            long v = (long) c;
+            return v * v;
+        }
+
+        @Override
+        void subtractSquare(int i, PixelArray src, int j) {
+            long b = ((Longs) src).a[j];
+            a[i] -= b * b;
         }
 
         @Override
@@ -610,6 +672,18 @@ abstract class PixelArray {
         }
 
         @Override
+        double square(double c) {
+            float v = (float) c;
+            return v * v;
+        }
+
+        @Override
+        void subtractSquare(int i, PixelArray src, int j) {
+            float b = ((Floats) src).a[j];
+            a[i] -= b * b;
+        }
+
+        @Override
         Object array() {
             return a;
         }
@@ -700,6 +774,17 @@ abstract class PixelArray {
         @Override
         void add(int i, double c) {
             a[i] += c;
+        }
+
+        @Override
+        double square(double c) {
+            return c * c;
+        }
+
+        @Override
+        void subtractSquare(int i, PixelArray src, int j) {
+            double b = ((Doubles) src).a[j];
+            a[i] -= b * b;
         }
 
         @Override

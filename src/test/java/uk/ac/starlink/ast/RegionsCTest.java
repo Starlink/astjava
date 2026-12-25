@@ -564,8 +564,7 @@ class RegionsCTest {
      * negated in turn; converting and mapping one CmpRegion onto its negation (overlap 6); A OR not
      * A and A AND not A simplifying to a negated and a plain NullRegion; and a Box with two Circles
      * cut out of it. Each CmpRegion is built from its components in the state C's have at that
-     * point. C's check of the OR's bounding disc ({@code astGetRegionDisc}, not in jniast) is left
-     * out.
+     * point.
      */
     @Test
     void checkCmpRegion() {
@@ -584,6 +583,10 @@ class RegionsCTest {
         expect("AND", cr, xin, yin, new boolean[] {true, false, false, false});
         cr = new CmpRegion(r1, r2, CmpRegion.AST__OR);
         expect("OR", cr, xin, yin, new boolean[] {true, true, true, false});
+        double[][] disc = cr.getRegionDisc();
+        assertEquals(5.3625e-5, disc[0][0], 1.0e-7, "CmpRegion: Disc error 1");
+        assertEquals(5.1030e-5, disc[0][1], 1.0e-7, "CmpRegion: Disc error 2");
+        assertEquals(2.1543e-4, disc[1][0], 1.0e-7, "CmpRegion: Disc error 3");
 
         r2.negate();
         cr = new CmpRegion(r1, r2, CmpRegion.AST__AND);
@@ -655,9 +658,6 @@ class RegionsCTest {
      * {@code checkCircle}: Circles in the SkyFrame of a TAN header (bounds, boundary and interior
      * meshes, membership near the edge, a change of system and its FrameSet, overlaps, pole
      * bounds), in a Frame of another Domain (overlap 0), in a 4-axis CmpFrame, and 3-D spheres.
-     * C's meshes come from {@code astGetRegionMesh}, which is not in jniast; the protected {@code
-     * astRegMesh} and {@code astRegGrid} it calls give them here. C's checks of the bounding disc
-     * ({@code astGetRegionDisc}, not in jniast) are left out.
      */
     @Test
     void checkCircle() {
@@ -684,6 +684,10 @@ class RegionsCTest {
         assertEquals(0.9900000002235173, b[0][1], 1e-6, "Circle: Error AA2");
         assertEquals(0.01850666061475276, b[1][0], 1e-6, "Circle: Error AA3");
         assertEquals(1.009994987166073, b[1][1], 1e-6, "Circle: Error AA4");
+        double[][] disc = cir1.getRegionDisc();
+        assertEquals(0.0, disc[0][0], 1e-6, "Circle: Error AA5");
+        assertEquals(1.0, disc[0][1], 1e-6, "Circle: Error AA6");
+        assertEquals(0.01, disc[1][0], 1e-6, "Circle: Error AA7");
 
         double[] p1 = {0.0, 1.57};
         cir1 = new Circle(frm1, p1, 0.01, null);
@@ -692,13 +696,13 @@ class RegionsCTest {
         assertEquals(1.560000052675599, b[0][1], 1e-6, "Circle: Error AA6");
         assertEquals(6.283185307179586, b[1][0], 1e-6, "Circle: Error AA7");
         assertEquals(1.5707963267948966, b[1][1], 1e-6, "Circle: Error AA8");
-        double[][] mesh = cir1.regMesh();
+        double[][] mesh = cir1.getRegionMesh(true);
         assertEquals(200, mesh[0].length, "Circle: Error mesh 1");
         for (int i = 0; i < mesh[0].length; i++) {
             double d = frm1.distance(p1, new double[] {mesh[0][i], mesh[1][i]});
             assertEquals(0.01, d, 1e-6, "Circle: Error mesh 2");
         }
-        double[][] grid = cir1.regGrid();
+        double[][] grid = cir1.getRegionMesh(false);
         assertEquals(201, grid[0].length, "Circle: Error mesh 3");
         for (int i = 0; i < grid[0].length; i++) {
             assertTrue(frm1.distance(p1, new double[] {grid[0][i], grid[1][i]}) <= 0.01, "Circle: Error mesh 4");
@@ -819,8 +823,7 @@ class RegionsCTest {
      * {@code checkPolygon}: an open sky Polygon, then closed, then negated and open, against the
      * same five points; whether it needs a FrameSet before and after a change of system and after
      * simplification; and a Polygon round the pole (containing it), its bounds, and a Prism made
-     * from it. C's check of the bounding disc ({@code astGetRegionDisc}, not in jniast) is left
-     * out.
+     * from it.
      */
     @Test
     void checkPolygon() {
@@ -853,6 +856,9 @@ class RegionsCTest {
                 new double[][] {{1.5 * pi, 0.4 * pi}, {pi, 0.4 * pi}, {0.5 * pi, 0.4 * pi}, {0.0, 0.4 * pi}});
         assertArrayEquals(new double[] {0.0, 0.5 * pi}, tranPoint(pole, 0.0, 0.5 * pi), "Poly 21-22");
         checkPoleBounds(pole.getRegionBounds(), 23);
+        double[][] disc = pole.getRegionDisc();
+        assertEquals(0.5 * pi, disc[0][1], 1.0e-6, "Poly 26A");
+        assertEquals(0.1 * pi, disc[1][0], 1.0e-6, "Poly 26B");
 
         SpecFrame f2 = new SpecFrame();
         f2.setUnit(1, "Angstrom");
@@ -1386,9 +1392,7 @@ class RegionsCTest {
     /**
      * {@code checkBox}, mesh part: the grid and boundary mesh of a Box in the pixel Frame of a
      * rotated TAN header, their point counts and positions, and the Box mapped onto the sky
-     * becoming a Polygon with no FrameSet. C's meshes come from {@code astGetRegionMesh}, which is
-     * not in jniast; the protected {@code astRegGrid} and {@code astRegMesh} it calls give them
-     * here.
+     * becoming a Polygon with no FrameSet.
      */
     @Test
     void checkBoxMesh() {
@@ -1405,13 +1409,13 @@ class RegionsCTest {
         });
         Box box1 = new Box(
                 fs.getFrame(FrameSet.AST__BASE), 0, new double[] {100.0, 150.0}, new double[] {150.0, 170.0}, null);
-        double[][] grid = box1.regGrid();
+        double[][] grid = box1.getRegionMesh(false);
         assertEquals(176, grid[0].length, "Box: Error mesh 3");
         for (int i = 0; i < grid[0].length; i++) {
             assertTrue(Math.abs(grid[0][i] - 100.0) <= 50.0, "Box: Error mesh 1");
             assertTrue(Math.abs(grid[1][i] - 150.0) <= 20.0, "Box: Error mesh 2");
         }
-        double[][] mesh = box1.regMesh();
+        double[][] mesh = box1.getRegionMesh(true);
         assertEquals(198, mesh[0].length, "Box: Error mesh 4");
         for (int i = 0; i < mesh[0].length; i++) {
             double px = mesh[0][i];

@@ -405,7 +405,7 @@ public class FrameSet extends Frame {
      */
     @Override
     @SuppressWarnings({"ReferenceEquality", "PMD.CompareObjectsWithEquals"}) // C compares the pointers.
-    Frame removeRegions() {
+    public Frame removeRegions() {
         boolean changed = false;
         int nmap = nnode - 1;
         Mapping[] newmaps = new Mapping[nmap];
@@ -1592,12 +1592,17 @@ public class FrameSet extends Frame {
     }
 
     /**
-     * Makes the current Frame use the variant Mappings of Frame {@code iframe} (C's {@code
-     * astMirrorVariants}). Giving the current Frame, or {@link #AST__NOFRAME}, ends any mirroring.
+     * Makes the current Frame use the variant Mappings of another Frame in the FrameSet: getting
+     * or setting the Variant attribute of the current Frame then gets or sets that of the other.
+     * Mirrors can be chained, so that a mirror of a mirror acts for the first Frame. Variants the
+     * current Frame has of its own are ignored while it mirrors another, and none can be added to
+     * it.
      *
+     * @param iframe the index of the Frame to mirror, which may be {@link #AST__BASE}; the current
+     *     Frame, or {@link #AST__NOFRAME}, ends any mirroring
      * @throws AstException with status {@code AST__FRMIN} if the index is not that of a Frame
      */
-    void mirrorVariants(int iframe) {
+    public void mirrorVariants(int iframe) {
         int icur = getCurrent();
         if (iframe == AST__NOFRAME) {
             varfrms[icur - 1] = 0;
@@ -1730,14 +1735,17 @@ public class FrameSet extends Frame {
     }
 
     /**
-     * Adds a variant Mapping to the current Frame, or renames the variant in use (C's {@code
-     * astAddVariant}). {@code map} converts from the current Frame to the new variant, which
-     * becomes the one in use; with no Mapping the variant in use is renamed {@code name}.
+     * Adds a variant Mapping to the current Frame, or renames the variant in use. A Frame can hold
+     * several Mappings from the Frame it is connected to, one of which, named by the Variant
+     * attribute, is in use. The new variant becomes the one in use.
      *
+     * @param map the Mapping from the current Frame to its new variant, or null to add none and
+     *     rename the variant in use
+     * @param name the name of the variant
      * @throws AstException with status {@code AST__MIRRO} if the current Frame mirrors another's
      *     variants, or {@code AST__BDVNM} if it already has a variant called {@code name}
      */
-    void addVariant(Mapping map, String name) {
+    public void addVariant(Mapping map, String name) {
         int icur = getCurrent();
         if (varfrms[icur - 1] > 0) {
             throw Ast.err(
@@ -2295,7 +2303,7 @@ public class FrameSet extends Frame {
 
     /** The axes of the current Frame that correspond to those of {@code frm2} (C's {@code MatchAxes}, frameset.c). */
     @Override
-    int[] matchAxes(Frame frm2) {
+    public int[] matchAxes(Frame frm2) {
         return frm2.matchAxesX(currentFrame());
     }
 
@@ -2375,7 +2383,7 @@ public class FrameSet extends Frame {
     }
 
     @Override
-    void axNorm(int axis, int oper, double[] values) {
+    public void axNorm(int axis, int oper, double[] values) {
         axisFrame(axis, "astAxNorm").axNorm(axis, oper, values);
     }
 

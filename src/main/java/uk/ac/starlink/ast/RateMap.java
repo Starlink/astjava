@@ -185,7 +185,7 @@ public class RateMap extends Mapping {
      */
     @Override
     @SuppressWarnings({"ReferenceEquality", "PMD.CompareObjectsWithEquals"}) // C compares the pointers.
-    Mapping removeRegions() {
+    public Mapping removeRegions() {
         Mapping newmap = map.removeRegions();
         if (newmap == map) {
             return this;

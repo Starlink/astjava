@@ -85,3 +85,79 @@ FitsChan.getTables() | C's astGetTables, which jniast's FitsChan lacks
 FitsChan.removeTables(String) | C's astRemoveTables, which jniast's FitsChan lacks
 FitsChan.setTableSource(TableSource) | C's astTableSource, which jniast's FitsChan lacks: registers a source of the tables a -TAB read asks for
 FitsChan.clearTableSource() | C's astTableSource with a null function, which jniast's FitsChan lacks
+Mapping.removeRegions() | C's astRemoveRegions, which jniast lacks
+Frame.removeRegions() | C's astRemoveRegions, which jniast lacks: for a Frame the result is a Frame
+Frame.matchAxes(Frame) | C's astMatchAxes, which jniast lacks
+Frame.axNorm(int,int,double[]) | C's astAxNorm, which jniast lacks
+Frame.normPoints(int,int,double[][],boolean,int) | C's astNormPoints, which jniast lacks, with the arguments of jniast's tranP
+SkyFrame.skyOffsetMap() | C's astSkyOffsetMap, which jniast lacks
+FrameSet.addVariant(Mapping,String) | C's astAddVariant, which jniast lacks
+FrameSet.mirrorVariants(int) | C's astMirrorVariants, which jniast lacks
+PolyMap.polyCoeffs(boolean) | C's astPolyCoeffs, which jniast lacks
+PolyMap.polyTran(boolean,double,double,int,double[],double[]) | C's astPolyTran, which jniast lacks
+Region.pointInRegion(double[]) | C's astPointInRegion, which jniast lacks
+FitsChan.emptyFits() | C's astEmptyFits, which jniast lacks
+FitsChan.readFits() | C's astReadFits, which jniast lacks
+FitsChan.writeFits() | C's astWriteFits, which jniast lacks
+FitsChan.setFitsK(String,long,String,boolean) | C's astSetFitsK, which jniast lacks; as an overload of setFits it would change what a call with a long reaches
+FitsChan.setFitsU(String,String,boolean) | C's astSetFitsU, which jniast lacks
+FitsChan.setFitsCM(String,boolean) | C's astSetFitsCM, which jniast lacks
+FitsChan.getFitsF(String) | C's astGetFitsF, which jniast lacks
+FitsChan.getFitsI(String) | C's astGetFitsI, which jniast lacks
+FitsChan.getFitsK(String) | C's astGetFitsK, which jniast lacks
+FitsChan.getFitsL(String) | C's astGetFitsL, which jniast lacks
+FitsChan.getFitsS(String) | C's astGetFitsS, which jniast lacks
+FitsChan.getFitsCN(String) | C's astGetFitsCN, which jniast lacks
+FitsChan.getFitsCF(String) | C's astGetFitsCF, which jniast lacks
+FitsChan.getFitsCI(String) | C's astGetFitsCI, which jniast lacks
+CmpFrame.removeRegions() | overrides C's astRemoveRegions, which jniast lacks
+CmpMap.removeRegions() | overrides C's astRemoveRegions, which jniast lacks
+FrameSet.axNorm(int,int,double[]) | overrides C's astAxNorm, which jniast lacks
+FrameSet.matchAxes(Frame) | overrides C's astMatchAxes, which jniast lacks
+FrameSet.removeRegions() | overrides C's astRemoveRegions, which jniast lacks
+RateMap.removeRegions() | overrides C's astRemoveRegions, which jniast lacks
+Region.axNorm(int,int,double[]) | overrides C's astAxNorm, which jniast lacks
+Region.matchAxes(Frame) | overrides C's astMatchAxes, which jniast lacks
+Region.removeRegions() | overrides C's astRemoveRegions, which jniast lacks
+SwitchMap.removeRegions() | overrides C's astRemoveRegions, which jniast lacks
+TranMap.removeRegions() | overrides C's astRemoveRegions, which jniast lacks
+AstObject.hasAttribute(String) | C's astHasAttribute, which jniast lacks
+Region.getRegionFrameSet() | C's astGetRegionFrameSet, which jniast lacks
+FitsChan.showFits() | C's astShowFits, which jniast lacks
+Plot.bBuf() | C's astBBuf, which jniast lacks
+Plot.eBuf() | C's astEBuf, which jniast lacks
+Grf.bBuf() | C's astGBBuf (grf.h), which jniast's Grf lacks; it does nothing by default, so classes that implement jniast's Grf need no change
+Grf.eBuf() | C's astGEBuf (grf.h), which jniast's Grf lacks; it does nothing by default, so classes that implement jniast's Grf need no change
+Region.getRegionDisc() | C's astGetRegionDisc, which jniast lacks
+Region.getRegionMesh(boolean) | C's astGetRegionMesh, which jniast lacks
+Circle.circlePars() | C's astCirclePars, which jniast lacks
+Ellipse.ellipsePars() | C's astEllipsePars, which jniast lacks
+Polygon.AST__LT | C's AST__LT (polygon.h), which jniast lacks
+Polygon.AST__LE | C's AST__LE (polygon.h), which jniast lacks
+Polygon.AST__EQ | C's AST__EQ (polygon.h), which jniast lacks
+Polygon.AST__GE | C's AST__GE (polygon.h), which jniast lacks
+Polygon.AST__GT | C's AST__GT (polygon.h), which jniast lacks
+Polygon.AST__NE | C's AST__NE (polygon.h), which jniast lacks
+Polygon.downsize(double,int) | C's astDownsize, which jniast lacks
+Polygon.convex(Number,int,Object,int[],int[],boolean) | calls the convex<X> of the array's type
+Polygon.convexB(byte,int,byte[],int[],int[],boolean) | C's astConvexB, which jniast lacks
+Polygon.convexS(short,int,short[],int[],int[],boolean) | C's astConvexS, which jniast lacks
+Polygon.convexI(int,int,int[],int[],int[],boolean) | C's astConvexI, which jniast lacks
+Polygon.convexL(long,int,long[],int[],int[],boolean) | C's astConvexL, which jniast lacks
+Polygon.convexF(float,int,float[],int[],int[],boolean) | C's astConvexF, which jniast lacks
+Polygon.convexD(double,int,double[],int[],int[],boolean) | C's astConvexD, which jniast lacks
+Polygon.outline(Number,int,Object,int[],int[],double,int,int[],boolean) | calls the outline<X> of the array's type
+Polygon.outlineB(byte,int,byte[],int[],int[],double,int,int[],boolean) | C's astOutlineB, which jniast lacks
+Polygon.outlineS(short,int,short[],int[],int[],double,int,int[],boolean) | C's astOutlineS, which jniast lacks
+Polygon.outlineI(int,int,int[],int[],int[],double,int,int[],boolean) | C's astOutlineI, which jniast lacks
+Polygon.outlineL(long,int,long[],int[],int[],double,int,int[],boolean) | C's astOutlineL, which jniast lacks
+Polygon.outlineF(float,int,float[],int[],int[],double,int,int[],boolean) | C's astOutlineF, which jniast lacks
+Polygon.outlineD(double,int,double[],int[],int[],double,int,int[],boolean) | C's astOutlineD, which jniast lacks
+Mapping.quadApprox(double[],double[],int,int) | C's astQuadApprox, which jniast lacks
+Mapping.rebinB(double,int,int[],int[],byte[],byte[],Mapping.Spreader,boolean,double,int,byte,int,int[],int[],int[],int[],byte[],byte[]) | C's astRebinB, which jniast lacks
+Mapping.rebinSeq(double,int,int[],int[],Object,Object,Mapping.Spreader,RebinFlags,double,int,Number,int,int[],int[],int[],int[],Object,Object,double[],long[]) | the form of rebinSeqD and its like for any type, as jniast's rebin is of rebinD's
+Mapping.rebinSeqI(double,int,int[],int[],int[],int[],Mapping.Spreader,RebinFlags,double,int,int,int,int[],int[],int[],int[],int[],int[],double[],long[]) | C's astRebinSeqI, which jniast lacks
+Mapping.rebinSeqB(double,int,int[],int[],byte[],byte[],Mapping.Spreader,RebinFlags,double,int,byte,int,int[],int[],int[],int[],byte[],byte[],double[],long[]) | C's astRebinSeqB, which jniast lacks
+Mapping.rebinSeqF(double,int,int[],int[],float[],float[],Mapping.Spreader,RebinFlags,double,int,float,int,int[],int[],int[],int[],float[],float[],double[],long[]) | C's astRebinSeqF, which jniast lacks
+Mapping.rebinSeqD(double,int,int[],int[],double[],double[],Mapping.Spreader,RebinFlags,double,int,double,int,int[],int[],int[],int[],double[],double[],double[],long[]) | C's astRebinSeqD, which jniast lacks
+AstObject.fromString(String) | C's astFromString, which jniast lacks

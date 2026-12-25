@@ -1,6 +1,8 @@
 package uk.ac.starlink.ast;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import uk.ac.starlink.ast.grf.GrfEscape;
@@ -410,6 +412,25 @@ public class AstObject implements Cloneable {
     }
 
     /**
+     * Makes an Object from text in AST's native format, such as {@link #toString} returns. It is the
+     * Object a default Channel would read first from the text.
+     *
+     * @param text the text
+     * @return the Object, or null if the text holds none
+     * @throws AstException if the text does not describe a valid Object, as for {@link Channel#read}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public static AstObject fromString(String text) {
+        try {
+            return new Channel(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)), null).read();
+        } catch (IOException e) {
+            AstException err = Ast.err(AstException.AST__RDERR, "astFromString: " + e.getMessage());
+            err.initCause(e);
+            throw err;
+        }
+    }
+
+    /**
      * Displays a description of this Object on standard output, as a default Channel writes it.
      * This is meant as an aid to debugging.
      */
@@ -772,6 +793,23 @@ public class AstObject implements Cloneable {
             throw Ast.err(AstException.AST__BADAT, "astGet(" + astClass() + "): A blank attribute name was given.");
         }
         return getAttrib(name);
+    }
+
+    /**
+     * Finds whether the Object has an attribute, by whether its value can be got. The name is read
+     * as {@link #getC} reads it: in any case, and with an axis number where the attribute takes
+     * one, so that {@code Label} is an attribute of a Frame with one axis but not of others.
+     *
+     * @param attrib the attribute name
+     * @return whether the Object has the attribute
+     */
+    public boolean hasAttribute(String attrib) {
+        try {
+            get(attrib);
+            return true;
+        } catch (AstException e) {
+            return false;
+        }
     }
 
     /**

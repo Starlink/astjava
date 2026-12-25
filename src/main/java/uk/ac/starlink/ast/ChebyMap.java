@@ -40,8 +40,7 @@ import java.util.List;
  * {@link #AST__BAD}. Supplied inverse coefficients are used by default; setting IterInverse to one
  * selects iteration instead, setting it to zero disables iteration, and clearing it restores the
  * default selection. A local iterative inverse does not guarantee a unique solution or convergence
- * at every position. C's {@code astPolyTran}, which can instead fit an inverse Chebyshev series, is
- * not part of this class's public interface.
+ * at every position. {@link #polyTran} can instead fit an inverse Chebyshev series.
  *
  * <p>The ChebyMap class does not define any new attributes beyond those which are applicable to
  * all PolyMaps. For the iterative inverse, TolInverse measures each input correction as a fraction
@@ -565,25 +564,28 @@ public class ChebyMap extends PolyMap {
     }
 
     /**
-     * C's {@code PolyTran} (chebymap.c): as PolyMap's, with the box sampled defaulting to the
-     * bounding box of the transformation sampled when {@code lbnd} or {@code ubnd} is null. The
-     * result is a ChebyMap whose new transformation is a Chebyshev polynomial over the box the
-     * sampled values span, which becomes its bounding box.
+     * Makes a copy of this ChebyMap in which one transformation has been replaced by a Chebyshev
+     * polynomial fitted to samples of the other, as {@link PolyMap#polyTran} does for a PolyMap.
+     * The result is a ChebyMap, and the bounding box of its new transformation is the box the
+     * sampled values span.
      *
-     * <p>As in C, if both bounds are given they are used; otherwise, when the transformation
-     * sampled has a bounding box, the box is rebuilt for every axis by {@link #axisBounds}, so that
-     * a bound used here always evaluates without bad values, each pair put in ascending order (a
-     * ChebyMap's box may descend, and PolyMap's fit only samples the box; since {@code f0ca6396}),
-     * and a bound that was given replaces the rebuilt one. The box has as many values as the
-     * ChebyMap has axes (since {@code 383732af}), so a ChebyMap of three or more axes is refused by
-     * PolyMap's fit with {@code AST__BADNI} with or without a box.
+     * <p>A null bounds array stands for the bounding box of the transformation sampled, drawn in
+     * where needed so that every position sampled can be evaluated. Only a ChebyMap of one or two
+     * axes can be fitted.
      *
      * @throws AstException with status {@code AST__NOBOX} if a bound is null and the transformation
      *     sampled has no bounding box or none that can be evaluated on an axis, or the errors of
-     *     PolyMap's
+     *     {@link PolyMap#polyTran}
      */
+    // chebymap.c PolyTran. If both bounds are given they are used; otherwise, when the
+    // transformation sampled has a bounding box, the box is rebuilt for every axis by axisBounds,
+    // so that a bound used here always evaluates without bad values, each pair put in ascending
+    // order (a ChebyMap's box may descend, and PolyMap's fit only samples the box; since
+    // f0ca6396), and a bound that was given replaces the rebuilt one. The box has as many values as
+    // the ChebyMap has axes (since 383732af), so a ChebyMap of three or more axes is refused by
+    // PolyMap's fit with AST__BADNI with or without a box.
     @Override
-    PolyMap polyTran(boolean forward, double acc, double maxacc, int maxorder, double[] lbnd, double[] ubnd) {
+    public PolyMap polyTran(boolean forward, double acc, double maxacc, int maxorder, double[] lbnd, double[] ubnd) {
         String word;
         double[] scale;
         double[] offset;

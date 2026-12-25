@@ -101,6 +101,13 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [The reference position of an offset SkyFrame is written with its axes exchanged](#the-reference-position-of-an-offset-skyframe-is-written-with-its-axes-exchanged)
 - [A singular matrix has an inverse if the scales of its axes differ enough](#a-singular-matrix-has-an-inverse-if-the-scales-of-its-axes-differ-enough)
 - [Writing a cylindrical image on the equator after a change of system is an error](#writing-a-cylindrical-image-on-the-equator-after-a-change-of-system-is-an-error)
+- [The size of a SwitchMap is found by reading past an array](#the-size-of-a-switchmap-is-found-by-reading-past-an-array)
+- [Downsizing a Polygon whose boundary crosses itself uses the index of a vertex that was never set](#downsizing-a-polygon-whose-boundary-crosses-itself-uses-the-index-of-a-vertex-that-was-never-set)
+- [The number of points of a quadratic fit overflows](#the-number-of-points-of-a-quadratic-fit-overflows)
+- [A rebinning sequence is not started by a call with no input](#a-rebinning-sequence-is-not-started-by-a-call-with-no-input)
+- [Null bounds with no input crash `astRebinSeq<X>`](#null-bounds-with-no-input-crash-astrebinseqx)
+- [Rebinning sequences sum integer data in the type of the data](#rebinning-sequences-sum-integer-data-in-the-type-of-the-data)
+- [astGetRegionDisc leaves a Region un-negated after an error](#astgetregiondisc-leaves-a-region-un-negated-after-an-error)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -1193,6 +1200,74 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as C (`FitsWcsCelestial`).
 - Rust: not in its quirks file; not tried.
 - Reproducer: `fits_write_faults conditioning`.
+
+### The size of a SwitchMap is found by reading past an array
+
+- C location: `switchmap.c` `GetObjSize` (427) at the pin, `c0962e3d`.
+- What happens: the function adds up the sizes of what the SwitchMap holds, and gives `astGetObjSize` its array of the Invert flags of the routes, `routeinv`, as if that were an Object.
+- Consequence: getting the ObjSize attribute of a SwitchMap, or asking `astHasAttribute` whether it has one, reads past the array and can crash.
+  The fix: use `astTSizeOf`, as other classes do for their arrays.
+- Java: gives 0 for the ObjSize of every Object, having no such memory to count.
+- Rust: not in its quirks file; it has no ObjSize attribute.
+- Reproducer: `switchmap_objsize`: AddressSanitizer reports a heap-buffer-overflow in `astGetObjSize`.
+
+### Downsizing a Polygon whose boundary crosses itself uses the index of a vertex that was never set
+
+- C location: `polygon.c` `FindMax` and `NewSegment` (3026) at the pin, `c0962e3d`, called by `DownsizePoly` (1463).
+- What happens: `FindMax` looks for the vertex furthest to the right of a line, starting from a distance of -1, so where every vertex is more than one unit to the left it finds none and leaves the `imax` of its Segment, which `NewSegment` never set.
+  `DownsizePoly` then uses it as the index of a vertex.
+- Consequence: `astDownsize` of a Polygon whose boundary crosses itself reads outside the array of vertices, and can crash or give a vertex that is not one of the Polygon's.
+  About one in a hundred Polygons of five to seven random vertices does this.
+  The fix: start from a distance of `-DBL_MAX`.
+- Java: takes the vertex least far to the left where C has none (`PolygonDownsize`; `RegionOutlineOracleTest.downsizeKeepsVerticesOfACrossedPolygon`).
+- Rust: takes the first vertex of the Segment, which can give a Polygon of one vertex repeated; not in its quirks file.
+- Reproducer: `downsize_unset_vertex`: AddressSanitizer reports a read of an unknown address in `FindMax`.
+
+### The number of points of a quadratic fit overflows
+
+- C location: `mapping.c` `QuadApprox` (8750) at the pin, `c0962e3d`.
+- What happens: the number of grid points is `nx*ny` in an `int`, and overflows.
+- Consequence: with 65536 by 65537 points it is 65536, so the array of points is made that long and then written for every point of the grid.
+  The fix: work the product out as an `AstDim`, and report an error if it is too many for a PointSet.
+- Java: `AST__EXSPIX` for more points than an array holds (`QuadApprox`; `QuadApproxTest.moreThanAnArrayOfPointsIsAnError`).
+- Rust: works the product out as a `usize`.
+- Reproducer: `quadapprox_overflow`: UndefinedBehaviorSanitizer reports the overflow and AddressSanitizer a heap-buffer-overflow.
+
+### A rebinning sequence is not started by a call with no input
+
+- C location: `mapping.c` `RebinSeq<X>` (`MAKE_REBINSEQ`), whose initialisation at 12731 (at `c0962e3d`) is inside the block at 12493 that runs only when `in` is not null.
+- What happens: with a null `in`, `AST__REBININIT` sets nothing to zero, though the prologue says the flag "causes the supplied arrays to be filled with zeros" and that a null `in` only means that no data is added.
+- Consequence: a caller who starts a sequence with an empty call adds the data that follow to whatever the arrays held.
+- Java: as C: `RebinInit` has no effect with a null `in`, which the Javadoc of `Mapping.rebinSeq` says.
+- Rust: as C.
+- Reproducer: `rebinseq_null_input_init`: prints `out 7, weights 7, nused 7, status 0`.
+
+### Null bounds with no input crash `astRebinSeq<X>`
+
+- C location: `mapping.c` `astRebinSeq<X>_` (`MAKE_REBINSEQ_`, instantiated from 25122 at `c0962e3d`), the interface that takes `int` bounds, which copies `lbnd_in`, `ubnd_in`, `lbnd` and `ubnd` to `AstDim` arrays whatever `in` is.
+- What happens: the prologue says each of these is "Not used if "in" is NULL", but a null pointer for one is read.
+- Consequence: a caller who follows the documentation crashes; `astRebinSeq8<X>`, which copies nothing, does not.
+- Java: the bounds may be null with a null `in`.
+- Rust: its bounds are part of the optional input.
+- Reproducer: `rebinseq_null_input_init null`: UndefinedBehaviorSanitizer reports `mapping.c:25122:1: runtime error: load of null pointer of type 'const int'`, and the program ends with a segmentation fault.
+
+### Rebinning sequences sum integer data in the type of the data
+
+- C location: `mapping.c` `SpreadNearest<X>`, `SpreadLinear<X>` and `SpreadKernel1<X>`, whose `out_var[ off_out ] += c*c/pixwt` with `AST__GENVAR` converts the sum to the type of the data, reported at 20321, 19630 and 18799 (at `c0962e3d`), and `RebinSeq<X>`, whose normalisation (12900 to 12907) converts each quotient.
+- What happens: the squares of the values are summed in an array of the type of the data, with no check of their range, so a sum of squares above 127 for `signed char` data, or 2147483647 for `int`, is converted out of range, which is undefined.
+  The value of an output pixel goes the same way when several inputs add up to more than its type holds, before the sum is divided by the weights.
+- Consequence: `AST__GENVAR` gives meaningless variances for `B` data of any value above 11, and `astRebinSeqB` meaningless averages of any inputs whose sum is above 127, with no error.
+- Java: as the pinned library on AArch64, by way of `int` for `byte` and saturating for `int` (`PixelArray`).
+- Rust: as C; its quirks file has the conversions of the spreading functions ("Rebinning `B` and `UB` data relies on out-of-range conversions wrapping").
+- Reproducer: `rebinseq_byte_variance`: the average of 100 and 102 is given as -27, and UndefinedBehaviorSanitizer reports `mapping.c:20321:1: runtime error: 10000 is outside the range of representable values of type 'signed char'`.
+
+### astGetRegionDisc leaves a Region un-negated after an error
+
+- C: `GetRegionDisc` (`region.c`) clears the Negated attribute of the Region it is given, and puts it back only at the end if there has been no error.
+  A NullRegion with Negated cleared is bounded, so its boundary mesh is asked for, which the class does not have: the call ends with `AST__INTER` and the Region, which covered everything, now covers nothing.
+- Effect: a Region is changed by a function that only reads it, and the error does not say so.
+- Java: works on a copy, so the Region is unchanged; the error is the same.
+- Reproducer: `regiondisc_negated_error`: Negated is 1 before the call and 0 after it, with status 233933410 (`AST__INTER`).
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

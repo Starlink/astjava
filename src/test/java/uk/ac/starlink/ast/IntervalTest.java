@@ -30,10 +30,6 @@ import org.junit.jupiter.api.Test;
  * <p>{@code construct_mismatched_axes_error} gives an lbnd array longer than the Frame has axes,
  * which jniast accepts; here it is shorter, which is {@code AST__DIMIN}. {@code
  * interval_centre_is_given_in_the_frame_asked_for} asks the protected {@code astRegCentre}.
- *
- * <p>Listed in {@code deferred/rust-tests.txt}: {@code centre_of_bounded_interval} ({@code
- * astGetRegionDisc}, not in jniast), {@code mesh_of_an_unbounded_interval_names_the_class}
- * ({@code astGetRegionMesh}, not in jniast).
  */
 class IntervalTest {
 
@@ -574,5 +570,21 @@ class IntervalTest {
         assertArrayEquals(new double[] {5.0, 5.0}, pts[0]);
         assertArrayEquals(new double[] {0.0, 0.0}, pts[1]);
         assertArrayEquals(new double[] {3.0, 4.0}, pts[2]);
+    }
+
+    @Test
+    void centreOfBoundedInterval() {
+        assertArrayEquals(
+                new double[] {5.0, 5.0}, interval2(0.0, 2.0, 10.0, 8.0).getRegionDisc()[0], 1e-10);
+    }
+
+    @Test
+    void meshOfAnUnboundedIntervalNamesTheClass() {
+        AstException e =
+                assertThrows(AstException.class, () -> interval1(BAD, 1.0).getRegionMesh(true));
+        assertEquals("AST__MBBNF", e.getStatusName());
+        assertEquals(
+                "astGetRegionMesh(Interval): The supplied Interval is unbounded so no mesh can be created to cover it.",
+                e.getMsgText());
     }
 }

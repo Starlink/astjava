@@ -1,5 +1,6 @@
 package uk.ac.starlink.ast;
 
+import java.util.Arrays;
 import uk.ac.starlink.ast.internal.pal.Pal;
 
 /**
@@ -611,7 +612,7 @@ public class Frame extends Mapping {
      * themselves or copies of themselves), which a CmpFrame relies on for its components.
      */
     @Override
-    Frame removeRegions() {
+    public Frame removeRegions() {
         return this;
     }
 
@@ -944,15 +945,17 @@ public class Frame extends Mapping {
     }
 
     /**
-     * Finds the axes of this Frame that correspond to the axes of another (C's {@code
-     * astMatchAxes}, a virtual function of this Frame): {@code frm2} finds them, through {@link
-     * #matchAxesX}, so that the class of either Frame chooses how.
+     * Finds the axes of this Frame that correspond to the axes of another. Axes correspond when a
+     * Mapping can be found between them, as {@link #findFrame} or {@link #convert} would, so they
+     * need not be identical: the axes of two SkyFrames correspond even if they describe different
+     * celestial coordinate systems.
      *
      * @param frm2 the other Frame
      * @return for each axis of {@code frm2}, the number of the corresponding axis of this Frame,
      *     from 1, or 0 if there is none
      */
-    int[] matchAxes(Frame frm2) {
+    public int[] matchAxes(Frame frm2) {
+        // The other Frame finds them, so that the class of either Frame chooses how, as in C.
         return frm2.matchAxesX(this);
     }
 
@@ -1634,14 +1637,19 @@ public class Frame extends Mapping {
     }
 
     /**
-     * Normalises values on an axis (C's {@code astAxNorm}): with {@code oper} 0 each as {@link
-     * #norm} would, with 1 into whichever range gives them the smallest spread. A plain axis
-     * leaves them unchanged.
+     * Normalises values on one axis, in place. On the longitude axis of a SkyFrame, {@code oper} 0
+     * puts each value in the range 0 to 2*pi, and 1 puts them all in that range or in -pi to pi,
+     * whichever gives them the smaller spread; latitudes go in the range -pi to pi. The values of
+     * a plain axis are left unchanged.
      *
+     * @param axis the axis number, from 1
+     * @param oper 0 to normalise each value as {@link #norm} does, or 1 to choose the range that
+     *     gives the values the smallest spread
+     * @param values the values, which are changed
      * @throws AstException with status {@code AST__AXIIN} if the axis does not exist, or {@code
      *     AST__OPRIN} if {@code oper} is not 0 or 1
      */
-    void axNorm(int axis, int oper, double[] values) {
+    public void axNorm(int axis, int oper, double[] values) {
         validateAxis(axis, true, "astAxNorm");
         Axis ax = getAxis(axis);
         if (oper < 0 || oper > 1) {
@@ -1823,25 +1831,38 @@ public class Frame extends Mapping {
     }
 
     /**
-     * Normalises a set of points (C's {@code astNormPoints}), as {@link #normalPoints} does.
+     * Normalises a set of points in the Frame, either each on its own or as a group. As a group
+     * they are put in whichever range avoids a discontinuity among them: points of a SkyFrame that
+     * span longitude zero get longitudes from -pi to pi. A Frame whose axes are not cyclic leaves
+     * the values unchanged. Coordinate <i>c</i> of point <i>p</i> is element
+     * <code>in[<i>c</i>][<i>p</i>]</code>, and the result has the same layout.
      *
-     * @param in the points, {@code [naxes][npoint or more]}
-     * @param npoint the number of points
-     * @param contig whether to choose among equivalent values so that the points are contiguous
-     * @return the normalised points, {@code [naxes][npoint]}
-     * @throws AstException with status {@code AST__DIMIN} if the points do not have one
-     *     coordinate for each axis, or a coordinate has fewer than {@code npoint} values
+     * @param npoint the number of points to normalise
+     * @param ncoordIn the number of coordinates of each input point, which must be the number of
+     *     axes of the Frame
+     * @param in the points, {@code ncoordIn} arrays of at least {@code npoint} values, which are
+     *     not changed
+     * @param contig true to normalise the points as a group, false to normalise each as {@link
+     *     #norm} does
+     * @param ncoordOut the number of coordinates of each output point, which must be the number of
+     *     axes of the Frame
+     * @return {@code ncoordOut} new arrays of {@code npoint} normalised coordinates
+     * @throws AstException with status {@code AST__DIMIN} if the coordinate counts are not the
+     *     number of axes, {@code in} has too few arrays or one of them is too short, or {@code
+     *     AST__NPTIN} if {@code npoint} is less than 1
      */
-    double[][] normPoints(double[][] in, int npoint, boolean contig) {
-        int numAxes = getNaxes();
+    public double[][] normPoints(int npoint, int ncoordIn, double[][] in, boolean contig, int ncoordOut) {
         String cls = astClass();
-        if (in.length != numAxes) {
+        checkNormAxes("input", ncoordIn);
+        checkNormAxes("output", ncoordOut);
+        checkNormAxes("input", Math.min(in.length, ncoordIn));
+        if (npoint < 1) {
             throw Ast.err(
-                    AstException.AST__DIMIN,
-                    "astNormPoints(" + cls + "): The number of input axes (" + in.length
-                            + ") is not the same as the number of axes in the " + cls + " (" + numAxes + ").");
+                    AstException.AST__NPTIN,
+                    "astNormPoints(" + cls + "): Number of points to be normalised (" + npoint + ") is invalid.");
         }
-        for (double[] row : in) {
+        double[][] rows = Arrays.copyOf(in, ncoordIn);
+        for (double[] row : rows) {
             if (row.length < npoint) {
                 throw Ast.err(
                         AstException.AST__DIMIN,
@@ -1850,7 +1871,19 @@ public class Frame extends Mapping {
                                 + npoint + ").");
             }
         }
-        return normalPoints(in, npoint, contig);
+        return normalPoints(rows, npoint, contig);
+    }
+
+    /** Checks a number of coordinates given to {@link #normPoints}, with C's message. */
+    private void checkNormAxes(String what, int ncoord) {
+        int numAxes = getNaxes();
+        if (ncoord != numAxes) {
+            String cls = astClass();
+            throw Ast.err(
+                    AstException.AST__DIMIN,
+                    "astNormPoints(" + cls + "): The number of " + what + " axes (" + ncoord
+                            + ") is not the same as the number of axes in the " + cls + " (" + numAxes + ").");
+        }
     }
 
     /**

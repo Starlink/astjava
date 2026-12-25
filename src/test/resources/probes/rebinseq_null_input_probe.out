@@ -1,0 +1,48 @@
+== init
+status 0
+out 7 7 7
+var 7 7 7
+weights 0 1 2 7 7 7
+nused 4
+== end
+status 0
+out -1 7 3.5
+var 7 7 7
+weights 0 1 2 7 7 7
+nused 4
+== init_end
+status 0
+out -1 7 3.5
+var 7 7 7
+weights 0 1 2 7 7 7
+nused 4
+== end_var
+status 0
+out -1 7 3.5
+var -1 -1 -1
+weights 0 1 2 7 7 7
+nused 4
+== end_usevar
+status 0
+out -1 7 3.5
+var -1 7 1.75
+weights 0 1 2 7 7 7
+nused 4
+== end_genvar
+status 0
+out -1 7 3.5
+var -1 -1 -1
+weights 0 1 2 7 7 7
+nused 4
+== end_nonorm
+status 0
+out 7 7 7
+var 7 7 7
+weights 0 1 2 7 7 7
+nused 4
+== init_end_no_weights
+status 0
+out 7 7 7
+var 7 7 7
+weights 0 1 2 7 7 7
+nused 4

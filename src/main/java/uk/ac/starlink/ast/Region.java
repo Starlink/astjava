@@ -982,12 +982,23 @@ public abstract class Region extends Frame {
     }
 
     /**
+     * Gets a copy of the FrameSet the Region holds. Its base Frame is the one in which the Region
+     * was defined, and its current Frame the one it now represents, as {@link #getRegionFrame}
+     * gives it. Changing the copy does not change the Region.
+     *
+     * @return a copy of the FrameSet
+     */
+    public FrameSet getRegionFrameSet() {
+        return (FrameSet) frameset.copy();
+    }
+
+    /**
      * region.c {@code RemoveRegions}: a copy of the Frame the Region represents ({@link
      * #getRegionFrame}), for a Region of every class. A container holding Mappings replaces it with a
      * UnitMap.
      */
     @Override
-    Frame removeRegions() {
+    public Frame removeRegions() {
         return getRegionFrame();
     }
 
@@ -1068,6 +1079,11 @@ public abstract class Region extends Frame {
     /** The defining points in the base Frame, the Region's own, or null. */
     double[][] getPoints() {
         return points;
+    }
+
+    /** Gives the Region new defining points, which it keeps; the caller discards what depends on them. */
+    final void setPoints(double[][] pts) {
+        points = pts;
     }
 
     /**
@@ -1848,6 +1864,108 @@ public abstract class Region extends Frame {
     }
 
     /**
+     * Gets a disc that just encloses the Region, which must have two axes, in the Frame it
+     * represents. Negated is ignored. The centre is the middle of the box that holds the boundary
+     * mesh in a local system of distances along and across a line joining two of its points, and
+     * the radius reaches the furthest point of the mesh, increased by one part in a million.
+     *
+     * @return the centre and the radius, as {@code {{x, y}, {radius}}}; all are {@link #AST__BAD}
+     *     if the Region is unbounded
+     * @throws AstException with status {@code AST__INVAR} if the Region does not have two axes
+     */
+    public double[][] getRegionDisc() {
+        if (getNaxes() != 2) {
+            throw Ast.err(
+                    AstException.AST__INVAR,
+                    "astGetRegionDisc(" + astClass() + "): Supplied " + astClass() + " is not 2-dimensional.");
+        }
+        Region reg = this;
+        if (getNegated()) {
+            // C clears Negated in the Region itself while it works.
+            reg = (Region) copy();
+            reg.setNegatedValue(false);
+        }
+        double[] centre = {AST__BAD, AST__BAD};
+        double radius = AST__BAD;
+        if (reg.getBounded()) {
+            double[][] ptr = reg.regMesh();
+            int npoint = ptr[0].length;
+            double[] point1 = {ptr[0][0], ptr[1][0]};
+            double[] point2 = {ptr[0][npoint / 2], ptr[1][npoint / 2]};
+            if (point1[0] != AST__BAD && point1[1] != AST__BAD && point2[0] != AST__BAD && point2[1] != AST__BAD) {
+                reg.discCentre(ptr, point1, point2, centre);
+                radius = 0.0;
+                for (int i = 0; i < npoint; i++) {
+                    double dist = reg.distance(centre, new double[] {ptr[0][i], ptr[1][i]});
+                    if (dist != AST__BAD && dist > radius) {
+                        radius = dist;
+                    }
+                }
+                radius *= 1.000001;
+            }
+        }
+        return new double[][] {centre, {radius}};
+    }
+
+    /**
+     * The centre of the box round about 200 of the points of a mesh, in the local system whose
+     * origin is {@code point1}, the first of them, and whose first axis goes through {@code
+     * point2} (part of C's {@code GetRegionDisc}).
+     */
+    private void discCentre(double[][] ptr, double[] point1, double[] point2, double[] centre) {
+        int npoint = ptr[0].length;
+        int step = npoint > 200 ? npoint / 200 : 1;
+        double dxmax = 0.0;
+        double dxmin = 0.0;
+        double dymax = 0.0;
+        double dymin = 0.0;
+        double[] point3 = new double[2];
+        double[] point4 = new double[2];
+        for (int i = step; i < npoint; i += step) {
+            point3[0] = ptr[0][i];
+            point3[1] = ptr[1][i];
+            if (point3[0] != AST__BAD && point3[1] != AST__BAD) {
+                double[] d = resolve(point1, point2, point3, point4);
+                double dx = d[0];
+                // The distance across has no sign: it is that of the angle at point4.
+                double dy = angle(point1, point4, point3) < 0.0 ? -d[1] : d[1];
+                dxmax = dx > dxmax ? dx : dxmax;
+                dxmin = dx < dxmin ? dx : dxmin;
+                dymax = dy > dymax ? dy : dymax;
+                dymin = dy < dymin ? dy : dymin;
+            }
+        }
+        double dx = 0.5 * (dxmax + dxmin);
+        double dy = 0.5 * (dymax + dymin);
+        double dist = distance(point1, point2);
+        point3[0] = point1[0];
+        point3[1] = point1[1] + 0.001 * dist;
+        double ang = angle(point3, point1, point2);
+        ang = offset2(point1, ang, dx, point3);
+        offset2(point3, ang - Math.PI / 2, dy, centre);
+    }
+
+    /**
+     * Gets a mesh of points on the boundary of the Region, or spread throughout it, in the Frame
+     * it represents. MeshSize gives about how many there are. The points are normalised together,
+     * so that a Region across zero longitude gives values that do not jump there.
+     *
+     * @param surface whether the points are on the boundary, rather than throughout the Region
+     * @return the points, as an array of the values of each point for each axis
+     * @throws AstException with status {@code AST__MBBNF} if the Region is unbounded
+     */
+    public double[][] getRegionMesh(boolean surface) {
+        if (!getBounded()) {
+            throw Ast.err(
+                    AstException.AST__MBBNF,
+                    "astGetRegionMesh(" + astClass() + "): The supplied " + astClass()
+                            + " is unbounded so no mesh can be created to cover it.");
+        }
+        double[][] points = surface ? regMesh() : regGrid();
+        return normalPoints(points, points[0].length, true);
+    }
+
+    /**
      * C's {@code GetRegionBounds}, into the arrays given, which have an element for each axis of
      * the current Frame. This version is region.c's.
      */
@@ -1973,10 +2091,15 @@ public abstract class Region extends Frame {
     }
 
     /**
-     * Whether a point, in the Frame the Region represents, is in the Region (C's {@code
-     * astPointInRegion}): whether its first good coordinate is left good by the Region.
+     * Finds whether a point is in the Region. A point with a coordinate that is {@link #AST__BAD}
+     * is judged as {@link #tranN} would judge it, and one with no good coordinate is outside.
+     *
+     * @param point the point, in the Frame the Region represents, with a value for each axis
+     * @return whether the point is in the Region
+     * @throws AstException with status {@code AST__DIMIN} if {@code point} has too few values
      */
-    final boolean pointInRegion(double[] point) {
+    public final boolean pointInRegion(double[] point) {
+        checkPoint("astPointInRegion", point);
         int naxes = getNaxes();
         double[][] in = new double[naxes][1];
         for (int i = 0; i < naxes; i++) {
@@ -2966,7 +3089,7 @@ public abstract class Region extends Frame {
 
     /** The axes of the current Frame that correspond to those of {@code frm2} (C's {@code MatchAxes}, region.c). */
     @Override
-    int[] matchAxes(Frame frm2) {
+    public int[] matchAxes(Frame frm2) {
         return frm2.matchAxesX(frameset.getFrame(FrameSet.AST__CURRENT));
     }
 
@@ -3053,7 +3176,7 @@ public abstract class Region extends Frame {
     }
 
     @Override
-    void axNorm(int axis, int oper, double[] values) {
+    public void axNorm(int axis, int oper, double[] values) {
         validateAxis(axis, true, "astAxNorm");
         frameset.axNorm(axis, oper, values);
     }

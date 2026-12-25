@@ -1914,6 +1914,13 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Java: as Rust (`Region.tracedPositions`; `RegionTraceTest.aNanDistanceLeavesTheListInOrder`).
   A Plot never passes a NaN distance.
 
+### Downsizing a Polygon whose boundary crosses itself
+
+- C: polygon.c `FindMax` finds no vertex where all are more than one unit to the left of a line, and `DownsizePoly` then uses an index that was never set (`docs/c-library-bugs.md`).
+- Rust: `Segment::new` sets the index to the first vertex of the Segment.
+  The Polygon (13, 9), (23, 18), (26, 15), (15, 1), (16, 10) reduced to 4 vertices becomes the vertex (15, 1) three times.
+- Java: takes the vertex least far to the left (`PolygonDownsize`; `RegionOutlineOracleTest.downsizeKeepsVerticesOfACrossedPolygon`).
+
 ## FitsChan
 
 ### An equals sign in a keyword name is reported as an `astPutFits` error from every method
@@ -2616,12 +2623,34 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - jniast: `Mapping.Spreader` has no factory for either.
 - Java: as jniast for the public API; rebinning accepts the schemes, which the tests reach through the package-private `Spreader` constructor.
 
+### The arguments of `rebinSeq`
+
+- C: `astRebinSeq<X>` takes its flags as an `int`, and with `AST__PARWGT` the weight of the input pixels as the first of the spreading parameters.
+- jniast: lacks the function.
+- Rust: `rebin_seq` takes a `RebinSeqFlags` with a field for each flag, and the weight as C does.
+- Java: `rebinSeqD` and its like take a `RebinFlags`, which has a property for each flag and holds the weight, so that a `Spreader` means the same for `rebin` and `rebinSeq`.
+  `UB` has no Java type.
+
+### Array lengths in `rebinSeq`
+
+- C: cannot check the lengths of the arrays it is given.
+- Rust: `rebin_seq` reports AST__DIMIN when an array has a length other than the one its grid needs.
+- Java: AST__DIMIN before C's checks, leaving every array alone, when an array is shorter than its grid needs, `weights` shorter than the output grid, or twice it with `GenVar`, or `nused` empty; a longer array is accepted.
+  As in C, any other error still lets `RebinInit` set the arrays to zero and `RebinEnd` normalise them (**C quirk**), and the error for a missing weights array or count replaces an earlier one (`RebinSeqOracleTest.errorsMatchC`).
+
+### A call of `rebinSeq` with no input
+
+- C: `AST__REBININIT` has no effect with a null `in`, against the prologue, and the interface that takes `int` bounds crashes if the input's are null (**C bugs**, `docs/c-library-bugs.md`, "A rebinning sequence is not started by a call with no input" and "Null bounds with no input crash `astRebinSeq<X>`").
+- Rust: nothing is set to zero, as in C.
+- Java: nothing is set to zero, as in C, and the arguments that describe the input may be null.
+
 ### Elementary functions in the rebinning kernels
 
 - C: the kernels call the C library's `sin`, `cos` and `exp`.
 - Rust: as C.
 - Java: the kernels call `java.lang.Math`, which can differ from C's library in the last bit; seven `double` cases of the rebin oracle miss their hash on AArch64 macOS.
   `RebinOracleTest` compares every case whose kernel calls these functions value by value with probe `src/test/resources/probes/rebin_kernel_probe.c`, within a bound worked out for each output pixel from the contributions it receives (about 1e-14 to 1e-12 for `double`; for `int`, one for each contribution lying within its bound of a half-integer), and checks that each sum of weights lies clear of the weight limit.
+  With the `VarWgt` flag `rebinSeq` calls `pow` too, for grids of more than two dimensions; `RebinSeqOracleTest` compares the five cases that call an elementary function with probe `src/test/resources/probes/rebinseq_kernel_probe.c`, within limits that carry the uncertainty of each weight through the arithmetic of the sequence.
 
 ## Graphics
 
@@ -3259,6 +3288,22 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - Rust: as C; its source makes the same test.
 - Java: tests the matrix as it is applied, and writes nothing for one that is not 2 by 2 (`YamlAsdfPatterns.affine`).
   Which Mapping is written should not depend on what was done to a component since; this is a fault to harden C against, not behaviour to match.
+
+## Public functions
+
+### `astHasAttribute` has no Rust counterpart
+
+- C: `astHasAttribute` (`object.c:2977`) says whether an Object has a named attribute, by whether getting it succeeds.
+- Rust: has no such function, on purpose: its attributes are methods, and `docs/audits/c-docs/ledger.tsv` marks the function as belonging to the C API only.
+  Of the documented C functions of the classes Java has, no other that does more than serve the C API was found missing from Rust.
+- Java: `AstObject.hasAttribute`, as C (probe `src/test/resources/probes/has_attribute_probe.c`).
+
+### Re-creating an Object from text
+
+- C: `astToString` writes a compact form, without comments or indentation, and `astFromString` reads it, or any other text in the native format; given a null pointer it returns one.
+- jniast: `toString` returns the text a default Channel writes, and nothing reads a string.
+- Rust: `NativeChannel::from_string` reads text through a Channel.
+- Java: `toString` as jniast, and `AstObject.fromString` reads the first Object in a text as C does (probe `src/test/resources/probes/from_string_probe.c`); null is a `NullPointerException`.
 
 ## Test harness
 

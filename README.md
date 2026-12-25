@@ -12,6 +12,8 @@ It embeds part of [SnakeYAML](https://bitbucket.org/snakeyaml/snakeyaml), under 
 
 The classes of jniast are ported, and `docs/reports` has a report on each phase of the work.
 `YamlChan`, which jniast lacks, reads and writes any Object in AST's own YAML encoding, NATIVE, and reads the GWCS object of an ASDF file as a FrameSet and writes one.
+Every documented function that C has for these classes can be called, including those that jniast lacks, but for the few that serve the C language and those the [phase 21 report](docs/reports/2026-12-25-phase21-report.md) lists.
+The classes `Moc`, `MocChan`, `StcsChan` and `Plot3D` are not ported yet.
 The design is in `docs/superpowers/specs/2026-11-02-pure-java-ast-design.md`, with those of later phases beside it.
 
 ## Building and testing

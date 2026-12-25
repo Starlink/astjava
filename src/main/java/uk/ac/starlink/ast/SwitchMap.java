@@ -379,7 +379,7 @@ public class SwitchMap extends Mapping {
      */
     @Override
     @SuppressWarnings({"ReferenceEquality", "PMD.CompareObjectsWithEquals"}) // C compares the pointers.
-    Mapping removeRegions() {
+    public Mapping removeRegions() {
         boolean changed = false;
         Mapping[] newroutes = new Mapping[routemap.length];
         for (int i = 0; i < routemap.length; i++) {

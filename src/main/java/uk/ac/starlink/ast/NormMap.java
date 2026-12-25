@@ -255,7 +255,7 @@ public class NormMap extends Mapping {
     // C compares the pointers: whether astRemoveRegions returned the Frame it was given.
     @SuppressWarnings({"ReferenceEquality", "PMD.CompareObjectsWithEquals"})
     @Override
-    Mapping removeRegions() {
+    public Mapping removeRegions() {
         Frame newfrm = frame.removeRegions();
         if (newfrm == frame) {
             return this;

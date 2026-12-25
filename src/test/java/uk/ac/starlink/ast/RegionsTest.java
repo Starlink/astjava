@@ -34,12 +34,6 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * the sky, which the probe does not make, test points well clear of every boundary. The dumps of
  * Regions with Negated, Closed, MeshSize and FillFactor set are C's, from {@code
  * probes/region_dump_probe.c}.
- *
- * <p>{@code general_circle_bounds_and_disc} and {@code fitschan_sky_circle_bounds} are translated
- * without their checks of the bounding disc ({@code astGetRegionDisc}, not in jniast), as {@link
- * #generalCircleBounds} and {@link #fitsChanSkyCircleBounds}. Listed in {@code
- * deferred/rust-tests.txt}: {@code sky_circle_disc} and {@code sky_polygon_disc} ({@code
- * astGetRegionDisc}), and {@code convex_hull_basic} ({@code astConvex}, not in jniast).
  */
 class RegionsTest {
 
@@ -232,17 +226,18 @@ class RegionsTest {
         assertEquals(0.0, b[1][1], "General 4");
     }
 
-    /**
-     * {@code generalChecks}, General 5 to 8; General 8a to 8c, the disc, need {@code
-     * astGetRegionDisc}, which jniast lacks.
-     */
+    /** {@code generalChecks}, General 5 to 8c. */
     @Test
-    void generalCircleBounds() {
+    void generalCircleBoundsAndDisc() {
         double[][] b = generalCircle().getRegionBounds();
         assertEquals(-1.0, b[0][0], "General 5");
         assertEquals(-1.0, b[0][1], "General 6");
         assertEquals(1.0, b[1][0], "General 7");
         assertEquals(1.0, b[1][1], "General 8");
+        double[][] disc = generalCircle().getRegionDisc();
+        assertEquals(0.0, disc[0][0], 1.0e-5, "General 8a");
+        assertEquals(0.0, disc[0][1], 1.0e-5, "General 8b");
+        assertEquals(1.0, disc[1][0], 1.0e-5, "General 8c");
     }
 
     /** {@code generalChecks}, General 9 to 12. */
@@ -1172,9 +1167,8 @@ class RegionsTest {
     }
 
     /**
-     * {@code checkCircle}, Circle Errors AA1 to AA4: C's bounds of a Circle of radius 0.01 at
-     * latitude 1.0, with C's tolerance. Errors AA5 to AA7, the disc, need {@code
-     * astGetRegionDisc}, which jniast lacks. C's values come from {@code testregions.c}, whose
+     * {@code checkCircle}, Circle Errors AA1 to AA7: C's bounds and disc of a Circle of radius 0.01
+     * at latitude 1.0, with C's tolerance. C's values come from {@code testregions.c}, whose
      * header has another reference point and scale than this one (the Rust test's), but the Circle
      * is defined in the header's ICRS SkyFrame, and its bounds depend on that alone.
      */
@@ -1186,6 +1180,10 @@ class RegionsTest {
         assertEquals(0.9900000002235173, b[0][1], 1.0e-6, "Circle: Error AA2");
         assertEquals(0.01850666061475276, b[1][0], 1.0e-6, "Circle: Error AA3");
         assertEquals(1.009994987166073, b[1][1], 1.0e-6, "Circle: Error AA4");
+        double[][] disc = circle.getRegionDisc();
+        assertEquals(0.0, disc[0][0], 1.0e-6, "Circle: Error AA5");
+        assertEquals(1.0, disc[0][1], 1.0e-6, "Circle: Error AA6");
+        assertEquals(0.01, disc[1][0], 1.0e-6, "Circle: Error AA7");
     }
 
     /** {@code checkCircle}: points just inside and outside a Circle in a FrameSet's SkyFrame. */
@@ -1744,5 +1742,36 @@ class RegionsTest {
             }
         }
         throw new AssertionError(end + " not found after " + start);
+    }
+
+    @Test
+    void skyCircleDisc() {
+        double[][] disc = new Circle(new SkyFrame(), new double[] {0.0, 1.0}, 0.01, null).getRegionDisc();
+        assertArrayEquals(new double[] {0.0, 1.0}, disc[0], 1.0e-5, "SkyCircle disc: centre");
+        assertEquals(0.01, disc[1][0], 1.0e-5, "SkyCircle disc: radius");
+    }
+
+    @Test
+    void skyPolygonDisc() {
+        SkyFrame sky = new SkyFrame();
+        double[][] disc = PolygonTest.poly(sky, null, 1.0, 0.5, 1.1, 0.5, 1.1, 0.6, 1.0, 0.6)
+                .getRegionDisc();
+        assertArrayEquals(new double[] {1.05, 0.55}, disc[0], 0.1, "SkyPolygon disc: centre");
+        assertTrue(disc[1][0] >= 0.99 * sky.distance(disc[0], new double[] {1.0, 0.5}), "SkyPolygon disc: radius");
+    }
+
+    /** {@code checkConvex}: Convex 1 to 15. */
+    @Test
+    void convexHullBasic() {
+        int nx = 8;
+        float[] array = new float[nx * 7];
+        int[][] selected = {{6, 1}, {7, 1}, {8, 1}, {7, 2}, {8, 2}, {2, 3}, {8, 3}, {1, 4}, {1, 6}, {2, 6}, {6, 6}};
+        for (int[] p : selected) {
+            array[p[0] - 1 + (p[1] - 1) * nx] = 1f;
+        }
+        Polygon poly = Polygon.convexF(1f, Polygon.AST__EQ, array, new int[] {-10, 3}, new int[] {-3, 9}, false);
+        double[][] pts = poly.getRegionPoints();
+        assertArrayEquals(new double[] {-3, -3, -5, -10, -10, -9, -5}, pts[0]);
+        assertArrayEquals(new double[] {3, 5, 8, 8, 6, 5, 3}, pts[1]);
     }
 }

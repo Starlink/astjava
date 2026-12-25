@@ -1,5 +1,6 @@
 package uk.ac.starlink.ast;
 
+import java.util.Arrays;
 import java.util.Objects;
 import uk.ac.starlink.ast.internal.pal.Pal;
 
@@ -292,6 +293,31 @@ public class Ellipse extends Region {
     }
 
     /**
+     * Gets the centre and axes of the Ellipse, in the Frame it represents. The half-lengths and
+     * the angle are {@link #AST__BAD} if the Ellipse has no area there.
+     *
+     * @return {@code {centre, {a, b, angle}, p1, p2}}: the centre, the half-lengths of the
+     *     primary and secondary axes and the angle of the primary axis, in radians from the
+     *     positive direction of the second axis towards the first, and an end of each axis
+     */
+    public double[][] ellipsePars() {
+        double[][] pts = getPoints();
+        double[][] cur = regionFrameSet().transform(pts, pts[0].length, true);
+        double[] c = {cur[0][0], cur[1][0]};
+        double[] p1 = {cur[0][1], cur[1][1]};
+        double[] p2 = {cur[0][2], cur[1][2]};
+        Frame frm = regionFrameSet().getFrame(FrameSet.AST__CURRENT);
+        double[] pars = calcPars(frm, c, p1, p2);
+        if (pars[0] > 0.0) {
+            frm.offset2(c, pars[2] + Math.PI / 2, pars[1], p2);
+        }
+        if (pars[0] <= 0.0 || pars[1] <= 0.0) {
+            Arrays.fill(pars, AST__BAD);
+        }
+        return new double[][] {c, pars, p1, p2};
+    }
+
+    /**
      * The half-lengths of the primary and secondary axes and the angle of the primary axis, from
      * the second axis towards the first (C's {@code CalcPars}, ellipse.c): the primary axis runs
      * from the centre to {@code point1}; the secondary half-length is found from the components of
@@ -301,7 +327,7 @@ public class Ellipse extends Region {
      * uninitialised (a C bug, {@code docs/c-library-bugs.md}); here they are not a number either,
      * which gives what C gives when the value it reads is positive, since every use of them is
      * combined with the primary half-length (when it is zero or negative C refuses the Ellipse). C
-     * also finds the end of the secondary axis, which nothing here uses.
+     * also finds the end of the secondary axis, which here {@link #ellipsePars} does.
      */
     private static double[] calcPars(Frame frm, double[] centre, double[] point1, double[] point2) {
         double pa = frm.distance(centre, point1);

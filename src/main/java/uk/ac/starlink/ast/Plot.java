@@ -433,6 +433,36 @@ public class Plot extends FrameSet {
     }
 
     /**
+     * Starts a graphics buffering context, by calling {@link Grf#bBuf}. What that does depends on
+     * the Grf: it may hold back the graphics drawn until the matching call of {@link #eBuf}.
+     *
+     * @throws AstException with status {@code AST__GRFER} if the Grf reports an error
+     */
+    @SuppressWarnings("PMD.AvoidCatchingGenericException") // Grf's methods throw Exception.
+    public void bBuf() {
+        try {
+            grfobj.bBuf();
+        } catch (Exception e) {
+            throw grfError("astGBBuf", "astBBuf", e);
+        }
+    }
+
+    /**
+     * Ends the graphics buffering context the last {@link #bBuf} started, by calling {@link
+     * Grf#eBuf}.
+     *
+     * @throws AstException with status {@code AST__GRFER} if the Grf reports an error
+     */
+    @SuppressWarnings("PMD.AvoidCatchingGenericException") // Grf's methods throw Exception.
+    public void eBuf() {
+        try {
+            grfobj.eBuf();
+        } catch (Exception e) {
+            throw grfError("astGEBuf", "astEBuf", e);
+        }
+    }
+
+    /**
      * The error an exception thrown by one of the Plot's Grf calls becomes: status {@code
      * AST__GRFER}, the message C gives and the Grf's exception as the cause.
      *

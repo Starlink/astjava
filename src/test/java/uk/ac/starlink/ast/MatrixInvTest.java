@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -22,9 +23,6 @@ import uk.ac.starlink.ast.testsupport.Fixtures;
 /**
  * Whether a matrix can be inverted does not depend on the units of its axes: a translation of C's
  * {@code ast_tester/testmatrixinv.c}, one test for each of its functions.
- *
- * <p>C's {@code testquadapprox} and the half of {@code testflux} that uses {@code astRebinSeq} have no
- * counterpart, this library having neither function.
  */
 class MatrixInvTest {
 
@@ -664,6 +662,45 @@ class MatrixInvTest {
         assertAll(checks);
     }
 
+    /** The quadratic fit to a Mapping does not depend on the size of the region or on its distance from the origin. */
+    @Test
+    void aQuadraticFitDoesNotDependOnTheSizeOrOriginOfTheRegion() {
+        for (double h : d(10.0, 1.0E-3, 1.0E-6, 1.0E6)) {
+            for (double offset : d(0.0, 10.0, 1.0E3, 1.0E4)) {
+                checkQuadraticFit(h, h * offset);
+            }
+        }
+    }
+
+    private static void checkQuadraticFit(double h, double x0) {
+        String test = "a region of " + h + " at " + x0;
+        double y0 = -0.5 * x0;
+        double[] rows = {
+            1.0 / h, 1.0, 1.0, 0.0,
+            0.2 / h, 1.0, 0.0, 1.0,
+            0.1 / (h * h), 1.0, 2.0, 0.0,
+            1.0 / h, 2.0, 0.0, 1.0,
+            0.1 / (h * h), 2.0, 1.0, 1.0,
+            0.3 / (h * h), 2.0, 0.0, 2.0
+        };
+        Mapping map = new CmpMap(new ShiftMap(d(-x0, -y0)), new PolyMap(2, 2, 6, rows, 0, null), true);
+        double[][] fit = map.quadApprox(d(x0 - h, y0 - h), d(x0 + h, y0 + h), 10, 10);
+        assertNotNull(fit, test + ": there is no fit");
+        assertTrue(fit[1][0] <= 1.0E-6, test + ": RMS residual " + fit[1][0]);
+        for (int ix = -2; ix <= 2; ix++) {
+            for (int iy = -2; iy <= 2; iy++) {
+                double x = x0 + 0.5 * h * ix;
+                double y = y0 + 0.5 * h * iy;
+                double[] want = tran(map, d(x, y), true);
+                for (int k = 0; k < 2; k++) {
+                    double[] f = Arrays.copyOfRange(fit[0], 6 * k, 6 * k + 6);
+                    double got = f[0] + f[1] * x + f[2] * y + f[3] * x * y + f[4] * x * x + f[5] * y * y;
+                    assertEquals(want[k], got, 1.0E-6, test);
+                }
+            }
+        }
+    }
+
     /**
      * Flux is conserved by multiplying by the determinant of the matrix that relates the two grids, which
      * is tiny if one is much finer than the other: a fine pixel has {@code s} cubed of the value of the
@@ -680,9 +717,47 @@ class MatrixInvTest {
         Arrays.fill(coarse, 1.0);
         ResampleFlags flags = new ResampleFlags();
         flags.setConserveFlux(true);
+        RebinFlags seqFlags = new RebinFlags();
+        seqFlags.setRebinInit(true);
+        seqFlags.setRebinEnd(true);
+        seqFlags.setConserveFlux(true);
         for (double s : d(1.0, 1.0E-3, 1.0E-7, 1.0E-9)) {
             double[] matrix = {0.8 * s, 0.6 * s, 0.0, -0.6 * s, 0.8 * s, 0.0, 0.0, 0.0, s};
             Mapping map = new CmpMap(new MatrixMap(3, 3, 0, matrix), new ShiftMap(d(0.5, 0.5, 0.0)), true);
+            // A coarse pixel has the volume of 1/s**3 fine pixels, so has that many times the value of each.
+            double[] ones = new double[8 * 8 * 8];
+            Arrays.fill(ones, 1.0);
+            double[] sum = new double[41 * 41 * 41];
+            map.rebinSeqD(
+                    0.0,
+                    3,
+                    lfine,
+                    ufine,
+                    ones,
+                    null,
+                    Mapping.Spreader.nearest(),
+                    seqFlags,
+                    0.1,
+                    100,
+                    BAD,
+                    3,
+                    lcoarse,
+                    ucoarse,
+                    lfine,
+                    ufine,
+                    sum,
+                    null,
+                    new double[41 * 41 * 41],
+                    new long[1]);
+            int ngood = 0;
+            for (double v : sum) {
+                if (v != BAD) {
+                    assertEquals(1.0, v * s * s * s, 1.0E-6, "rebinSeq, scale " + s);
+                    ngood++;
+                }
+            }
+            assertTrue(ngood > 0, "rebinSeq, scale " + s);
+
             map.invert();
             double[] fine = new double[8 * 8 * 8];
             map.resampleD(

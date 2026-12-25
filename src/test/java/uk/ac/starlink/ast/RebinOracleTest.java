@@ -19,8 +19,8 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * gives the status, an FNV-1a hash of the bit patterns of every output value and variance (as
  * doubles) and every 97th output value.
  *
- * <p>{@code rebinningMatchesC} runs every case of the types jniast has (D, F and I); the cases of
- * C's {@code B} and {@code UB} types have no jniast method. A case's flags are passed as C's, so
+ * <p>{@code rebinningMatchesC} runs every case of the types Java has (D, F, I and B, C's signed
+ * byte); the cases of C's {@code UB} type have no Java type. A case's flags are passed as C's, so
  * that the cases with variance arrays but without {@code AST__USEVAR}, which jniast's {@code
  * rebin} never makes, run too. jniast has no Spreader factories for {@code AST__SOMB} and {@code
  * AST__SOMBCOS}, so their Spreaders are made directly. {@code errorsMatchC} runs the probe's ten
@@ -198,7 +198,7 @@ class RebinOracleTest {
         double[] outVar;
     }
 
-    /** The case's data of type {@code type} (D, F or I) from its values as doubles. */
+    /** The case's data of type {@code type} (D, F, I or B) from its values as doubles. */
     private static PixelArray pixels(String type, double[] v) {
         switch (type) {
             case "D":
@@ -216,6 +216,13 @@ class RebinOracleTest {
                     a[k] = (int) v[k];
                 }
                 return PixelArray.of(a, 120);
+            }
+            case "B": {
+                byte[] a = new byte[v.length];
+                for (int k = 0; k < v.length; k++) {
+                    a[k] = (byte) v[k];
+                }
+                return PixelArray.of(a, (byte) 120);
             }
             default:
                 throw new IllegalArgumentException("no type " + type);
@@ -299,7 +306,7 @@ class RebinOracleTest {
      * label or the end. The probe writes a float with nine significant digits, which reads back to
      * the float, not to the double it equals.
      */
-    private static double[] probeValues(String text, String label, String type) {
+    static double[] probeValues(String text, String label, String type) {
         String[] lines = text.split("\n", -1);
         List<Double> v = new ArrayList<>();
         boolean in = false;
@@ -322,7 +329,7 @@ class RebinOracleTest {
     }
 
     /** A block of input pixels as the rebinning spreads it: their offsets and output positions. */
-    private static final class Block {
+    static final class Block {
         final int npoint;
         final int[] offset;
         final double[][] coords;
@@ -336,34 +343,51 @@ class RebinOracleTest {
 
     /** The blocks the case's rebinning spreads, in order, with their output positions. */
     private static List<Block> blocks(Case cs) {
-        double[][] input = cs.input();
-        int nout = npix(cs.lbndOut, cs.ubndOut);
+        return blocks(
+                cs.map, cs.lbndIn, cs.ubndIn, cs.lbndOut, cs.ubndOut, cs.lbnd, cs.ubnd, cs.spread, cs.tol, cs.maxpix);
+    }
+
+    /**
+     * The blocks that rebinning the region from {@code lbnd} to {@code ubnd} of a grid through {@code
+     * map} spreads, in order, with their output positions, which do not depend on the data.
+     */
+    static List<Block> blocks(
+            Mapping map,
+            int[] lbndIn,
+            int[] ubndIn,
+            int[] lbndOut,
+            int[] ubndOut,
+            int[] lbnd,
+            int[] ubnd,
+            Mapping.Spreader spread,
+            double tol,
+            int maxpix) {
         List<Block> blocks = new ArrayList<>();
         Rebin.rebin(
-                cs.map,
-                cs.wlim,
-                cs.lbndIn.length,
-                cs.lbndIn,
-                cs.ubndIn,
-                pixels(cs.type, input[0]),
-                cs.varArrays ? pixels(cs.type, input[1]) : null,
-                cs.spread,
-                cs.flags(),
-                cs.tol,
-                cs.maxpix,
-                cs.lbndOut.length,
-                cs.lbndOut,
-                cs.ubndOut,
-                cs.lbnd,
-                cs.ubnd,
-                pixels(cs.type, new double[nout]),
-                cs.varArrays ? pixels(cs.type, new double[nout]) : null,
-                "astRebin" + cs.type,
+                map,
+                0.0,
+                lbndIn.length,
+                lbndIn,
+                ubndIn,
+                PixelArray.of(new double[npix(lbndIn, ubndIn)], 120.0),
+                null,
+                spread,
+                0,
+                tol,
+                maxpix,
+                lbndOut.length,
+                lbndOut,
+                ubndOut,
+                lbnd,
+                ubnd,
+                PixelArray.of(new double[npix(lbndOut, ubndOut)], 120.0),
+                null,
+                "astRebinD",
                 (npoint, offset, coords) -> blocks.add(new Block(npoint, offset, coords)));
         return blocks;
     }
 
-    private static final double U = 0x1p-53;
+    static final double U = 0x1p-53;
     private static final double UF = 0x1p-24;
 
     /**
@@ -463,6 +487,70 @@ class RebinOracleTest {
         return ax;
     }
 
+    /** What to do with a weight an input pixel gives an output pixel. */
+    @FunctionalInterface
+    interface WeightUse {
+        /** Uses the weight {@code wt}, which may differ from C's by {@code dwt}, of output pixel {@code offOut}. */
+        void accept(int offOut, double wt, double dwt);
+    }
+
+    /**
+     * Gives {@code use} the weight that point {@code pt} of the block {@code b} gives each output pixel
+     * of its kernel's box, if it has one, first axis fastest, with the difference from C's that {@link
+     * #bounds} works out.
+     */
+    static void forEachWeight(Block b, int pt, int[] lbndOut, int[] ubndOut, Mapping.Spreader spread, WeightUse use) {
+        int ndim = lbndOut.length;
+        ResampleKernels.Setup setup = ResampleKernels.setup(spread.scheme, spread.params);
+        int nb2 = 2 * setup.neighb;
+        double e = kernelDifference(spread.scheme, setup);
+        double ef = ndim * (e + 2 * U * (nb2 + 1));
+        double es = ef + 2 * U * Math.pow(nb2, ndim);
+        Axis[] axes = new Axis[ndim];
+        for (int i = 0; i < ndim; i++) {
+            axes[i] = axis(b.coords[i][pt], lbndOut[i], ubndOut[i], setup);
+            if (axes[i] == null) {
+                return;
+            }
+        }
+        double s = 1.0;
+        double a = 1.0;
+        for (Axis ax : axes) {
+            s *= ax.s;
+            a *= ax.a;
+        }
+        assertNotEquals(0.0, s, "a kernel box sums to zero");
+        int[] j = new int[ndim];
+        for (int i = 0; i < ndim; i++) {
+            j[i] = axes[i].jlo;
+        }
+        boolean done = false;
+        while (!done) {
+            long off = 0;
+            long stride = 1;
+            double f = 1.0;
+            double fa = 1.0;
+            for (int i = 0; i < ndim; i++) {
+                off += stride * (axes[i].lo + j[i] - axes[i].jlo - lbndOut[i]);
+                stride *= ubndOut[i] - lbndOut[i] + 1;
+                f *= axes[i].f[j[i]];
+                fa *= axes[i].fa[j[i]];
+            }
+            double wt = f / s;
+            double dwt = ef * fa / Math.abs(s) + es * Math.abs(f) * a / (s * s) + 2 * U * (ndim + 2) * Math.abs(wt);
+            use.accept((int) off, wt, dwt);
+            done = true;
+            for (int i = 0; i < ndim; i++) {
+                if (j[i] < axes[i].jhi) {
+                    j[i]++;
+                    done = false;
+                    break;
+                }
+                j[i] = axes[i].jlo;
+            }
+        }
+    }
+
     /** Whether {@code t} lies within {@code d} of a half-integer, where rounding to an integer may go either way. */
     private static boolean nearHalf(double t, double d) {
         return Math.abs(Math.abs(t - Math.floor(t)) - 0.5) <= d;
@@ -507,24 +595,11 @@ class RebinOracleTest {
     private static double[][] bounds(Case cs) {
         double[][] input = cs.input();
         int nout = npix(cs.lbndOut, cs.ubndOut);
-        int ndim = cs.lbndOut.length;
-        ResampleKernels.Setup setup = ResampleKernels.setup(cs.spread.scheme, cs.spread.params);
-        int nb2 = 2 * setup.neighb;
-        double e = kernelDifference(cs.spread.scheme, setup);
-        double ef = ndim * (e + 2 * U * (nb2 + 1));
-        double es = ef + 2 * U * Math.pow(nb2, ndim);
         boolean isFloat = "F".equals(cs.type);
         boolean isInt = "I".equals(cs.type);
         double sumUnit = isFloat ? UF : U;
         boolean usebad = cs.useBad;
         boolean usevar = cs.useVar && cs.varArrays;
-        long[] stride = new long[ndim];
-        long st = 1;
-        for (int i = 0; i < ndim; i++) {
-            stride[i] = st;
-            st *= cs.ubndOut[i] - cs.lbndOut[i] + 1;
-        }
-
         double[] dt = new double[nout];
         double[] p = new double[nout];
         double[] dtv = new double[nout];
@@ -543,41 +618,7 @@ class RebinOracleTest {
                 if (usebad && (v == 120.0 || (usevar && var == 120.0))) {
                     continue;
                 }
-                Axis[] axes = new Axis[ndim];
-                boolean spreads = true;
-                for (int i = 0; i < ndim && spreads; i++) {
-                    axes[i] = axis(b.coords[i][pt], cs.lbndOut[i], cs.ubndOut[i], setup);
-                    spreads = axes[i] != null;
-                }
-                if (!spreads) {
-                    continue;
-                }
-                double s = 1.0;
-                double a = 1.0;
-                for (Axis ax : axes) {
-                    s *= ax.s;
-                    a *= ax.a;
-                }
-                assertNotEquals(0.0, s, cs.name + ": a kernel box sums to zero");
-                // Each pixel of the box, first axis fastest.
-                int[] j = new int[ndim];
-                for (int i = 0; i < ndim; i++) {
-                    j[i] = axes[i].jlo;
-                }
-                boolean done = false;
-                while (!done) {
-                    long off = 0;
-                    double f = 1.0;
-                    double fa = 1.0;
-                    for (int i = 0; i < ndim; i++) {
-                        off += stride[i] * (axes[i].lo + j[i] - axes[i].jlo - cs.lbndOut[i]);
-                        f *= axes[i].f[j[i]];
-                        fa *= axes[i].fa[j[i]];
-                    }
-                    int o = (int) off;
-                    double wt = f / s;
-                    double dwt =
-                            ef * fa / Math.abs(s) + es * Math.abs(f) * a / (s * s) + 2 * U * (ndim + 2) * Math.abs(wt);
+                forEachWeight(b, pt, cs.lbndOut, cs.ubndOut, cs.spread, (o, wt, dwt) -> {
                     double t = wt * v;
                     double dterm = Math.abs(v) * dwt + 2 * U * Math.abs(t) + (isFloat ? 2 * UF * Math.abs(t) : 0.0);
                     dt[o] += dterm;
@@ -598,16 +639,7 @@ class RebinOracleTest {
                     w[o] += wt;
                     wa[o] += Math.abs(wt);
                     n[o]++;
-                    done = true;
-                    for (int i = 0; i < ndim; i++) {
-                        if (j[i] < axes[i].jhi) {
-                            j[i]++;
-                            done = false;
-                            break;
-                        }
-                        j[i] = axes[i].jlo;
-                    }
-                }
+                });
             }
         }
 
@@ -742,24 +774,12 @@ class RebinOracleTest {
         return null;
     }
 
-    /** Whether the case {@code c} is of a type jniast has a method for. */
-    private static boolean isJniastType(JsonNode c) {
-        switch (c.get(2).asText()) {
-            case "D":
-            case "F":
-            case "I":
-                return true;
-            default:
-                return false;
-        }
-    }
-
     @Test
     void rebinningMatchesC() {
         List<String> failures = new ArrayList<>();
         int ran = 0;
         for (JsonNode c : ProbeData.load("rebin").get("CASES")) {
-            if (!isJniastType(c)) {
+            if ("UB".equals(c.get(2).asText())) {
                 continue;
             }
             ran++;
@@ -769,7 +789,7 @@ class RebinOracleTest {
             }
         }
         assertTrue(failures.isEmpty(), failures.size() + " cases differ:\n" + String.join("\n", failures));
-        assertEquals(81, ran, "cases run");
+        assertEquals(108, ran, "cases run");
     }
 
     /**
