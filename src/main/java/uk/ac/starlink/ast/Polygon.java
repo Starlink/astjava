@@ -19,6 +19,24 @@ import java.util.Objects;
  */
 public class Polygon extends Region {
 
+    /** Selects the pixels less than the value given to {@link #convex} or {@link #outline}. */
+    public static final int AST__LT = 11;
+
+    /** Selects the pixels less than or equal to the value. */
+    public static final int AST__LE = 2;
+
+    /** Selects the pixels equal to the value. */
+    public static final int AST__EQ = 3;
+
+    /** Selects the pixels greater than or equal to the value. */
+    public static final int AST__GE = 4;
+
+    /** Selects the pixels greater than the value. */
+    public static final int AST__GT = 5;
+
+    /** Selects the pixels not equal to the value. */
+    public static final int AST__NE = 6;
+
     /** The edges in the base Frame, edge {@code i} ending at vertex {@code i}, kept until the Polygon changes. */
     private Frame.LineDef[] edges;
 
@@ -908,5 +926,426 @@ public class Polygon extends Region {
             return nw;
         }
         return this;
+    }
+
+    // ------------------------------------------------------------------
+    // Polygons round pixels, and with fewer vertices
+    // ------------------------------------------------------------------
+
+    /**
+     * Makes a Polygon with a subset of the vertices of this one, chosen so that it follows this
+     * one as well as it can (C's {@code astDownsize}). The vertices kept are closest together
+     * where the boundary bends most.
+     *
+     * @param maxerr the greatest distance allowed between this Polygon and the new one, as the
+     *     Frame this Polygon was defined in measures it. If it is zero or less there is no limit,
+     *     and the new Polygon has {@code maxvert} vertices
+     * @param maxvert the greatest number of vertices allowed. If it is less than 3 there is no
+     *     limit, and the new Polygon has as many as {@code maxerr} needs
+     * @return the new Polygon
+     */
+    public Polygon downsize(double maxerr, int maxvert) {
+        Polygon result = (Polygon) copy();
+        result.setPointSet(PolygonDownsize.downsize(baseFrame(), getPoints(), maxerr, maxvert));
+        return result;
+    }
+
+    /** Gives the Polygon new vertices, as they are (C's {@code SetPointSet}). */
+    private void setPointSet(double[][] pts) {
+        resetCache();
+        setPoints(pts);
+    }
+
+    /** A Polygon in PIXEL coordinates, in the Frame C's {@code astConvex<X>} and {@code astOutline<X>} make. */
+    private static Polygon pixelPolygon(double[][] pts) {
+        Frame frm = new Frame(2);
+        frm.set("Domain=PIXEL,Unit(1)=pixel,Unit(2)=pixel,Title=Pixel coordinates");
+        // The vertices are set later so that they are not put in order, nor checked.
+        Polygon result = new Polygon(frm, 3, new double[] {0.0, 1.0, 0.0}, new double[] {0.0, 0.0, 1.0}, null);
+        result.setPointSet(pts);
+        return result;
+    }
+
+    /**
+     * Makes the smallest convex Polygon that holds the centres of the pixels of a two-dimensional
+     * array whose values pass a test (C's {@code astConvex<X>}), calling the method of the type of
+     * {@code array}. The Polygon is in a two-dimensional Frame of Domain PIXEL.
+     *
+     * @param value the value the pixels are compared with, of the {@code Number} class of the
+     *     type of {@code array}
+     * @param oper the test, one of {@link #AST__LT}, {@link #AST__LE}, {@link #AST__EQ}, {@link
+     *     #AST__GE}, {@link #AST__GT} and {@link #AST__NE}: a pixel is selected if it is less than
+     *     the value, and so on. A pixel that is not a number is selected only by {@code AST__NE}
+     * @param array the pixels, an array of {@code byte}, {@code short}, {@code int}, {@code long},
+     *     {@code float} or {@code double}, with the index on the first axis varying fastest
+     * @param lbnd the pixel index of the first pixel on each axis
+     * @param ubnd the pixel index of the last pixel on each axis
+     * @param starpix whether pixel {@code i} covers pixel coordinates {@code i-1} to {@code i}, as
+     *     in Starlink's convention, rather than {@code i-0.5} to {@code i+0.5}
+     * @return the Polygon, or null if no pixel is selected
+     * @throws IllegalArgumentException if {@code array} is not an array of one of those types, or
+     *     {@code value} is not of its class
+     * @throws AstException with status {@code AST__OPRIN} if {@code oper} is not one of those, or
+     *     {@code AST__DIMIN} if {@code ubnd} is below {@code lbnd} or the array has too few pixels
+     */
+    public static Polygon convex(Number value, int oper, Object array, int[] lbnd, int[] ubnd, boolean starpix) {
+        if (array instanceof byte[] && value instanceof Byte) {
+            return convexB((Byte) value, oper, (byte[]) array, lbnd, ubnd, starpix);
+        } else if (array instanceof short[] && value instanceof Short) {
+            return convexS((Short) value, oper, (short[]) array, lbnd, ubnd, starpix);
+        } else if (array instanceof int[] && value instanceof Integer) {
+            return convexI((Integer) value, oper, (int[]) array, lbnd, ubnd, starpix);
+        } else if (array instanceof long[] && value instanceof Long) {
+            return convexL((Long) value, oper, (long[]) array, lbnd, ubnd, starpix);
+        } else if (array instanceof float[] && value instanceof Float) {
+            return convexF((Float) value, oper, (float[]) array, lbnd, ubnd, starpix);
+        } else if (array instanceof double[] && value instanceof Double) {
+            return convexD((Double) value, oper, (double[]) array, lbnd, ubnd, starpix);
+        } else {
+            throw new IllegalArgumentException(
+                    "Bad class " + array.getClass() + " for map 'array' param, or value not of its type");
+        }
+    }
+
+    /**
+     * Makes the convex Polygon round the selected pixels of a {@code byte} array (C's {@code
+     * astConvexB}), as {@link #convex} describes.
+     *
+     * @param value the value the pixels are compared with
+     * @param oper the test, such as {@link #AST__EQ}
+     * @param array the pixels
+     * @param lbnd the pixel index of the first pixel on each axis
+     * @param ubnd the pixel index of the last pixel on each axis
+     * @param starpix whether to use Starlink's convention of pixel coordinates
+     * @return the Polygon, or null if no pixel is selected
+     * @throws AstException as for {@link #convex}
+     */
+    public static Polygon convexB(byte value, int oper, byte[] array, int[] lbnd, int[] ubnd, boolean starpix) {
+        return hull(PolygonPixels.of("astConvex", value, oper, array, lbnd, ubnd), starpix);
+    }
+
+    /**
+     * Makes the convex Polygon round the selected pixels of a {@code short} array (C's {@code
+     * astConvexS}), as {@link #convex} describes.
+     *
+     * @param value the value the pixels are compared with
+     * @param oper the test, such as {@link #AST__EQ}
+     * @param array the pixels
+     * @param lbnd the pixel index of the first pixel on each axis
+     * @param ubnd the pixel index of the last pixel on each axis
+     * @param starpix whether to use Starlink's convention of pixel coordinates
+     * @return the Polygon, or null if no pixel is selected
+     * @throws AstException as for {@link #convex}
+     */
+    public static Polygon convexS(short value, int oper, short[] array, int[] lbnd, int[] ubnd, boolean starpix) {
+        return hull(PolygonPixels.of("astConvex", value, oper, array, lbnd, ubnd), starpix);
+    }
+
+    /**
+     * Makes the convex Polygon round the selected pixels of an {@code int} array (C's {@code
+     * astConvexI}), as {@link #convex} describes.
+     *
+     * @param value the value the pixels are compared with
+     * @param oper the test, such as {@link #AST__EQ}
+     * @param array the pixels
+     * @param lbnd the pixel index of the first pixel on each axis
+     * @param ubnd the pixel index of the last pixel on each axis
+     * @param starpix whether to use Starlink's convention of pixel coordinates
+     * @return the Polygon, or null if no pixel is selected
+     * @throws AstException as for {@link #convex}
+     */
+    public static Polygon convexI(int value, int oper, int[] array, int[] lbnd, int[] ubnd, boolean starpix) {
+        return hull(PolygonPixels.of("astConvex", value, oper, array, lbnd, ubnd), starpix);
+    }
+
+    /**
+     * Makes the convex Polygon round the selected pixels of a {@code long} array (C's {@code
+     * astConvexL}), as {@link #convex} describes.
+     *
+     * @param value the value the pixels are compared with
+     * @param oper the test, such as {@link #AST__EQ}
+     * @param array the pixels
+     * @param lbnd the pixel index of the first pixel on each axis
+     * @param ubnd the pixel index of the last pixel on each axis
+     * @param starpix whether to use Starlink's convention of pixel coordinates
+     * @return the Polygon, or null if no pixel is selected
+     * @throws AstException as for {@link #convex}
+     */
+    public static Polygon convexL(long value, int oper, long[] array, int[] lbnd, int[] ubnd, boolean starpix) {
+        return hull(PolygonPixels.of("astConvex", value, oper, array, lbnd, ubnd), starpix);
+    }
+
+    /**
+     * Makes the convex Polygon round the selected pixels of a {@code float} array (C's {@code
+     * astConvexF}), as {@link #convex} describes.
+     *
+     * @param value the value the pixels are compared with
+     * @param oper the test, such as {@link #AST__EQ}
+     * @param array the pixels
+     * @param lbnd the pixel index of the first pixel on each axis
+     * @param ubnd the pixel index of the last pixel on each axis
+     * @param starpix whether to use Starlink's convention of pixel coordinates
+     * @return the Polygon, or null if no pixel is selected
+     * @throws AstException as for {@link #convex}
+     */
+    public static Polygon convexF(float value, int oper, float[] array, int[] lbnd, int[] ubnd, boolean starpix) {
+        return hull(PolygonPixels.of("astConvex", value, oper, array, lbnd, ubnd), starpix);
+    }
+
+    /**
+     * Makes the convex Polygon round the selected pixels of a {@code double} array (C's {@code
+     * astConvexD}), as {@link #convex} describes.
+     *
+     * @param value the value the pixels are compared with
+     * @param oper the test, such as {@link #AST__EQ}
+     * @param array the pixels
+     * @param lbnd the pixel index of the first pixel on each axis
+     * @param ubnd the pixel index of the last pixel on each axis
+     * @param starpix whether to use Starlink's convention of pixel coordinates
+     * @return the Polygon, or null if no pixel is selected
+     * @throws AstException as for {@link #convex}
+     */
+    public static Polygon convexD(double value, int oper, double[] array, int[] lbnd, int[] ubnd, boolean starpix) {
+        return hull(PolygonPixels.of("astConvex", value, oper, array, lbnd, ubnd), starpix);
+    }
+
+    private static Polygon hull(PolygonPixels pixels, boolean starpix) {
+        double[][] pts = pixels.convexHull(starpix);
+        return pts == null ? null : pixelPolygon(pts);
+    }
+
+    /**
+     * Makes a Polygon round one connected block of the pixels of a two-dimensional array whose
+     * values pass a test (C's {@code astOutline<X>}), calling the method of the type of {@code
+     * array}. The Polygon follows the outer edges of the pixels, going round any holes in the
+     * block, and is in a two-dimensional Frame of Domain PIXEL. If {@code maxerr} or {@code
+     * maxvert} sets a limit the outline is smoothed and then reduced as {@link #downsize} does.
+     *
+     * @param value the value the pixels are compared with, of the {@code Number} class of the
+     *     type of {@code array}
+     * @param oper the test, as for {@link #convex}
+     * @param array the pixels, as for {@link #convex}
+     * @param lbnd the pixel index of the first pixel on each axis
+     * @param ubnd the pixel index of the last pixel on each axis
+     * @param maxerr the greatest distance allowed, in pixels, between the outline and the Polygon,
+     *     or zero or less for no limit
+     * @param maxvert the greatest number of vertices allowed, or less than 3 for no limit
+     * @param inside the indices of a pixel in the block to outline. If it is outside the array or
+     *     not selected, the first selected pixel met going out from the middle of the array in
+     *     square rings is used, as far as the largest ring that fits in the array
+     * @param starpix whether to use Starlink's convention of pixel coordinates, as for {@link
+     *     #convex}
+     * @return the Polygon
+     * @throws IllegalArgumentException if {@code array} is not an array of one of those types, or
+     *     {@code value} is not of its class
+     * @throws AstException with status {@code AST__NONIN} if no selected pixel is found, {@code
+     *     AST__OPRIN} if {@code oper} is not one of those, or {@code AST__DIMIN} if {@code ubnd} is
+     *     below {@code lbnd} or the array has too few pixels
+     */
+    public static Polygon outline(
+            Number value,
+            int oper,
+            Object array,
+            int[] lbnd,
+            int[] ubnd,
+            double maxerr,
+            int maxvert,
+            int[] inside,
+            boolean starpix) {
+        if (array instanceof byte[] && value instanceof Byte) {
+            return outlineB((Byte) value, oper, (byte[]) array, lbnd, ubnd, maxerr, maxvert, inside, starpix);
+        } else if (array instanceof short[] && value instanceof Short) {
+            return outlineS((Short) value, oper, (short[]) array, lbnd, ubnd, maxerr, maxvert, inside, starpix);
+        } else if (array instanceof int[] && value instanceof Integer) {
+            return outlineI((Integer) value, oper, (int[]) array, lbnd, ubnd, maxerr, maxvert, inside, starpix);
+        } else if (array instanceof long[] && value instanceof Long) {
+            return outlineL((Long) value, oper, (long[]) array, lbnd, ubnd, maxerr, maxvert, inside, starpix);
+        } else if (array instanceof float[] && value instanceof Float) {
+            return outlineF((Float) value, oper, (float[]) array, lbnd, ubnd, maxerr, maxvert, inside, starpix);
+        } else if (array instanceof double[] && value instanceof Double) {
+            return outlineD((Double) value, oper, (double[]) array, lbnd, ubnd, maxerr, maxvert, inside, starpix);
+        } else {
+            throw new IllegalArgumentException(
+                    "Bad class " + array.getClass() + " for map 'array' param, or value not of its type");
+        }
+    }
+
+    /**
+     * Makes a Polygon round a block of the selected pixels of a {@code byte} array (C's {@code
+     * astOutlineB}), as {@link #outline} describes.
+     *
+     * @param value the value the pixels are compared with
+     * @param oper the test, such as {@link #AST__EQ}
+     * @param array the pixels
+     * @param lbnd the pixel index of the first pixel on each axis
+     * @param ubnd the pixel index of the last pixel on each axis
+     * @param maxerr the greatest distance allowed from the outline, in pixels
+     * @param maxvert the greatest number of vertices allowed
+     * @param inside the indices of a pixel in the block to outline
+     * @param starpix whether to use Starlink's convention of pixel coordinates
+     * @return the Polygon
+     * @throws AstException as for {@link #outline}
+     */
+    public static Polygon outlineB(
+            byte value,
+            int oper,
+            byte[] array,
+            int[] lbnd,
+            int[] ubnd,
+            double maxerr,
+            int maxvert,
+            int[] inside,
+            boolean starpix) {
+        return trace(PolygonPixels.of("astOutline", value, oper, array, lbnd, ubnd), maxerr, maxvert, inside, starpix);
+    }
+
+    /**
+     * Makes a Polygon round a block of the selected pixels of a {@code short} array (C's {@code
+     * astOutlineS}), as {@link #outline} describes.
+     *
+     * @param value the value the pixels are compared with
+     * @param oper the test, such as {@link #AST__EQ}
+     * @param array the pixels
+     * @param lbnd the pixel index of the first pixel on each axis
+     * @param ubnd the pixel index of the last pixel on each axis
+     * @param maxerr the greatest distance allowed from the outline, in pixels
+     * @param maxvert the greatest number of vertices allowed
+     * @param inside the indices of a pixel in the block to outline
+     * @param starpix whether to use Starlink's convention of pixel coordinates
+     * @return the Polygon
+     * @throws AstException as for {@link #outline}
+     */
+    public static Polygon outlineS(
+            short value,
+            int oper,
+            short[] array,
+            int[] lbnd,
+            int[] ubnd,
+            double maxerr,
+            int maxvert,
+            int[] inside,
+            boolean starpix) {
+        return trace(PolygonPixels.of("astOutline", value, oper, array, lbnd, ubnd), maxerr, maxvert, inside, starpix);
+    }
+
+    /**
+     * Makes a Polygon round a block of the selected pixels of an {@code int} array (C's {@code
+     * astOutlineI}), as {@link #outline} describes.
+     *
+     * @param value the value the pixels are compared with
+     * @param oper the test, such as {@link #AST__EQ}
+     * @param array the pixels
+     * @param lbnd the pixel index of the first pixel on each axis
+     * @param ubnd the pixel index of the last pixel on each axis
+     * @param maxerr the greatest distance allowed from the outline, in pixels
+     * @param maxvert the greatest number of vertices allowed
+     * @param inside the indices of a pixel in the block to outline
+     * @param starpix whether to use Starlink's convention of pixel coordinates
+     * @return the Polygon
+     * @throws AstException as for {@link #outline}
+     */
+    public static Polygon outlineI(
+            int value,
+            int oper,
+            int[] array,
+            int[] lbnd,
+            int[] ubnd,
+            double maxerr,
+            int maxvert,
+            int[] inside,
+            boolean starpix) {
+        return trace(PolygonPixels.of("astOutline", value, oper, array, lbnd, ubnd), maxerr, maxvert, inside, starpix);
+    }
+
+    /**
+     * Makes a Polygon round a block of the selected pixels of a {@code long} array (C's {@code
+     * astOutlineL}), as {@link #outline} describes.
+     *
+     * @param value the value the pixels are compared with
+     * @param oper the test, such as {@link #AST__EQ}
+     * @param array the pixels
+     * @param lbnd the pixel index of the first pixel on each axis
+     * @param ubnd the pixel index of the last pixel on each axis
+     * @param maxerr the greatest distance allowed from the outline, in pixels
+     * @param maxvert the greatest number of vertices allowed
+     * @param inside the indices of a pixel in the block to outline
+     * @param starpix whether to use Starlink's convention of pixel coordinates
+     * @return the Polygon
+     * @throws AstException as for {@link #outline}
+     */
+    public static Polygon outlineL(
+            long value,
+            int oper,
+            long[] array,
+            int[] lbnd,
+            int[] ubnd,
+            double maxerr,
+            int maxvert,
+            int[] inside,
+            boolean starpix) {
+        return trace(PolygonPixels.of("astOutline", value, oper, array, lbnd, ubnd), maxerr, maxvert, inside, starpix);
+    }
+
+    /**
+     * Makes a Polygon round a block of the selected pixels of a {@code float} array (C's {@code
+     * astOutlineF}), as {@link #outline} describes.
+     *
+     * @param value the value the pixels are compared with
+     * @param oper the test, such as {@link #AST__EQ}
+     * @param array the pixels
+     * @param lbnd the pixel index of the first pixel on each axis
+     * @param ubnd the pixel index of the last pixel on each axis
+     * @param maxerr the greatest distance allowed from the outline, in pixels
+     * @param maxvert the greatest number of vertices allowed
+     * @param inside the indices of a pixel in the block to outline
+     * @param starpix whether to use Starlink's convention of pixel coordinates
+     * @return the Polygon
+     * @throws AstException as for {@link #outline}
+     */
+    public static Polygon outlineF(
+            float value,
+            int oper,
+            float[] array,
+            int[] lbnd,
+            int[] ubnd,
+            double maxerr,
+            int maxvert,
+            int[] inside,
+            boolean starpix) {
+        return trace(PolygonPixels.of("astOutline", value, oper, array, lbnd, ubnd), maxerr, maxvert, inside, starpix);
+    }
+
+    /**
+     * Makes a Polygon round a block of the selected pixels of a {@code double} array (C's {@code
+     * astOutlineD}), as {@link #outline} describes.
+     *
+     * @param value the value the pixels are compared with
+     * @param oper the test, such as {@link #AST__EQ}
+     * @param array the pixels
+     * @param lbnd the pixel index of the first pixel on each axis
+     * @param ubnd the pixel index of the last pixel on each axis
+     * @param maxerr the greatest distance allowed from the outline, in pixels
+     * @param maxvert the greatest number of vertices allowed
+     * @param inside the indices of a pixel in the block to outline
+     * @param starpix whether to use Starlink's convention of pixel coordinates
+     * @return the Polygon
+     * @throws AstException as for {@link #outline}
+     */
+    public static Polygon outlineD(
+            double value,
+            int oper,
+            double[] array,
+            int[] lbnd,
+            int[] ubnd,
+            double maxerr,
+            int maxvert,
+            int[] inside,
+            boolean starpix) {
+        return trace(PolygonPixels.of("astOutline", value, oper, array, lbnd, ubnd), maxerr, maxvert, inside, starpix);
+    }
+
+    private static Polygon trace(PolygonPixels pixels, double maxerr, int maxvert, int[] inside, boolean starpix) {
+        double[][] pts = pixels.outline(maxerr, maxvert, inside, starpix);
+        return pixelPolygon(PolygonDownsize.downsize(new Frame(2), pts, maxerr, maxvert));
     }
 }

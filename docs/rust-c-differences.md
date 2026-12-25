@@ -1914,6 +1914,13 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Java: as Rust (`Region.tracedPositions`; `RegionTraceTest.aNanDistanceLeavesTheListInOrder`).
   A Plot never passes a NaN distance.
 
+### Downsizing a Polygon whose boundary crosses itself
+
+- C: polygon.c `FindMax` finds no vertex where all are more than one unit to the left of a line, and `DownsizePoly` then uses an index that was never set (`docs/c-library-bugs.md`).
+- Rust: `Segment::new` sets the index to the first vertex of the Segment.
+  The Polygon (13, 9), (23, 18), (26, 15), (15, 1), (16, 10) reduced to 4 vertices becomes the vertex (15, 1) three times.
+- Java: takes the vertex least far to the left (`PolygonDownsize`; `RegionOutlineOracleTest.downsizeKeepsVerticesOfACrossedPolygon`).
+
 ## FitsChan
 
 ### An equals sign in a keyword name is reported as an `astPutFits` error from every method

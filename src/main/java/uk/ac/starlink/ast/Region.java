@@ -1081,6 +1081,11 @@ public abstract class Region extends Frame {
         return points;
     }
 
+    /** Gives the Region new defining points, which it keeps; the caller discards what depends on them. */
+    final void setPoints(double[][] pts) {
+        points = pts;
+    }
+
     /**
      * Transforms points between the base and current Frames of the encapsulated FrameSet (C's
      * {@code astRegTransform}): base to current if {@code forward}. The result is {@code in} itself

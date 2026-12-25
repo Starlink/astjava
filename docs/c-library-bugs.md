@@ -102,6 +102,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A singular matrix has an inverse if the scales of its axes differ enough](#a-singular-matrix-has-an-inverse-if-the-scales-of-its-axes-differ-enough)
 - [Writing a cylindrical image on the equator after a change of system is an error](#writing-a-cylindrical-image-on-the-equator-after-a-change-of-system-is-an-error)
 - [The size of a SwitchMap is found by reading past an array](#the-size-of-a-switchmap-is-found-by-reading-past-an-array)
+- [Downsizing a Polygon whose boundary crosses itself uses the index of a vertex that was never set](#downsizing-a-polygon-whose-boundary-crosses-itself-uses-the-index-of-a-vertex-that-was-never-set)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -1204,6 +1205,18 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: gives 0 for the ObjSize of every Object, having no such memory to count.
 - Rust: not in its quirks file; it has no ObjSize attribute.
 - Reproducer: `switchmap_objsize`: AddressSanitizer reports a heap-buffer-overflow in `astGetObjSize`.
+
+### Downsizing a Polygon whose boundary crosses itself uses the index of a vertex that was never set
+
+- C location: `polygon.c` `FindMax` and `NewSegment` (3026) at the pin, `c0962e3d`, called by `DownsizePoly` (1463).
+- What happens: `FindMax` looks for the vertex furthest to the right of a line, starting from a distance of -1, so where every vertex is more than one unit to the left it finds none and leaves the `imax` of its Segment, which `NewSegment` never set.
+  `DownsizePoly` then uses it as the index of a vertex.
+- Consequence: `astDownsize` of a Polygon whose boundary crosses itself reads outside the array of vertices, and can crash or give a vertex that is not one of the Polygon's.
+  About one in a hundred Polygons of five to seven random vertices does this.
+  The fix: start from a distance of `-DBL_MAX`.
+- Java: takes the vertex least far to the left where C has none (`PolygonDownsize`; `RegionOutlineOracleTest.downsizeKeepsVerticesOfACrossedPolygon`).
+- Rust: takes the first vertex of the Segment, which can give a Polygon of one vertex repeated; not in its quirks file.
+- Reproducer: `downsize_unset_vertex`: AddressSanitizer reports a read of an unknown address in `FindMax`.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

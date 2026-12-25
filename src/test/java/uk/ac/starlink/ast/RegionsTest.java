@@ -34,9 +34,6 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  * the sky, which the probe does not make, test points well clear of every boundary. The dumps of
  * Regions with Negated, Closed, MeshSize and FillFactor set are C's, from {@code
  * probes/region_dump_probe.c}.
- *
- * <p>Listed in {@code deferred/rust-tests.txt}: {@code convex_hull_basic} ({@code astConvex}, not
- * in jniast).
  */
 class RegionsTest {
 
@@ -1761,5 +1758,20 @@ class RegionsTest {
                 .getRegionDisc();
         assertArrayEquals(new double[] {1.05, 0.55}, disc[0], 0.1, "SkyPolygon disc: centre");
         assertTrue(disc[1][0] >= 0.99 * sky.distance(disc[0], new double[] {1.0, 0.5}), "SkyPolygon disc: radius");
+    }
+
+    /** {@code checkConvex}: Convex 1 to 15. */
+    @Test
+    void convexHullBasic() {
+        int nx = 8;
+        float[] array = new float[nx * 7];
+        int[][] selected = {{6, 1}, {7, 1}, {8, 1}, {7, 2}, {8, 2}, {2, 3}, {8, 3}, {1, 4}, {1, 6}, {2, 6}, {6, 6}};
+        for (int[] p : selected) {
+            array[p[0] - 1 + (p[1] - 1) * nx] = 1f;
+        }
+        Polygon poly = Polygon.convexF(1f, Polygon.AST__EQ, array, new int[] {-10, 3}, new int[] {-3, 9}, false);
+        double[][] pts = poly.getRegionPoints();
+        assertArrayEquals(new double[] {-3, -3, -5, -10, -10, -9, -5}, pts[0]);
+        assertArrayEquals(new double[] {3, 5, 8, 8, 6, 5, 3}, pts[1]);
     }
 }

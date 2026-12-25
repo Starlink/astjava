@@ -132,3 +132,24 @@ Region.getRegionDisc() | C's astGetRegionDisc, which jniast lacks
 Region.getRegionMesh(boolean) | C's astGetRegionMesh, which jniast lacks
 Circle.circlePars() | C's astCirclePars, which jniast lacks
 Ellipse.ellipsePars() | C's astEllipsePars, which jniast lacks
+Polygon.AST__LT | C's AST__LT (polygon.h), which jniast lacks
+Polygon.AST__LE | C's AST__LE (polygon.h), which jniast lacks
+Polygon.AST__EQ | C's AST__EQ (polygon.h), which jniast lacks
+Polygon.AST__GE | C's AST__GE (polygon.h), which jniast lacks
+Polygon.AST__GT | C's AST__GT (polygon.h), which jniast lacks
+Polygon.AST__NE | C's AST__NE (polygon.h), which jniast lacks
+Polygon.downsize(double,int) | C's astDownsize, which jniast lacks
+Polygon.convex(Number,int,Object,int[],int[],boolean) | calls the convex<X> of the array's type
+Polygon.convexB(byte,int,byte[],int[],int[],boolean) | C's astConvexB, which jniast lacks
+Polygon.convexS(short,int,short[],int[],int[],boolean) | C's astConvexS, which jniast lacks
+Polygon.convexI(int,int,int[],int[],int[],boolean) | C's astConvexI, which jniast lacks
+Polygon.convexL(long,int,long[],int[],int[],boolean) | C's astConvexL, which jniast lacks
+Polygon.convexF(float,int,float[],int[],int[],boolean) | C's astConvexF, which jniast lacks
+Polygon.convexD(double,int,double[],int[],int[],boolean) | C's astConvexD, which jniast lacks
+Polygon.outline(Number,int,Object,int[],int[],double,int,int[],boolean) | calls the outline<X> of the array's type
+Polygon.outlineB(byte,int,byte[],int[],int[],double,int,int[],boolean) | C's astOutlineB, which jniast lacks
+Polygon.outlineS(short,int,short[],int[],int[],double,int,int[],boolean) | C's astOutlineS, which jniast lacks
+Polygon.outlineI(int,int,int[],int[],int[],double,int,int[],boolean) | C's astOutlineI, which jniast lacks
+Polygon.outlineL(long,int,long[],int[],int[],double,int,int[],boolean) | C's astOutlineL, which jniast lacks
+Polygon.outlineF(float,int,float[],int[],int[],double,int,int[],boolean) | C's astOutlineF, which jniast lacks
+Polygon.outlineD(double,int,double[],int[],int[],double,int,int[],boolean) | C's astOutlineD, which jniast lacks
