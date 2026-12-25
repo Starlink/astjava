@@ -3260,6 +3260,15 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - Java: tests the matrix as it is applied, and writes nothing for one that is not 2 by 2 (`YamlAsdfPatterns.affine`).
   Which Mapping is written should not depend on what was done to a component since; this is a fault to harden C against, not behaviour to match.
 
+## Public functions
+
+### `astHasAttribute` has no Rust counterpart
+
+- C: `astHasAttribute` (`object.c:2977`) says whether an Object has a named attribute, by whether getting it succeeds.
+- Rust: has no such function, on purpose: its attributes are methods, and `docs/audits/c-docs/ledger.tsv` marks the function as belonging to the C API only.
+  Of the documented C functions of the classes Java has, no other that does more than serve the C API was found missing from Rust.
+- Java: lacks it too.
+
 ## Test harness
 
 ### The generator of the `AnalysePoly` values writes past its array
