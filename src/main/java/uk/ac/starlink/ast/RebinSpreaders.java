@@ -6,44 +6,114 @@ import java.util.Arrays;
  * The spreading functions of rebinning, C's {@code SpreadNearest<X>}, {@code SpreadLinear<X>} and
  * {@code SpreadKernel1<X>}: each adds every good input pixel of a block into the output pixels
  * around its output position, weighted, with the weights into the work array when there is one
- * and, as the flags ask, its variance into the output variances.
+ * and, as the flags ask, its variance, or the square of its value, into the output variances.
  *
- * <p>C writes each function as eight loops, one for each combination of the flags it tests, so
+ * <p>C writes each function as twelve loops, one for each combination of the flags it tests, so
  * that the compiler can drop the tests a case does not need; here one loop tests the flags. The
  * arithmetic, and its order, are C's, including each addition to an output pixel in the pixel
  * type ({@link PixelArray#add}).
- *
- * <p>The functions take only the flags {@code Rebin<X>} passes, {@code AST__USEBAD} and {@code
- * AST__USEVAR}. Where C tests a flag only {@code astRebinSeq<X>} accepts, which is not ported,
- * the test is left out, with a comment naming the flag; C's weight of every input pixel ({@code
- * conwgt}, which {@code AST__PARWGT} sets) is then 1, and its factor that conserves flux ({@code
- * infac}, which {@code AST__CONSERVEFLUX} sets) is 1, so that multiplying by either changes
- * nothing and is left out too.
  *
  * <p>Ported from Rust {@code mappings/rebin/spread.rs} and C {@code mapping.c}.
  */
 final class RebinSpreaders {
 
-    private RebinSpreaders() {}
+    private final long[] lbndOut;
+    private final long[] ubndOut;
+    private final PixelArray in;
+    private final PixelArray inVar;
+    private final PixelArray out;
+    private final PixelArray outVar;
 
-    /** Whether variances are rebinned: C's {@code usevar}. */
-    private static boolean useVar(int flags, PixelArray inVar, PixelArray outVar) {
-        // C tests AST__GENVAR, which only astRebinSeq<X> accepts, before AST__USEVAR.
-        return (flags & Rebin.AST__USEVAR) != 0 && inVar != null && outVar != null;
+    /**
+     * The sum of the weights given to each output pixel, or null; when variances are generated, that
+     * of their squares follows it.
+     */
+    private final double[] work;
+
+    /** The number of input pixels used, in its first element, or null. */
+    private final long[] nused;
+
+    /** The offset in the work array of the sums of the squares of the weights. */
+    private final int npixOut;
+
+    /** The weight of every input pixel (C's {@code conwgt}). */
+    private final double conwgt;
+
+    /** Whether input values and variances equal to the bad value are left out. */
+    private final boolean usebad;
+
+    /** Whether output variances are formed from the input ones. */
+    private final boolean usevar;
+
+    /** Whether output variances are formed from the spread of the input values. */
+    private final boolean genvar;
+
+    /** Whether each input pixel is weighted by the reciprocal of its variance. */
+    private final boolean varwgt;
+
+    /** The factor every input value is multiplied by, to conserve flux (C's {@code infac}). */
+    private double infac = 1.0;
+
+    RebinSpreaders(
+            long[] lbndOut,
+            long[] ubndOut,
+            PixelArray in,
+            PixelArray inVar,
+            PixelArray out,
+            PixelArray outVar,
+            double[] work,
+            long[] nused,
+            int npixOut,
+            double conwgt,
+            int flags) {
+        this.lbndOut = lbndOut;
+        this.ubndOut = ubndOut;
+        this.in = in;
+        this.inVar = inVar;
+        this.out = out;
+        this.outVar = outVar;
+        this.work = work;
+        this.nused = nused;
+        this.npixOut = npixOut;
+        this.conwgt = conwgt;
+        usebad = (flags & ResampleFlags.AST__USEBAD) != 0;
+        boolean gen = (flags & RebinFlags.AST__GENVAR) != 0;
+        genvar = gen && outVar != null && work != null;
+        usevar = !gen && (flags & RebinFlags.AST__USEVAR) != 0 && inVar != null && outVar != null;
+        varwgt = (flags & RebinFlags.AST__VARWGT) != 0 && inVar != null && work != null;
     }
 
-    /** Whether the input pixel at {@code offIn} is bad, its value or, when variances are rebinned, its variance. */
-    private static boolean inputBad(boolean usebad, boolean usevar, PixelArray in, PixelArray inVar, int offIn) {
-        // With AST__VARWGT, which only astRebinSeq<X> accepts, C also takes a pixel whose
-        // variance is not positive to be bad.
+    /** Sets the factor every input value is multiplied by from now on. */
+    void setFactor(double factor) {
+        infac = factor;
+    }
+
+    /**
+     * Whether the input pixel at {@code offIn} is left out: its value is bad or, when its variance is
+     * used, that is, or when its variance gives its weight, that is not positive.
+     */
+    private boolean inputBad(int offIn) {
         if (!usebad) {
-            return false;
+            return varwgt && inVar.get(offIn) <= 0.0;
         }
         boolean bad = in.isBad(offIn);
-        if (usevar) {
+        if (varwgt) {
+            bad = bad || inVar.isBad(offIn) || inVar.get(offIn) <= 0.0;
+        } else if (usevar) {
             bad = bad || inVar.isBad(offIn);
         }
         return bad;
+    }
+
+    private void countUsed() {
+        if (nused != null) {
+            nused[0]++;
+        }
+    }
+
+    /** The weight of an input pixel whose kernel values sum to {@code sum}. */
+    private double kernelWeight(double sum, int offIn) {
+        return varwgt ? conwgt / (sum * inVar.get(offIn)) : conwgt / sum;
     }
 
     /** Whether the coordinate {@code x} lies outside {@code [xmin, xmax)} or is bad. */
@@ -67,48 +137,30 @@ final class RebinSpreaders {
      * {@code offOut}, as each of C's spreading functions does: the weighted value converted to the
      * type, then added to the output pixel in the type; the weight added to the work array; and,
      * when variances are rebinned, the variance times the square of the weight, converted as C's
-     * {@code CONV} does, added to the output variance in double and converted to the type.
+     * {@code CONV} does, added to the output variance in double and converted to the type. When
+     * variances are generated, the square of the weighted value over the weight is added instead,
+     * and the square of the weight to the second half of the work array.
      */
-    private static void deposit(
-            PixelArray in,
-            PixelArray inVar,
-            boolean usevar,
-            int offIn,
-            int offOut,
-            double pixwt,
-            PixelArray out,
-            PixelArray outVar,
-            double[] work) {
-        double c = out.fromC(out.conv(pixwt * in.get(offIn)));
+    private void deposit(int offIn, int offOut, double pixwt) {
+        double pfac = pixwt * infac;
+        double c = out.fromC(out.conv(pfac * in.get(offIn)));
         out.add(offOut, c);
         if (work != null) {
             work[offOut] += pixwt;
         }
         if (usevar) {
-            outVar.set(offOut, outVar.get(offOut) + outVar.conv(inVar.get(offIn) * pixwt * pixwt));
+            outVar.set(offOut, outVar.get(offOut) + outVar.conv(inVar.get(offIn) * pfac * pfac));
+        } else if (genvar && pixwt != 0.0) {
+            outVar.set(offOut, outVar.get(offOut) + out.square(c) / pixwt);
+            work[offOut + npixOut] += pixwt * pixwt;
         }
-        // With AST__GENVAR, which only astRebinSeq<X> accepts, C adds the square of the weighted
-        // value to the output variance instead.
     }
 
     /**
      * C's {@code SpreadNearest<X>}: each input pixel is added into the output pixel containing its
      * position.
      */
-    static void nearest(
-            long[] lbndOut,
-            long[] ubndOut,
-            PixelArray in,
-            PixelArray inVar,
-            int npoint,
-            int[] offset,
-            double[][] coords,
-            int flags,
-            PixelArray out,
-            PixelArray outVar,
-            double[] work) {
-        boolean usebad = (flags & ResampleFlags.AST__USEBAD) != 0;
-        boolean usevar = useVar(flags, inVar, outVar);
+    void nearest(int npoint, int[] offset, double[][] coords) {
         int ndim = lbndOut.length;
         long[] stride = strides(lbndOut, ubndOut);
         double[] xmin = new double[ndim];
@@ -119,7 +171,7 @@ final class RebinSpreaders {
         }
         for (int point = 0; point < npoint; point++) {
             int offIn = offset[point];
-            boolean bad = inputBad(usebad, usevar, in, inVar, offIn);
+            boolean bad = inputBad(offIn);
             long offOut = 0;
             if (ndim == 1) {
                 double x = coords[0][point];
@@ -151,9 +203,9 @@ final class RebinSpreaders {
                 }
             }
             if (!bad) {
-                // With AST__VARWGT, which only astRebinSeq<X> accepts, C divides the weight by
-                // the input variance.
-                deposit(in, inVar, usevar, offIn, (int) offOut, 1.0, out, outVar, work);
+                countUsed();
+                double pixwt = varwgt ? conwgt * (1.0 / inVar.get(offIn)) : conwgt;
+                deposit(offIn, (int) offOut, pixwt);
             }
         }
     }
@@ -162,20 +214,7 @@ final class RebinSpreaders {
      * C's {@code SpreadLinear<X>}: each input pixel is shared between the output pixels around its
      * position along each axis, in proportion to their nearness.
      */
-    static void linear(
-            long[] lbndOut,
-            long[] ubndOut,
-            PixelArray in,
-            PixelArray inVar,
-            int npoint,
-            int[] offset,
-            double[][] coords,
-            int flags,
-            PixelArray out,
-            PixelArray outVar,
-            double[] work) {
-        boolean usebad = (flags & ResampleFlags.AST__USEBAD) != 0;
-        boolean usevar = useVar(flags, inVar, outVar);
+    void linear(int npoint, int[] offset, double[][] coords) {
         int ndim = lbndOut.length;
         long[] stride = strides(lbndOut, ubndOut);
         double[] xmin = new double[ndim];
@@ -193,11 +232,9 @@ final class RebinSpreaders {
         double[] wt = new double[ndim];
         double[] wtprod = new double[ndim];
 
-        // With AST__VARWGT, which only astRebinSeq<X> accepts, C scales the fractions of each
-        // input pixel by a weight from its variance.
         for (int point = 0; point < npoint; point++) {
             int offIn = offset[point];
-            boolean bad = inputBad(usebad, usevar, in, inVar, offIn);
+            boolean bad = inputBad(offIn);
             if (ndim == 1) {
                 double x = coords[0][point];
                 bad = bad || outside(x, xmin[0], xmax[0]);
@@ -206,12 +243,16 @@ final class RebinSpreaders {
                     long hiX = loX + 1;
                     double fracLoX = hiX - x;
                     double fracHiX = 1.0 - fracLoX;
+                    countUsed();
                     long offLo = loX - lbndOut[0];
+                    double wgt = varwgt ? conwgt * (1.0 / inVar.get(offIn)) : conwgt;
+                    fracLoX *= wgt;
+                    fracHiX *= wgt;
                     if (loX >= lbndOut[0]) {
-                        deposit(in, inVar, usevar, offIn, (int) offLo, fracLoX, out, outVar, work);
+                        deposit(offIn, (int) offLo, fracLoX);
                     }
                     if (hiX <= ubndOut[0]) {
-                        deposit(in, inVar, usevar, offIn, (int) (offLo + 1), fracHiX, out, outVar, work);
+                        deposit(offIn, (int) (offLo + 1), fracHiX);
                     }
                 }
             } else if (ndim == 2) {
@@ -230,48 +271,29 @@ final class RebinSpreaders {
                         long hiY = loY + 1;
                         double fracLoY = hiY - y;
                         double fracHiY = 1.0 - fracLoY;
+                        countUsed();
+                        // Each pixel's weight is the product of two fractions, which share the
+                        // weight of the input pixel.
+                        double wgt = varwgt ? conwgt * (1.0 / Math.sqrt(inVar.get(offIn))) : conwgt;
+                        fracLoX *= wgt;
+                        fracHiX *= wgt;
+                        fracLoY *= wgt;
+                        fracHiY *= wgt;
                         long offLo = loX - lbndOut[0] + ystride * (loY - lbndOut[1]);
                         if (loY >= lbndOut[1]) {
                             if (loX >= lbndOut[0]) {
-                                deposit(in, inVar, usevar, offIn, (int) offLo, fracLoX * fracLoY, out, outVar, work);
+                                deposit(offIn, (int) offLo, fracLoX * fracLoY);
                             }
                             if (hiX <= ubndOut[0]) {
-                                deposit(
-                                        in,
-                                        inVar,
-                                        usevar,
-                                        offIn,
-                                        (int) (offLo + 1),
-                                        fracHiX * fracLoY,
-                                        out,
-                                        outVar,
-                                        work);
+                                deposit(offIn, (int) (offLo + 1), fracHiX * fracLoY);
                             }
                         }
                         if (hiY <= ubndOut[1]) {
                             if (loX >= lbndOut[0]) {
-                                deposit(
-                                        in,
-                                        inVar,
-                                        usevar,
-                                        offIn,
-                                        (int) (offLo + ystride),
-                                        fracLoX * fracHiY,
-                                        out,
-                                        outVar,
-                                        work);
+                                deposit(offIn, (int) (offLo + ystride), fracLoX * fracHiY);
                             }
                             if (hiX <= ubndOut[0]) {
-                                deposit(
-                                        in,
-                                        inVar,
-                                        usevar,
-                                        offIn,
-                                        (int) (offLo + ystride + 1),
-                                        fracHiX * fracHiY,
-                                        out,
-                                        outVar,
-                                        work);
+                                deposit(offIn, (int) (offLo + ystride + 1), fracHiX * fracHiY);
                             }
                         }
                     }
@@ -293,9 +315,16 @@ final class RebinSpreaders {
                     fracHi[idim] = 1.0 - Math.abs(xn - hi[idim]);
                     dim[idim] = lo[idim];
                     offOut += stride[idim] * (lo[idim] - lbndOut[idim]);
-                    wt[idim] = fracLo[idim];
                 }
                 if (!bad) {
+                    countUsed();
+                    // The axes' fractions share the weight of the input pixel.
+                    double wgt = varwgt ? conwgt * Math.pow(inVar.get(offIn), -1.0 / ndim) : conwgt;
+                    for (int idim = 0; idim < ndim; idim++) {
+                        fracLo[idim] *= wgt;
+                        fracHi[idim] *= wgt;
+                    }
+                    System.arraycopy(fracLo, 0, wt, 0, ndim);
                     // Each pixel's weight is the product of its fractions along each axis, the
                     // products for the more significant axes kept in wtprod and recomputed only
                     // for the axes whose index has changed.
@@ -307,7 +336,7 @@ final class RebinSpreaders {
                             wtprod[ii - 1] = wtprod[ii] * wt[ii];
                         }
                         double pixwt = wtprod[0] * wt[0];
-                        deposit(in, inVar, usevar, offIn, (int) offOut, pixwt, out, outVar, work);
+                        deposit(offIn, (int) offOut, pixwt);
 
                         // The first axis still at its lower pixel moves to its higher one, and
                         // the axes before it return to their lower ones; an axis whose two pixels
@@ -372,34 +401,17 @@ final class RebinSpreaders {
      * Weight falling off the grid is reflected back onto it. The kernel values are kept and reused
      * while successive points have the same offsets.
      */
-    static void kernel1(
-            long[] lbndOut,
-            long[] ubndOut,
-            PixelArray in,
-            PixelArray inVar,
-            int npoint,
-            int[] offset,
-            double[][] coords,
-            ResampleKernels.Kernel kernel,
-            int neighb,
-            double[] params,
-            int flags,
-            PixelArray out,
-            PixelArray outVar,
-            double[] work) {
-        boolean usebad = (flags & ResampleFlags.AST__USEBAD) != 0;
-        boolean usevar = useVar(flags, inVar, outVar);
+    void kernel1(
+            int npoint, int[] offset, double[][] coords, ResampleKernels.Kernel kernel, int neighb, double[] params) {
         int ndim = lbndOut.length;
         int nb2 = 2 * neighb;
-        // With AST__VARWGT, which only astRebinSeq<X> accepts, C divides each pixel's weight by
-        // its variance; without it the weight is C's conwgt / sum, conwgt being 1.
         if (ndim == 1) {
             double[] filter = new double[nb2];
             double xxl = AstObject.AST__BAD;
             double sum = 0.0;
             for (int point = 0; point < npoint; point++) {
                 int offIn = offset[point];
-                boolean bad = inputBad(usebad, usevar, in, inVar, offIn);
+                boolean bad = inputBad(offIn);
                 // The point's centre must fall within the output grid.
                 double x = coords[0][point];
                 long ix = (long) Math.floor(x + 0.5);
@@ -415,6 +427,7 @@ final class RebinSpreaders {
                 if (loIx > hiIx) {
                     continue;
                 }
+                countUsed();
                 int loJx = (int) (loIx - ix);
                 int hiJx = (int) (hiIx - ix);
                 boolean offXedge = hiJx - loJx + 1 < nb2;
@@ -438,10 +451,10 @@ final class RebinSpreaders {
                         sum = 1.0;
                     }
                 }
-                double wgt = 1.0 / sum;
+                double wgt = kernelWeight(sum, offIn);
                 long offOut = loIx - lbndOut[0];
                 for (int jx = loJx; jx <= hiJx; jx++) {
-                    deposit(in, inVar, usevar, offIn, (int) offOut++, wgt * filter[jx], out, outVar, work);
+                    deposit(offIn, (int) offOut++, wgt * filter[jx]);
                 }
             }
         } else if (ndim == 2) {
@@ -453,7 +466,7 @@ final class RebinSpreaders {
             double sum = 0.0;
             for (int point = 0; point < npoint; point++) {
                 int offIn = offset[point];
-                boolean bad = inputBad(usebad, usevar, in, inVar, offIn);
+                boolean bad = inputBad(offIn);
                 // The point's centre must fall within the output grid.
                 double x = coords[0][point];
                 long ix = (long) Math.floor(x + 0.5);
@@ -477,6 +490,7 @@ final class RebinSpreaders {
                 if (loIx > hiIx || loIy > hiIy) {
                     continue;
                 }
+                countUsed();
                 int loJx = (int) (loIx - ix);
                 int hiJx = (int) (hiIx - ix);
                 int loJy = (int) (loIy - iy);
@@ -530,21 +544,19 @@ final class RebinSpreaders {
                         sum = 1.0;
                     }
                 }
-                double wgt = 1.0 / sum;
+                double wgt = kernelWeight(sum, offIn);
                 long off1 = loIx - lbndOut[0] + ystride * (loIy - lbndOut[1]);
                 for (int jy = loJy; jy <= hiJy; jy++) {
                     long offOut = off1;
                     for (int jx = loJx; jx <= hiJx; jx++) {
                         double pixwt = wgt * filter[jx + jy * nb2];
-                        deposit(in, inVar, usevar, offIn, (int) offOut++, pixwt, out, outVar, work);
+                        deposit(offIn, (int) offOut++, pixwt);
                     }
                     off1 += ystride;
                 }
             }
         } else {
-            kernelNd(
-                    lbndOut, ubndOut, in, inVar, npoint, offset, coords, kernel, neighb, params, usebad, usevar, out,
-                    outVar, work);
+            kernelNd(npoint, offset, coords, kernel, neighb, params);
         }
     }
 
@@ -574,22 +586,8 @@ final class RebinSpreaders {
     }
 
     /** The n-dimensional path of {@link #kernel1}. */
-    private static void kernelNd(
-            long[] lbndOut,
-            long[] ubndOut,
-            PixelArray in,
-            PixelArray inVar,
-            int npoint,
-            int[] offset,
-            double[][] coords,
-            ResampleKernels.Kernel kernel,
-            int neighb,
-            double[] params,
-            boolean usebad,
-            boolean usevar,
-            PixelArray out,
-            PixelArray outVar,
-            double[] work) {
+    private void kernelNd(
+            int npoint, int[] offset, double[][] coords, ResampleKernels.Kernel kernel, int neighb, double[] params) {
         int ndim = lbndOut.length;
         int nb2 = 2 * neighb;
         long[] stride = strides(lbndOut, ubndOut);
@@ -607,7 +605,7 @@ final class RebinSpreaders {
         double sum = AstObject.AST__BAD;
         for (int point = 0; point < npoint; point++) {
             int offIn = offset[point];
-            if (inputBad(usebad, usevar, in, inVar, offIn)) {
+            if (inputBad(offIn)) {
                 continue;
             }
             boolean bad = false;
@@ -679,7 +677,8 @@ final class RebinSpreaders {
                 }
             }
             System.arraycopy(jlo, 0, w, 0, ndim);
-            double wgt = 1.0 / sum;
+            countUsed();
+            double wgt = kernelWeight(sum, offIn);
             int idim = ndim - 1;
             wtprod[idim] = 1.0;
             boolean done = false;
@@ -688,7 +687,7 @@ final class RebinSpreaders {
                     wtprod[ii - 1] = wtprod[ii] * kval[ii][w[ii]];
                 }
                 double pixwt = (wtprod[0] * kval[0][w[0]]) * wgt;
-                deposit(in, inVar, usevar, offIn, (int) offOut, pixwt, out, outVar, work);
+                deposit(offIn, (int) offOut, pixwt);
                 idim = 0;
                 done = true;
                 while (idim < ndim) {

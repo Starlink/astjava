@@ -301,7 +301,7 @@ class RebinArgumentsTest {
                 generic(new short[20], null, (short) -1, new short[20], null).getMessage());
         assertEquals(
                 JNIAST_MESSAGE,
-                generic(new byte[20], null, (byte) -1, new byte[20], null).getMessage());
+                generic(new byte[20], null, -1, new byte[20], null).getMessage());
         assertEquals(
                 JNIAST_MESSAGE,
                 generic("not an array", null, -1.0, new double[20], null).getMessage());
@@ -322,6 +322,33 @@ class RebinArgumentsTest {
         for (int k = 0; k < 20; k++) {
             assertEquals(k * 3, out[k], "pixel " + k);
         }
+
+        byte[] bytes = new byte[20];
+        for (int k = 0; k < 20; k++) {
+            bytes[k] = (byte) (k * 3);
+        }
+        byte[] bytesOut = new byte[20];
+        new UnitMap(2)
+                .rebin(
+                        0.0,
+                        2,
+                        L,
+                        U,
+                        bytes,
+                        null,
+                        Mapping.NEAREST_SPREADER,
+                        false,
+                        0.0,
+                        100,
+                        (byte) -1,
+                        2,
+                        L,
+                        U,
+                        L,
+                        U,
+                        bytesOut,
+                        null);
+        assertArrayEquals(bytes, bytesOut);
     }
 
     /** The values and variances of {@code rebinD} through {@code map}. */

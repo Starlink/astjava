@@ -2314,8 +2314,8 @@ public abstract class Mapping extends AstObject {
      * @param ndimIn the number of dimensions of the input grid
      * @param lbndIn the lowest pixel index of the input grid on each dimension
      * @param ubndIn the highest pixel index of the input grid on each dimension
-     * @param in the input data, an array of {@code int}, {@code float} or {@code double} with an
-     *     element for each input pixel
+     * @param in the input data, an array of {@code int}, {@code byte}, {@code float} or {@code
+     *     double} with an element for each input pixel
      * @param inVar the input variances, an array of the type of {@code in} with an element for each
      *     input pixel, or null
      * @param spread the pixel spreading scheme
@@ -2334,7 +2334,7 @@ public abstract class Mapping extends AstObject {
      * @param outVar the output variances, an array of the type of {@code in} with an element for
      *     each output pixel, or null
      * @throws IllegalArgumentException if the arrays are not all of the same type, {@code int},
-     *     {@code float} or {@code double}, or {@code badval} is not of the matching {@code Number}
+     *     {@code byte}, {@code float} or {@code double}, or {@code badval} is not of the matching {@code Number}
      *     class
      * @throws AstException if an argument is invalid, for example with status {@code AST__DIMIN}
      *     if a data or variance array has fewer elements than its grid has pixels, or a bound
@@ -2393,6 +2393,30 @@ public abstract class Mapping extends AstObject {
                     ubnd,
                     (int[]) out,
                     (int[]) outVar);
+        } else if (in instanceof byte[]
+                && (inVar == null || inVar instanceof byte[])
+                && out instanceof byte[]
+                && (outVar == null || outVar instanceof byte[])
+                && badval instanceof Byte) {
+            rebinB(
+                    wlim,
+                    ndimIn,
+                    lbndIn,
+                    ubndIn,
+                    (byte[]) in,
+                    (byte[]) inVar,
+                    spread,
+                    usebad,
+                    tol,
+                    maxpix,
+                    (Byte) badval,
+                    ndimOut,
+                    lbndOut,
+                    ubndOut,
+                    lbnd,
+                    ubnd,
+                    (byte[]) out,
+                    (byte[]) outVar);
         } else if (in instanceof float[]
                 && (inVar == null || inVar instanceof float[])
                 && out instanceof float[]
@@ -2445,6 +2469,510 @@ public abstract class Mapping extends AstObject {
             throw new IllegalArgumentException("in, in_var, out and out_var must all be arrays of the same primitive"
                     + " type, and badval a matching Number type");
         }
+    }
+
+    /**
+     * Adds a region of a grid of data into an output grid, as one of a sequence of calls that combine
+     * several sets of input data, each through its own Mapping, into one output.
+     *
+     * <p>Each input value is spread over the output pixels around its transformed position, as {@link
+     * #rebin} does, and the weights it is given are summed in {@code weights}. The first call of a
+     * sequence sets the RebinInit flag, which sets the output data, any output variances in use, the
+     * weights and the count {@code nused} to zero; the last sets RebinEnd, which divides each output
+     * value by the sum of its weights and sets bad the output pixels to which too few input pixels
+     * contributed. One call may do both. Every call of a sequence is given the same output grid, arrays
+     * and bad value, and the same flags but for these two and ParWgt.
+     *
+     * <p>If {@code in} is null no data is added, so that a call can end a sequence whose calls did not
+     * set RebinEnd, and the arguments that describe the input, how it is spread and the region ({@code
+     * lbndIn}, {@code ubndIn}, {@code inVar}, {@code spread}, {@code tol}, {@code maxpix}, {@code lbnd}
+     * and {@code ubnd}) are not used. RebinInit then has no effect: as in C, nothing is set to zero.
+     *
+     * <p>The arrays are all of one type, as for {@link #rebin}, and may be longer than their grids need.
+     * The sums are kept in {@code out} and {@code outVar} until the end of the sequence, so for {@code
+     * int} and above all {@code byte} data they must stay within the range of the type; the squares of
+     * the values, which GenVar sums, soon leave that of a {@code byte}. Nothing reports a sum that does
+     * not.
+     * After an error other than one in the lengths of the arrays, RebinInit and RebinEnd still take
+     * effect.
+     *
+     * @param wlim the smallest effective number of input pixels that may contribute to an output pixel
+     *     without its being set bad at the end of the sequence; a value below 1.0E-10 is taken as that
+     * @param ndimIn the number of dimensions of the input grid
+     * @param lbndIn the lowest pixel index of the input grid on each dimension
+     * @param ubndIn the highest pixel index of the input grid on each dimension
+     * @param in the input data, an element for each input pixel, or null to add nothing
+     * @param inVar the input variances, an element for each input pixel, or null; used with the UseVar
+     *     and VarWgt flags
+     * @param spread the pixel spreading scheme
+     * @param flags the flags that control the call
+     * @param tol the largest positional error, in output pixels, a linear fit may introduce
+     * @param maxpix the largest extent, in input pixels, over which a linear fit is first tried
+     * @param badval the bad value, of the type of the arrays
+     * @param ndimOut the number of dimensions of the output grid
+     * @param lbndOut the lowest pixel index of the output grid on each dimension
+     * @param ubndOut the highest pixel index of the output grid on each dimension
+     * @param lbnd the lowest pixel index of the input region on each dimension
+     * @param ubnd the highest pixel index of the input region on each dimension
+     * @param out the output data, an element for each output pixel, updated by each call
+     * @param outVar the output variances, an element for each output pixel, or null; used with the
+     *     UseVar and GenVar flags
+     * @param weights the sum of the weights given to each output pixel, an element for each, updated by
+     *     each call; with the GenVar flag, twice as many elements. It may be null with the NoNorm flag
+     * @param nused an array whose first element is the count of input pixels used so far, updated by
+     *     each call. It may be null with the NoNorm flag
+     * @throws AstException if an argument is invalid, the flags do not agree with each other or with the
+     *     arrays given ({@code AST__BDPAR}), flux cannot be conserved because the Mapping is too
+     *     non-linear ({@code AST__CNFLX}), or no input pixel was used by the end of the sequence ({@code
+     *     AST__BADIN}, when every output pixel is bad)
+     * @throws IllegalArgumentException if the arrays and bad value are not all of one of the types
+     *     {@code int}, {@code byte}, {@code float} and {@code double}
+     * @throws NullPointerException if an argument that is used and may not be null is null, leaving the
+     *     output unchanged
+     */
+    public void rebinSeq(
+            double wlim,
+            int ndimIn,
+            int[] lbndIn,
+            int[] ubndIn,
+            Object in,
+            Object inVar,
+            Spreader spread,
+            RebinFlags flags,
+            double tol,
+            int maxpix,
+            Number badval,
+            int ndimOut,
+            int[] lbndOut,
+            int[] ubndOut,
+            int[] lbnd,
+            int[] ubnd,
+            Object out,
+            Object outVar,
+            double[] weights,
+            long[] nused) {
+        Objects.requireNonNull(out, "out");
+        if (badval instanceof Integer && areAll(int[].class, in, inVar, out, outVar)) {
+            rebinSeqI(
+                    wlim,
+                    ndimIn,
+                    lbndIn,
+                    ubndIn,
+                    (int[]) in,
+                    (int[]) inVar,
+                    spread,
+                    flags,
+                    tol,
+                    maxpix,
+                    (Integer) badval,
+                    ndimOut,
+                    lbndOut,
+                    ubndOut,
+                    lbnd,
+                    ubnd,
+                    (int[]) out,
+                    (int[]) outVar,
+                    weights,
+                    nused);
+        } else if (badval instanceof Byte && areAll(byte[].class, in, inVar, out, outVar)) {
+            rebinSeqB(
+                    wlim,
+                    ndimIn,
+                    lbndIn,
+                    ubndIn,
+                    (byte[]) in,
+                    (byte[]) inVar,
+                    spread,
+                    flags,
+                    tol,
+                    maxpix,
+                    (Byte) badval,
+                    ndimOut,
+                    lbndOut,
+                    ubndOut,
+                    lbnd,
+                    ubnd,
+                    (byte[]) out,
+                    (byte[]) outVar,
+                    weights,
+                    nused);
+        } else if (badval instanceof Float && areAll(float[].class, in, inVar, out, outVar)) {
+            rebinSeqF(
+                    wlim,
+                    ndimIn,
+                    lbndIn,
+                    ubndIn,
+                    (float[]) in,
+                    (float[]) inVar,
+                    spread,
+                    flags,
+                    tol,
+                    maxpix,
+                    (Float) badval,
+                    ndimOut,
+                    lbndOut,
+                    ubndOut,
+                    lbnd,
+                    ubnd,
+                    (float[]) out,
+                    (float[]) outVar,
+                    weights,
+                    nused);
+        } else if (badval instanceof Double && areAll(double[].class, in, inVar, out, outVar)) {
+            rebinSeqD(
+                    wlim,
+                    ndimIn,
+                    lbndIn,
+                    ubndIn,
+                    (double[]) in,
+                    (double[]) inVar,
+                    spread,
+                    flags,
+                    tol,
+                    maxpix,
+                    (Double) badval,
+                    ndimOut,
+                    lbndOut,
+                    ubndOut,
+                    lbnd,
+                    ubnd,
+                    (double[]) out,
+                    (double[]) outVar,
+                    weights,
+                    nused);
+        } else {
+            throw new IllegalArgumentException(
+                    "in, in_var, out, out_var must be all arrays of the same primitive type, and badval a matching"
+                            + " Number type");
+        }
+    }
+
+    /** Whether each of {@code arrays} that is not null is of the class {@code type}. */
+    private static boolean areAll(Class<?> type, Object... arrays) {
+        for (Object a : arrays) {
+            if (a != null && !type.isInstance(a)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Adds a region of a grid of {@code int} data into an output grid, as {@link #rebinSeq}
+     * describes. Each contribution to an output value is rounded to the nearest integer before it
+     * is added.
+     *
+     * @param wlim the smallest effective number of input pixels that may contribute to an output pixel
+     *     without its being set bad at the end of the sequence; a value below 1.0E-10 is taken as that
+     * @param ndimIn the number of dimensions of the input grid
+     * @param lbndIn the lowest pixel index of the input grid on each dimension
+     * @param ubndIn the highest pixel index of the input grid on each dimension
+     * @param in the input data, an element for each input pixel, or null to add nothing
+     * @param inVar the input variances, an element for each input pixel, or null; used with the UseVar
+     *     and VarWgt flags
+     * @param spread the pixel spreading scheme
+     * @param flags the flags that control the call
+     * @param tol the largest positional error, in output pixels, a linear fit may introduce
+     * @param maxpix the largest extent, in input pixels, over which a linear fit is first tried
+     * @param badval the bad value
+     * @param ndimOut the number of dimensions of the output grid
+     * @param lbndOut the lowest pixel index of the output grid on each dimension
+     * @param ubndOut the highest pixel index of the output grid on each dimension
+     * @param lbnd the lowest pixel index of the input region on each dimension
+     * @param ubnd the highest pixel index of the input region on each dimension
+     * @param out the output data, an element for each output pixel, updated by each call
+     * @param outVar the output variances, an element for each output pixel, or null; used with the
+     *     UseVar and GenVar flags
+     * @param weights the sum of the weights given to each output pixel, an element for each, updated by
+     *     each call; with the GenVar flag, twice as many elements. It may be null with the NoNorm flag
+     * @param nused an array whose first element is the count of input pixels used so far, updated by
+     *     each call. It may be null with the NoNorm flag
+     * @throws AstException if an argument is invalid, as for {@link #rebinSeq}
+     * @throws NullPointerException if an argument that is used and may not be null is null, leaving the
+     *     output unchanged
+     */
+    public void rebinSeqI(
+            double wlim,
+            int ndimIn,
+            int[] lbndIn,
+            int[] ubndIn,
+            int[] in,
+            int[] inVar,
+            Spreader spread,
+            RebinFlags flags,
+            double tol,
+            int maxpix,
+            int badval,
+            int ndimOut,
+            int[] lbndOut,
+            int[] ubndOut,
+            int[] lbnd,
+            int[] ubnd,
+            int[] out,
+            int[] outVar,
+            double[] weights,
+            long[] nused) {
+        Rebin.rebinSeq(
+                this,
+                wlim,
+                ndimIn,
+                lbndIn,
+                ubndIn,
+                in == null ? null : PixelArray.of(in, badval),
+                inVar == null ? null : PixelArray.of(inVar, badval),
+                spread,
+                Objects.requireNonNull(flags, "flags").getFlagsInt(),
+                flags.getInputWeight(),
+                tol,
+                maxpix,
+                ndimOut,
+                lbndOut,
+                ubndOut,
+                lbnd,
+                ubnd,
+                PixelArray.of(Objects.requireNonNull(out, "out"), badval),
+                outVar == null ? null : PixelArray.of(outVar, badval),
+                weights,
+                nused,
+                "astRebinSeqI");
+    }
+
+    /**
+     * Adds a region of a grid of {@code byte} data into an output grid, as {@link #rebinSeq}
+     * describes. Each contribution to an output value is rounded to the nearest integer before it
+     * is added, and a sum beyond the range of a {@code byte} wraps.
+     *
+     * @param wlim the smallest effective number of input pixels that may contribute to an output pixel
+     *     without its being set bad at the end of the sequence; a value below 1.0E-10 is taken as that
+     * @param ndimIn the number of dimensions of the input grid
+     * @param lbndIn the lowest pixel index of the input grid on each dimension
+     * @param ubndIn the highest pixel index of the input grid on each dimension
+     * @param in the input data, an element for each input pixel, or null to add nothing
+     * @param inVar the input variances, an element for each input pixel, or null; used with the UseVar
+     *     and VarWgt flags
+     * @param spread the pixel spreading scheme
+     * @param flags the flags that control the call
+     * @param tol the largest positional error, in output pixels, a linear fit may introduce
+     * @param maxpix the largest extent, in input pixels, over which a linear fit is first tried
+     * @param badval the bad value
+     * @param ndimOut the number of dimensions of the output grid
+     * @param lbndOut the lowest pixel index of the output grid on each dimension
+     * @param ubndOut the highest pixel index of the output grid on each dimension
+     * @param lbnd the lowest pixel index of the input region on each dimension
+     * @param ubnd the highest pixel index of the input region on each dimension
+     * @param out the output data, an element for each output pixel, updated by each call
+     * @param outVar the output variances, an element for each output pixel, or null; used with the
+     *     UseVar and GenVar flags
+     * @param weights the sum of the weights given to each output pixel, an element for each, updated by
+     *     each call; with the GenVar flag, twice as many elements. It may be null with the NoNorm flag
+     * @param nused an array whose first element is the count of input pixels used so far, updated by
+     *     each call. It may be null with the NoNorm flag
+     * @throws AstException if an argument is invalid, as for {@link #rebinSeq}
+     * @throws NullPointerException if an argument that is used and may not be null is null, leaving the
+     *     output unchanged
+     */
+    public void rebinSeqB(
+            double wlim,
+            int ndimIn,
+            int[] lbndIn,
+            int[] ubndIn,
+            byte[] in,
+            byte[] inVar,
+            Spreader spread,
+            RebinFlags flags,
+            double tol,
+            int maxpix,
+            byte badval,
+            int ndimOut,
+            int[] lbndOut,
+            int[] ubndOut,
+            int[] lbnd,
+            int[] ubnd,
+            byte[] out,
+            byte[] outVar,
+            double[] weights,
+            long[] nused) {
+        Rebin.rebinSeq(
+                this,
+                wlim,
+                ndimIn,
+                lbndIn,
+                ubndIn,
+                in == null ? null : PixelArray.of(in, badval),
+                inVar == null ? null : PixelArray.of(inVar, badval),
+                spread,
+                Objects.requireNonNull(flags, "flags").getFlagsInt(),
+                flags.getInputWeight(),
+                tol,
+                maxpix,
+                ndimOut,
+                lbndOut,
+                ubndOut,
+                lbnd,
+                ubnd,
+                PixelArray.of(Objects.requireNonNull(out, "out"), badval),
+                outVar == null ? null : PixelArray.of(outVar, badval),
+                weights,
+                nused,
+                "astRebinSeqB");
+    }
+
+    /**
+     * Adds a region of a grid of {@code float} data into an output grid, as {@link #rebinSeq}
+     * describes.
+     *
+     * @param wlim the smallest effective number of input pixels that may contribute to an output pixel
+     *     without its being set bad at the end of the sequence; a value below 1.0E-10 is taken as that
+     * @param ndimIn the number of dimensions of the input grid
+     * @param lbndIn the lowest pixel index of the input grid on each dimension
+     * @param ubndIn the highest pixel index of the input grid on each dimension
+     * @param in the input data, an element for each input pixel, or null to add nothing
+     * @param inVar the input variances, an element for each input pixel, or null; used with the UseVar
+     *     and VarWgt flags
+     * @param spread the pixel spreading scheme
+     * @param flags the flags that control the call
+     * @param tol the largest positional error, in output pixels, a linear fit may introduce
+     * @param maxpix the largest extent, in input pixels, over which a linear fit is first tried
+     * @param badval the bad value
+     * @param ndimOut the number of dimensions of the output grid
+     * @param lbndOut the lowest pixel index of the output grid on each dimension
+     * @param ubndOut the highest pixel index of the output grid on each dimension
+     * @param lbnd the lowest pixel index of the input region on each dimension
+     * @param ubnd the highest pixel index of the input region on each dimension
+     * @param out the output data, an element for each output pixel, updated by each call
+     * @param outVar the output variances, an element for each output pixel, or null; used with the
+     *     UseVar and GenVar flags
+     * @param weights the sum of the weights given to each output pixel, an element for each, updated by
+     *     each call; with the GenVar flag, twice as many elements. It may be null with the NoNorm flag
+     * @param nused an array whose first element is the count of input pixels used so far, updated by
+     *     each call. It may be null with the NoNorm flag
+     * @throws AstException if an argument is invalid, as for {@link #rebinSeq}
+     * @throws NullPointerException if an argument that is used and may not be null is null, leaving the
+     *     output unchanged
+     */
+    public void rebinSeqF(
+            double wlim,
+            int ndimIn,
+            int[] lbndIn,
+            int[] ubndIn,
+            float[] in,
+            float[] inVar,
+            Spreader spread,
+            RebinFlags flags,
+            double tol,
+            int maxpix,
+            float badval,
+            int ndimOut,
+            int[] lbndOut,
+            int[] ubndOut,
+            int[] lbnd,
+            int[] ubnd,
+            float[] out,
+            float[] outVar,
+            double[] weights,
+            long[] nused) {
+        Rebin.rebinSeq(
+                this,
+                wlim,
+                ndimIn,
+                lbndIn,
+                ubndIn,
+                in == null ? null : PixelArray.of(in, badval),
+                inVar == null ? null : PixelArray.of(inVar, badval),
+                spread,
+                Objects.requireNonNull(flags, "flags").getFlagsInt(),
+                flags.getInputWeight(),
+                tol,
+                maxpix,
+                ndimOut,
+                lbndOut,
+                ubndOut,
+                lbnd,
+                ubnd,
+                PixelArray.of(Objects.requireNonNull(out, "out"), badval),
+                outVar == null ? null : PixelArray.of(outVar, badval),
+                weights,
+                nused,
+                "astRebinSeqF");
+    }
+
+    /**
+     * Adds a region of a grid of {@code double} data into an output grid, as {@link #rebinSeq}
+     * describes.
+     *
+     * @param wlim the smallest effective number of input pixels that may contribute to an output pixel
+     *     without its being set bad at the end of the sequence; a value below 1.0E-10 is taken as that
+     * @param ndimIn the number of dimensions of the input grid
+     * @param lbndIn the lowest pixel index of the input grid on each dimension
+     * @param ubndIn the highest pixel index of the input grid on each dimension
+     * @param in the input data, an element for each input pixel, or null to add nothing
+     * @param inVar the input variances, an element for each input pixel, or null; used with the UseVar
+     *     and VarWgt flags
+     * @param spread the pixel spreading scheme
+     * @param flags the flags that control the call
+     * @param tol the largest positional error, in output pixels, a linear fit may introduce
+     * @param maxpix the largest extent, in input pixels, over which a linear fit is first tried
+     * @param badval the bad value
+     * @param ndimOut the number of dimensions of the output grid
+     * @param lbndOut the lowest pixel index of the output grid on each dimension
+     * @param ubndOut the highest pixel index of the output grid on each dimension
+     * @param lbnd the lowest pixel index of the input region on each dimension
+     * @param ubnd the highest pixel index of the input region on each dimension
+     * @param out the output data, an element for each output pixel, updated by each call
+     * @param outVar the output variances, an element for each output pixel, or null; used with the
+     *     UseVar and GenVar flags
+     * @param weights the sum of the weights given to each output pixel, an element for each, updated by
+     *     each call; with the GenVar flag, twice as many elements. It may be null with the NoNorm flag
+     * @param nused an array whose first element is the count of input pixels used so far, updated by
+     *     each call. It may be null with the NoNorm flag
+     * @throws AstException if an argument is invalid, as for {@link #rebinSeq}
+     * @throws NullPointerException if an argument that is used and may not be null is null, leaving the
+     *     output unchanged
+     */
+    public void rebinSeqD(
+            double wlim,
+            int ndimIn,
+            int[] lbndIn,
+            int[] ubndIn,
+            double[] in,
+            double[] inVar,
+            Spreader spread,
+            RebinFlags flags,
+            double tol,
+            int maxpix,
+            double badval,
+            int ndimOut,
+            int[] lbndOut,
+            int[] ubndOut,
+            int[] lbnd,
+            int[] ubnd,
+            double[] out,
+            double[] outVar,
+            double[] weights,
+            long[] nused) {
+        Rebin.rebinSeq(
+                this,
+                wlim,
+                ndimIn,
+                lbndIn,
+                ubndIn,
+                in == null ? null : PixelArray.of(in, badval),
+                inVar == null ? null : PixelArray.of(inVar, badval),
+                spread,
+                Objects.requireNonNull(flags, "flags").getFlagsInt(),
+                flags.getInputWeight(),
+                tol,
+                maxpix,
+                ndimOut,
+                lbndOut,
+                ubndOut,
+                lbnd,
+                ubnd,
+                PixelArray.of(Objects.requireNonNull(out, "out"), badval),
+                outVar == null ? null : PixelArray.of(outVar, badval),
+                weights,
+                nused,
+                "astRebinSeqD");
     }
 
     /**
@@ -2525,6 +3053,78 @@ public abstract class Mapping extends AstObject {
                 PixelArray.of(Objects.requireNonNull(out, "out"), badval),
                 inVar == null || outVar == null ? null : PixelArray.of(outVar, badval),
                 "astRebinI");
+    }
+
+    /**
+     * Rebins a region of a grid of {@code byte} data, as {@link #rebin} describes. Each
+     * contribution to an output value is rounded to the nearest integer before it is added, and a sum
+     * beyond the range of a {@code byte} wraps.
+     *
+     * @param wlim the smallest sum of weights an output pixel may have without being set bad, or
+     *     zero or less to set none bad
+     * @param ndimIn the number of dimensions of the input grid
+     * @param lbndIn the lowest pixel index of the input grid on each dimension
+     * @param ubndIn the highest pixel index of the input grid on each dimension
+     * @param in the input data, an element for each input pixel
+     * @param inVar the input variances, an element for each input pixel, or null; variances are
+     *     rebinned when both {@code inVar} and {@code outVar} are given
+     * @param spread the pixel spreading scheme
+     * @param usebad whether input pixels equal to {@code badval} are ignored
+     * @param tol the largest positional error, in output pixels, a linear fit may introduce
+     * @param maxpix the largest extent, in input pixels, over which a linear fit is first tried
+     * @param badval the bad value
+     * @param ndimOut the number of dimensions of the output grid
+     * @param lbndOut the lowest pixel index of the output grid on each dimension
+     * @param ubndOut the highest pixel index of the output grid on each dimension
+     * @param lbnd the lowest pixel index of the input region on each dimension
+     * @param ubnd the highest pixel index of the input region on each dimension
+     * @param out the output data, an element for each output pixel
+     * @param outVar the output variances, an element for each output pixel, or null; left
+     *     unchanged when {@code inVar} is null
+     * @throws AstException if an argument is invalid, as for {@link #rebin}
+     * @throws NullPointerException if an argument other than {@code inVar} and {@code outVar} is
+     *     null, leaving the output unchanged
+     */
+    public void rebinB(
+            double wlim,
+            int ndimIn,
+            int[] lbndIn,
+            int[] ubndIn,
+            byte[] in,
+            byte[] inVar,
+            Spreader spread,
+            boolean usebad,
+            double tol,
+            int maxpix,
+            byte badval,
+            int ndimOut,
+            int[] lbndOut,
+            int[] ubndOut,
+            int[] lbnd,
+            int[] ubnd,
+            byte[] out,
+            byte[] outVar) {
+        // As for the other types, the output variances are used only with the input ones.
+        Rebin.rebin(
+                this,
+                wlim,
+                ndimIn,
+                lbndIn,
+                ubndIn,
+                PixelArray.of(Objects.requireNonNull(in, "in"), badval),
+                inVar == null ? null : PixelArray.of(inVar, badval),
+                spread,
+                rebinFlags(usebad, inVar, outVar),
+                tol,
+                maxpix,
+                ndimOut,
+                lbndOut,
+                ubndOut,
+                lbnd,
+                ubnd,
+                PixelArray.of(Objects.requireNonNull(out, "out"), badval),
+                inVar == null || outVar == null ? null : PixelArray.of(outVar, badval),
+                "astRebinB");
     }
 
     /**

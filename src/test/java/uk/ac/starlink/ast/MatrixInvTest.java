@@ -23,8 +23,6 @@ import uk.ac.starlink.ast.testsupport.Fixtures;
 /**
  * Whether a matrix can be inverted does not depend on the units of its axes: a translation of C's
  * {@code ast_tester/testmatrixinv.c}, one test for each of its functions.
- *
- * <p>The half of C's {@code testflux} that uses {@code astRebinSeq} has no counterpart.
  */
 class MatrixInvTest {
 
@@ -719,9 +717,47 @@ class MatrixInvTest {
         Arrays.fill(coarse, 1.0);
         ResampleFlags flags = new ResampleFlags();
         flags.setConserveFlux(true);
+        RebinFlags seqFlags = new RebinFlags();
+        seqFlags.setRebinInit(true);
+        seqFlags.setRebinEnd(true);
+        seqFlags.setConserveFlux(true);
         for (double s : d(1.0, 1.0E-3, 1.0E-7, 1.0E-9)) {
             double[] matrix = {0.8 * s, 0.6 * s, 0.0, -0.6 * s, 0.8 * s, 0.0, 0.0, 0.0, s};
             Mapping map = new CmpMap(new MatrixMap(3, 3, 0, matrix), new ShiftMap(d(0.5, 0.5, 0.0)), true);
+            // A coarse pixel has the volume of 1/s**3 fine pixels, so has that many times the value of each.
+            double[] ones = new double[8 * 8 * 8];
+            Arrays.fill(ones, 1.0);
+            double[] sum = new double[41 * 41 * 41];
+            map.rebinSeqD(
+                    0.0,
+                    3,
+                    lfine,
+                    ufine,
+                    ones,
+                    null,
+                    Mapping.Spreader.nearest(),
+                    seqFlags,
+                    0.1,
+                    100,
+                    BAD,
+                    3,
+                    lcoarse,
+                    ucoarse,
+                    lfine,
+                    ufine,
+                    sum,
+                    null,
+                    new double[41 * 41 * 41],
+                    new long[1]);
+            int ngood = 0;
+            for (double v : sum) {
+                if (v != BAD) {
+                    assertEquals(1.0, v * s * s * s, 1.0E-6, "rebinSeq, scale " + s);
+                    ngood++;
+                }
+            }
+            assertTrue(ngood > 0, "rebinSeq, scale " + s);
+
             map.invert();
             double[] fine = new double[8 * 8 * 8];
             map.resampleD(

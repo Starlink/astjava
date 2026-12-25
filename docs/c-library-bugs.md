@@ -104,6 +104,9 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [The size of a SwitchMap is found by reading past an array](#the-size-of-a-switchmap-is-found-by-reading-past-an-array)
 - [Downsizing a Polygon whose boundary crosses itself uses the index of a vertex that was never set](#downsizing-a-polygon-whose-boundary-crosses-itself-uses-the-index-of-a-vertex-that-was-never-set)
 - [The number of points of a quadratic fit overflows](#the-number-of-points-of-a-quadratic-fit-overflows)
+- [A rebinning sequence is not started by a call with no input](#a-rebinning-sequence-is-not-started-by-a-call-with-no-input)
+- [Null bounds with no input crash `astRebinSeq<X>`](#null-bounds-with-no-input-crash-astrebinseqx)
+- [Rebinning sequences sum integer data in the type of the data](#rebinning-sequences-sum-integer-data-in-the-type-of-the-data)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -1228,6 +1231,34 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: `AST__EXSPIX` for more points than an array holds (`QuadApprox`; `QuadApproxTest.moreThanAnArrayOfPointsIsAnError`).
 - Rust: works the product out as a `usize`.
 - Reproducer: `quadapprox_overflow`: UndefinedBehaviorSanitizer reports the overflow and AddressSanitizer a heap-buffer-overflow.
+
+### A rebinning sequence is not started by a call with no input
+
+- C location: `mapping.c` `RebinSeq<X>` (`MAKE_REBINSEQ`), whose initialisation at 12731 (at `c0962e3d`) is inside the block at 12493 that runs only when `in` is not null.
+- What happens: with a null `in`, `AST__REBININIT` sets nothing to zero, though the prologue says the flag "causes the supplied arrays to be filled with zeros" and that a null `in` only means that no data is added.
+- Consequence: a caller who starts a sequence with an empty call adds the data that follow to whatever the arrays held.
+- Java: as C: `RebinInit` has no effect with a null `in`, which the Javadoc of `Mapping.rebinSeq` says.
+- Rust: as C.
+- Reproducer: `rebinseq_null_input_init`: prints `out 7, weights 7, nused 7, status 0`.
+
+### Null bounds with no input crash `astRebinSeq<X>`
+
+- C location: `mapping.c` `astRebinSeq<X>_` (`MAKE_REBINSEQ_`, instantiated from 25122 at `c0962e3d`), the interface that takes `int` bounds, which copies `lbnd_in`, `ubnd_in`, `lbnd` and `ubnd` to `AstDim` arrays whatever `in` is.
+- What happens: the prologue says each of these is "Not used if "in" is NULL", but a null pointer for one is read.
+- Consequence: a caller who follows the documentation crashes; `astRebinSeq8<X>`, which copies nothing, does not.
+- Java: the bounds may be null with a null `in`.
+- Rust: its bounds are part of the optional input.
+- Reproducer: `rebinseq_null_input_init null`: UndefinedBehaviorSanitizer reports `mapping.c:25122:1: runtime error: load of null pointer of type 'const int'`, and the program ends with a segmentation fault.
+
+### Rebinning sequences sum integer data in the type of the data
+
+- C location: `mapping.c` `SpreadNearest<X>`, `SpreadLinear<X>` and `SpreadKernel1<X>`, whose `out_var[ off_out ] += c*c/pixwt` with `AST__GENVAR` converts the sum to the type of the data, reported at 20321, 19630 and 18799 (at `c0962e3d`), and `RebinSeq<X>`, whose normalisation (12900 to 12907) converts each quotient.
+- What happens: the squares of the values are summed in an array of the type of the data, with no check of their range, so a sum of squares above 127 for `signed char` data, or 2147483647 for `int`, is converted out of range, which is undefined.
+  The value of an output pixel goes the same way when several inputs add up to more than its type holds, before the sum is divided by the weights.
+- Consequence: `AST__GENVAR` gives meaningless variances for `B` data of any value above 11, and `astRebinSeqB` meaningless averages of any inputs whose sum is above 127, with no error.
+- Java: as the pinned library on AArch64, by way of `int` for `byte` and saturating for `int` (`PixelArray`).
+- Rust: as C; its quirks file has the conversions of the spreading functions ("Rebinning `B` and `UB` data relies on out-of-range conversions wrapping").
+- Reproducer: `rebinseq_byte_variance`: the average of 100 and 102 is given as -27, and UndefinedBehaviorSanitizer reports `mapping.c:20321:1: runtime error: 10000 is outside the range of representable values of type 'signed char'`.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

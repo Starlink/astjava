@@ -154,3 +154,9 @@ Polygon.outlineL(long,int,long[],int[],int[],double,int,int[],boolean) | C's ast
 Polygon.outlineF(float,int,float[],int[],int[],double,int,int[],boolean) | C's astOutlineF, which jniast lacks
 Polygon.outlineD(double,int,double[],int[],int[],double,int,int[],boolean) | C's astOutlineD, which jniast lacks
 Mapping.quadApprox(double[],double[],int,int) | C's astQuadApprox, which jniast lacks
+Mapping.rebinB(double,int,int[],int[],byte[],byte[],Mapping.Spreader,boolean,double,int,byte,int,int[],int[],int[],int[],byte[],byte[]) | C's astRebinB, which jniast lacks
+Mapping.rebinSeq(double,int,int[],int[],Object,Object,Mapping.Spreader,RebinFlags,double,int,Number,int,int[],int[],int[],int[],Object,Object,double[],long[]) | the form of rebinSeqD and its like for any type, as jniast's rebin is of rebinD's
+Mapping.rebinSeqI(double,int,int[],int[],int[],int[],Mapping.Spreader,RebinFlags,double,int,int,int,int[],int[],int[],int[],int[],int[],double[],long[]) | C's astRebinSeqI, which jniast lacks
+Mapping.rebinSeqB(double,int,int[],int[],byte[],byte[],Mapping.Spreader,RebinFlags,double,int,byte,int,int[],int[],int[],int[],byte[],byte[],double[],long[]) | C's astRebinSeqB, which jniast lacks
+Mapping.rebinSeqF(double,int,int[],int[],float[],float[],Mapping.Spreader,RebinFlags,double,int,float,int,int[],int[],int[],int[],float[],float[],double[],long[]) | C's astRebinSeqF, which jniast lacks
+Mapping.rebinSeqD(double,int,int[],int[],double[],double[],Mapping.Spreader,RebinFlags,double,int,double,int,int[],int[],int[],int[],double[],double[],double[],long[]) | C's astRebinSeqD, which jniast lacks

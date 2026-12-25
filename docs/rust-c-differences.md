@@ -2623,12 +2623,34 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - jniast: `Mapping.Spreader` has no factory for either.
 - Java: as jniast for the public API; rebinning accepts the schemes, which the tests reach through the package-private `Spreader` constructor.
 
+### The arguments of `rebinSeq`
+
+- C: `astRebinSeq<X>` takes its flags as an `int`, and with `AST__PARWGT` the weight of the input pixels as the first of the spreading parameters.
+- jniast: lacks the function.
+- Rust: `rebin_seq` takes a `RebinSeqFlags` with a field for each flag, and the weight as C does.
+- Java: `rebinSeqD` and its like take a `RebinFlags`, which has a property for each flag and holds the weight, so that a `Spreader` means the same for `rebin` and `rebinSeq`.
+  `UB` has no Java type.
+
+### Array lengths in `rebinSeq`
+
+- C: cannot check the lengths of the arrays it is given.
+- Rust: `rebin_seq` reports AST__DIMIN when an array has a length other than the one its grid needs.
+- Java: AST__DIMIN before C's checks, leaving every array alone, when an array is shorter than its grid needs, `weights` shorter than the output grid, or twice it with `GenVar`, or `nused` empty; a longer array is accepted.
+  As in C, any other error still lets `RebinInit` set the arrays to zero and `RebinEnd` normalise them (**C quirk**), and the error for a missing weights array or count replaces an earlier one (`RebinSeqOracleTest.errorsMatchC`).
+
+### A call of `rebinSeq` with no input
+
+- C: `AST__REBININIT` has no effect with a null `in`, against the prologue, and the interface that takes `int` bounds crashes if the input's are null (**C bugs**, `docs/c-library-bugs.md`, "A rebinning sequence is not started by a call with no input" and "Null bounds with no input crash `astRebinSeq<X>`").
+- Rust: nothing is set to zero, as in C.
+- Java: nothing is set to zero, as in C, and the arguments that describe the input may be null.
+
 ### Elementary functions in the rebinning kernels
 
 - C: the kernels call the C library's `sin`, `cos` and `exp`.
 - Rust: as C.
 - Java: the kernels call `java.lang.Math`, which can differ from C's library in the last bit; seven `double` cases of the rebin oracle miss their hash on AArch64 macOS.
   `RebinOracleTest` compares every case whose kernel calls these functions value by value with probe `src/test/resources/probes/rebin_kernel_probe.c`, within a bound worked out for each output pixel from the contributions it receives (about 1e-14 to 1e-12 for `double`; for `int`, one for each contribution lying within its bound of a half-integer), and checks that each sum of weights lies clear of the weight limit.
+  With the `VarWgt` flag `rebinSeq` calls `pow` too, for grids of more than two dimensions; `RebinSeqOracleTest` compares the five cases that call an elementary function with probe `src/test/resources/probes/rebinseq_kernel_probe.c`, within limits that carry the uncertainty of each weight through the arithmetic of the sequence.
 
 ## Graphics
 

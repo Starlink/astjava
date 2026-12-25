@@ -96,6 +96,9 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `switchmap_objsize` | none | The size of a SwitchMap is found by reading past an array |
 | `downsize_unset_vertex` | none | Downsizing a Polygon whose boundary crosses itself uses the index of a vertex that was never set |
 | `quadapprox_overflow` | none | The number of points of a quadratic fit overflows |
+| `rebinseq_null_input_init` | none | A rebinning sequence is not started by a call with no input |
+| `rebinseq_null_input_init` | `null` | Null bounds with no input crash `astRebinSeq<X>` |
+| `rebinseq_byte_variance` | none | Rebinning sequences sum integer data in the type of the data |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 `teststc_undeclared_reg.sh` is a shell script that needs only `xmllint`, and the two probes are built and run with `tools/probes.sh` (`tools/probes.sh build <commit> <dir>`, then `tools/probes.sh run <dir> stcx_refpos_probe stcx_unit_list_probe`), which reads the recipe at the end of each; `build.sh` builds `stcx_reader_defects` and `stcx_reader_values` with the other programs.
