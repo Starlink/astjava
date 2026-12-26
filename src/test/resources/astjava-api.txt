@@ -46,6 +46,25 @@ FitsTable|method|public|void|putColumnData(String,long[])
 FitsTable|method|public|void|putColumnData(String,short[])
 FitsTable|method|public|void|putTableHeader(FitsChan)
 FitsTable|type|public|class|FitsTable
+Moc|constructor|public||<init>()
+Moc|field|public static final|int|AST__AND
+Moc|field|public static final|int|AST__OR
+Moc|field|public static final|int|AST__XOR
+Moc|method|public|boolean|testCell(int,long,boolean)
+Moc|method|public|double|getMaxRes()
+Moc|method|public|double|getMinRes()
+Moc|method|public|double|getMocArea()
+Moc|method|public|int|getMaxOrder()
+Moc|method|public|int|getMinOrder()
+Moc|method|public|int|getMocLength()
+Moc|method|public|int|getMocType()
+Moc|method|public|long[]|getCell(int)
+Moc|method|public|void|addCell(int,int,long)
+Moc|method|public|void|setMaxOrder(int)
+Moc|method|public|void|setMaxRes(double)
+Moc|method|public|void|setMinOrder(int)
+Moc|method|public|void|setMinRes(double)
+Moc|type|public|class|Moc
 NormMap|constructor|public||<init>(Frame)
 NormMap|method|public|Mapping|removeRegions()
 NormMap|type|public|class|NormMap

@@ -998,12 +998,6 @@ class PlotDrawTest {
         throw new IllegalArgumentException("no case " + name);
     }
 
-    /** The exclusion of {@link #MOC_CASE} stays honest: there is still no Moc class to outline. */
-    @Test
-    void mocOutlineIsStillNotPorted() {
-        assertThrows(ClassNotFoundException.class, () -> Class.forName("uk.ac.starlink.ast.Moc"));
-    }
-
     private static boolean hasMocOutline(JsonNode c) {
         for (JsonNode op : c.get("ops")) {
             if (isMocOutline(op)) {

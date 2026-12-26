@@ -3298,6 +3298,15 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - Java: tests the matrix as it is applied, and writes nothing for one that is not 2 by 2 (`YamlAsdfPatterns.affine`).
   Which Mapping is written should not depend on what was done to a component since; this is a fault to harden C against, not behaviour to match.
 
+## Moc
+
+### A way of combining that is not one of the three
+
+- C: a `cmode` that is not `AST__AND`, `AST__OR` or `AST__XOR` is found only in `CombineRanges` (`moc.c:3665`), after the area has been added to the ranges, and only if there is then more than one range.
+  An area added to an empty Moc is accepted whatever `cmode` is, and the error in any other case leaves the Moc with ranges that are out of order or overlap.
+- Rust: `cmode` is an enumeration, so there is no other value.
+- Java: `cmode` is checked first, and any other value gives C's `AST__BDPAR` and leaves the Moc as it was.
+
 ## Public functions
 
 ### `astHasAttribute` has no Rust counterpart
