@@ -80,6 +80,13 @@ Moc|method|public|void|setMaxRes(double)
 Moc|method|public|void|setMinOrder(int)
 Moc|method|public|void|setMinRes(double)
 Moc|type|public|class|Moc
+MocChan|constructor|protected||<init>()
+MocChan|constructor|public||<init>(InputStream,OutputStream)
+MocChan|method|public|String|getMocFormat()
+MocChan|method|public|int|getMocLineLen()
+MocChan|method|public|void|setMocFormat(String)
+MocChan|method|public|void|setMocLineLen(int)
+MocChan|type|public|class|MocChan
 NormMap|constructor|public||<init>(Frame)
 NormMap|method|public|Mapping|removeRegions()
 NormMap|type|public|class|NormMap

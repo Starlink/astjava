@@ -2,8 +2,6 @@ package uk.ac.starlink.ast;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * The string and JSON forms of a {@link Moc} that the MOC recommendation describes, such as {@code
@@ -16,6 +14,28 @@ final class MocText {
 
     /** The largest value that can have another decimal digit appended without overflowing a {@code long}. */
     private static final long MAX_VALUE = (Long.MAX_VALUE - 9) / 10;
+
+    /**
+     * What text is read from.
+     *
+     * @param <E> what it may throw
+     */
+    @FunctionalInterface
+    interface Source<E extends Exception> {
+        /** The next piece of text, or null if there is no more. */
+        String next() throws E;
+    }
+
+    /**
+     * What text is written to.
+     *
+     * @param <E> what it may throw
+     */
+    @FunctionalInterface
+    interface Sink<E extends Exception> {
+        /** Takes the next piece of text. */
+        void put(String text) throws E;
+    }
 
     private MocText() {}
 
@@ -37,10 +57,10 @@ final class MocText {
      * @throws AstException with status {@code AST__INMOC} if the text is not a MOC, or {@code
      *     AST__INVAR} if {@code maxorder} is too high
      */
-    static boolean read(Moc moc, int maxorder, Supplier<String> source, String method) {
+    static <E extends Exception> boolean read(Moc moc, int maxorder, Source<E> source, String method) throws E {
         Moc.checkMaxOrder(method, maxorder);
         Reader reader = new Reader(method);
-        for (String text = source.get(); text != null; text = source.get()) {
+        for (String text = source.next(); text != null; text = source.next()) {
             reader.accept(text);
         }
         reader.end();
@@ -396,9 +416,9 @@ final class MocText {
      * @throws AstException with status {@code AST__SMBUF} if a value does not fit in a piece, the
      *     pieces before it having been written
      */
-    static void write(Moc moc, boolean json, int buflen, Consumer<String> sink, String method) {
+    static <E extends Exception> void write(Moc moc, boolean json, int buflen, Sink<E> sink, String method) throws E {
         long[] norm = moc.norm(method);
-        Writer writer = new Writer(buflen, sink, method);
+        Writer<E> writer = new Writer<>(buflen, sink, method);
         int order = -1;
         long start = 0;
         long previous = 0;
@@ -446,26 +466,26 @@ final class MocText {
     }
 
     /** Divides text into pieces. */
-    private static final class Writer {
+    private static final class Writer<E extends Exception> {
         /** The text not yet given to the sink. */
         private String pending = "";
 
         private final int buflen;
-        private final Consumer<String> sink;
+        private final Sink<E> sink;
         private final String method;
 
-        Writer(int buflen, Consumer<String> sink, String method) {
+        Writer(int buflen, Sink<E> sink, String method) {
             this.buflen = buflen;
             this.sink = sink;
             this.method = method;
         }
 
-        void write(String token) {
+        void write(String token) throws E {
             pending += token;
             if (pending.length() > buflen) {
                 int end = Math.max(pending.lastIndexOf(' ', buflen - 1), pending.lastIndexOf(',', buflen - 1)) + 1;
                 if (end > 0) {
-                    sink.accept(pending.substring(0, end));
+                    sink.put(pending.substring(0, end));
                     pending = pending.substring(end);
                 }
                 if (pending.length() > buflen) {
@@ -476,9 +496,9 @@ final class MocText {
             }
         }
 
-        void end() {
+        void end() throws E {
             if (!pending.isEmpty()) {
-                sink.accept(pending);
+                sink.put(pending);
             }
         }
     }

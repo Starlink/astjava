@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
  * <ul>
  *   <li>The C test checks only the status; the messages are checked too, against C's as {@link
  *       CHardening} records them, and each dump is checked to be the one the C test read.
- *   <li>The Plot3D and Moc cases are not translated: this library has neither class.
+ *   <li>The Plot3D cases are not translated: this library does not have the class.
  *   <li>The checks of C's memory allocation functions have no counterpart here.
  * </ul>
  */
@@ -460,5 +460,34 @@ class LoaderHardeningTest {
         checkValid(43, plot);
         plot.clip(FrameSet.AST__CURRENT, new double[] {0.1, 0.1}, new double[] {0.9, 0.9});
         checkValid(44, plot);
+    }
+
+    /** The start of a Moc dump, up to the data for the Moc class itself (C's {@code MOC_HEAD}). */
+    private static final String MOC_HEAD = " Begin Moc\n Adapt = 1\n Frm =\n Begin SkyFrame\n Naxes = 2\n"
+            + " System = \"ICRS\"\n IsA Frame\n End SkyFrame\n RegAxes = 2\n IsA Region\n";
+
+    /** A Moc that holds any ranges must have a valid MaxOrder, as many ranges as it says, and none below zero. */
+    @Test
+    void mocRanges() {
+        CHardening.assertAccepted(
+                TEST, 52, MOC_HEAD + " MaxOrder = 4\n NRange = 1\n I0 = 80\n K0 = 95\n End Moc\n", "Moc");
+        CHardening.assertRejected(
+                TEST, 53, MOC_HEAD + " NRange = 1\n I0 = 8\n K0 = 9\n End Moc\n", AstException.AST__LDERR);
+        CHardening.assertRejected(
+                TEST, 54, MOC_HEAD + " MaxOrder = 4\n NRange = -1\n End Moc\n", AstException.AST__LDERR);
+        CHardening.assertRejected(
+                TEST,
+                55,
+                MOC_HEAD + " MaxOrder = 4\n NRange = 1\n I0 = -5\n J0 = -1\n K0 = 95\n End Moc\n",
+                AstException.AST__LDERR);
+        CHardening.assertRejected(
+                TEST,
+                56,
+                MOC_HEAD + " MaxOrder = 4\n NRange = 2147483647\n I0 = 80\n K0 = 95\n End Moc\n",
+                AstException.AST__LDERR);
+        Moc moc = new Moc();
+        moc.setMaxOrder(4);
+        moc.addCell(Moc.AST__OR, 2, 5);
+        checkValid(57, moc);
     }
 }

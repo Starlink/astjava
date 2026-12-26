@@ -52,9 +52,6 @@ class HardeningOracleTest {
         for (int i = 45; i <= 51; i++) {
             m.put("testloaderhardening#" + i, "needs Plot3D");
         }
-        for (int i = 52; i <= 57; i++) {
-            m.put("testloaderhardening#" + i, "needs Moc");
-        }
         return Collections.unmodifiableMap(m);
     }
 

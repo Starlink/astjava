@@ -24,11 +24,10 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * which this library does not have. The dumps are compared line for line with C's.
  *
  * <p>{@code oracle/channel_dump.json} comes from {@code tools/oracle_fixtures/channel_dump_probe.c}.
- * Its MocChan and StcsChan cases are out of scope and are not run: the {@code mocchan} and
- * {@code stcschan} cases ({@link #MOCCHAN_CASES}, {@link #STCSCHAN_CASES}) need those classes, and
- * their loads are recognised by the class they hold. For the same reason {@code
- * a_clone_shares_the_sink}, {@code a_channel_read_from_a_dump_has_no_source} and {@code
- * unreadable_dumps_match_c} (the {@code DUMPS_UNREADABLE} table, StcsChan only) are deferred.
+ * Its StcsChan cases ({@link #STCSCHAN_CASES}) need that class and are not run; its loads are
+ * recognised by the class they hold. For the same reason {@code unreadable_dumps_match_c} (the
+ * {@code DUMPS_UNREADABLE} table, StcsChan only) is deferred. {@code a_clone_shares_the_sink} and
+ * {@code a_channel_read_from_a_dump_has_no_source} are in {@link MocChanTest}.
  */
 class ChannelDumpOracleTest {
 
@@ -49,7 +48,7 @@ class ChannelDumpOracleTest {
     /** The cards the source of the {@code fitschan_source} case gives. */
     private static final List<String> SOURCE = Arrays.asList("A       =                    1", "B       = 'two'");
 
-    /** The cases of the probe made with a MocChan, which is out of scope. */
+    /** The cases of the probe made with a MocChan. */
     private static final List<String> MOCCHAN_CASES =
             Arrays.asList("mocchan", "mocchan_string", "mocchan_json", "mocchan_ident");
 
@@ -138,10 +137,31 @@ class ChannelDumpOracleTest {
         fc.clear("Card");
     }
 
-    /** The Channel each Channel or FitsChan case of the probe makes. */
+    /** The MocChan a MocChan case of the probe makes. */
+    private static MocChan mocchan(String name) {
+        MocChan ch = new MocChan();
+        if ("mocchan_string".equals(name)) {
+            ch.setMocFormat("STRING");
+            ch.setMocLineLen(40);
+        } else if ("mocchan_json".equals(name)) {
+            ch.setMocFormat("JSON");
+            ch.setMocLineLen(-3);
+            ch.setIndent(2);
+            ch.setStrict(true);
+        } else if ("mocchan_ident".equals(name)) {
+            ch.setIdent("hello");
+        } else {
+            assertEquals("mocchan", name);
+        }
+        return ch;
+    }
+
+    /** The Channel each Channel, FitsChan or MocChan case of the probe makes. */
     private static Channel object(String name) {
         if (FITSCHAN_CASES.contains(name)) {
             return fitschan(name);
+        } else if (MOCCHAN_CASES.contains(name)) {
+            return mocchan(name);
         }
         Channel ch = new Channel(null, null);
         if ("channel".equals(name)) {
@@ -174,10 +194,10 @@ class ChannelDumpOracleTest {
 
     /** Whether a case of the probe needs a class that is out of scope. */
     private static boolean outOfScope(String name) {
-        if (CHANNEL_CASES.contains(name) || FITSCHAN_CASES.contains(name)) {
+        if (CHANNEL_CASES.contains(name) || FITSCHAN_CASES.contains(name) || MOCCHAN_CASES.contains(name)) {
             return false;
         }
-        assertTrue(MOCCHAN_CASES.contains(name) || STCSCHAN_CASES.contains(name), "unknown case " + name);
+        assertTrue(STCSCHAN_CASES.contains(name), "unknown case " + name);
         return true;
     }
 
@@ -207,7 +227,7 @@ class ChannelDumpOracleTest {
             String again = ChannelText.dump(ChannelText.read(text));
             assertEquals(strings(c.get(2)), CValues.lines(again), name + ": dump read back");
         }
-        assertEquals(CHANNEL_CASES.size() + FITSCHAN_CASES.size(), run, "cases run");
+        assertEquals(CHANNEL_CASES.size() + FITSCHAN_CASES.size() + MOCCHAN_CASES.size(), run, "cases run");
     }
 
     @Test
@@ -226,7 +246,7 @@ class ChannelDumpOracleTest {
             String text = new String(out.toByteArray(), StandardCharsets.UTF_8);
             assertEquals(strings(c.get(1)), CValues.lines(text), name);
         }
-        assertEquals(CHANNEL_CASES.size() + FITSCHAN_CASES.size(), run, "cases run");
+        assertEquals(CHANNEL_CASES.size() + FITSCHAN_CASES.size() + MOCCHAN_CASES.size(), run, "cases run");
     }
 
     @Test
@@ -236,7 +256,7 @@ class ChannelDumpOracleTest {
             String name = c.get(0).asText();
             String text = String.join("\n", strings(c.get(1)));
             List<String> missing = NativeClasses.missing(text);
-            if (missing.contains("MocChan") || missing.contains("StcsChan")) {
+            if (missing.contains("StcsChan")) {
                 continue;
             }
             run++;
@@ -253,7 +273,7 @@ class ChannelDumpOracleTest {
             assertEquals(0, status, name + ": C reported an error");
             assertEquals(dump, CValues.lines(ChannelText.dump(obj)), name);
         }
-        assertEquals(9, run, "cases run");
+        assertEquals(12, run, "cases run");
     }
 
     /** A dump reads the source, leaving its cards in the FitsChan, and a second dump is the same. */
