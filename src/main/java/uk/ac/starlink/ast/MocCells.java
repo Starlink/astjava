@@ -13,6 +13,19 @@ final class MocCells {
 
     private MocCells() {}
 
+    /**
+     * Checks a value for MaxOrder.
+     *
+     * @throws AstException with status {@code AST__INVAR} if it is out of range
+     */
+    static void checkMaxOrder(int order) {
+        if (order < 0 || order > MAX_ORDER) {
+            throw Ast.err(
+                    AstException.AST__INVAR,
+                    "astSetMaxOrder(Moc): Invalid value (" + order + ") supplied for parameter 'MaxOrder'.");
+        }
+    }
+
     /** The largest nested index at {@code order} (C's {@code MaxNpix}). */
     static long maxNpix(int order) {
         return 12 * (1L << (2 * order)) - 1;

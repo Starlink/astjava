@@ -101,6 +101,9 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `rebinseq_byte_variance` | none | Rebinning sequences sum integer data in the type of the data |
 | `regiondisc_negated_error` | none | astGetRegionDisc leaves a Region un-negated after an error |
 | `moc_stale_uncertainty` | none | A Moc keeps the default uncertainty it had before its cells changed |
+| `moc_added_to_itself` | `0`, `1` or `2` | Adding a Moc to itself reads memory that has been freed |
+| `moc_mask_axes` | none | A pixel mask fails if the first axis of its cube is not a sky axis |
+| `moc_of_pointlist` | none | A Moc of a PointList covers most of the sky |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 `teststc_undeclared_reg.sh` is a shell script that needs only `xmllint`, and the two probes are built and run with `tools/probes.sh` (`tools/probes.sh build <commit> <dir>`, then `tools/probes.sh run <dir> stcx_refpos_probe stcx_unit_list_probe`), which reads the recipe at the end of each; `build.sh` builds `stcx_reader_defects` and `stcx_reader_values` with the other programs.

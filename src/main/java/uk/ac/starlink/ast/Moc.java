@@ -3,6 +3,7 @@ package uk.ac.starlink.ast;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.Objects;
 
 /**
  * An arbitrary region of the sky, made up of HEALPix cells.
@@ -265,7 +266,22 @@ public class Moc extends Region {
      * @return the MinOrder attribute; if it is not set, five less than MaxOrder, but not less than 0
      */
     public int getMinOrder() {
-        return minOrder == UNSET ? Math.max(0, getMaxOrder() - 5) : minOrder;
+        return minOrderFor(getMaxOrder());
+    }
+
+    /** The MinOrder attribute that the Moc has if MaxOrder is {@code maxOrder}. */
+    final int minOrderFor(int maxOrder) {
+        return minOrder == UNSET ? Math.max(0, maxOrder - 5) : minOrder;
+    }
+
+    /** Whether MaxOrder is set. */
+    final boolean testMaxOrder() {
+        return maxOrderValue != UNSET;
+    }
+
+    /** Whether MinOrder is set. */
+    final boolean testMinOrder() {
+        return minOrder != UNSET;
     }
 
     /**
@@ -739,6 +755,295 @@ public class Moc extends Region {
     }
 
     // ------------------------------------------------------------------
+    // Regions and pixel masks
+    // ------------------------------------------------------------------
+
+    /**
+     * Combines a Region with the Moc.
+     *
+     * <p>The Region must be in a SkyFrame or a CmpFrame that holds one. Only its sky axes are used,
+     * and it is converted to ICRS. The area of a negated Region is that outside its boundary. If the
+     * Region is itself a Moc, its cells are combined, those at a higher order than MaxOrder being
+     * degraded to it. Otherwise the cells combined are those at MaxOrder whose centres are inside the
+     * Region; a centre on its boundary is inside if the Region is closed, negated or not.
+     *
+     * <p>The cells are found by a search that starts with a grid of cells at order MinOrder over the
+     * box that holds the Region, and divides those on its boundary, which it finds from a mesh of
+     * points about a cell apart at MaxOrder. MinOrder changes only the time this takes. If it is at or
+     * above MaxOrder, every cell in the box is tested at its centre, at order MinOrder, and those
+     * inside are then degraded to MaxOrder. If it is not set, the search starts at a lower order than
+     * its default if there would otherwise be more than about 260000 cells in the grid.
+     *
+     * <p>A Region with no such mesh, such as a NullRegion or an Interval without a limit, is searched
+     * as {@link #addPixelMask} searches an array, which may miss a hole or island smaller than a cell
+     * at MinOrder.
+     *
+     * <p>If MaxOrder is not set, it is set to that of a Region that is a Moc, or else to the order
+     * whose cells are nearest to a thousandth of the radius of the disc that encloses the Region.
+     *
+     * <p>As in C, a negated Region of whose complement no cell has its centre inside, and so a Region
+     * that covers the whole sky, combines no cells.
+     *
+     * @param cmode how to combine them: {@link #AST__AND}, {@link #AST__OR} or {@link #AST__XOR}
+     * @param region the Region, which is not changed
+     * @throws AstException with status {@code AST__NOSKY} if the Region has no sky axes, {@code
+     *     AST__BDSKY} if they cannot be split from its other axes, {@code AST__NOCNV} if they cannot
+     *     be converted to ICRS, {@code AST__NODEF} if the Region cannot be mapped to the HEALPix grid,
+     *     {@code AST__INVAR} if MaxOrder is not set and the Region needs cells smaller than there are,
+     *     {@code AST__BDPAR} if {@code cmode} is none of these, or {@code AST__BGMOC} if there are too
+     *     many cells
+     * @throws NullPointerException if {@code region} is null
+     */
+    public void addRegion(int cmode, Region region) {
+        Objects.requireNonNull(region, "region");
+        checkMode("astAddRegion", cmode);
+        if (region instanceof Moc) {
+            addMoc(cmode, (Moc) region);
+        } else {
+            MocSearch.addRegion(this, cmode, region);
+        }
+    }
+
+    /** Combines the cells of another Moc, whatever coordinate system it represents, or of this one. */
+    private void addMoc(int cmode, Moc that) {
+        // The count is taken first, as that may be this Moc.
+        int n = that.cells.size();
+        if (n == 0) {
+            combineNothing(cmode);
+            return;
+        }
+        if (maxOrderValue == UNSET) {
+            storeMaxOrder(that.maxOrderValue);
+        }
+        int nold = cells.size();
+        for (int i = 0; i < n; i++) {
+            addRange(maxOrderValue, that.maxOrderValue, that.cells.first(i), that.cells.last(i));
+        }
+        mocNorm(that.getNegated(), cmode, nold);
+    }
+
+    /**
+     * Combines the pixels of a two-dimensional array whose values pass a test with the Moc (C's {@code
+     * astAddPixelMask<X>}), calling the method of the type of {@code array}.
+     *
+     * <p>The cells combined are found by a search that starts with a grid of cells at order MinOrder
+     * over the box that holds the pixels selected, and tests nine points of each: its corners, the
+     * centres of its edges and its centre. A cell with all of them in pixels selected is inside, and
+     * one with none is outside; any other is divided into its four cells at the next order, which are
+     * tested in the same way. At MaxOrder a cell is inside if its centre is. So a hole or an island in
+     * the pixels selected may be missed if it is smaller than a cell at MinOrder. If MinOrder is not
+     * set, the search starts at a lower order than its default if there would otherwise be more than
+     * about 260000 cells in the grid. If it is at or above MaxOrder, the search goes down to MinOrder,
+     * and the cells it finds are degraded to MaxOrder.
+     *
+     * <p>If MaxOrder is not set, it is set to the lowest order whose cells are no more than half as
+     * wide as the pixel at the centre of the array.
+     *
+     * @param cmode how to combine them: {@link #AST__AND}, {@link #AST__OR} or {@link #AST__XOR}. If no
+     *     pixel is selected, {@link #AST__AND} empties the Moc and the others leave it as it is
+     * @param wcs the coordinates of the array. The base Frame is grid coordinates, in which the centre
+     *     of the first pixel is at 1 on each axis, and the current Frame a SkyFrame or a CmpFrame that
+     *     holds one. The axes of the array are those of the base Frame, in the order they have there,
+     *     on which the sky axes depend
+     * @param value the value the pixels are compared with, of the {@code Number} class of the type of
+     *     {@code array}
+     * @param oper the test, one of Polygon's {@link Polygon#AST__LT}, {@link Polygon#AST__LE}, {@link
+     *     Polygon#AST__EQ}, {@link Polygon#AST__GE}, {@link Polygon#AST__GT} and {@link
+     *     Polygon#AST__NE}: a pixel is selected if it is less than the value, and so on
+     * @param usebad whether a pixel equal to {@code badval} is never selected
+     * @param badval the bad value, of the same class as {@code value}; it may be null if {@code usebad}
+     *     is false
+     * @param array the pixels, an array of {@code byte}, {@code short}, {@code int}, {@code long},
+     *     {@code float} or {@code double}, with the index on the first axis varying fastest
+     * @param dims the number of pixels on each of the two axes
+     * @throws IllegalArgumentException if {@code array} is not an array of one of those types, or
+     *     {@code value} or {@code badval} is not of its class
+     * @throws AstException with status {@code AST__INVAR} if a dimension is less than 1, the array has
+     *     too few pixels, or MaxOrder is not set and the pixels need cells smaller than there are;
+     *     {@code AST__DIMIN} if {@code dims} has fewer than two elements, {@code AST__OPRIN} if {@code
+     *     oper} is none of those, or as for {@link #addRegion}, for the current Frame of {@code wcs}
+     */
+    public void addPixelMask(
+            int cmode, FrameSet wcs, Number value, int oper, boolean usebad, Number badval, Object array, int[] dims) {
+        Number bad = usebad ? badval : value;
+        if (array instanceof byte[] && value instanceof Byte && bad instanceof Byte) {
+            addPixelMaskB(cmode, wcs, (Byte) value, oper, usebad, (Byte) bad, (byte[]) array, dims);
+        } else if (array instanceof short[] && value instanceof Short && bad instanceof Short) {
+            addPixelMaskS(cmode, wcs, (Short) value, oper, usebad, (Short) bad, (short[]) array, dims);
+        } else if (array instanceof int[] && value instanceof Integer && bad instanceof Integer) {
+            addPixelMaskI(cmode, wcs, (Integer) value, oper, usebad, (Integer) bad, (int[]) array, dims);
+        } else if (array instanceof long[] && value instanceof Long && bad instanceof Long) {
+            addPixelMaskL(cmode, wcs, (Long) value, oper, usebad, (Long) bad, (long[]) array, dims);
+        } else if (array instanceof float[] && value instanceof Float && bad instanceof Float) {
+            addPixelMaskF(cmode, wcs, (Float) value, oper, usebad, (Float) bad, (float[]) array, dims);
+        } else if (array instanceof double[] && value instanceof Double && bad instanceof Double) {
+            addPixelMaskD(cmode, wcs, (Double) value, oper, usebad, (Double) bad, (double[]) array, dims);
+        } else {
+            throw new IllegalArgumentException("Bad class " + (array == null ? null : array.getClass())
+                    + " for 'array' param, or value or badval not of its type");
+        }
+    }
+
+    /**
+     * Combines the selected pixels of a {@code byte} array with the Moc (C's {@code
+     * astAddPixelMaskB}), as {@link #addPixelMask} describes.
+     *
+     * @param cmode how to combine them, such as {@link #AST__OR}
+     * @param wcs the coordinates of the array
+     * @param value the value the pixels are compared with
+     * @param oper the test, such as {@link Polygon#AST__EQ}
+     * @param usebad whether a pixel equal to {@code badval} is never selected
+     * @param badval the bad value
+     * @param array the pixels
+     * @param dims the number of pixels on each axis
+     * @throws AstException as for {@link #addPixelMask}
+     */
+    public void addPixelMaskB(
+            int cmode, FrameSet wcs, byte value, int oper, boolean usebad, byte badval, byte[] array, int[] dims) {
+        addPixels(
+                cmode,
+                wcs,
+                PixelTest.of(value, oper, array),
+                usebad ? PixelTest.of(badval, Polygon.AST__EQ, array) : null,
+                dims);
+    }
+
+    /**
+     * Combines the selected pixels of a {@code short} array with the Moc (C's {@code
+     * astAddPixelMaskS}), as {@link #addPixelMask} describes.
+     *
+     * @param cmode how to combine them, such as {@link #AST__OR}
+     * @param wcs the coordinates of the array
+     * @param value the value the pixels are compared with
+     * @param oper the test, such as {@link Polygon#AST__EQ}
+     * @param usebad whether a pixel equal to {@code badval} is never selected
+     * @param badval the bad value
+     * @param array the pixels
+     * @param dims the number of pixels on each axis
+     * @throws AstException as for {@link #addPixelMask}
+     */
+    public void addPixelMaskS(
+            int cmode, FrameSet wcs, short value, int oper, boolean usebad, short badval, short[] array, int[] dims) {
+        addPixels(
+                cmode,
+                wcs,
+                PixelTest.of(value, oper, array),
+                usebad ? PixelTest.of(badval, Polygon.AST__EQ, array) : null,
+                dims);
+    }
+
+    /**
+     * Combines the selected pixels of an {@code int} array with the Moc (C's {@code
+     * astAddPixelMaskI}), as {@link #addPixelMask} describes.
+     *
+     * @param cmode how to combine them, such as {@link #AST__OR}
+     * @param wcs the coordinates of the array
+     * @param value the value the pixels are compared with
+     * @param oper the test, such as {@link Polygon#AST__EQ}
+     * @param usebad whether a pixel equal to {@code badval} is never selected
+     * @param badval the bad value
+     * @param array the pixels
+     * @param dims the number of pixels on each axis
+     * @throws AstException as for {@link #addPixelMask}
+     */
+    public void addPixelMaskI(
+            int cmode, FrameSet wcs, int value, int oper, boolean usebad, int badval, int[] array, int[] dims) {
+        addPixels(
+                cmode,
+                wcs,
+                PixelTest.of(value, oper, array),
+                usebad ? PixelTest.of(badval, Polygon.AST__EQ, array) : null,
+                dims);
+    }
+
+    /**
+     * Combines the selected pixels of a {@code long} array with the Moc (C's {@code
+     * astAddPixelMaskL}), as {@link #addPixelMask} describes.
+     *
+     * @param cmode how to combine them, such as {@link #AST__OR}
+     * @param wcs the coordinates of the array
+     * @param value the value the pixels are compared with
+     * @param oper the test, such as {@link Polygon#AST__EQ}
+     * @param usebad whether a pixel equal to {@code badval} is never selected
+     * @param badval the bad value
+     * @param array the pixels
+     * @param dims the number of pixels on each axis
+     * @throws AstException as for {@link #addPixelMask}
+     */
+    public void addPixelMaskL(
+            int cmode, FrameSet wcs, long value, int oper, boolean usebad, long badval, long[] array, int[] dims) {
+        addPixels(
+                cmode,
+                wcs,
+                PixelTest.of(value, oper, array),
+                usebad ? PixelTest.of(badval, Polygon.AST__EQ, array) : null,
+                dims);
+    }
+
+    /**
+     * Combines the selected pixels of a {@code float} array with the Moc (C's {@code
+     * astAddPixelMaskF}), as {@link #addPixelMask} describes.
+     *
+     * @param cmode how to combine them, such as {@link #AST__OR}
+     * @param wcs the coordinates of the array
+     * @param value the value the pixels are compared with
+     * @param oper the test, such as {@link Polygon#AST__EQ}
+     * @param usebad whether a pixel equal to {@code badval} is never selected
+     * @param badval the bad value
+     * @param array the pixels
+     * @param dims the number of pixels on each axis
+     * @throws AstException as for {@link #addPixelMask}
+     */
+    public void addPixelMaskF(
+            int cmode, FrameSet wcs, float value, int oper, boolean usebad, float badval, float[] array, int[] dims) {
+        addPixels(
+                cmode,
+                wcs,
+                PixelTest.of(value, oper, array),
+                usebad ? PixelTest.of(badval, Polygon.AST__EQ, array) : null,
+                dims);
+    }
+
+    /**
+     * Combines the selected pixels of a {@code double} array with the Moc (C's {@code
+     * astAddPixelMaskD}), as {@link #addPixelMask} describes.
+     *
+     * @param cmode how to combine them, such as {@link #AST__OR}
+     * @param wcs the coordinates of the array
+     * @param value the value the pixels are compared with
+     * @param oper the test, such as {@link Polygon#AST__EQ}
+     * @param usebad whether a pixel equal to {@code badval} is never selected
+     * @param badval the bad value
+     * @param array the pixels
+     * @param dims the number of pixels on each axis
+     * @throws AstException as for {@link #addPixelMask}
+     */
+    public void addPixelMaskD(
+            int cmode,
+            FrameSet wcs,
+            double value,
+            int oper,
+            boolean usebad,
+            double badval,
+            double[] array,
+            int[] dims) {
+        addPixels(
+                cmode,
+                wcs,
+                PixelTest.of(value, oper, array),
+                usebad ? PixelTest.of(badval, Polygon.AST__EQ, array) : null,
+                dims);
+    }
+
+    private void addPixels(int cmode, FrameSet wcs, PixelTest pixels, PixelTest bad, int[] dims) {
+        Objects.requireNonNull(wcs, "wcs");
+        String method = "astAddPixelMask" + pixels.code;
+        checkMode(method, cmode);
+        checkDim(method, "dims", dims.length, 2);
+        MocSearch.addPixels(this, cmode, wcs, pixels, bad, dims);
+    }
+
+    // ------------------------------------------------------------------
     // For the methods that add areas
     // ------------------------------------------------------------------
 
@@ -749,11 +1054,7 @@ public class Moc extends Region {
      * @throws AstException with status {@code AST__INVAR} if the value is out of range
      */
     final void storeMaxOrder(int value) {
-        if (value < 0 || value > MocCells.MAX_ORDER) {
-            throw Ast.err(
-                    AstException.AST__INVAR,
-                    "astSetMaxOrder(Moc): Invalid value (" + value + ") supplied for parameter 'MaxOrder'.");
-        }
+        MocCells.checkMaxOrder(value);
         maxOrderValue = value;
         resetMoc();
     }
@@ -768,8 +1069,8 @@ public class Moc extends Region {
         }
     }
 
-    /** Combines a MOC with no text or data: the intersection of the Moc with it is empty. */
-    private void combineNothing(int cmode) {
+    /** Combines an area that holds nothing with the Moc: their intersection is empty. */
+    final void combineNothing(int cmode) {
         if (cmode == AST__AND) {
             cells.truncate(0);
             resetMoc();

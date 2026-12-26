@@ -109,6 +109,9 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [Rebinning sequences sum integer data in the type of the data](#rebinning-sequences-sum-integer-data-in-the-type-of-the-data)
 - [astGetRegionDisc leaves a Region un-negated after an error](#astgetregiondisc-leaves-a-region-un-negated-after-an-error)
 - [A Moc keeps the default uncertainty it had before its cells changed](#a-moc-keeps-the-default-uncertainty-it-had-before-its-cells-changed)
+- [Adding a Moc to itself reads memory that has been freed](#adding-a-moc-to-itself-reads-memory-that-has-been-freed)
+- [A pixel mask fails if the first axis of its cube is not a sky axis](#a-pixel-mask-fails-if-the-first-axis-of-its-cube-is-not-a-sky-axis)
+- [A Moc of a PointList covers most of the sky](#a-moc-of-a-pointlist-covers-most-of-the-sky)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -1277,6 +1280,32 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
   For a Moc that was empty it stays zero.
 - Java: discards the default uncertainty when the Moc changes, as Rust does.
 - Reproducer: `moc_stale_uncertainty`: a Moc asked for its uncertainty while empty gives a radius of 0 after a cell at order 3 is added, and one not asked gives 0.1279.
+
+### Adding a Moc to itself reads memory that has been freed
+
+- C: at `b8c42f7b`, `AddRegion` (`moc.c:2787`) reads the ranges of a Moc it is given through a pointer while it appends each to the ranges of the Moc it is adding to, which `astGrow` may move, and counts up to the number of ranges of the former.
+- Effect: if the two are one Moc, the pointer is left at freed memory, and the count the loop ends at grows with each range added.
+- Java: takes the number of ranges first and reads each by its index, so the Moc is combined with itself as it was: `AST__AND` and `AST__OR` leave it as it is and `AST__XOR` empties it.
+  Rust's borrowing rules do not allow the call.
+- Reproducer: `moc_added_to_itself`, with an argument of 0, 1 or 2 for the way of combining: AddressSanitizer reports a heap-use-after-free at `moc.c:2787` for each.
+
+### A pixel mask fails if the first axis of its cube is not a sky axis
+
+- C: at `b8c42f7b`, `FindSkyAxes` (`moc.c:4533`) makes a PermMap to put the two grid axes on which the sky axes depend in the order that the Mapping split from the FrameSet needs, but gives `astPermMap` the indices of the axes in the grid, not their order.
+  It does so if the first of them is not grid axis 1, and then they can only be axes 2 and 3 of a cube, of which 3 is not an input of the PermMap.
+- Effect: `astAddPixelMask<X>` with the FrameSet of a cube with axes such as (velocity, RA, Dec) fails with `AST__MBBNF`, "No valid output coordinates", and MaxOrder is left set, to an order found from an undefined conversion of the size of a pixel, which is NaN.
+  The same cube with its velocity axis second or third is masked properly.
+- Java: gives the PermMap the order of the axes, so the cells do not depend on where the velocity axis is.
+  Rust does as C does.
+- Reproducer: `moc_mask_axes`: four orders of the axes give MocLength 271, and the two with velocity first give the error; UBSan reports the conversions at `moc.c:10167` and 2578.
+
+### A Moc of a PointList covers most of the sky
+
+- C: at `b8c42f7b`, a point whose first value is bad is inside a PointList (`Transform`, `pointlist.c`; see [`rust-c-differences.md`](rust-c-differences.md)).
+  `astAddRegion` tests points of the grid of a projection of the sky, some of which are not on the sky and so have bad coordinates, and `RegionBeyondBox` (`moc.c:8503`) takes one that is inside the Region to show that the Region is the area outside its boundary.
+- Effect: the Moc of a PointList holds most of the sky if the search divides cells, as it does by default, and is empty if MinOrder is MaxOrder.
+- Java: as C.
+- Reproducer: `moc_of_pointlist`: one point at MaxOrder 6 gives a Moc of 1.2E8 square arc-minutes, of the 1.485E8 in the sky.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

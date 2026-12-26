@@ -3332,6 +3332,30 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - Rust: as C.
 - Java: `ast 9.5.0`, the version of AST that `reportVersions` gives.
 
+### A pixel mask over a cube whose first axis is not a sky axis
+
+- C: **C bug**: fails with `AST__MBBNF` (see [`c-library-bugs.md`](c-library-bugs.md)).
+- Rust: its source gives the PermMap the same axis numbers (`find_sky_axes_frameset`, `regions/moc.rs`); not run.
+- Java: gives the cells that the other orders of the axes do (`MocAddTest.theSkyAxesOfACubeCanBeAnyOfItsAxes`).
+
+### MaxOrder after a Region or pixel mask that cannot be added
+
+- C: `astAddRegion` and `astAddPixelMask<X>` set MaxOrder, if it is not set, before they find the cells, so it stays set if that fails.
+- Rust: as C.
+- Java: sets it only when the cells are combined, so a call that fails leaves the Moc as it was.
+
+### A Moc of a PointList
+
+- C: **C bug**: covers most of the sky, since a point that is not on the sky is inside a PointList (see [`c-library-bugs.md`](c-library-bugs.md)).
+- Rust: a point with a bad value is outside a PointList, so the search is not misled in this way; not run.
+- Java: as C, as for a point with a bad value (`MocSearchTest.pointsOffTheSkyAreInAPointListAsInC`).
+
+### A box of cells beyond any HEALPix grid
+
+- C: converts the bounds of the box to integers without a check, which is undefined for a value no integer holds.
+- Rust: `AST__NODEF` if a bound is not finite or beyond an `i64`.
+- Java: `AST__NODEF` if a bound is not finite or beyond 2^30, the largest index a key of a cell on the boundary holds; the grid at the highest order has 5 * 2^27 cells along each axis.
+
 ## Public functions
 
 ### `astHasAttribute` has no Rust counterpart
