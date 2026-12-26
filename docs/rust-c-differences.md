@@ -1089,6 +1089,15 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Java: as C, with a stable sort as Rust (`ChebyMap.iterInverse`, `ChebyMap.getJacobian`, `ChebyMap.linearGuess`; `ChebyInverseCTest`, the `ChebyMapTest` checks 700 to 803).
   A NaN target or one produced by the forward transformation is bad, as with `AST_REPLACE_NAN` set (see "Values that are not finite in a PolyMap").
 
+### The derivatives in an iterative inverse
+
+- C: `IterInverse` (`polymap.c`, `chebymap.c`) transforms the positions with the polynomial and then with one Mapping of derivatives for each input, forming the same powers each time.
+  In a ChebyMap, the derivatives are found at every position again after each step.
+- Rust: since `ff574c97`, the polynomial and its derivatives are one polynomial with `n + n*n` outputs, so the powers are formed once, and a ChebyMap keeps the derivatives of each trial position it accepts.
+  Rust proposes this for C in `docs/issues/polynomial-speedups-for-c.md`.
+- Java: as Rust (`PolyMap.withDerivatives`; the tests `theDerivativesAreThoseOfTheJacobian` and `theIterativeInverseKeepsItsBits` of `PolyMapBlockTest` and `ChebyMapBlockTest`).
+  Only the speed differs: the results are the same bits as with C's order of work.
+
 ### A ChebyMap compared with a PolyMap
 
 - **C bug**: ChebyMap's `Equal` (`chebymap.c`) calls PolyMap's, which compares the coefficients and not the class, and compares the bounding boxes only when the second Object is also a ChebyMap; PolyMap's `Equal` likewise accepts a ChebyMap.
