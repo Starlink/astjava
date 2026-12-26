@@ -66,6 +66,11 @@ public class Moc extends Region {
     /** The NUNIQ value of each cell of the normal form, kept until the Moc changes (C's {@code inorm} or {@code knorm}). */
     private long[] normCells;
 
+    /** The boundary, kept until the Moc changes, as are its bounds (lower RA and Dec, upper RA and Dec). */
+    private MocMesh boundary;
+
+    private double[] bounds;
+
     /** The Mapping from ICRS to the HPX12 grid at each order, made when first needed. */
     private Mapping[] hpxMaps = new Mapping[MocCells.MAX_ORDER + 1];
 
@@ -536,6 +541,46 @@ public class Moc extends Region {
         }
     }
 
+    /**
+     * Gets the positions of points round the boundary of a single HEALPix cell, which need not be in
+     * the Moc.
+     *
+     * <p>Element {@code k * pointsPerEdge} of each array returned is a corner of the cell, for {@code
+     * k} from 0 to 3 its west, north, east and south corners. The points that follow it, up to the
+     * next corner, are at equal steps along the edge between them, in the grid in which the cells are
+     * squares; the last edge returns to the first corner. As in the boundary of a Moc, the corners are
+     * a hundred-thousandth of a cell inside those of the cell itself.
+     *
+     * @param order the HEALPix order of the cell
+     * @param npix the index of the cell in its order, in the nested scheme, from 0
+     * @param pointsPerEdge how many points to give for each edge, counting the corner it starts at
+     * @return the ICRS RA of the points, from 0 to 2 pi, and their Dec, both in radians
+     * @throws AstException with status {@code AST__INVAR} if there is no such cell, or {@code
+     *     pointsPerEdge} is less than 1
+     */
+    public double[][] cellBoundary(int order, long npix, int pointsPerEdge) {
+        checkCell("cellBoundary", order, npix);
+        if (pointsPerEdge < 1 || pointsPerEdge > Integer.MAX_VALUE / 4) {
+            throw Ast.err(
+                    AstException.AST__INVAR,
+                    "cellBoundary(Moc): Invalid value (" + pointsPerEdge
+                            + ") supplied for parameter 'pointsPerEdge' - must be from 1 to " + Integer.MAX_VALUE / 4
+                            + ".");
+        }
+        int[] xy = MocCells.nestedToXy(npix, order);
+        double[][] sky =
+                cachedMapping(order).transform(MocMesh.edges(xy[0], xy[1], pointsPerEdge), 4 * pointsPerEdge, false);
+        for (int i = 0; i < 4 * pointsPerEdge; i++) {
+            if (sky[0][i] == AST__BAD || sky[1][i] == AST__BAD) {
+                throw Ast.err(
+                        AstException.AST__INTER,
+                        "cellBoundary(Moc): Bad sky coords at cell boundary point (internal programming error).");
+            }
+            sky[0][i] = MocMesh.zeroToTwoPi(sky[0][i]);
+        }
+        return sky;
+    }
+
     // ------------------------------------------------------------------
     // For the methods that add areas
     // ------------------------------------------------------------------
@@ -580,6 +625,9 @@ public class Moc extends Region {
     /** Discards what is worked out from the cells (C's {@code ClearCache}). */
     private void resetMoc() {
         normCells = null;
+        boundary = null;
+        bounds = null;
+        discardDefUnc();
         resetRegionCache();
     }
 
@@ -622,13 +670,168 @@ public class Moc extends Region {
         return inside;
     }
 
-    @Override
-    void regBaseBox(double[] lbnd, double[] ubnd) {
-        throw Ast.err(AstException.AST__INTER, "astRegBaseBox(Moc): not available.");
+    /** Whether the Moc has no boundary, holding no cells or all of them. */
+    final boolean isEmptyOrWholeSky() {
+        return cells.size() == 0 || (cells.size() == 1 && cells.covers(0, MocCells.maxNpix(maxOrder)));
     }
 
+    private MocMesh boundaryMesh() {
+        if (boundary == null) {
+            boundary = new MocMesh(this);
+        }
+        return boundary;
+    }
+
+    /**
+     * The box round the boundary (C's {@code RegBaseBox}, moc.c), whose range of RA is the narrower
+     * of those with RA taken from 0 to 2 pi and from -pi to pi. The bounds of an empty Moc are
+     * reversed, and those of a Moc of the whole sky are the whole sky.
+     */
+    @Override
+    void regBaseBox(double[] lbnd, double[] ubnd) {
+        if (bounds == null) {
+            if (cells.size() == 0) {
+                bounds = new double[] {1.0, 1.0, -1.0, -1.0};
+            } else if (isEmptyOrWholeSky()) {
+                bounds = new double[] {0.0, -Math.PI / 2, 2.0 * Math.PI, Math.PI / 2};
+            } else {
+                bounds = boundsOf(boundaryMesh().corners());
+            }
+        }
+        lbnd[0] = bounds[0];
+        lbnd[1] = bounds[1];
+        ubnd[0] = bounds[2];
+        ubnd[1] = bounds[3];
+    }
+
+    /** The bounds of points whose RA is from 0 to 2 pi. */
+    private static double[] boundsOf(double[][] points) {
+        double[] dec = {Double.MAX_VALUE, -Double.MAX_VALUE};
+        double[] ra12 = dec.clone();
+        double[] ra0 = dec.clone();
+        for (int i = 0; i < points[0].length; i++) {
+            double ra = points[0][i];
+            extend(dec, points[1][i]);
+            extend(ra12, ra);
+            extend(ra0, ra > Math.PI ? ra - 2.0 * Math.PI : ra);
+        }
+        double[] ra = ra0[1] - ra0[0] < ra12[1] - ra12[0] ? ra0 : ra12;
+        return new double[] {ra[0], dec[0], ra[1], dec[1]};
+    }
+
+    private static void extend(double[] range, double value) {
+        if (value < range[0]) {
+            range[0] = value;
+        }
+        if (value > range[1]) {
+            range[1] = value;
+        }
+    }
+
+    /**
+     * The corners of cells at MaxOrder that lie on the boundary (C's {@code RegBaseMesh}, moc.c),
+     * sorted by Dec and then RA. MeshSize is not used. A Moc with no boundary has one bad point.
+     */
     @Override
     double[][] regBaseMesh() {
-        throw Ast.err(AstException.AST__INTER, "astRegBaseMesh(Moc): not available.");
+        return boundaryMesh().corners();
+    }
+
+    /** moc.c {@code RegTrace}: positions between the corners on the boundary, going round each perimeter in turn. */
+    @Override
+    double[][] regTrace(double[] dist) {
+        return dist.length == 0
+                ? noTracedPositions()
+                : tracedPositions(boundaryMesh().positions(dist));
+    }
+
+    /** moc.c {@code GetDefUnc}: a Circle with the radius of the Moc's best resolution. */
+    @Override
+    Region getDefUnc() {
+        double[] radius = {resolution()};
+        return Circle.internal(baseFrame(), 1, new double[] {0.0, 0.0}, radius, null);
+    }
+
+    /** The resolution of the Moc, in radians. */
+    private double resolution() {
+        return Math.PI / 180.0 * getMaxRes() / 3600.0;
+    }
+
+    /**
+     * Whether every point is on the boundary (C's {@code RegPins}, moc.c): close to a corner on it,
+     * to within the resolution of the Moc and the diagonal of the bounding box of the points'
+     * uncertainty, in Dec and in RA. The points are taken in order of Dec and then RA, as the corners
+     * are. One that is not a number is not on the boundary.
+     *
+     * @throws AstException with status {@code AST__INTER} if the points or the uncertainty do not
+     *     have two axes
+     */
+    @Override
+    boolean regPins(double[][] pset, Region pointUnc, boolean[] mask) {
+        if (pset.length != 2) {
+            throw Ast.err(
+                    AstException.AST__INTER,
+                    "astRegPins(Moc): Illegal number of axis values per point (" + pset.length
+                            + ") in the supplied PointSet - should be 2 (internal AST programming error).");
+        }
+        if (pointUnc != null && pointUnc.getNaxes() != 2) {
+            throw Ast.err(
+                    AstException.AST__INTER,
+                    "astRegPins(Moc): Illegal number of axes (" + pointUnc.getNaxes()
+                            + ") in the supplied uncertainty Region - should be 2 (internal AST programming error).");
+        }
+        double border = resolution();
+        if (pointUnc != null) {
+            double[] lbnd = new double[2];
+            double[] ubnd = new double[2];
+            pointUnc.regionBounds(lbnd, ubnd);
+            border += pointUnc.distance(lbnd, ubnd);
+        }
+        double[][] mesh = boundaryMesh().corners();
+        double[] ra = pset[0];
+        double[] dec = pset[1];
+        int[] index = new int[ra.length];
+        for (int i = 0; i < index.length; i++) {
+            index[i] = i;
+        }
+        MocMesh.sort(index, (a, b) -> {
+            int byDec = order(dec[a], dec[b]);
+            return byDec == 0 ? order(ra[a], ra[b]) : byDec;
+        });
+        boolean result = true;
+        int first = 0;
+        for (int pin : index) {
+            while (first < mesh[1].length && mesh[1][first] < dec[pin] - border) {
+                first++;
+            }
+            boolean on = isNearCorner(mesh, first, ra[pin], dec[pin], border);
+            result &= on;
+            if (mask != null) {
+                mask[pin] = on;
+            }
+        }
+        return result;
+    }
+
+    /** Orders two values, with one that is not a number equal to any other. */
+    private static int order(double a, double b) {
+        if (a < b) {
+            return -1;
+        }
+        return a > b ? 1 : 0;
+    }
+
+    /** Whether any corner from {@code first} on is within {@code border} of a position on each axis. */
+    private static boolean isNearCorner(double[][] mesh, int first, double ra, double dec, double border) {
+        double cosdec = Math.cos(dec);
+        double low = cosdec > 0.0 ? ra - border / cosdec : -Double.MAX_VALUE;
+        double high = cosdec > 0.0 ? ra + border / cosdec : Double.MAX_VALUE;
+        for (int i = first; i < mesh[1].length && mesh[1][i] <= dec + border; i++) {
+            double near = ra + MocMesh.aboutZero(mesh[0][i] - ra);
+            if (near >= low && near <= high) {
+                return true;
+            }
+        }
+        return false;
     }
 }

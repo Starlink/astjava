@@ -3307,6 +3307,25 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - Rust: `cmode` is an enumeration, so there is no other value.
 - Java: `cmode` is checked first, and any other value gives C's `AST__BDPAR` and leaves the Moc as it was.
 
+### The default uncertainty of a Moc that has changed
+
+- C: **C bug**: is that of the Moc when its uncertainty was first asked for (see [`c-library-bugs.md`](c-library-bugs.md)).
+- Rust: is that of the Moc as it is.
+- Java: as Rust.
+
+### A distance below zero along the boundary of a Moc
+
+- C: `RegTrace` (`moc.c:9953`) takes the first index of its list of boundary points, which is negative when no part of the Moc is larger than isolated cells, and reads before the start of the points.
+  The distances the Plot class asks for are not below zero.
+- Rust: gives a bad position if the index is negative, and otherwise the first point.
+- Java: as Rust.
+
+### Points that are not numbers and the boundary of a Moc
+
+- C: `RegPins` (`moc.c:9677`) skips boundary points until one is not below the point it is testing, which no boundary point is found to be if that is NaN, so neither it nor any point after it in order is on the boundary.
+- Rust: the NaN point is not on the boundary, and the others are judged as they would be without it.
+- Java: as Rust.
+
 ## Public functions
 
 ### `astHasAttribute` has no Rust counterpart

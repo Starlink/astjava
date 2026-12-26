@@ -1,6 +1,7 @@
 package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -16,8 +17,7 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * Regions against C (region.c {@code RegTrace} and {@code RegSplit}; the {@code RegTrace} of
  * box.c, circle.c, ellipse.c, interval.c and polygon.c; cmpregion.c {@code RegTrace}, {@code
  * SetBreakInfo} and {@code RegSplit}), the methods a Plot uses to draw the outline of a Region
- * ({@code oracle/region_trace.json}, from {@code region_trace_probe}). The cases that name a Moc,
- * which is not ported, are left out.
+ * ({@code oracle/region_trace.json}, from {@code region_trace_probe}).
  */
 class RegionTraceTest {
 
@@ -33,10 +33,6 @@ class RegionTraceTest {
             out[i] = ProbeData.toDouble(node.get(i));
         }
         return out;
-    }
-
-    private static boolean isMoc(String id) {
-        return id.startsWith("moc_");
     }
 
     private static Frame frame(int naxes) {
@@ -87,6 +83,28 @@ class RegionTraceTest {
     /** The Region the probe builds for {@code id}. */
     private static Region makeRegion(String id) {
         switch (id) {
+            case "moc_cell":
+                return MocTest.mocOf("3/25");
+            case "moc_block":
+                return MocTest.mocOf("4/96-111");
+            case "moc_two":
+                return MocTest.mocOf("3/25 3/600");
+            case "moc_mixed":
+                return MocTest.mocOf("2/6 3/28-29");
+            case "moc_diag":
+                return MocTest.mocOf("4/0 4/3");
+            case "moc_empty":
+                return new Moc();
+            case "moc_gal":
+                return gal(makeRegion("moc_block"));
+            case "moc_hole":
+                return MocTest.mocOf("3/0-2,4-5,7-8,10-11,13-15");
+            case "moc_hole_corner":
+                return MocTest.mocOf("3/1-2,4-15");
+            case "moc_touch":
+                return MocTest.mocOf("3/0-3,12-15");
+            case "moc_big":
+                return MocTest.mocOf("4/0-2,4-15,17,19-63");
             case "box2d":
                 return bx(frame(2), new double[] {0.0, 0.0}, new double[] {2.0, 1.0});
             case "box_sky":
@@ -212,14 +230,11 @@ class RegionTraceTest {
         }
     }
 
-    /** Checks each case of {@code cases}, returning how many had no Moc. */
+    /** Checks each case of {@code cases}, returning how many there are. */
     private static int checkTraceCases(JsonNode cases) {
         int checked = 0;
         for (JsonNode c : cases) {
             String id = c.get(0).textValue();
-            if (isMoc(id)) {
-                continue;
-            }
             boolean supported = c.get(1).booleanValue();
             Region reg = makeRegion(id);
             assertEquals(supported, reg.regTrace(new double[0]) != null, id + ": support");
@@ -236,7 +251,7 @@ class RegionTraceTest {
 
     @Test
     void regTraceMatchesTheCLibrary() {
-        assertEquals(24, checkTraceCases(DATA.get("TRACE_CASES")));
+        assertEquals(35, checkTraceCases(DATA.get("TRACE_CASES")));
     }
 
     /**
@@ -319,5 +334,28 @@ class RegionTraceTest {
                         id + ": part " + i + ": got\n" + got + "C gives\n" + w);
             }
         }
+    }
+
+    /** A distance that puts the place on the boundary beyond any index is at an end of it. */
+    @Test
+    void aHugeDistanceOnAMocDoesNotOverflow() {
+        double[][] got = makeRegion("moc_block").regTrace(new double[] {1.0e12, -1.0e12});
+        assertEquals(2, got.length);
+        assertEquals(2, got[0].length);
+        double[][] end = makeRegion("moc_block").regTrace(new double[] {1.0});
+        assertEquals(end[0][0], got[0][0]);
+        assertEquals(end[1][0], got[1][0]);
+    }
+
+    /**
+     * The perimeter of an isolated cell begins with a negative index, with which C reads before the
+     * start of the mesh for a distance below zero.
+     */
+    @Test
+    void aDistanceBelowZeroOnAnIsolatedCellIsBad() {
+        double[][] got = makeRegion("moc_cell").regTrace(new double[] {-0.5, 0.5});
+        assertEquals(BAD, got[0][0]);
+        assertEquals(BAD, got[1][0]);
+        assertNotEquals(BAD, got[0][1]);
     }
 }

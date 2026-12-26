@@ -3,12 +3,14 @@ package uk.ac.starlink.ast;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
+import uk.ac.starlink.ast.testsupport.CValues;
 import uk.ac.starlink.ast.testsupport.ProbeData;
 
 /**
@@ -21,7 +23,7 @@ class MocOracleTest {
     private static final JsonNode DATA = ProbeData.load("region_moc");
 
     /** The Moc the probe builds from cells at orders 0 to 2, by each way of combining them. */
-    private static Moc low() {
+    static Moc low() {
         Moc moc = new Moc();
         moc.addCell(Moc.AST__OR, 2, 37);
         moc.addCell(Moc.AST__OR, 1, 3);
@@ -76,6 +78,73 @@ class MocOracleTest {
             checked++;
         }
         assertEquals(4, checked);
+    }
+
+    /** Checks points, each a pair in {@code want}, one array to an axis in {@code got}. */
+    private static void assertPoints(JsonNode want, double[][] got, String what) {
+        assertEquals(want.size(), got[0].length, what + ": number of points");
+        for (int i = 0; i < want.size(); i++) {
+            for (int axis = 0; axis < 2; axis++) {
+                double w = ProbeData.toDouble(want.get(i).get(axis));
+                double g = got[axis][i];
+                assertTrue(CValues.cValueEq(g, w), what + ": point " + i + " axis " + axis + ": " + g + ", C " + w);
+            }
+        }
+    }
+
+    @Test
+    void positionsAndBoundariesMatchC() {
+        JsonNode grid = DATA.get("GRID");
+        double[] x = new double[grid.size()];
+        double[] y = new double[grid.size()];
+        for (int i = 0; i < x.length; i++) {
+            x[i] = ProbeData.toDouble(grid.get(i).get(0));
+            y[i] = ProbeData.toDouble(grid.get(i).get(1));
+        }
+        for (JsonNode c : DATA.get("CASES")) {
+            String name = c.get(0).textValue();
+            Moc moc = built(name);
+            assertPoints(c.get(7), moc.tran2(x.length, x, y, true), name + ": grid");
+            assertPoints(c.get(9), moc.getRegionMesh(true), name + ": mesh");
+            double[][] bounds = moc.getRegionBounds();
+            for (int i = 0; i < 4; i++) {
+                double w = ProbeData.toDouble(c.get(10).get(i));
+                assertTrue(CValues.cValueEq(bounds[i / 2][i % 2], w), name + ": bound " + i);
+            }
+            moc.negate();
+            assertPoints(c.get(8), moc.tran2(x.length, x, y, true), name + ": negated grid");
+        }
+    }
+
+    @Test
+    void overlapWithACircleMatchesC() {
+        SkyFrame icrs = new SkyFrame();
+        icrs.setSystem("ICRS");
+        Moc moc = low();
+        Circle circle = new Circle(icrs, 1, new double[] {1.2, 0.3}, new double[] {0.6}, null);
+        assertEquals(DATA.get("OVERLAP_MOC_CIRCLE").intValue(), moc.overlap(circle));
+        assertEquals(DATA.get("OVERLAP_CIRCLE_MOC").intValue(), circle.overlap(moc));
+    }
+
+    @Test
+    void pinsMatchC() {
+        Moc moc = low();
+        double[][] mesh = moc.regMesh();
+        int n = mesh[0].length;
+        double[][] pins = new double[2][n + 1];
+        for (int i = 0; i < n; i++) {
+            pins[0][i] = mesh[0][n - 1 - i];
+            pins[1][i] = mesh[1][n - 1 - i];
+        }
+        pins[0][n] = 3.0;
+        pins[1][n] = -1.4;
+        boolean[] mask = new boolean[n + 1];
+        assertEquals(DATA.get("PINS_RESULT").booleanValue(), moc.regPins(pins, null, mask));
+        JsonNode want = DATA.get("PINS_MASK");
+        assertEquals(want.size(), mask.length);
+        for (int i = 0; i < mask.length; i++) {
+            assertEquals(want.get(i).booleanValue(), mask[i], "pin " + i);
+        }
     }
 
     @Test

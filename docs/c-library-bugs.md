@@ -108,6 +108,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [Null bounds with no input crash `astRebinSeq<X>`](#null-bounds-with-no-input-crash-astrebinseqx)
 - [Rebinning sequences sum integer data in the type of the data](#rebinning-sequences-sum-integer-data-in-the-type-of-the-data)
 - [astGetRegionDisc leaves a Region un-negated after an error](#astgetregiondisc-leaves-a-region-un-negated-after-an-error)
+- [A Moc keeps the default uncertainty it had before its cells changed](#a-moc-keeps-the-default-uncertainty-it-had-before-its-cells-changed)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -1268,6 +1269,14 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Effect: a Region is changed by a function that only reads it, and the error does not say so.
 - Java: works on a copy, so the Region is unchanged; the error is the same.
 - Reproducer: `regiondisc_negated_error`: Negated is 1 before the call and 0 after it, with status 233933410 (`AST__INTER`).
+
+### A Moc keeps the default uncertainty it had before its cells changed
+
+- C: at `b8c42f7b`, `ClearCache` (`moc.c:3567`), called whenever the cells of a Moc or its MaxOrder change, annuls the default uncertainty in the Moc structure, but not the pointer to the same Region that `astGetUncFrm` (`region.c:4121`) keeps in the parent Region structure as `defunc`, and which it goes on using.
+- Effect: once anything has asked for the uncertainty of a Moc, such as `astGetUnc` or an overlap, the size of a cell it gives is that of the Moc as it was then.
+  For a Moc that was empty it stays zero.
+- Java: discards the default uncertainty when the Moc changes, as Rust does.
+- Reproducer: `moc_stale_uncertainty`: a Moc asked for its uncertainty while empty gives a radius of 0 after a cell at order 3 is added, and one not asked gives 0.1279.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 
