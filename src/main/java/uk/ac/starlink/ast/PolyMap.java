@@ -1569,11 +1569,48 @@ public class PolyMap extends Mapping {
     }
 
     /**
-     * Whether {@link #polyPowers} forms plain powers by repeated multiplication from 1, which lets
-     * {@link #polyTransform} form them for a block of points at once.
+     * C's {@code PolyPowersBlock} (polymap.c), which a subclass that overrides {@link #polyPowers}
+     * overrides too: {@link #polyPowers} for the {@code len} points of {@code in} from point {@code
+     * start}. {@code rows[axis][p][k]} receives the value for point {@code start + k}, for {@code p}
+     * from 1 to {@code maxPows[axis]}; row 0 is not used, since a zero power multiplies by 1.
+     *
+     * <p>A point with a value that {@link #polyPowers} would make bad is flagged in {@code redo},
+     * which is clear on entry. Its values are those of a zero input, so that the caller's
+     * arithmetic on them is harmless, and the caller must evaluate it alone.
+     *
+     * @return the number of points flagged
      */
-    boolean isMonomial() {
-        return true;
+    int polyPowersBlock(
+            double[][][] rows, int[] maxPows, double[][] in, int start, int len, boolean forward, boolean[] redo) {
+        int nredo = 0;
+        for (int axis = 0; axis < rows.length; axis++) {
+            int mp = maxPows[axis];
+            if (mp == 0) {
+                continue;
+            }
+            double[] first = rows[axis][1];
+            System.arraycopy(in[axis], start, first, 0, len);
+            for (int k = 0; k < len; k++) {
+                if (first[k] == AST__BAD) {
+                    first[k] = 0.0;
+                    if (!redo[k]) {
+                        redo[k] = true;
+                        nredo++;
+                    }
+                }
+            }
+            for (int p = 2; p <= mp; p++) {
+                multiply(rows[axis][p], rows[axis][p - 1], first, len);
+            }
+        }
+        return nredo;
+    }
+
+    /** Sets {@code out = a * b} for the first {@code len} elements. */
+    private static void multiply(double[] out, double[] a, double[] b, int len) {
+        for (int k = 0; k < len; k++) {
+            out[k] = a[k] * b[k];
+        }
     }
 
     /** The highest power of each variable in the original forward or inverse terms. */
@@ -1599,8 +1636,8 @@ public class PolyMap extends Mapping {
      * polynomials, as C's {@code Transform} (polymap.c) does, writing {@code bad} for an output that
      * is bad and {@code nan} for one that is NaN, which C leaves as NaN unless the environment
      * variable {@code AST_REPLACE_NAN} is set (its {@code astTransform} then makes it bad,
-     * mapping.c:24815, pointset.c:1896). An infinite output is kept. With plain powers, good
-     * coefficients and enough points, the points are evaluated a block at a time ({@link
+     * mapping.c:24815, pointset.c:1896). An infinite output is kept. With good coefficients and
+     * enough points, the points are evaluated a block at a time ({@link
      * #polyTransformBlocked}), which gives the same values.
      */
     private void polyTransform(boolean fwd, double[][] in, int npoint, double[][] out, double bad, double nan) {
@@ -1612,7 +1649,7 @@ public class PolyMap extends Mapping {
             work[a] = new double[Math.max(1, t.maxPows[a]) + 1];
         }
         double[] inp = new double[in.length];
-        if (isMonomial() && !t.badCoeff && npoint >= BLOCKED_MIN) {
+        if (!t.badCoeff && npoint >= BLOCKED_MIN) {
             polyTransformBlocked(t, in, npoint, out, bad, nan, work, inp);
         } else {
             for (int i = 0; i < npoint; i++) {
@@ -1702,72 +1739,110 @@ public class PolyMap extends Mapping {
     }
 
     /**
-     * {@link #polyTransform} for plain powers and good coefficients, over blocks of points with the
-     * point loop innermost: each input's powers for the block, then each output's terms, one term at
-     * a time across the block. Each point's arithmetic is that of {@link #evalPoint}'s unchecked
-     * loop in the same order, so the results are identical. A point with a bad input is then
-     * evaluated again by {@link #evalPoint}, which applies C's per-term checks, so that an output
-     * using no power of the bad input stays good.
+     * {@link #polyTransform} for good coefficients, over blocks of points with the point loop
+     * innermost: each input's powers for the block ({@link #polyPowersBlock}), then each output's
+     * terms, one term at a time across the block. Each point's arithmetic is that of {@link
+     * #evalPoint}'s unchecked loop in the same order, so the results are identical. A point the
+     * powers flag is then evaluated again by {@link #evalPoint}, which applies C's per-term checks,
+     * so that an output using no power of the bad input stays good; if at least four fifths of
+     * a block are flagged, all of it is evaluated so and its terms are not summed (C does this only
+     * if every point is flagged).
      */
-    // MODERN-JAVA(16): the Vector API could evaluate a block several points at a time, as Rust's
-    // polymap_simd.rs does with fused multiply-adds.
+    // MODERN-JAVA(16): the Vector API could evaluate a block several points at a time.
     private void polyTransformBlocked(
             Terms t, double[][] in, int npoint, double[][] out, double bad, double nan, double[][] work, double[] inp) {
         int blen = Math.min(BLOCK, npoint);
         int naxes = t.maxPows.length;
-        // Row first[a] + p of powers holds the block's values of axis a to the power p.
-        int[] first = new int[naxes];
-        int nrows = 0;
+        double[][][] rows = new double[naxes][][];
         for (int a = 0; a < naxes; a++) {
-            first[a] = nrows;
-            nrows += t.maxPows[a] + 1;
+            rows[a] = new double[t.maxPows[a] + 1][];
+            for (int p = 1; p <= t.maxPows[a]; p++) {
+                rows[a][p] = new double[blen];
+            }
         }
-        double[][] powers = new double[nrows][blen];
         double[] acc = new double[blen];
         double[] term = new double[blen];
+        double[][] used = new double[naxes][];
+        boolean[] redo = new boolean[blen];
         for (int lo = 0; lo < npoint; lo += BLOCK) {
             int len = Math.min(BLOCK, npoint - lo);
-            for (int a = 0; a < naxes; a++) {
-                double[] x = in[a];
-                Arrays.fill(powers[first[a]], 0, len, 1.0);
-                for (int p = 1; p <= t.maxPows[a]; p++) {
-                    double[] prev = powers[first[a] + p - 1];
-                    double[] row = powers[first[a] + p];
-                    for (int k = 0; k < len; k++) {
-                        row[k] = prev[k] * x[lo + k];
-                    }
-                }
-            }
-            for (int o = 0; o < t.nco.length; o++) {
+            int nredo = polyPowersBlock(rows, t.maxPows, in, lo, len, t.fwd, redo);
+            // Where nearly all points must be evaluated alone, evaluating the others so too is
+            // quicker than summing the block.
+            boolean alone = 5 * nredo >= 4 * len;
+            for (int o = 0; !alone && o < t.nco.length; o++) {
                 Arrays.fill(acc, 0, len, 0.0);
                 for (int ico = 0; ico < t.nco[o]; ico++) {
-                    Arrays.fill(term, 0, len, t.cof[o][ico]);
                     int[] p = t.pow[o][ico];
+                    int nused = 0;
                     for (int a = 0; a < naxes; a++) {
                         if (p[a] > 0) {
-                            double[] row = powers[first[a] + p[a]];
-                            for (int k = 0; k < len; k++) {
-                                term[k] *= row[k];
-                            }
+                            used[nused++] = rows[a][p[a]];
                         }
                     }
-                    for (int k = 0; k < len; k++) {
-                        acc[k] += term[k];
-                    }
+                    addTerm(acc, t.cof[o][ico], used, nused, term, len);
                 }
                 double[] dest = out[o];
                 for (int k = 0; k < len; k++) {
                     dest[lo + k] = Double.isNaN(acc[k]) ? nan : acc[k];
                 }
             }
-            for (int i = lo; i < lo + len; i++) {
-                for (int a = 0; a < naxes; a++) {
-                    if (in[a][i] == AST__BAD) {
-                        evalPoint(t, in, out, work, inp, i, bad, nan);
-                        break;
-                    }
+            for (int k = 0; nredo > 0 && k < len; k++) {
+                if (alone || redo[k]) {
+                    evalPoint(t, in, out, work, inp, lo + k, bad, nan);
+                    redo[k] = false;
                 }
             }
+        }
+    }
+
+    /**
+     * Adds to each of the first {@code len} sums the product of a coefficient and the powers {@code
+     * used[0]} to {@code used[nused - 1]}, multiplied in that order. A term of up to three powers
+     * takes one pass over the sums, and a longer one is formed in {@code term} first.
+     */
+    private static void addTerm(double[] acc, double coeff, double[][] used, int nused, double[] term, int len) {
+        switch (nused) {
+            case 0:
+                for (int k = 0; k < len; k++) {
+                    acc[k] += coeff;
+                }
+                break;
+            case 1:
+                addTerm1(acc, coeff, used[0], len);
+                break;
+            case 2:
+                addTerm2(acc, coeff, used[0], used[1], len);
+                break;
+            case 3:
+                addTerm3(acc, coeff, used[0], used[1], used[2], len);
+                break;
+            default:
+                Arrays.fill(term, 0, len, coeff);
+                for (int i = 0; i < nused; i++) {
+                    multiply(term, term, used[i], len);
+                }
+                for (int k = 0; k < len; k++) {
+                    acc[k] += term[k];
+                }
+        }
+    }
+
+    private static void addTerm1(double[] acc, double coeff, double[] a, int len) {
+        for (int k = 0; k < len; k++) {
+            acc[k] += coeff * a[k];
+        }
+    }
+
+    private static void addTerm2(double[] acc, double coeff, double[] a, double[] b, int len) {
+        for (int k = 0; k < len; k++) {
+            acc[k] += coeff * a[k] * b[k];
+        }
+    }
+
+    private static void addTerm3(double[] acc, double coeff, double[] a, double[] b, double[] c, int len) {
+        for (int k = 0; k < len; k++) {
+            acc[k] += coeff * a[k] * b[k] * c[k];
         }
     }
 

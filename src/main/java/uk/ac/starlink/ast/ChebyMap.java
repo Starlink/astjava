@@ -541,6 +541,66 @@ public class ChebyMap extends PolyMap {
     }
 
     /**
+     * C's {@code PolyPowersBlock} (chebymap.c): {@link #polyPowers} for a block of points. A point
+     * that is bad or outside the box on an axis whose polynomials are used is flagged.
+     */
+    @Override
+    int polyPowersBlock(
+            double[][][] rows, int[] maxPows, double[][] in, int start, int len, boolean forward, boolean[] redo) {
+        double[] scales = forward ? scaleF : scaleI;
+        double[] offsets = forward ? offsetF : offsetI;
+        if (scales == null) {
+            return super.polyPowersBlock(rows, maxPows, in, start, len, forward, redo);
+        }
+        int nredo = 0;
+        for (int coord = 0; coord < rows.length; coord++) {
+            int mp = maxPows[coord];
+            if (mp == 0) {
+                continue;
+            }
+            double[] x = in[coord];
+            double scale = scales[coord];
+            double offset = offsets[coord];
+            double[] norm = rows[coord][1];
+            for (int k = 0; k < len; k++) {
+                norm[k] = x[start + k] * scale + offset;
+            }
+            for (int k = 0; k < len; k++) {
+                boolean good = x[start + k] != AST__BAD;
+                if (good && Math.abs(norm[k]) <= 1.0) {
+                    continue;
+                }
+                norm[k] = clampRoundOff(norm[k], offset);
+                if (good && Math.abs(norm[k]) <= 1.0) {
+                    continue;
+                }
+                norm[k] = 0.0;
+                if (!redo[k]) {
+                    redo[k] = true;
+                    nredo++;
+                }
+            }
+            if (mp >= 2) {
+                double[] row = rows[coord][2];
+                for (int k = 0; k < len; k++) {
+                    row[k] = 2.0 * norm[k] * norm[k] - 1.0;
+                }
+            }
+            for (int ip = 3; ip <= mp; ip++) {
+                nextOrder(rows[coord][ip], norm, rows[coord][ip - 1], rows[coord][ip - 2], len);
+            }
+        }
+        return nredo;
+    }
+
+    /** The recurrence of {@link #polyPowers} for {@code len} points. */
+    private static void nextOrder(double[] row, double[] x, double[] last, double[] lastButOne, int len) {
+        for (int k = 0; k < len; k++) {
+            row[k] = 2.0 * x[k] * last[k] - lastButOne[k];
+        }
+    }
+
+    /**
      * The normalised coordinate {@code x}, or the end of [-1, 1] it lies just outside of if no more
      * than rounding put it there (C's {@code PolyPowers}, chebymap.c, since {@code 45bce9c9}). At an
      * end of the box the product of bound and scale is at most {@code 1 + |offset|} in magnitude, so
@@ -555,12 +615,6 @@ public class ChebyMap extends PolyMap {
             return Math.copySign(1.0, x);
         }
         return x;
-    }
-
-    /** The values {@link #polyPowers} gives are not plain powers. */
-    @Override
-    boolean isMonomial() {
-        return false;
     }
 
     /**
