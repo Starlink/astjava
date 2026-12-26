@@ -3,8 +3,10 @@ package uk.ac.starlink.ast;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static uk.ac.starlink.ast.BlockCheck.assertAgree;
+import static uk.ac.starlink.ast.BlockCheck.assertDerivatives;
 import static uk.ac.starlink.ast.BlockCheck.assertSame;
 import static uk.ac.starlink.ast.BlockCheck.bad;
 
@@ -342,5 +344,40 @@ class ChebyMapBlockTest {
         for (PolyMap map : new PolyMap[] {legacyMap(), PolyMapBlockTest.polyMap(2, 2, CHEBY3_COEFF)}) {
             assertBlockPowers(map, in, new int[] {3, 4}, redo);
         }
+    }
+
+    @Test
+    void theDerivativesAreThoseOfTheJacobian() {
+        for (int np : new int[] {5, 300}) {
+            double[][] in = {u.fill(np, -9.0, 9.0), u.fill(np, -9.0, 9.0), u.fill(np, -9.0, 9.0)};
+            in[0][1] = BAD;
+            in[2][2] = 10.0;
+            in[1][3] = Double.POSITIVE_INFINITY;
+            assertDerivatives(chebyMap(3, 3, PolyMapBlockTest.CUBE, 9.0), in);
+        }
+    }
+
+    /** The inverse of a refitted ChebyMap is that of a new one, whatever was inverted before. */
+    @Test
+    void newCoefficientsReplaceTheDerivatives() {
+        double[][] in = pair(100, 1000.0);
+        ChebyMap cm = cheby3();
+        double[][] before = cm.transform(in, 100, false);
+        double[] table = CHEBY3_COEFF.clone();
+        table[0] = -1100.0;
+        cm.storeArrays(true, 12, table);
+        double[][] after = cm.transform(in, 100, false);
+        assertSame("new coefficients", after, chebyMap(2, 2, table, BOX).transform(in, 100, false), 100);
+        assertNotEquals(BlockCheck.hash(before), BlockCheck.hash(after));
+    }
+
+    /** The bits of the inverse, unsolved points and singular starts included. */
+    @Test
+    void theIterativeInverseKeepsItsBits() {
+        assertEquals(8014166529055460507L, BlockCheck.hash(cheby3().transform(unsolvedTargets(u), 3000, false)));
+        ChebyMap even = chebyMap(1, 1, new double[] {1.0, 1, 2}, 4.0);
+        assertEquals(
+                1350269616174895056L,
+                BlockCheck.hash(even.transform(new double[][] {u.fill(3000, -1.2, 1.0)}, 3000, false)));
     }
 }

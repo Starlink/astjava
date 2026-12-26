@@ -71,6 +71,39 @@ final class BlockCheck {
         }
     }
 
+    /** A hash of the bits of every value, all NaNs being equal. */
+    static long hash(double[][] values) {
+        long h = 1L;
+        for (double[] axis : values) {
+            for (double v : axis) {
+                h = h * 1000003L + Double.doubleToLongBits(v);
+                h ^= h >>> 29;
+            }
+        }
+        return h;
+    }
+
+    /**
+     * Requires the outputs of a square map's {@link PolyMap#withDerivatives} to be, bit for bit, the
+     * map's own and then those of its {@link PolyMap#getJacobian}, output by output.
+     */
+    static void assertDerivatives(PolyMap map, double[][] in) {
+        int n = map.getNin();
+        int np = in[0].length;
+        double[][] out = new double[n + n * n][np];
+        map.polyTransform(map.withDerivatives(), in, np, out, AstObject.AST__BAD, AstObject.AST__BAD);
+        double[][] want = new double[n + n * n][];
+        System.arraycopy(map.transform(in, np, true), 0, want, 0, n);
+        PolyMap[] jac = map.getJacobian();
+        for (int j = 0; j < n; j++) {
+            double[][] column = jac[j].transform(in, np, true);
+            for (int i = 0; i < n; i++) {
+                want[n + n * i + j] = column[i];
+            }
+        }
+        assertSame("derivatives", out, want, np);
+    }
+
     /** The points transformed in calls of at most {@code chunk} of them. */
     private static double[][] transform(Mapping map, double[][] in, boolean forward, int chunk, boolean nan) {
         int npoint = in[0].length;

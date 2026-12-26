@@ -94,6 +94,15 @@ public class PolyMap extends Mapping {
      */
     private PolyMap[] jacobian;
 
+    /** The terms of the original forward transformation, or null until they are needed. */
+    private Terms termsF;
+
+    /** The terms of the original inverse transformation, or null until they are needed. */
+    private Terms termsI;
+
+    /** {@link #withDerivatives}, made from {@link #jacobian} and discarded with it, or null. */
+    private Terms derivatives;
+
     /**
      * C's {@code lintrunc}: the linear approximation ({@link #linearGuess}) the iterative inverse
      * takes its first guess from, made when first needed, copied with the PolyMap and discarded
@@ -452,7 +461,10 @@ public class PolyMap extends Mapping {
             powerI = deepClone(powerI);
             mxpowI = mxpowI.clone();
         }
+        termsF = null;
+        termsI = null;
         jacobian = null;
+        derivatives = null;
         if (lintrunc != null) {
             lintrunc = (Mapping) lintrunc.copy();
         }
@@ -498,6 +510,7 @@ public class PolyMap extends Mapping {
         boolean origForward = forward != getInvert();
         Coeffs c = Coeffs.of(astClass(), origForward, createdNin(), createdNout(), ncoeff, coeff);
         jacobian = null;
+        derivatives = null;
         lintrunc = null;
         if (origForward) {
             setForward(c);
@@ -511,6 +524,7 @@ public class PolyMap extends Mapping {
         coeffF = c == null ? null : c.cof;
         powerF = c == null ? null : c.pow;
         mxpowF = c == null ? null : c.mxpow;
+        termsF = null;
     }
 
     private void setInverse(Coeffs c) {
@@ -518,6 +532,7 @@ public class PolyMap extends Mapping {
         coeffI = c == null ? null : c.cof;
         powerI = c == null ? null : c.pow;
         mxpowI = c == null ? null : c.mxpow;
+        termsI = null;
     }
 
     /** The coefficient arrays C keeps for one original transformation. */
@@ -664,6 +679,7 @@ public class PolyMap extends Mapping {
     /** Stores {@code jac} as C's {@code jacobian}, which {@link #storeArrays} discards. */
     final void cacheJacobian(PolyMap[] jac) {
         jacobian = jac;
+        derivatives = null;
     }
 
     /**
@@ -754,6 +770,7 @@ public class PolyMap extends Mapping {
             result.clearIsSimple();
             result.lintrunc = null;
             result.jacobian = null;
+            result.derivatives = null;
 
             result.setForward(mergeShifts(nin, nout, force, ncoeffF, coeffF, powerF, mxpowF, shifts, bef));
 
@@ -1505,7 +1522,7 @@ public class PolyMap extends Mapping {
         if (!fwd && getIterInverse()) {
             iterInverse(in, npoint, out);
         } else {
-            polyTransform(fwd, in, npoint, out, AST__BAD, AST__BAD);
+            polyTransform(terms(fwd), in, npoint, out, AST__BAD, AST__BAD);
         }
     }
 
@@ -1537,7 +1554,7 @@ public class PolyMap extends Mapping {
                 }
             }
         } else {
-            polyTransform(fwd, in, npoint, out, Double.NaN, Double.NaN);
+            polyTransform(terms(fwd), in, npoint, out, Double.NaN, Double.NaN);
         }
     }
 
@@ -1613,12 +1630,11 @@ public class PolyMap extends Mapping {
         }
     }
 
-    /** The highest power of each variable in the original forward or inverse terms. */
+    /** The highest power of each of the {@code naxes} variables in some terms. */
     // The loop takes maxima, which PMD mistakes for a copy.
     @SuppressWarnings("PMD.AvoidArrayLoops")
-    private int[] maxPowers(boolean fwd) {
-        int[][][] pow = fwd ? powerF : powerI;
-        int[] mp = new int[fwd ? createdNin() : createdNout()];
+    private static int[] maxPowers(int[][][] pow, int naxes) {
+        int[] mp = new int[naxes];
         for (int[][] perOut : pow) {
             for (int[] powers : perOut) {
                 for (int a = 0; a < mp.length; a++) {
@@ -1632,16 +1648,16 @@ public class PolyMap extends Mapping {
     }
 
     /**
-     * Transforms {@code npoint} points through the original forward ({@code fwd}) or inverse
-     * polynomials, as C's {@code Transform} (polymap.c) does, writing {@code bad} for an output that
+     * Transforms {@code npoint} points through the polynomials {@code t}, those of the original
+     * forward or inverse transformation or of {@link #withDerivatives}, as C's {@code Transform}
+     * (polymap.c) does, writing {@code bad} for an output that
      * is bad and {@code nan} for one that is NaN, which C leaves as NaN unless the environment
      * variable {@code AST_REPLACE_NAN} is set (its {@code astTransform} then makes it bad,
      * mapping.c:24815, pointset.c:1896). An infinite output is kept. With good coefficients and
      * enough points, the points are evaluated a block at a time ({@link
      * #polyTransformBlocked}), which gives the same values.
      */
-    private void polyTransform(boolean fwd, double[][] in, int npoint, double[][] out, double bad, double nan) {
-        Terms t = new Terms(fwd);
+    final void polyTransform(Terms t, double[][] in, int npoint, double[][] out, double bad, double nan) {
         double[][] work = new double[t.maxPows.length][];
         for (int a = 0; a < work.length; a++) {
             // C allocates at least two values per axis, since a subclass may store the first power
@@ -1658,21 +1674,28 @@ public class PolyMap extends Mapping {
         }
     }
 
-    /** The coefficients of one original transformation, with what {@link #polyTransform} needs of them. */
-    private final class Terms {
+    /** The terms of some polynomials of the same variables, with what {@link #polyTransform} needs of them. */
+    final class Terms {
+        /** Whether the variables are the original inputs, and otherwise the original outputs. */
         final boolean fwd;
+
         final int[] nco;
         final double[][] cof;
         final int[][][] pow;
         final int[] maxPows;
         final boolean badCoeff;
 
-        Terms(boolean fwd) {
+        /** The original forward or inverse transformation. */
+        private Terms(boolean fwd) {
+            this(fwd, fwd ? ncoeffF : ncoeffI, fwd ? coeffF : coeffI, fwd ? powerF : powerI);
+        }
+
+        private Terms(boolean fwd, int[] nco, double[][] cof, int[][][] pow) {
             this.fwd = fwd;
-            nco = fwd ? ncoeffF : ncoeffI;
-            cof = fwd ? coeffF : coeffI;
-            pow = fwd ? powerF : powerI;
-            maxPows = maxPowers(fwd);
+            this.nco = nco;
+            this.cof = cof;
+            this.pow = pow;
+            maxPows = maxPowers(pow, fwd ? createdNin() : createdNout());
             boolean anyBad = false;
             for (double[] c : cof) {
                 for (double v : c) {
@@ -1681,6 +1704,48 @@ public class PolyMap extends Mapping {
             }
             badCoeff = anyBad;
         }
+    }
+
+    /** The terms of the original forward or inverse transformation, kept until its coefficients are replaced. */
+    private Terms terms(boolean fwd) {
+        Terms t = fwd ? termsF : termsI;
+        if (t == null) {
+            t = new Terms(fwd);
+            if (fwd) {
+                termsF = t;
+            } else {
+                termsI = t;
+            }
+        }
+        return t;
+    }
+
+    /**
+     * The original forward transformation and its derivatives as one set of polynomials, so that the
+     * powers of a position are formed once for them all. With {@code n} original outputs, the first
+     * {@code n} polynomials are those outputs, and polynomial {@code n + nin * i + j} is the
+     * derivative of output {@code i} with respect to input {@code j}, with the terms {@link
+     * #getJacobian} gives it in the same order. It is kept as long as the Jacobian is.
+     */
+    final Terms withDerivatives() {
+        PolyMap[] jac = getJacobian();
+        if (derivatives == null) {
+            int nin = createdNin();
+            int nout = createdNout();
+            int[] nco = Arrays.copyOf(ncoeffF, nout + nout * nin);
+            double[][] cof = Arrays.copyOf(coeffF, nco.length);
+            int[][][] pow = Arrays.copyOf(powerF, nco.length);
+            for (int i = 0; i < nout; i++) {
+                for (int j = 0; j < nin; j++) {
+                    int o = nout + nin * i + j;
+                    nco[o] = jac[j].ncoeffF[i];
+                    cof[o] = jac[j].coeffF[i];
+                    pow[o] = jac[j].powerF[i];
+                }
+            }
+            derivatives = new Terms(true, nco, cof, pow);
+        }
+        return derivatives;
     }
 
     /** One point of {@link #polyTransform}: polymap.c {@code Transform} for point {@code i}. */
@@ -2023,8 +2088,8 @@ public class PolyMap extends Mapping {
      * target} is bad.
      *
      * <p>The first guess is the inverse transformation of {@link #linearGuess}. Each iteration
-     * transforms the guesses with the forward transformation and with the PolyMaps of {@link
-     * #getJacobian}, and solves the Jacobian equation for each position not yet converged with
+     * transforms the guesses with the forward transformation and its derivatives ({@link
+     * #withDerivatives}), and solves the Jacobian equation for each position not yet converged with
      * {@link MtrSolve#mtrSolveVec}; a singular Jacobian, or a bad value in it or in the offset, makes the position bad on every axis. A position has converged when its
      * step {@code dx} satisfies {@code |dx|^2 <= tol^2 |x|^2}; one that has not converged after
      * NiterInverse iterations keeps its last position. A NaN, such as the offset of
@@ -2045,24 +2110,24 @@ public class PolyMap extends Mapping {
                     "astTransform(" + astClass() + "): Supplied " + astClass() + " has no forward transformation "
                             + "and therefore an iterative inverse cannot be used (internal AST Programming error).");
         }
-        PolyMap[] jacob = getJacobian();
+        Terms poly = withDerivatives();
         double[][] res = result.length == ncoord ? result : Arrays.copyOf(result, ncoord);
         linearGuess().transformInto(target, npoint, false, res);
-        if (!new Terms(true).badCoeff) {
+        if (!poly.badCoeff) {
             badToNaN(target, res, ncoord, npoint);
         }
 
         int maxiter = getNiterInverse();
         double maxerr = getTolInverse();
         maxerr *= maxerr;
-        double[][] work = new double[ncoord][npoint];
-        double[][][] psJac = new double[ncoord][ncoord][npoint];
+        // The forward values, and then the derivatives, row by row of the Jacobian.
+        double[][] work = new double[ncoord + ncoord * ncoord][npoint];
         boolean[] flags = new boolean[npoint];
         double[] mat = new double[ncoord * ncoord];
         double[] vec = new double[ncoord];
         int nconv = 0;
         for (int iter = 0; iter < maxiter && nconv < npoint; iter++) {
-            polyTransform(true, res, npoint, work, AST__BAD, Double.NaN);
+            polyTransform(poly, res, npoint, work, AST__BAD, Double.NaN);
             for (int ic = 0; ic < ncoord; ic++) {
                 double[] pa = target[ic];
                 double[] pb = work[ic];
@@ -2074,9 +2139,6 @@ public class PolyMap extends Mapping {
                     }
                 }
             }
-            for (int ic = 0; ic < ncoord; ic++) {
-                jacob[ic].polyTransform(true, res, npoint, psJac[ic], AST__BAD, Double.NaN);
-            }
             for (int ip = 0; ip < npoint; ip++) {
                 if (flags[ip]) {
                     continue;
@@ -2084,7 +2146,7 @@ public class PolyMap extends Mapping {
                 boolean ok = true;
                 for (int irow = 0; irow < ncoord; irow++) {
                     for (int icol = 0; icol < ncoord; icol++) {
-                        double el = psJac[icol][irow][ip];
+                        double el = work[ncoord + irow * ncoord + icol][ip];
                         mat[irow * ncoord + icol] = el;
                         if (el == AST__BAD) {
                             ok = false;

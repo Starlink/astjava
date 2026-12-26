@@ -2,8 +2,12 @@ package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static uk.ac.starlink.ast.BlockCheck.assertAgree;
+import static uk.ac.starlink.ast.BlockCheck.assertDerivatives;
+import static uk.ac.starlink.ast.BlockCheck.assertSame;
 import static uk.ac.starlink.ast.BlockCheck.bad;
 
 import org.junit.jupiter.api.Test;
@@ -95,6 +99,18 @@ class PolyMapBlockTest {
         1.0, 2, 0, 1, //
         -1.5e-5, 2, 0, 2, //
         1.0e-5, 2, 1, 1
+    };
+
+    /** Three axes; the second output does not use the third input. */
+    static final double[] CUBE = {
+        1.0, 1, 1, 0, 0, //
+        2.0e-3, 1, 2, 1, 0, //
+        1.0e-3, 1, 1, 1, 1, //
+        0.5, 1, 0, 0, 3, //
+        1.0, 2, 0, 1, 0, //
+        5.0e-4, 2, 1, 2, 0, //
+        1.0, 3, 0, 0, 1, //
+        7.0e-4, 3, 4, 0, 2
     };
 
     private final BlockCheck u = new BlockCheck();
@@ -298,5 +314,80 @@ class PolyMapBlockTest {
         for (int np : new int[] {15, 16, 17}) {
             assertAgree(np + " points", polyMap(2, 2, POLY2_COEFF), pair(np, 2048.0), true, 1);
         }
+    }
+
+    @Test
+    void theDerivativesAreThoseOfTheJacobian() {
+        for (int np : new int[] {5, 300}) {
+            double[][] in = {u.fill(np, -9.0, 9.0), u.fill(np, -9.0, 9.0), u.fill(np, -9.0, 9.0)};
+            in[0][1] = BAD;
+            in[2][2] = BAD;
+            in[1][3] = Double.POSITIVE_INFINITY;
+            assertDerivatives(polyMap(3, 3, CUBE), in);
+        }
+    }
+
+    /** The inverse after a new forward transformation is that of a new PolyMap of its coefficients. */
+    @Test
+    void newCoefficientsReplaceTheDerivatives() {
+        double[][] in = pair(100, 100.0);
+        PolyMap pm = polyMap(2, 2, QUAD);
+        double[][] before = pm.transform(in, 100, false);
+        double[] table = QUAD.clone();
+        table[4] = 5.0e-4;
+        pm.storeArrays(true, 6, table);
+        double[][] after = pm.transform(in, 100, false);
+        assertSame("new coefficients", after, polyMap(2, 2, table).transform(in, 100, false), 100);
+        assertNotEquals(BlockCheck.hash(before), BlockCheck.hash(after));
+
+        PolyMap copy = (PolyMap) pm.copy();
+        copy.storeArrays(true, 6, QUAD);
+        assertSame("a copy", copy.transform(in, 100, false), before, 100);
+        assertSame("the original", pm.transform(in, 100, false), after, 100);
+    }
+
+    /** Coefficients replaced after each transformation has been used, in the map and in a copy. */
+    @Test
+    void newCoefficientsReplaceTheTerms() {
+        double[][] in = pair(100, 1.0);
+        for (boolean forward : new boolean[] {true, false}) {
+            PolyMap pm = new PolyMap(2, 2, 5, DEP, 5, DEP);
+            double[][] before = pm.transform(in, 100, forward);
+            double[] table = DEP.clone();
+            table[4] = 1.5;
+            PolyMap copy = (PolyMap) pm.copy();
+            pm.storeArrays(forward, 5, table);
+            double[][] after = pm.transform(in, 100, forward);
+            assertSame("new coefficients", after, polyMap(2, 2, table).transform(in, 100, true), 100);
+            assertNotEquals(BlockCheck.hash(before), BlockCheck.hash(after));
+            assertSame("the other transformation", pm.transform(in, 100, !forward), before, 100);
+            assertSame("a copy", copy.transform(in, 100, forward), before, 100);
+        }
+    }
+
+    /**
+     * Simplifying adds up the terms with the same powers in a copy of the map; the sums, which
+     * round differently, must be used although the original has been used already.
+     */
+    @Test
+    void addedUpCoefficientsReplaceTheTerms() {
+        double[] twice = {0.1, 1, 2, 0, 0.2, 1, 2, 0, 0.7, 2, 0, 1, 0.1, 2, 0, 1};
+        double[][] in = pair(100, 1.0);
+        for (boolean forward : new boolean[] {true, false}) {
+            PolyMap used = new PolyMap(2, 2, 4, twice, 4, twice);
+            double[][] before = used.transform(in, 100, forward);
+            PolyMap simplified = assertInstanceOf(PolyMap.class, used.simplify());
+            double[][] after = simplified.transform(in, 100, forward);
+            double[][] unused = new PolyMap(2, 2, 4, twice, 4, twice).simplify().transform(in, 100, forward);
+            assertSame("a map used before it was simplified", after, unused, 100);
+            assertNotEquals(BlockCheck.hash(before), BlockCheck.hash(after));
+        }
+    }
+
+    /** The bits of the inverse, unsolved points included. */
+    @Test
+    void theIterativeInverseKeepsItsBits() {
+        double[][] in = manyTargets(u);
+        assertEquals(8786586380279686292L, BlockCheck.hash(polyMap(2, 2, QUAD).transform(in, in[0].length, false)));
     }
 }
