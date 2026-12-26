@@ -541,6 +541,66 @@ public class ChebyMap extends PolyMap {
     }
 
     /**
+     * C's {@code PolyPowersBlock} (chebymap.c): {@link #polyPowers} for a block of points. A point
+     * that is bad or outside the box on an axis whose polynomials are used is flagged.
+     */
+    @Override
+    int polyPowersBlock(
+            double[][][] rows, int[] maxPows, double[][] in, int start, int len, boolean forward, boolean[] redo) {
+        double[] scales = forward ? scaleF : scaleI;
+        double[] offsets = forward ? offsetF : offsetI;
+        if (scales == null) {
+            return super.polyPowersBlock(rows, maxPows, in, start, len, forward, redo);
+        }
+        int nredo = 0;
+        for (int coord = 0; coord < rows.length; coord++) {
+            int mp = maxPows[coord];
+            if (mp == 0) {
+                continue;
+            }
+            double[] x = in[coord];
+            double scale = scales[coord];
+            double offset = offsets[coord];
+            double[] norm = rows[coord][1];
+            for (int k = 0; k < len; k++) {
+                norm[k] = x[start + k] * scale + offset;
+            }
+            for (int k = 0; k < len; k++) {
+                boolean good = x[start + k] != AST__BAD;
+                if (good && Math.abs(norm[k]) <= 1.0) {
+                    continue;
+                }
+                norm[k] = clampRoundOff(norm[k], offset);
+                if (good && Math.abs(norm[k]) <= 1.0) {
+                    continue;
+                }
+                norm[k] = 0.0;
+                if (!redo[k]) {
+                    redo[k] = true;
+                    nredo++;
+                }
+            }
+            if (mp >= 2) {
+                double[] row = rows[coord][2];
+                for (int k = 0; k < len; k++) {
+                    row[k] = 2.0 * norm[k] * norm[k] - 1.0;
+                }
+            }
+            for (int ip = 3; ip <= mp; ip++) {
+                nextOrder(rows[coord][ip], norm, rows[coord][ip - 1], rows[coord][ip - 2], len);
+            }
+        }
+        return nredo;
+    }
+
+    /** The recurrence of {@link #polyPowers} for {@code len} points. */
+    private static void nextOrder(double[] row, double[] x, double[] last, double[] lastButOne, int len) {
+        for (int k = 0; k < len; k++) {
+            row[k] = 2.0 * x[k] * last[k] - lastButOne[k];
+        }
+    }
+
+    /**
      * The normalised coordinate {@code x}, or the end of [-1, 1] it lies just outside of if no more
      * than rounding put it there (C's {@code PolyPowers}, chebymap.c, since {@code 45bce9c9}). At an
      * end of the box the product of bound and scale is at most {@code 1 + |offset|} in magnitude, so
@@ -555,12 +615,6 @@ public class ChebyMap extends PolyMap {
             return Math.copySign(1.0, x);
         }
         return x;
-    }
-
-    /** The values {@link #polyPowers} gives are not plain powers. */
-    @Override
-    boolean isMonomial() {
-        return false;
     }
 
     /**
@@ -1153,16 +1207,15 @@ public class ChebyMap extends PolyMap {
         }
         double[] lbnd = domain[0];
         double[] ubnd = domain[1];
-        PolyMap[] jacob = getJacobian();
+        Terms poly = withDerivatives();
         double[] width = new double[ncoord];
         double[] scale = new double[ncoord];
         double[] outscale = new double[ncoord];
         for (int irow = 0; irow < ncoord; irow++) {
             outscale[irow] = outputScale(irow, ncoord);
         }
-        double[][] work = new double[ncoord][npoint];
-        boolean fwd = !getInvert();
-        double[][][] psJac = new double[ncoord][ncoord][npoint];
+        // The forward values, and then the derivatives, row by row of the Jacobian.
+        double[][] work = new double[ncoord + ncoord * ncoord][npoint];
         boolean[] flags = new boolean[npoint];
         boolean[] nudged = new boolean[npoint];
         double[] mat = new double[ncoord * ncoord];
@@ -1173,8 +1226,8 @@ public class ChebyMap extends PolyMap {
         int maxiter = getNiterInverse();
         double tol = getTolInverse();
         int[] nconv = {0};
-        // The positions whose forward value at the top of the next iteration cannot be taken from
-        // the trial of the last.
+        // The positions whose forward value and derivatives at the top of the next iteration cannot
+        // be taken from the trial of the last.
         int stale = 0;
 
         // The iteration controls are validated by their setters, so only the box is checked here;
@@ -1210,11 +1263,11 @@ public class ChebyMap extends PolyMap {
         // Newton iterations until every position is resolved or NiterInverse updates have been
         // made; the final pass only checks the last candidate.
         for (int iter = 0; iter <= maxiter && nconv[0] < npoint; iter++) {
-            // The forward values of the current positions. Every position still iterating was
-            // either just stepped, whose forward value iterSteps recorded, or nudged, which needs
-            // the whole batch evaluated again, as does the first iteration.
+            // The forward values and derivatives at the current positions. Every position still
+            // iterating was either just stepped, for which iterSteps recorded them, or nudged,
+            // which needs the whole batch evaluated again, as does the first iteration.
             if (iter == 0 || stale > 0) {
-                transformInto(res, npoint, fwd, work);
+                polyTransform(poly, res, npoint, work, AST__BAD, AST__BAD);
                 stale = 0;
             }
             // The offsets from the forward values to the targets.
@@ -1229,10 +1282,6 @@ public class ChebyMap extends PolyMap {
                     }
                 }
             }
-            // The Jacobian at the current positions.
-            for (int icoord = 0; icoord < ncoord; icoord++) {
-                jacob[icoord].transformInto(res, npoint, true, psJac[icoord]);
-            }
 
             // Solve Dy = J.Dx for each position not yet resolved.
             for (int ipoint = 0; ipoint < npoint; ipoint++) {
@@ -1241,7 +1290,7 @@ public class ChebyMap extends PolyMap {
                 }
                 for (int irow = 0; irow < ncoord; irow++) {
                     for (int icol = 0; icol < ncoord; icol++) {
-                        mat[irow * ncoord + icol] = psJac[icol][irow][ipoint];
+                        mat[irow * ncoord + icol] = work[ncoord + irow * ncoord + icol][ipoint];
                     }
                     vec[irow] = work[irow][ipoint];
                 }
@@ -1359,7 +1408,7 @@ public class ChebyMap extends PolyMap {
                 }
             }
 
-            iterSteps(batch, res, target, work, lbnd, ubnd, width, flags, nconv);
+            iterSteps(batch, poly, res, target, work, lbnd, ubnd, width, flags, nconv);
         }
     }
 
@@ -1401,14 +1450,16 @@ public class ChebyMap extends PolyMap {
      * successive halvings, at most 32 trials, each trial position projected into the box; a trial is
      * accepted when its forward values and scaled residuals are finite (a zero scale requiring a
      * zero residual) and its largest scaled residual is below the position's norm. An accepted trial
-     * replaces the position and its forward value is stored in {@code work}, so that it need not be
-     * evaluated again. A position whose trial is the position it holds cannot be improved by a
-     * smaller correction, and one with no acceptable trial, is unsolved. All the positions still
-     * searching at a trial size are evaluated in one call of the forward transformation; every
-     * stepping flag is clear on return.
+     * replaces the position, and its forward value and derivatives are stored in {@code work}, laid
+     * out as {@link #withDerivatives} gives them, so that they need not be evaluated again. A
+     * position whose trial is the position it holds cannot be improved by a smaller correction; it
+     * is unsolved, as is one with no acceptable trial. All the positions still searching at a trial
+     * size are evaluated in one call of the forward transformation; every stepping flag is clear on
+     * return.
      */
     private void iterSteps(
             BatchSteps batch,
+            Terms poly,
             double[][] inputs,
             double[][] outputs,
             double[][] work,
@@ -1430,10 +1481,9 @@ public class ChebyMap extends PolyMap {
             return;
         }
         int[] index = new int[nsearch];
-        boolean fwd = !getInvert();
-        // The trial positions and their forward values, sized for the largest batch.
+        // The trial positions, and their forward values and derivatives, sized for the largest batch.
         double[][] x = new double[ncoord][nsearch];
-        double[][] y = new double[ncoord][nsearch];
+        double[][] y = new double[work.length][nsearch];
 
         double alpha = 1.0;
         for (int backtrack = 0; backtrack < MAX_BACKTRACK && nsearch > 0; backtrack++, alpha *= 0.5) {
@@ -1460,7 +1510,7 @@ public class ChebyMap extends PolyMap {
                 }
             }
             if (ntrial > 0) {
-                transformInto(x, ntrial, fwd, y);
+                polyTransform(poly, x, ntrial, y, AST__BAD, AST__BAD);
             }
             // Accept each trial that reduces the scaled residual.
             for (int jpoint = 0; jpoint < ntrial; jpoint++) {
@@ -1488,7 +1538,7 @@ public class ChebyMap extends PolyMap {
                     for (int i = 0; i < ncoord; i++) {
                         inputs[i][ipoint] = x[i][jpoint];
                     }
-                    for (int i = 0; i < ncoord; i++) {
+                    for (int i = 0; i < work.length; i++) {
                         work[i][ipoint] = y[i][jpoint];
                     }
                     stepping[ipoint] = false;

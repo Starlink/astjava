@@ -1,6 +1,6 @@
 # Differences between the C library and the Rust port
 
-The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `c0962e3d`, the commit the Rust port pins at `a9052bf4`).
+The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `b8c42f7b`, the commit the Rust port pins at `6c9bf0b0`).
 Porting class by class, with the C source as the final reference, turns up places where the Rust port does not behave as C does.
 This document records each one, so that the Rust port can be brought into line with C, and so that the Java and Rust ports stay in agreement.
 
@@ -1088,6 +1088,15 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: as C since `4e8c1829`, with a stable sort.
 - Java: as C, with a stable sort as Rust (`ChebyMap.iterInverse`, `ChebyMap.getJacobian`, `ChebyMap.linearGuess`; `ChebyInverseCTest`, the `ChebyMapTest` checks 700 to 803).
   A NaN target or one produced by the forward transformation is bad, as with `AST_REPLACE_NAN` set (see "Values that are not finite in a PolyMap").
+
+### The derivatives in an iterative inverse
+
+- C: `IterInverse` (`polymap.c`, `chebymap.c`) transforms the positions with the polynomial and then with one Mapping of derivatives for each input, forming the same powers each time.
+  In a ChebyMap, the derivatives are found at every position again after each step.
+- Rust: since `ff574c97`, the polynomial and its derivatives are one polynomial with `n + n*n` outputs, so the powers are formed once, and a ChebyMap keeps the derivatives of each trial position it accepts.
+  Rust proposes this for C in `docs/issues/polynomial-speedups-for-c.md`.
+- Java: as Rust (`PolyMap.withDerivatives`; the tests `theDerivativesAreThoseOfTheJacobian` and `theIterativeInverseKeepsItsBits` of `PolyMapBlockTest` and `ChebyMapBlockTest`).
+  Only the speed differs: the results are the same bits as with C's order of work.
 
 ### A ChebyMap compared with a PolyMap
 

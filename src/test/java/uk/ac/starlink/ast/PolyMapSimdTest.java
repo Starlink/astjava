@@ -9,18 +9,11 @@ import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.Fixtures;
 
 /**
- * Translation of Rust {@code tests/test_polymap_simd.rs} where it checks that PolyMap's bulk
- * evaluation of many points gives each point what it gets alone, and that bad values in a bulk
- * transformation come back bad. Java's bulk evaluation is Rust's scalar blocked loop ({@code
- * poly_transform_blocked}), so the results must be identical, where Rust's SIMD kernel, which
- * fuses multiplies and adds, is allowed a last-bit difference.
+ * PolyMap's bulk evaluation of many points gives each point, bit for bit, what it gets alone, and
+ * bad values in a bulk transformation come back bad.
  *
- * <p>Rust takes the PolyMap from the simplified LSST FrameSet. Here it is the distortion PolyMap of
- * {@code simplify/lsst.map}, the same FrameSet's Mapping, and the test points are passed first
- * through the linear PolyMap before it, so that they lie in the distortion's domain as Rust's
- * merged PolyMap's do. {@code simd_falls_back_below_threshold} and {@code
- * simd_inverse_falls_back_below_threshold} test when Rust's hardware-SIMD kernel runs, and are
- * deferred ({@code hardware SIMD}).
+ * <p>The PolyMap is the distortion PolyMap of {@code simplify/lsst.map}, and the test points are
+ * passed first through the linear PolyMap before it, so that they lie in the distortion's domain.
  */
 class PolyMapSimdTest {
 
@@ -52,8 +45,8 @@ class PolyMapSimdTest {
     }
 
     /**
-     * {@code n} pixel positions (100 + 0.01 i, 200 + 0.005 i), as Rust's test makes them, passed
-     * through the LSST Mapping's linear PolyMap into the distortion's domain.
+     * {@code n} pixel positions (100 + 0.01 i, 200 + 0.005 i), passed through the
+     * LSST Mapping's linear PolyMap into the distortion's domain.
      */
     static double[][] makePoints(int n) {
         double[][] pix = new double[2][n];

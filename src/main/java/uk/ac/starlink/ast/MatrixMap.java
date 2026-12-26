@@ -46,6 +46,12 @@ public class MatrixMap extends Mapping {
      */
     private static final double MTRZERO = 1.0E3 * DBL_EPSILON;
 
+    /** The fewest points a full matrix is applied to a block at a time. */
+    private static final int BLOCKED_MIN = 16;
+
+    /** The number of points in a block of {@link #transformBlocks}. */
+    private static final int BLOCK = 256;
+
     /** The storage form, {@link #FULL}, {@link #DIAGONAL} or {@link #UNIT}. */
     private int form;
 
@@ -1325,31 +1331,14 @@ public class MatrixMap extends Mapping {
         int ncoordOut = forward ? getNout() : getNin();
         double[] matrix = fwd ? fMatrix : iMatrix;
         if (form == FULL) {
-            for (int row = 0; row < ncoordOut; row++) {
-                double[] o = out[row];
-                int base = row * ncoordIn;
-                boolean badRow = false;
-                for (int k = 0; k < ncoordIn; k++) {
-                    badRow |= isBad(matrix[base + k]);
-                }
-                if (badRow) {
-                    Arrays.fill(o, 0, npoint, AST__BAD);
-                    continue;
-                }
-                for (int p = 0; p < npoint; p++) {
-                    double sum = 0.0;
-                    for (int k = 0; k < ncoordIn; k++) {
-                        double v = in[k][p];
-                        double c = matrix[base + k];
-                        if (!isBad(v)) {
-                            sum += c * v;
-                        } else if (c != 0.0) {
-                            sum = AST__BAD;
-                            break;
-                        }
-                    }
-                    o[p] = nanToBad(sum);
-                }
+            boolean[] badRow = new boolean[ncoordOut];
+            for (int i = 0; i < ncoordIn * ncoordOut; i++) {
+                badRow[i / ncoordIn] |= isBad(matrix[i]);
+            }
+            if (npoint >= BLOCKED_MIN) {
+                transformBlocks(matrix, badRow, in, ncoordIn, npoint, out);
+            } else {
+                transformPoints(matrix, badRow, in, ncoordIn, npoint, out);
             }
             return;
         }
@@ -1375,6 +1364,120 @@ public class MatrixMap extends Mapping {
         }
         for (int j = naxes; j < ncoordOut; j++) {
             Arrays.fill(out[j], 0, npoint, 0.0);
+        }
+    }
+
+    /**
+     * C's {@code TransformLoopScalar} (matrixmap.c): applies a full matrix to its points
+     * one at a time. {@code badRow} says which rows have a bad element.
+     */
+    private static void transformPoints(
+            double[] matrix, boolean[] badRow, double[][] in, int ncoordIn, int npoint, double[][] out) {
+        for (int row = 0; row < badRow.length; row++) {
+            double[] o = out[row];
+            if (badRow[row]) {
+                Arrays.fill(o, 0, npoint, AST__BAD);
+                continue;
+            }
+            int base = row * ncoordIn;
+            for (int p = 0; p < npoint; p++) {
+                double sum = 0.0;
+                for (int k = 0; k < ncoordIn; k++) {
+                    double v = in[k][p];
+                    double c = matrix[base + k];
+                    if (!isBad(v)) {
+                        sum += c * v;
+                    } else if (c != 0.0) {
+                        sum = AST__BAD;
+                        break;
+                    }
+                }
+                o[p] = nanToBad(sum);
+            }
+        }
+    }
+
+    /**
+     * C's {@code TransformLoopBlocked} (matrixmap.c): applies a full matrix as {@link
+     * #transformPoints} does, over blocks of points with the point loop innermost. Each point's
+     * arithmetic is the same in the same order, so the results are identical.
+     *
+     * <p>A bad input value is used in the sums of the outputs whose element for it is not zero, which
+     * are then made bad whatever the arithmetic gave. C takes the value as zero, so that the
+     * arithmetic cannot raise a floating-point exception, which Java does not have. Where the
+     * element is zero, a bad value adds nothing.
+     */
+    private static void transformBlocks(
+            double[] matrix, boolean[] badRow, double[][] in, int ncoordIn, int npoint, double[][] out) {
+        int[] nbad = new int[ncoordIn];
+        for (int lo = 0; lo < npoint; lo += BLOCK) {
+            int len = Math.min(BLOCK, npoint - lo);
+            for (int k = 0; k < ncoordIn; k++) {
+                nbad[k] = countBad(in[k], lo, len);
+            }
+            for (int row = 0; row < badRow.length; row++) {
+                double[] o = out[row];
+                int base = row * ncoordIn;
+                boolean allBad = badRow[row];
+                for (int k = 0; k < ncoordIn; k++) {
+                    allBad |= nbad[k] == len && matrix[base + k] != 0.0;
+                }
+                if (allBad) {
+                    Arrays.fill(o, lo, lo + len, AST__BAD);
+                    continue;
+                }
+                Arrays.fill(o, lo, lo + len, 0.0);
+                for (int k = 0; k < ncoordIn; k++) {
+                    double c = matrix[base + k];
+                    if (c == 0.0 && nbad[k] > 0) {
+                        addZeroProduct(o, c, in[k], lo, len);
+                    } else {
+                        addProduct(o, c, in[k], lo, len);
+                    }
+                }
+                for (int p = lo; p < lo + len; p++) {
+                    o[p] = nanToBad(o[p]);
+                }
+                for (int k = 0; k < ncoordIn; k++) {
+                    if (nbad[k] > 0 && matrix[base + k] != 0.0) {
+                        copyBad(in[k], o, lo, len);
+                    }
+                }
+            }
+        }
+    }
+
+    /** The number of bad values among {@code len} elements of {@code a} from {@code start}. */
+    private static int countBad(double[] a, int start, int len) {
+        int n = 0;
+        for (int p = start; p < start + len; p++) {
+            // Two counts, so that no branch depends on whether a value is bad.
+            n += a[p] == AST__BAD ? 1 : 0;
+            n += Double.isNaN(a[p]) ? 1 : 0;
+        }
+        return n;
+    }
+
+    /** Makes bad each of {@code len} elements of {@code to} from {@code start} that is bad in {@code from}. */
+    private static void copyBad(double[] from, double[] to, int start, int len) {
+        for (int p = start; p < start + len; p++) {
+            // A store for every element, so that the time does not depend on the pattern of bad values.
+            double v = from[p] == AST__BAD ? AST__BAD : to[p];
+            to[p] = Double.isNaN(from[p]) ? AST__BAD : v;
+        }
+    }
+
+    /** Adds {@code c * a} to {@code len} sums from {@code start}. */
+    private static void addProduct(double[] sum, double c, double[] a, int start, int len) {
+        for (int p = start; p < start + len; p++) {
+            sum[p] += c * a[p];
+        }
+    }
+
+    /** {@link #addProduct} for a zero {@code c}, to which a bad value adds nothing. */
+    private static void addZeroProduct(double[] sum, double c, double[] a, int start, int len) {
+        for (int p = start; p < start + len; p++) {
+            sum[p] += isBad(a[p]) ? 0.0 : c * a[p];
         }
     }
 
