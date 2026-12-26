@@ -5,11 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
 
 /**
- * Translation of Rust {@code tests/test_nan_input_parity.rs}: a NaN input to a PolyMap is taken to
- * be bad, as {@code AST__BAD} is, so each gives bad outputs, through the forward polynomial and
- * through the iterative inverse. Rust also checks that its hardware-SIMD kernel agrees; Java has
- * only the scalar path, whose results are checked here. The PolyMap and points are those of {@link
- * PolyMapSimdTest}.
+ * A NaN input to a PolyMap is taken to be bad, as {@code AST__BAD} is, so each gives bad outputs,
+ * through the forward polynomial and through the iterative inverse. The PolyMap and points are
+ * those of {@link PolyMapSimdTest}.
  */
 class NanInputParityTest {
 

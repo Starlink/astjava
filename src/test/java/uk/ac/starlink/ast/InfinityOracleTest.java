@@ -368,7 +368,7 @@ class InfinityOracleTest {
             "neg_spline_same_direction.map 1"));
 
     /** The number of transformations the Mappings of the corpus define. */
-    private static final int CORPUS_TRANSFORMS = 1007;
+    private static final int CORPUS_TRANSFORMS = 1013;
 
     /**
      * Every Mapping of the simplification corpus takes infinite coordinates without giving a NaN,

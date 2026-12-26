@@ -51,7 +51,7 @@ class SerialisationCorpusTest {
     private static final String DEFERRED = "serialisation";
 
     /** The number of fixtures {@link #simplifyFixtures} gives. */
-    static final int SIMPLIFY_FIXTURES = 884;
+    static final int SIMPLIFY_FIXTURES = 887;
 
     /** The number of fixtures {@link #framesetFixtures} gives. */
     static final int FRAMESET_FIXTURES = 161;

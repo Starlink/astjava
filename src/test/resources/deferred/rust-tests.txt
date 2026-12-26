@@ -87,8 +87,6 @@ src/wcslib/prj.rs::quadcube_slice_builds_agree | hardware SIMD
 src/mappings/wcsmap.rs::inverse_longitudes_near_a_limit_are_decided_as_per_value | hardware SIMD
 src/mappings/sphmap.rs::counts_only_the_calls_c_makes | Rust-only API (call counts)
 tests/test_polymap.rs::polymap_bad_powers_len_rejected | Rust-only API (PolyTerm power vectors; C's coefficient array has none)
-tests/test_polymap_simd.rs::simd_falls_back_below_threshold | hardware SIMD
-tests/test_polymap_simd.rs::simd_inverse_falls_back_below_threshold | hardware SIMD
 tests/test_slamap.rs::cvt_from_int | Rust-only API (SlaCvtType integer codes)
 tests/test_dsbspecframe.rs::observed_sideband_usb | Rust-only API (DSBSpecFrame::observed_freq)
 tests/test_dsbspecframe.rs::observed_sideband_lsb | Rust-only API (DSBSpecFrame::observed_freq)

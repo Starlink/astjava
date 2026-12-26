@@ -1684,7 +1684,7 @@ class TransformOracleTest {
         for (String oracle : ORACLES) {
             total += parseOracle(oracle).size();
         }
-        assertEquals(2576, total);
+        assertEquals(2582, total);
     }
 
     // ------------------------------------------------------------------
@@ -2430,7 +2430,7 @@ class TransformOracleTest {
         List<String> problems = gate(
                 Arrays.asList("simplify_fixtures", "framesets"),
                 TransformOracleTest::isSimplifySection,
-                1986,
+                1992,
                 RTRIP_SIMPLIFY,
                 324);
         assertTrue(problems.isEmpty(), "simplify gate:\n" + String.join("\n", problems));
@@ -2451,7 +2451,7 @@ class TransformOracleTest {
             }
         }
         assertTrue(ungated.isEmpty(), "sections no gate covers: " + ungated);
-        assertEquals(2576, total);
+        assertEquals(2582, total);
     }
 
     /**
