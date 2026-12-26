@@ -3356,6 +3356,25 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - Rust: `AST__NODEF` if a bound is not finite or beyond an `i64`.
 - Java: `AST__NODEF` if a bound is not finite or beyond 2^30, the largest index a key of a cell on the boundary holds; the grid at the highest order has 5 * 2^27 cells along each axis.
 
+### The grid of points inside a Moc that has changed
+
+- C: **C bug**: is that of the Moc when it was first asked for (see [`c-library-bugs.md`](c-library-bugs.md)).
+- Rust: is that of the Moc as it is.
+- Java: as Rust.
+
+### The disc round an empty Moc
+
+- C: for a Moc that is empty or the whole sky `astGetRegionDisc` gives a radius of `AST__BAD` and leaves the caller's centre as it was, as its documentation says of any Region without bounds.
+- Rust: the centre is bad too.
+- Java: as Rust; `getRegionDisc` returns a new centre, so there is no earlier one to leave.
+
+### A Moc made from a compound Region that holds another Moc
+
+- C: a cell is in the new Moc if its centre is in the Region, and the centre of a cell is a corner of four cells at each higher order.
+  If the Moc in the Region has only some of those four, the last bits of the transformation from sky to grid decide whether the centre is in it.
+- Rust: not compared.
+- Java: may choose differently from C for such a cell: one case gives 587 cells at order 6 where C gives 588, cell 6/15837 being the other.
+
 ## Public functions
 
 ### `astHasAttribute` has no Rust counterpart

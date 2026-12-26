@@ -493,6 +493,24 @@ class MocAddTest {
         assertFalse(c.getClosed());
     }
 
+    @Test
+    void aRegionTooSmallForAnyOrderIsRefused() {
+        Moc moc = new Moc();
+        assertStatus(AstException.AST__INVAR, () -> moc.addRegion(Moc.AST__OR, circle(1.0, 0.5, 1.0e-7)));
+        assertFalse(moc.test("MaxOrder"));
+        assertEquals(0, moc.getMocLength());
+    }
+
+    /** The highest order there is, whose cells are 0.4 milli-arc-seconds wide. */
+    @Test
+    void aSmallCircleIsFoundAtTheHighestOrder() {
+        Moc moc = ordered(27, NONE);
+        moc.addRegion(Moc.AST__OR, circle(6.2831853, -1.2, 1.0e-7));
+        double arcmin = 180.0 * 60.0 / Math.PI;
+        double area = Math.PI * 1.0e-14 * arcmin * arcmin;
+        assertEquals(area, moc.getMocArea(), 0.05 * area);
+    }
+
     /** C's NegateRanges leaves no ranges as they are, so the complement of no cells is no cells. */
     @Test
     void aCircleOfTheWholeSkyGivesAnEmptyMoc() {
