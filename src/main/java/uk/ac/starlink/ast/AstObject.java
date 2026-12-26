@@ -707,6 +707,11 @@ public class AstObject implements Cloneable {
                 + (isThreaded() ? "threaded" : "unthreaded");
     }
 
+    /** The name and version of AST, as C's build names them ({@code PACKAGE_STRING}). */
+    static String packageString() {
+        return "ast " + AST_VERSION[0] + "." + AST_VERSION[1] + "." + AST_VERSION[2];
+    }
+
     /**
      * Sets or reads a tuning parameter. The parameters are {@code ObjectCaching} and
      * {@code MemoryCaching}, which control caches of the C library and have no effect here; their

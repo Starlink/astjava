@@ -1,5 +1,9 @@
 package uk.ac.starlink.ast;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Iterator;
+
 /**
  * An arbitrary region of the sky, made up of HEALPix cells.
  *
@@ -55,7 +59,7 @@ public class Moc extends Region {
     private static final int MAX_ORDER_INT = 13;
 
     /** The MaxOrder attribute, or {@link #UNSET}. */
-    private int maxOrder = UNSET;
+    private int maxOrderValue = UNSET;
 
     /** The MinOrder attribute, or {@link #UNSET}. */
     private int minOrder = UNSET;
@@ -110,9 +114,9 @@ public class Moc extends Region {
         if (nrange < 0) {
             throw illFormed("Invalid number of ranges (" + nrange + ").");
         }
-        if (nrange > 0 && maxOrder == UNSET) {
-            throw illFormed(
-                    "Missing or invalid MaxOrder (" + maxOrder + ") for a Moc containing " + nrange + " range(s).");
+        if (nrange > 0 && maxOrderValue == UNSET) {
+            throw illFormed("Missing or invalid MaxOrder (" + maxOrderValue + ") for a Moc containing " + nrange
+                    + " range(s).");
         }
         long lowerLast = 0;
         long upperLast = 0;
@@ -124,8 +128,8 @@ public class Moc extends Region {
             }
             if (lower < 0) {
                 throw illFormed("Lower bound (" + lower + ") is negative.");
-            } else if (upper > MocCells.maxNpix(maxOrder)) {
-                throw illFormed("Upper bound (" + upper + ") is too high for order " + maxOrder + ".");
+            } else if (upper > MocCells.maxNpix(maxOrderValue)) {
+                throw illFormed("Upper bound (" + upper + ") is too high for order " + maxOrderValue + ".");
             } else if (lower > upper) {
                 throw illFormed("Upper bound (" + upper + ") lower than lower bound (" + lower + ").");
             } else if (lower <= upperLast && i != 0) {
@@ -162,7 +166,7 @@ public class Moc extends Region {
     void dump(NativeNode node) {
         super.dump(node);
         node.writeIsA("Region", "An area within a coordinate system");
-        node.writeInt("MaxOrder", maxOrder != UNSET, false, getMaxOrder(), "Maximum HEALPix order");
+        node.writeInt("MaxOrder", maxOrderValue != UNSET, false, getMaxOrder(), "Maximum HEALPix order");
         node.writeInt("MinOrder", minOrder != UNSET, false, getMinOrder(), "Minimum HEALPix order");
         node.writeInt("NRange", true, false, cells.size(), "Number of ranges");
         for (int i = 0; i < cells.size(); i++) {
@@ -218,7 +222,7 @@ public class Moc extends Region {
      * @return the MaxOrder attribute, or -1 if it is not set
      */
     public int getMaxOrder() {
-        return maxOrder == UNSET ? -1 : maxOrder;
+        return maxOrderValue == UNSET ? -1 : maxOrderValue;
     }
 
     /**
@@ -389,7 +393,7 @@ public class Moc extends Region {
     }
 
     private void checkMaxOrderUnset(String name, String attrib, String value) {
-        if (maxOrder != UNSET) {
+        if (maxOrderValue != UNSET) {
             throw Ast.err(
                     AstException.AST__NOWRT,
                     "astSet: The setting \"" + attrib + "=" + value
@@ -403,7 +407,7 @@ public class Moc extends Region {
         switch (attrib) {
             case "maxorder":
             case "maxres":
-                return maxOrder != UNSET;
+                return maxOrderValue != UNSET;
             case "minorder":
             case "minres":
                 return minOrder != UNSET;
@@ -415,7 +419,7 @@ public class Moc extends Region {
     @Override
     void clearAttrib(String attrib) {
         if ("maxorder".equals(attrib) || "maxres".equals(attrib)) {
-            if (maxOrder != UNSET) {
+            if (maxOrderValue != UNSET) {
                 throw Ast.err(
                         AstException.AST__NOWRT,
                         "astClear: Invalid attempt to clear the \"" + attrib
@@ -454,18 +458,171 @@ public class Moc extends Region {
     public void addCell(int cmode, int order, long npix) {
         checkCell("astAddCell", order, npix);
         checkMode("astAddCell", cmode);
-        if (maxOrder == UNSET) {
+        if (maxOrderValue == UNSET) {
             storeMaxOrder(order);
-        } else if (order > maxOrder) {
+        } else if (order > maxOrderValue) {
             throw Ast.err(
                     AstException.AST__INVAR,
                     "astAddCell(Moc): Invalid value (" + order + ") supplied for parameter 'order' - must be no "
-                            + "greater than the Moc's MaxOrder attribute (" + maxOrder + ").");
+                            + "greater than the Moc's MaxOrder attribute (" + maxOrderValue + ").");
         }
-        int shift = 2 * (maxOrder - order);
         int nold = cells.size();
-        cells.add(npix << shift, ((npix + 1) << shift) - 1);
+        addRange(maxOrderValue, order, npix, npix);
         mocNorm(cmode == AST__AND, cmode, nold);
+    }
+
+    /**
+     * Combines a MOC read from a FITS binary table with the Moc.
+     *
+     * <p>The table has one column, of 4-byte or 8-byte integers, each of which is the NUNIQ value of a
+     * cell, as the MOC recommendation describes. If MaxOrder is set, cells at a higher order are
+     * degraded to it.
+     *
+     * @param cmode how to combine them: {@link #AST__AND}, {@link #AST__OR} or {@link #AST__XOR}
+     * @param negate whether to combine the cells that the data do not include, in place of those they
+     *     do
+     * @param maxorder the value to give MaxOrder if it is not set, or a negative value to give it the
+     *     highest order in the data, which takes longer to find
+     * @param data the values; if there are none, {@link #AST__AND} empties the Moc and the others
+     *     leave it as it is
+     * @throws AstException with status {@code AST__INVAR} if {@code maxorder} is above 27, {@code
+     *     AST__BDPAR} if {@code cmode} is none of these, or {@code AST__INMOC} if a value is that of no
+     *     cell, which leaves the Moc unchanged
+     * @throws NullPointerException if {@code data} is null
+     */
+    public void addMocData(int cmode, boolean negate, int maxorder, int[] data) {
+        addMocData(cmode, negate, maxorder, Arrays.stream(data).asLongStream().toArray());
+    }
+
+    /**
+     * Combines a MOC read from a FITS binary table of 8-byte integers with the Moc, as {@link
+     * #addMocData(int, boolean, int, int[])} does one of 4-byte integers.
+     *
+     * @param cmode how to combine them
+     * @param negate whether to combine the cells that the data do not include
+     * @param maxorder the value to give MaxOrder if it is not set, or a negative value
+     * @param data the values
+     * @throws AstException as for 4-byte integers
+     * @throws NullPointerException if {@code data} is null
+     */
+    public void addMocData(int cmode, boolean negate, int maxorder, long[] data) {
+        checkMode("astAddMocData", cmode);
+        checkMaxOrder("astAddMocData", maxorder);
+        if (data.length == 0) {
+            combineNothing(cmode);
+            return;
+        }
+        int highest = 0;
+        for (int i = 0; i < data.length; i++) {
+            if (data[i] < 4) {
+                throw Ast.err(
+                        AstException.AST__INMOC,
+                        "astAddMocData(Moc): Invalid NUNIQ value (" + data[i] + ") at element " + i
+                                + " of the supplied data - must be at least 4.");
+            }
+            highest = Math.max(highest, MocCells.nuniqOrder(data[i]));
+        }
+        if (maxOrderValue == UNSET) {
+            storeMaxOrder(maxorder < 0 ? highest : maxorder);
+        }
+        int nold = cells.size();
+        for (long nuniq : data) {
+            long npix = MocCells.nuniqNpix(nuniq);
+            addRange(maxOrderValue, MocCells.nuniqOrder(nuniq), npix, npix);
+        }
+        mocNorm(negate, cmode, nold);
+    }
+
+    /**
+     * Gets the values of the FITS binary table that describes the Moc: the NUNIQ value of each cell of
+     * its normal form. {@link #getMocHeader} gives the headers of the table.
+     *
+     * @return the values, MocLength of them, as an {@code int[]} if MocType is 4, or a {@code long[]}
+     *     if it is 8
+     * @throws AstException with status {@code AST__BGMOC} if the Moc has too many cells for an {@code
+     *     int} to count
+     */
+    public Object getMocData() {
+        long[] nuniq = norm("astGetMocData");
+        if (getMocType() == 8) {
+            return nuniq.clone();
+        }
+        return Arrays.stream(nuniq).mapToInt(v -> (int) v).toArray();
+    }
+
+    /**
+     * Gets the headers of the FITS binary table that describes the Moc, as the MOC recommendation
+     * gives them. {@link #getMocData} gives the values of the table.
+     *
+     * @return a new FitsChan holding the headers
+     * @throws AstException with status {@code AST__BGMOC} if the Moc has too many cells for an {@code
+     *     int} to count
+     */
+    public FitsChan getMocHeader() {
+        int type = getMocType();
+        FitsChan header = new FitsChan();
+        header.setFits("XTENSION", "BINTABLE", "HEALPix Multi Order Coverage map", true);
+        header.setFits("BITPIX", 8, null, true);
+        header.setFits("NAXIS", 2, null, true);
+        header.setFits("NAXIS1", type, "Bytes per row", true);
+        header.setFits("NAXIS2", getMocLength(), "No. of rows", true);
+        header.setFits("PCOUNT", 0, null, true);
+        header.setFits("GCOUNT", 1, null, true);
+        header.setFits("TFIELDS", 1, null, true);
+        header.setFits("TFORM1", type == 4 ? "1J" : "1K", null, true);
+        header.setFits("TTYPE1", "UNIQ", "HEALPix UNIQ pixel number", true);
+        header.setFits("PIXTYPE", "HEALPIX", "HEALPix magic code", true);
+        header.setFits("ORDERING", "NUNIQ", "NUNIQ coding method", true);
+        header.setFits("COORDSYS", "C", "ICRS coordinates", true);
+        header.setFits("MOCORDER", getMaxOrder(), "MOC resolution (best order)", true);
+        header.setFits("MOCTOOL", packageString(), "Name of the MOC generator", true);
+        return header;
+    }
+
+    /**
+     * Combines a MOC in the string or JSON form of the MOC recommendation with the Moc, such as
+     * {@code 1/3 2/5-7 9} or {@code {"1":[3],"2":[5,6,7,9]}}. The first character that is not white
+     * space shows which form it is. If MaxOrder is set, cells at a higher order are degraded to it.
+     *
+     * @param cmode how to combine them: {@link #AST__AND}, {@link #AST__OR} or {@link #AST__XOR}
+     * @param negate whether to combine the cells that the text does not include, in place of those it
+     *     does
+     * @param maxorder the value to give MaxOrder if it is not set, or a negative value to give it the
+     *     highest order in the text
+     * @param text the text, up to its first null character if it has one; if it is empty, {@link
+     *     #AST__AND} empties the Moc and the others leave it as it is
+     * @return whether the text was JSON
+     * @throws AstException with status {@code AST__INVAR} if {@code maxorder} is above 27, {@code
+     *     AST__BDPAR} if {@code cmode} is none of these, or {@code AST__INMOC} if the text is not a
+     *     MOC, which leaves the Moc unchanged
+     * @throws NullPointerException if {@code text} is null
+     */
+    public boolean addMocString(int cmode, boolean negate, int maxorder, String text) {
+        checkMode("astAddMocString", cmode);
+        checkMaxOrder("astAddMocString", maxorder);
+        if (text.isEmpty()) {
+            combineNothing(cmode);
+            return false;
+        }
+        int nold = cells.size();
+        Iterator<String> pieces = Collections.singleton(text).iterator();
+        boolean json = MocText.read(this, maxorder, () -> pieces.hasNext() ? pieces.next() : null, "astAddMocString");
+        mocNorm(negate, cmode, nold);
+        return json;
+    }
+
+    /**
+     * Gets the string or JSON form of the Moc that the MOC recommendation describes.
+     *
+     * @param json whether to give JSON, or else the string form
+     * @return the text
+     * @throws AstException with status {@code AST__BGMOC} if the Moc has too many cells for an {@code
+     *     int} to count
+     */
+    public String getMocString(boolean json) {
+        StringBuilder out = new StringBuilder();
+        MocText.write(this, json, 80, out::append, "astGetMocString");
+        return out.toString();
     }
 
     /**
@@ -483,7 +640,7 @@ public class Moc extends Region {
         if (order > getMaxOrder()) {
             return false;
         }
-        int shift = 2 * (maxOrder - order);
+        int shift = 2 * (maxOrderValue - order);
         return holds(npix, shift) && (parent || order == 0 || !holds(npix >> 2, shift + 2));
     }
 
@@ -597,8 +754,39 @@ public class Moc extends Region {
                     AstException.AST__INVAR,
                     "astSetMaxOrder(Moc): Invalid value (" + value + ") supplied for parameter 'MaxOrder'.");
         }
-        maxOrder = value;
+        maxOrderValue = value;
         resetMoc();
+    }
+
+    /** Checks a value supplied for MaxOrder, which is negative for none. */
+    static void checkMaxOrder(String method, int maxorder) {
+        if (maxorder > MocCells.MAX_ORDER) {
+            throw Ast.err(
+                    AstException.AST__INVAR,
+                    method + "(Moc): Invalid value (" + maxorder + ") supplied for parameter 'maxorder' - must be "
+                            + "no greater than " + MocCells.MAX_ORDER + ".");
+        }
+    }
+
+    /** Combines a MOC with no text or data: the intersection of the Moc with it is empty. */
+    private void combineNothing(int cmode) {
+        if (cmode == AST__AND) {
+            cells.truncate(0);
+            resetMoc();
+        }
+    }
+
+    /**
+     * Adds to {@link #ranges} the cells from {@code first} to {@code last} at {@code order}, or, if
+     * that is above {@code maxorder}, the cells at {@code maxorder} that they are in.
+     */
+    final void addRange(int maxorder, int order, long first, long last) {
+        int shift = 2 * (maxorder - order);
+        if (shift >= 0) {
+            cells.add(first << shift, ((last + 1) << shift) - 1);
+        } else {
+            cells.add(first >> -shift, last >> -shift);
+        }
     }
 
     /** The cells at MaxOrder, to which a method adds ranges before it calls {@link #mocNorm}. */
@@ -616,7 +804,7 @@ public class Moc extends Region {
     final void mocNorm(boolean negate, int cmode, int nold) {
         cells.merge(nold);
         if (negate) {
-            cells.negate(nold, maxOrder);
+            cells.negate(nold, maxOrderValue);
         }
         cells.combine(cmode);
         resetMoc();
@@ -662,9 +850,9 @@ public class Moc extends Region {
         if (cells.size() == 0) {
             return inside;
         }
-        double[][] grid = cachedMapping(maxOrder).transform(base, npoint, true);
+        double[][] grid = cachedMapping(maxOrderValue).transform(base, npoint, true);
         for (int i = 0; i < npoint; i++) {
-            long nested = MocCells.posToNested(maxOrder, grid[0][i], grid[1][i]);
+            long nested = MocCells.posToNested(maxOrderValue, grid[0][i], grid[1][i]);
             inside[i] = cells.covers(nested, nested);
         }
         return inside;
@@ -672,7 +860,7 @@ public class Moc extends Region {
 
     /** Whether the Moc has no boundary, holding no cells or all of them. */
     final boolean isEmptyOrWholeSky() {
-        return cells.size() == 0 || (cells.size() == 1 && cells.covers(0, MocCells.maxNpix(maxOrder)));
+        return cells.size() == 0 || (cells.size() == 1 && cells.covers(0, MocCells.maxNpix(maxOrderValue)));
     }
 
     private MocMesh boundaryMesh() {

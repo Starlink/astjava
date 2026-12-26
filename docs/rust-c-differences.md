@@ -3326,6 +3326,12 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - Rust: the NaN point is not on the boundary, and the others are judged as they would be without it.
 - Java: as Rust.
 
+### The generator named in the FITS header of a Moc
+
+- C: `astGetMocHeader` gives `MOCTOOL` the name and version of the build, `ast 9.6.0` at the pin.
+- Rust: as C.
+- Java: `ast 9.5.0`, the version of AST that `reportVersions` gives.
+
 ## Public functions
 
 ### `astHasAttribute` has no Rust counterpart
