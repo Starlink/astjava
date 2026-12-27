@@ -122,6 +122,8 @@ final class ObjectRegistry {
                 return StcObsDataLocation::new;
             case "StcResourceProfile":
                 return StcResourceProfile::new;
+            case "StcsChan":
+                return StcsChan::new;
             case "StcSearchLocation":
                 return StcSearchLocation::new;
             case "SwitchMap":

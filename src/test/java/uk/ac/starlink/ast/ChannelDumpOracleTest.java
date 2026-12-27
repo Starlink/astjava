@@ -1,6 +1,7 @@
 package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -12,7 +13,6 @@ import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.CValues;
-import uk.ac.starlink.ast.testsupport.NativeClasses;
 import uk.ac.starlink.ast.testsupport.ProbeData;
 
 /**
@@ -24,10 +24,8 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * which this library does not have. The dumps are compared line for line with C's.
  *
  * <p>{@code oracle/channel_dump.json} comes from {@code tools/oracle_fixtures/channel_dump_probe.c}.
- * Its StcsChan cases ({@link #STCSCHAN_CASES}) need that class and are not run; its loads are
- * recognised by the class they hold. For the same reason {@code unreadable_dumps_match_c} (the
- * {@code DUMPS_UNREADABLE} table, StcsChan only) is deferred. {@code a_clone_shares_the_sink} and
- * {@code a_channel_read_from_a_dump_has_no_source} are in {@link MocChanTest}.
+ * {@code a_clone_shares_the_sink} and {@code a_channel_read_from_a_dump_has_no_source} are in {@link
+ * MocChanTest}.
  */
 class ChannelDumpOracleTest {
 
@@ -52,9 +50,12 @@ class ChannelDumpOracleTest {
     private static final List<String> MOCCHAN_CASES =
             Arrays.asList("mocchan", "mocchan_string", "mocchan_json", "mocchan_ident");
 
-    /** The cases of the probe made with a StcsChan, which is out of scope. */
-    private static final List<String> STCSCHAN_CASES =
-            Arrays.asList("stcschan", "stcschan_indent", "stcschan_set", "stcschan_negative_len");
+    /** The cases of the probe made with a StcsChan, but for the one whose dump cannot be read. */
+    private static final List<String> STCSCHAN_CASES = Arrays.asList("stcschan", "stcschan_indent");
+
+    /** The number of cases whose dumps can be read. */
+    private static final int CASES =
+            CHANNEL_CASES.size() + FITSCHAN_CASES.size() + MOCCHAN_CASES.size() + STCSCHAN_CASES.size();
 
     /** The FitsChan a FitsChan case of the probe makes. */
     private static FitsChan fitschan(String name) {
@@ -156,12 +157,31 @@ class ChannelDumpOracleTest {
         return ch;
     }
 
-    /** The Channel each Channel, FitsChan or MocChan case of the probe makes. */
+    /** The StcsChan a StcsChan case of the probe makes. */
+    private static StcsChan stcschan(String name) {
+        StcsChan ch = new StcsChan(null, null);
+        if ("stcschan_set".equals(name)) {
+            ch.setStcsArea(false);
+            ch.setStcsCoords(true);
+            ch.setStcsProps(true);
+            ch.setStcsLength(40);
+        } else if ("stcschan_indent".equals(name)) {
+            ch.setIndent(1);
+            ch.setStcsLength(0);
+        } else {
+            assertEquals("stcschan", name);
+        }
+        return ch;
+    }
+
+    /** The Channel each case of the probe makes. */
     private static Channel object(String name) {
         if (FITSCHAN_CASES.contains(name)) {
             return fitschan(name);
         } else if (MOCCHAN_CASES.contains(name)) {
             return mocchan(name);
+        } else if (name.startsWith("stcschan")) {
+            return stcschan(name);
         }
         Channel ch = new Channel(null, null);
         if ("channel".equals(name)) {
@@ -192,15 +212,6 @@ class ChannelDumpOracleTest {
         return ch;
     }
 
-    /** Whether a case of the probe needs a class that is out of scope. */
-    private static boolean outOfScope(String name) {
-        if (CHANNEL_CASES.contains(name) || FITSCHAN_CASES.contains(name) || MOCCHAN_CASES.contains(name)) {
-            return false;
-        }
-        assertTrue(STCSCHAN_CASES.contains(name), "unknown case " + name);
-        return true;
-    }
-
     private static List<String> strings(JsonNode lines) {
         List<String> out = new ArrayList<>();
         for (JsonNode l : lines) {
@@ -218,16 +229,26 @@ class ChannelDumpOracleTest {
         int run = 0;
         for (JsonNode c : consts().get("DUMPS")) {
             String name = c.get(0).asText();
-            if (outOfScope(name)) {
-                continue;
-            }
             run++;
             String text = ChannelText.dump(object(name));
             assertEquals(strings(c.get(1)), CValues.lines(text), name + ": dump");
             String again = ChannelText.dump(ChannelText.read(text));
             assertEquals(strings(c.get(2)), CValues.lines(again), name + ": dump read back");
         }
-        assertEquals(CHANNEL_CASES.size() + FITSCHAN_CASES.size() + MOCCHAN_CASES.size(), run, "cases run");
+        assertEquals(CASES, run, "cases run");
+    }
+
+    /** C reads no name longer than eight characters, so not those of StcsCoords and StcsProps. */
+    @Test
+    void theDumpsCCannotReadAreRefused() {
+        for (JsonNode c : consts().get("DUMPS_UNREADABLE")) {
+            String name = c.get(0).asText();
+            String text = ChannelText.dump(object(name));
+            assertEquals(strings(c.get(1)), CValues.lines(text), name + ": dump");
+            AstException e = assertThrows(AstException.class, () -> ChannelText.read(text), name);
+            assertEquals(c.get(2).asInt(), e.getStatus(), e.getMessage());
+        }
+        assertEquals(1, consts().get("DUMPS_UNREADABLE").size());
     }
 
     @Test
@@ -235,9 +256,6 @@ class ChannelDumpOracleTest {
         int run = 0;
         for (JsonNode c : consts().get("FULL_DUMPS")) {
             String name = c.get(0).asText();
-            if (outOfScope(name)) {
-                continue;
-            }
             run++;
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             Channel ch = new Channel(null, out);
@@ -246,7 +264,7 @@ class ChannelDumpOracleTest {
             String text = new String(out.toByteArray(), StandardCharsets.UTF_8);
             assertEquals(strings(c.get(1)), CValues.lines(text), name);
         }
-        assertEquals(CHANNEL_CASES.size() + FITSCHAN_CASES.size() + MOCCHAN_CASES.size(), run, "cases run");
+        assertEquals(CASES + 1, run, "cases run");
     }
 
     @Test
@@ -255,10 +273,6 @@ class ChannelDumpOracleTest {
         for (JsonNode c : consts().get("LOADS")) {
             String name = c.get(0).asText();
             String text = String.join("\n", strings(c.get(1)));
-            List<String> missing = NativeClasses.missing(text);
-            if (missing.contains("StcsChan")) {
-                continue;
-            }
             run++;
             List<String> dump = strings(c.get(2));
             int status = c.get(3).asInt();
@@ -273,7 +287,7 @@ class ChannelDumpOracleTest {
             assertEquals(0, status, name + ": C reported an error");
             assertEquals(dump, CValues.lines(ChannelText.dump(obj)), name);
         }
-        assertEquals(12, run, "cases run");
+        assertEquals(13, run, "cases run");
     }
 
     /** A dump reads the source, leaving its cards in the FitsChan, and a second dump is the same. */

@@ -151,18 +151,16 @@ class XmlLengthCutsTest {
 
     @Test
     void theCorpusAndProbeObjectsAreCutWhereXmlIgnoresALineBreak() throws IOException {
-        Map<String, String> deferred = Deferred.load("xml-corpus");
         List<String> problems = new ArrayList<>();
         int objects = 0;
         for (String row : Fixtures.read("xml/corpus.txt").split("\n", -1)) {
             String[] fields = row.replaceAll("#.*", "").trim().split("\\s+", -1);
-            if (fields.length > 1 && "kind=object".equals(fields[1]) && !deferred.containsKey(fields[0])) {
+            if (fields.length > 1 && "kind=object".equals(fields[1])) {
                 problems.addAll(problems(fields[0], XmlChanWriteTest.nativeObject(fields[0])));
                 objects++;
             }
         }
-        // The corpus's 15 object rows but the one deferred.
-        assertEquals(14, objects);
+        assertEquals(15, objects);
         FrameSet fs = new FrameSet(frame(2, "A new title"));
         fs.addFrame(FrameSet.AST__BASE, new UnitMap(2), new SkyFrame());
         problems.addAll(problems("the FrameSet of testxmlchan.c", fs));
