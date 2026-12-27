@@ -1,7 +1,9 @@
 /* plot3d_svg_probe: the pictures grf3d_log.c draws of the rows of the
    fixtures' plot3d/cases.txt whose only action is "grid" and that have no
    camera, from the camera it chooses for the graphics box.  A character is a
-   thirtieth of the mean side of the box high.  For each row it prints a line
+   thirtieth of the mean side of the box high.  The module stretches what the
+   camera sees over the page, so the page has the shape of that, 0.9514 of its
+   height wide for a cube, and the pictures keep their proportions.  For each row it prints a line
    "== <name>" and then the SVG document.
    Run from the repository's root directory. */
 #include <math.h>
@@ -74,7 +76,7 @@ int main( int argc, char **argv ) {
       astGrf3DLogInit( NULL );
       astGrf3DLogSetScale( 120.0/side );
       if( !astGrf3DLogAutoCamera( g, g + 3 ) ) return 1;
-      astGrf3DLogSetSvg( stdout, 720, 540 );
+      astGrf3DLogSetSvg( stdout, 514, 540 );
       snprintf( path, sizeof( path ), "%s/%s", argv[ 1 ], f[ 1 ] );
       AstPlot3D *p = astPlot3D( (AstFrameSet *) read_input( path ), g, b,
                                 "%s", f[ 2 ] );

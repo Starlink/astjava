@@ -78,7 +78,8 @@ Text lies in the plane of the face it labels, so it follows its axis, and it is 
 The line under the controls gives the viewpoint and how long the last frame took.
 
 On the right is C's picture of the case, from the viewpoint that C's logging module `grf3d_log.c` chooses, which is also Java's first view.
-C's module stretches the picture to its page and draws text facing the screen, at the height its first letter has, so the text of the two differs in direction and shape but not in content or place.
+C's module draws text facing the screen, at the height its first letter has, so the text of the two differs in direction and shape but not in content or place.
+It also stretches the picture to its page, so the pictures were made on a page of the shape that keeps a cube's proportions.
 Its colours 1 and 2 are changed to PGPLOT's white and red.
 The library's probe `src/test/resources/probes/plot3d_svg_probe.c` made the pictures.
 
