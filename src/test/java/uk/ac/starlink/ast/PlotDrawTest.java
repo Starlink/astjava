@@ -17,7 +17,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
@@ -177,9 +176,6 @@ class PlotDrawTest {
         return plot;
     }
 
-    /** The names of the Plots whose current Frame is a Moc, which is not ported. */
-    private static final List<String> MOC_PLOTS = Collections.singletonList("region_moc");
-
     /** The Plot of a {@code region_*} case, built as {@code plot_border_probe} builds it. */
     static Plot regionPlot(String name) {
         double[] pbox = {0.0, 0.0, 10.0, 10.0};
@@ -221,6 +217,10 @@ class PlotDrawTest {
                         new double[] {2.0, 5.0, 8.0, 9.5, 8.0, 5.0, 2.6},
                         new double[] {2.0, 0.5, 2.0, 5.0, 8.0, 7.4, 5.0},
                         null);
+                break;
+            case "region_moc":
+                reg = MocTest.mocOf("3/0-2,4-5,7-8,10-11,13-15");
+                pbox = new double[] {0.3, -0.05, 1.27, 0.8};
                 break;
             case "region_gal_circle":
                 reg = new Circle(icrs(), 1, new double[] {1.0, 0.5}, new double[] {0.05}, null);
@@ -433,9 +433,6 @@ class PlotDrawTest {
         int checked = 0;
         for (JsonNode c : BORDER.get("CASES")) {
             String name = c.get("name").textValue();
-            if (MOC_PLOTS.contains(name)) {
-                continue;
-            }
             Plot plot = name.startsWith("region_") ? regionPlot(name) : borderPlot(name);
             boolean[] inval = new boolean[1];
             String[] drawn = logAndSvg(plot, p -> inval[0] = p.drawBorder());
@@ -445,7 +442,7 @@ class PlotDrawTest {
             compare(name, drawn, c.get("log").textValue(), c.get("svg"), failures);
             checked++;
         }
-        assertEquals(37, checked);
+        assertEquals(38, checked);
         assertNoFailures(failures);
     }
 
@@ -493,7 +490,7 @@ class PlotDrawTest {
 
     /**
      * The grid of a Plot whose current Frame is a Region, whose border C traces with the Region's
-     * own boundary tracing where the class has it. The Moc Plot is left out (Moc is not ported).
+     * own boundary tracing where the class has it.
      */
     @Test
     void regionGridsMatchTheCLibrary() {
@@ -501,13 +498,10 @@ class PlotDrawTest {
         int checked = 0;
         for (JsonNode c : BORDER.get("REGION_GRIDS")) {
             String name = c.get(0).textValue();
-            if (MOC_PLOTS.contains(name)) {
-                continue;
-            }
             compare(name, logAndSvg(regionPlot(name), Plot::grid), c.get(1).textValue(), c.get(2), failures);
             checked++;
         }
-        assertEquals(9, checked);
+        assertEquals(10, checked);
         assertNoFailures(failures);
     }
 
@@ -911,18 +905,14 @@ class PlotDrawTest {
                         null);
             case "icrs_circle":
                 return circle(icrs(), 1.512434, -0.106751, 0.08);
+            case "moc":
+                return MocTest.mocOf("3/356,358 4/1413,1415,1421,1436");
             default:
                 throw new IllegalArgumentException("no Region " + id);
         }
     }
 
-    /** Whether an operation of a {@code plot_methods} case draws the outline of a Moc, which is not ported. */
-    private static boolean isMocOutline(JsonNode op) {
-        return "Outline".equals(op.get("variant").textValue())
-                && "moc".equals(op.get("value").textValue());
-    }
-
-    /** Draws the operations of a {@code plot_methods} case on {@code plot}, leaving out any Moc outline. */
+    /** Draws the operations of a {@code plot_methods} case on {@code plot}. */
     private static void runOps(Plot plot, JsonNode ops) {
         for (JsonNode op : ops) {
             JsonNode v = op.get("value");
@@ -965,9 +955,7 @@ class PlotDrawTest {
                     plot.clip(frame, doubles(v.get(1)), doubles(v.get(2)));
                     break;
                 case "Outline":
-                    if (!isMocOutline(op)) {
-                        plot.regionOutline(methodRegion(v.textValue()));
-                    }
+                    plot.regionOutline(methodRegion(v.textValue()));
                     break;
                 default:
                     throw new IllegalArgumentException("operation " + op);
@@ -983,40 +971,9 @@ class PlotDrawTest {
         return plot;
     }
 
-    /** The one {@code plot_methods} case that ends with the outline of a Moc, which is not ported. */
-    private static final String MOC_CASE = "aitoff_outline";
-
-    /** The same case with its outlines before the Moc's. */
-    private static final String MOC_CASE_WITHOUT_MOC = "aitoff_outline_no_moc";
-
-    private static JsonNode caseNamed(String name) {
-        for (JsonNode k : METHODS.get("CASES")) {
-            if (k.get("name").textValue().equals(name)) {
-                return k;
-            }
-        }
-        throw new IllegalArgumentException("no case " + name);
-    }
-
-    /** The exclusion of {@link #MOC_CASE} stays honest: there is still no Moc class to outline. */
-    @Test
-    void mocOutlineIsStillNotPorted() {
-        assertThrows(ClassNotFoundException.class, () -> Class.forName("uk.ac.starlink.ast.Moc"));
-    }
-
-    private static boolean hasMocOutline(JsonNode c) {
-        for (JsonNode op : c.get("ops")) {
-            if (isMocOutline(op)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /**
      * Curves, polycurves, curves given by a Mapping, markers, Region outlines and clip regions, on
-     * a plain Plot and a sky Plot, with the call log, SVG and bounding box C gives. The one case
-     * that ends with the outline of a Moc (not ported) is replaced by the same case without it.
+     * a plain Plot and a sky Plot, with the call log, SVG and bounding box C gives.
      */
     @Test
     void methodsMatchTheCLibrary() {
@@ -1026,16 +983,6 @@ class PlotDrawTest {
             String name = c.get("name").textValue();
             Plot plot = methodPlot(c);
             String[] drawn = logAndSvg(plot, p -> runOps(p, c.get("ops")));
-            if (hasMocOutline(c)) {
-                // Only aitoff_outline may end with a Moc outline; the outlines before it are
-                // compared in full as aitoff_outline_no_moc, and C's log for the whole case must
-                // be that log followed by the Moc's calls.
-                assertEquals(MOC_CASE, name);
-                String before = caseNamed(MOC_CASE_WITHOUT_MOC).get("log").textValue();
-                String all = c.get("log").textValue();
-                assertTrue(all.startsWith(before) && all.length() > before.length(), name);
-                continue;
-            }
             checked++;
             compare(name, drawn, c.get("log").textValue(), c.get("svg"), failures);
             Plot box = copyOf(plot);
@@ -1051,7 +998,7 @@ class PlotDrawTest {
                 failures.add(name + ": bounding box " + got + ", C gives " + Arrays.toString(want));
             }
         }
-        assertEquals(METHODS.get("CASES").size() - 1, checked);
+        assertEquals(METHODS.get("CASES").size(), checked);
         assertNoFailures(failures);
     }
 

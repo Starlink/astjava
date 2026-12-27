@@ -108,6 +108,15 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [Null bounds with no input crash `astRebinSeq<X>`](#null-bounds-with-no-input-crash-astrebinseqx)
 - [Rebinning sequences sum integer data in the type of the data](#rebinning-sequences-sum-integer-data-in-the-type-of-the-data)
 - [astGetRegionDisc leaves a Region un-negated after an error](#astgetregiondisc-leaves-a-region-un-negated-after-an-error)
+- [A Moc keeps the default uncertainty it had before its cells changed](#a-moc-keeps-the-default-uncertainty-it-had-before-its-cells-changed)
+- [Adding a Moc to itself reads memory that has been freed](#adding-a-moc-to-itself-reads-memory-that-has-been-freed)
+- [A pixel mask fails if the first axis of its cube is not a sky axis](#a-pixel-mask-fails-if-the-first-axis-of-its-cube-is-not-a-sky-axis)
+- [A Moc of a PointList covers most of the sky](#a-moc-of-a-pointlist-covers-most-of-the-sky)
+- [A Moc of a very small Region writes past an array on the stack](#a-moc-of-a-very-small-region-writes-past-an-array-on-the-stack)
+- [The Moc of a small Polygon may hold the rest of the sky](#the-moc-of-a-small-polygon-may-hold-the-rest-of-the-sky)
+- [The intersection of a Moc with nothing may not be empty](#the-intersection-of-a-moc-with-nothing-may-not-be-empty)
+- [The boundary of a Moc with a high MaxOrder may need any amount of memory](#the-boundary-of-a-moc-with-a-high-maxorder-may-need-any-amount-of-memory)
+- [A Moc keeps the grid of points inside it that it had before its cells changed](#a-moc-keeps-the-grid-of-points-inside-it-that-it-had-before-its-cells-changed)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -1268,6 +1277,85 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Effect: a Region is changed by a function that only reads it, and the error does not say so.
 - Java: works on a copy, so the Region is unchanged; the error is the same.
 - Reproducer: `regiondisc_negated_error`: Negated is 1 before the call and 0 after it, with status 233933410 (`AST__INTER`).
+
+### A Moc keeps the default uncertainty it had before its cells changed
+
+- C: at `b8c42f7b`, `ClearCache` (`moc.c:3567`), called whenever the cells of a Moc or its MaxOrder change, annuls the default uncertainty in the Moc structure, but not the pointer to the same Region that `astGetUncFrm` (`region.c:4121`) keeps in the parent Region structure as `defunc`, and which it goes on using.
+- Effect: once anything has asked for the uncertainty of a Moc, such as `astGetUnc` or an overlap, the size of a cell it gives is that of the Moc as it was then.
+  For a Moc that was empty it stays zero.
+- Java: discards the default uncertainty when the Moc changes, as Rust does.
+- Reproducer: `moc_stale_uncertainty`: a Moc asked for its uncertainty while empty gives a radius of 0 after a cell at order 3 is added, and one not asked gives 0.1279.
+
+### Adding a Moc to itself reads memory that has been freed
+
+- C: at `b8c42f7b`, `AddRegion` (`moc.c:2787`) reads the ranges of a Moc it is given through a pointer while it appends each to the ranges of the Moc it is adding to, which `astGrow` may move, and counts up to the number of ranges of the former.
+- Effect: if the two are one Moc, the pointer is left at freed memory, and the count the loop ends at grows with each range added.
+- Java: takes the number of ranges first and reads each by its index, so the Moc is combined with itself as it was: `AST__AND` and `AST__OR` leave it as it is and `AST__XOR` empties it.
+  Rust's borrowing rules do not allow the call.
+- Reproducer: `moc_added_to_itself`, with an argument of 0, 1 or 2 for the way of combining: AddressSanitizer reports a heap-use-after-free at `moc.c:2787` for each.
+
+### A pixel mask fails if the first axis of its cube is not a sky axis
+
+- C: at `b8c42f7b`, `FindSkyAxes` (`moc.c:4533`) makes a PermMap to put the two grid axes on which the sky axes depend in the order that the Mapping split from the FrameSet needs, but gives `astPermMap` the indices of the axes in the grid, not their order.
+  It does so if the first of them is not grid axis 1, and then they can only be axes 2 and 3 of a cube, of which 3 is not an input of the PermMap.
+- Effect: `astAddPixelMask<X>` with the FrameSet of a cube with axes such as (velocity, RA, Dec) fails with `AST__MBBNF`, "No valid output coordinates", and MaxOrder is left set, to an order found from an undefined conversion of the size of a pixel, which is NaN.
+  The same cube with its velocity axis second or third is masked properly.
+- Java: gives the PermMap the order of the axes, so the cells do not depend on where the velocity axis is.
+  Rust does as C does.
+- Reproducer: `moc_mask_axes`: four orders of the axes give MocLength 271, and the two with velocity first give the error; UBSan reports the conversions at `moc.c:10167` and 2578.
+
+### A Moc of a PointList covers most of the sky
+
+- C: at `b8c42f7b`, a point whose first value is bad is inside a PointList (`Transform`, `pointlist.c`; see [`rust-c-differences.md`](rust-c-differences.md)).
+  `astAddRegion` tests points of the grid of a projection of the sky, some of which are not on the sky and so have bad coordinates, and `RegionBeyondBox` (`moc.c:8503`) takes one that is inside the Region to show that the Region is the area outside its boundary.
+- Effect: the Moc of a PointList holds most of the sky if the search divides cells, as it does by default, and is empty if MinOrder is MaxOrder.
+- Java: as C.
+- Reproducer: `moc_of_pointlist`: one point at MaxOrder 6 gives a Moc of 1.2E8 square arc-minutes, of the 1.485E8 in the sky.
+
+### A Moc of a very small Region writes past an array on the stack
+
+- C: at `b8c42f7b`, `AddRegion` (`moc.c`) finds a value for MaxOrder from the size of the Region if none is set, and gives it to `astSetMaxOrder`, which reports one above 27, but it then goes on to use it as an index into `maps`, an array on the stack of 28 pointers (`moc.c:2998`).
+- Effect: `astAddRegion` with a Region of a radius below about 5.4E-6 radians (1.1 arc-seconds) and a Moc with no MaxOrder reports `AST__INVAR` and corrupts the stack; the program may then crash.
+- Java: `AST__INVAR`, and the Moc is unchanged (`MocAddTest.aRegionTooSmallForAnyOrderIsRefused`), as in Rust's source.
+- Reproducer: `moc_tiny_region`: AddressSanitizer reports a stack-buffer-overflow at `moc.c:2998`.
+
+### The Moc of a small Polygon may hold the rest of the sky
+
+- C: at `b8c42f7b`, `RegionBeyondBox` (`moc.c:8503`) tests points in a ring round the box that holds the boundary of a Region, and if any one is inside the Region takes the Region to be the area outside its boundary.
+  A Polygon misjudges a point if the line to it from the point inside passes too close to a vertex (see [the entry on that](#a-polygon-counts-the-crossings-of-a-line-from-its-reference-point-through-a-vertex-wrongly)), and how close is too close grows as the Polygon gets smaller, so that among the points of the ring there may well be one.
+- Effect: the Moc of the Polygon holds the whole sky but the Polygon.
+  Of 12,000 random Polygons of three to eight vertices with MaxOrder set, this happened to 1,556 of the 3,043 with a radius of 1E-7 to 3E-7 radians (0.02 to 0.07 arc-seconds), 43 of the 3,005 of ten times that size, 1 of the 2,974 of a hundred times, and none of the 2,978 larger ones.
+- Java: as C; of the same Polygons, 1,611, 29, 1 and none.
+  Which Polygons they are depends on the last bits of the functions used, and so differs between builds of C too.
+- Reproducer: `moc_small_polygon`: at a radius of 2E-7, 81 of 500 Mocs are inverted, and 19 of the Polygons hold one of eight points twice as far from their centres as their vertices are; it takes about half a minute with the sanitisers.
+
+### The intersection of a Moc with nothing may not be empty
+
+- C: at `b8c42f7b`, `CombineRanges` (`moc.c:3727`) leaves the ranges of cells as they are if a Moc and the area combined with it have fewer than two between them, whatever `cmode` is.
+  That is right for `AST__OR` and `AST__XOR`, but with `AST__AND` the result should be empty.
+- Effect: an area of one range combined by `AST__AND` with an empty Moc becomes the Moc, and an empty area leaves a Moc of one range unchanged.
+  So a chain of intersections that has become empty may be filled again by the next: 3/7 AND 3/9,11 AND 3/20 gives 3/20.
+  The same areas with two ranges between them correctly give nothing.
+- Java: as C, and as Rust's source; the documentation of `Moc` warns of it, and `MocTextTest.anIntersectionWithNothingIsAsInC` holds C's results.
+- Reproducer: `moc_and_empty`: of eight intersections that should all be empty, four are not.
+
+### The boundary of a Moc with a high MaxOrder may need any amount of memory
+
+- C: at `b8c42f7b`, the boundary of a Moc is found by dividing each cell that is not known to be inside it into four, order by order.
+  A cell is inside if others meet it at all its corners, which are placed 1E-5 of the width of their own cell inside it but must agree to a tenth of a cell at MaxOrder.
+  The corners of cells more than about 12 orders above MaxOrder therefore never meet, and all of those cells are divided.
+- Effect: time and memory grow by four for each order.
+  The bounds of the whole sky but for one cell, a Moc of 68 cells at MaxOrder 19, take 3 seconds and 650 megabytes at `-O3`; at orders 24 to 27 the memory runs out.
+  `astGetRegionBounds`, `astGetRegionMesh` and `astOverlap` all find the boundary.
+- Java: as C, so that such a call may end with an `OutOfMemoryError`; the documentation of `Moc` warns of it.
+- Reproducer: `moc_mesh_memory`, whose argument is the highest MaxOrder to try.
+
+### A Moc keeps the grid of points inside it that it had before its cells changed
+
+- C: at `b8c42f7b`, `RegBaseGrid` (`region.c:8289`) keeps the grid of points it makes in the parent Region structure as `basegrid`, which `ClearCache` (`moc.c:3567`), called whenever the cells of a Moc or its MaxOrder change, does not annul.
+- Effect: once `astGetRegionMesh` has been asked for the points inside a Moc, it gives the same ones however the Moc is changed, even if it is emptied.
+- Java: makes the grid again when the Moc has changed, as Rust does.
+- Reproducer: `moc_stale_grid`: a Moc of one cell gives 197 points, and still 197 when a second has been added and when both have been removed; a Moc of both cells not asked before gives 200.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

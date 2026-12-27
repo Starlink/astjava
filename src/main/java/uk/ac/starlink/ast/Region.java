@@ -1317,6 +1317,11 @@ public abstract class Region extends Frame {
         defunc = null;
     }
 
+    /** Discards the default uncertainty, for a class whose default changes with what it holds. */
+    final void discardDefUnc() {
+        defunc = null;
+    }
+
     /** The uncertainty set, the Region's own, or null. */
     Region explicitUnc() {
         return unc;

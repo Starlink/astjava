@@ -8,15 +8,13 @@ import java.util.Arrays;
  * is given row by row with the first axis varying fastest, and has pixel indices {@code lbnd} to
  * {@code ubnd} inclusive on each axis.
  */
-abstract class PolygonPixels {
+final class PolygonPixels {
 
     /** The distance, in pixels, {@link #traceEdge} moves each vertex off a pixel corner towards the inside. */
     private static final double DELTA = 0.01;
 
-    /** The type letter of the function called, for error messages. */
-    private final String code;
-
-    private final int oper;
+    /** The pixels, and the test. */
+    private final PixelTest pixels;
 
     private final long[] lbnd;
 
@@ -30,22 +28,15 @@ abstract class PolygonPixels {
      * The checks C makes, and those that keep the search within the array.
      *
      * @param fname C's name of the function without its type letter, for error messages
+     * @param pixels the pixels, and the test
      */
-    private PolygonPixels(String fname, String code, int oper, int length, int[] lbnd, int[] ubnd) {
-        if (oper != Polygon.AST__LT
-                && oper != Polygon.AST__LE
-                && oper != Polygon.AST__EQ
-                && oper != Polygon.AST__GE
-                && oper != Polygon.AST__GT
-                && oper != Polygon.AST__NE) {
-            throw Ast.err(
-                    AstException.AST__OPRIN,
-                    fname + code + ": Invalid operation code (" + oper + ") supplied (programming error).");
-        }
-        this.code = code;
-        this.oper = oper;
-        this.lbnd = pair(fname + code, "lbnd", lbnd);
-        this.ubnd = pair(fname + code, "ubnd", ubnd);
+    PolygonPixels(String fname, PixelTest pixels, int[] lbnd, int[] ubnd) {
+        String method = fname + pixels.code;
+        pixels.checkOper(method);
+        this.pixels = pixels;
+        this.lbnd = pair(method, "lbnd", lbnd);
+        this.ubnd = pair(method, "ubnd", ubnd);
+        int length = pixels.length;
         xdim = this.ubnd[0] - this.lbnd[0] + 1;
         ydim = this.ubnd[1] - this.lbnd[1] + 1;
         // C reads past the array here. Neither dimension is above the length where they are
@@ -53,8 +44,8 @@ abstract class PolygonPixels {
         if (xdim < 1 || ydim < 1 || xdim > length || ydim > length || xdim * ydim > length) {
             throw Ast.err(
                     AstException.AST__DIMIN,
-                    fname + code + ": The array has " + length + " elements, which does not cover pixel bounds ("
-                            + lbnd[0] + ":" + ubnd[0] + "," + lbnd[1] + ":" + ubnd[1] + ").");
+                    method + ": The array has " + length + " elements, which does not cover pixel bounds (" + lbnd[0]
+                            + ":" + ubnd[0] + "," + lbnd[1] + ":" + ubnd[1] + ").");
         }
     }
 
@@ -68,135 +59,9 @@ abstract class PolygonPixels {
         return new long[] {v[0], v[1]};
     }
 
-    static PolygonPixels of(String fname, byte value, int oper, byte[] array, int[] lbnd, int[] ubnd) {
-        return new PolygonPixels(fname, "B", oper, array.length, lbnd, ubnd) {
-            @Override
-            boolean selected(int i) {
-                return selects(array[i], value);
-            }
-
-            @Override
-            double value() {
-                return value;
-            }
-        };
-    }
-
-    static PolygonPixels of(String fname, short value, int oper, short[] array, int[] lbnd, int[] ubnd) {
-        return new PolygonPixels(fname, "S", oper, array.length, lbnd, ubnd) {
-            @Override
-            boolean selected(int i) {
-                return selects(array[i], value);
-            }
-
-            @Override
-            double value() {
-                return value;
-            }
-        };
-    }
-
-    static PolygonPixels of(String fname, int value, int oper, int[] array, int[] lbnd, int[] ubnd) {
-        return new PolygonPixels(fname, "I", oper, array.length, lbnd, ubnd) {
-            @Override
-            boolean selected(int i) {
-                return selects(array[i], value);
-            }
-
-            @Override
-            double value() {
-                return value;
-            }
-        };
-    }
-
-    static PolygonPixels of(String fname, long value, int oper, long[] array, int[] lbnd, int[] ubnd) {
-        return new PolygonPixels(fname, "L", oper, array.length, lbnd, ubnd) {
-            @Override
-            boolean selected(int i) {
-                return selects(array[i], value);
-            }
-
-            @Override
-            double value() {
-                return value;
-            }
-        };
-    }
-
-    static PolygonPixels of(String fname, float value, int oper, float[] array, int[] lbnd, int[] ubnd) {
-        return new PolygonPixels(fname, "F", oper, array.length, lbnd, ubnd) {
-            @Override
-            boolean selected(int i) {
-                return selects((double) array[i], (double) value);
-            }
-
-            @Override
-            double value() {
-                return value;
-            }
-        };
-    }
-
-    static PolygonPixels of(String fname, double value, int oper, double[] array, int[] lbnd, int[] ubnd) {
-        return new PolygonPixels(fname, "D", oper, array.length, lbnd, ubnd) {
-            @Override
-            boolean selected(int i) {
-                return selects(array[i], value);
-            }
-
-            @Override
-            double value() {
-                return value;
-            }
-        };
-    }
-
-    /** Whether the pixel at an index into the array passes the test. */
-    abstract boolean selected(int i);
-
-    /** The value the pixels are compared with, for an error message. */
-    abstract double value();
-
-    /** C's {@code ISVALID} for integers, all of which a {@code long} holds exactly. */
-    final boolean selects(long v, long value) {
-        switch (oper) {
-            case Polygon.AST__LT:
-                return v < value;
-            case Polygon.AST__LE:
-                return v <= value;
-            case Polygon.AST__EQ:
-                return v == value;
-            case Polygon.AST__GE:
-                return v >= value;
-            case Polygon.AST__NE:
-                return v != value;
-            default:
-                return v > value;
-        }
-    }
-
-    /** C's {@code ISVALID} for floating point: NaN is not equal to anything, and otherwise passes no test. */
-    final boolean selects(double v, double value) {
-        switch (oper) {
-            case Polygon.AST__LT:
-                return v < value;
-            case Polygon.AST__LE:
-                return v <= value;
-            case Polygon.AST__EQ:
-                return v == value;
-            case Polygon.AST__GE:
-                return v >= value;
-            case Polygon.AST__NE:
-                return v != value;
-            default:
-                return v > value;
-        }
-    }
-
-    /** {@link #selected(int)} for an index worked out as a {@code long}, which is within the array. */
+    /** Whether the pixel at an index, which is within the array, passes the test. */
     private boolean selected(long i) {
-        return selected((int) i);
+        return pixels.selected((int) i);
     }
 
     // ------------------------------------------------------------------
@@ -323,7 +188,7 @@ abstract class PolygonPixels {
      */
     double[][] outline(double maxerr, int maxvert, int[] inside, boolean starpix) {
         boolean smooth = maxerr > 0.0 || maxvert > 2;
-        long[] in = pair("astOutline" + code, "inside", inside);
+        long[] in = pair("astOutline" + pixels.code, "inside", inside);
         long iv = (in[0] - lbnd[0]) + (in[1] - lbnd[1]) * xdim;
         if (in[0] < lbnd[0] || in[0] > ubnd[0] || in[1] < lbnd[1] || in[1] > ubnd[1] || !selected(iv)) {
             in = findInsidePoint();
@@ -353,7 +218,7 @@ abstract class PolygonPixels {
             // search leaves every hole before the edge of the array.
             throw Ast.err(
                     AstException.AST__INTER,
-                    "astOutline" + code + ": No outline encloses pixel (" + in[0] + "," + in[1]
+                    "astOutline" + pixels.code + ": No outline encloses pixel (" + in[0] + "," + in[1]
                             + ") (internal AST programming error).");
         }
         double[][] pts = candidate.points();
@@ -412,8 +277,8 @@ abstract class PolygonPixels {
         }
         throw Ast.err(
                 AstException.AST__NONIN,
-                "astOutline" + code + ": Could not find a pixel value " + operText() + " "
-                        + CFormat.format("%g", value()) + " in the supplied array.");
+                "astOutline" + pixels.code + ": Could not find a pixel value " + operText() + " "
+                        + CFormat.format("%g", pixels.value()) + " in the supplied array.");
     }
 
     /** Whether the pixel with the given indices, which are within the array, is selected. */
@@ -422,7 +287,7 @@ abstract class PolygonPixels {
     }
 
     private String operText() {
-        switch (oper) {
+        switch (pixels.oper) {
             case Polygon.AST__LT:
                 return "less than";
             case Polygon.AST__LE:

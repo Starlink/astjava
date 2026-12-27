@@ -1021,7 +1021,7 @@ public class Polygon extends Region {
      * @throws AstException as for {@link #convex}
      */
     public static Polygon convexB(byte value, int oper, byte[] array, int[] lbnd, int[] ubnd, boolean starpix) {
-        return hull(PolygonPixels.of("astConvex", value, oper, array, lbnd, ubnd), starpix);
+        return hull(new PolygonPixels("astConvex", PixelTest.of(value, oper, array), lbnd, ubnd), starpix);
     }
 
     /**
@@ -1038,7 +1038,7 @@ public class Polygon extends Region {
      * @throws AstException as for {@link #convex}
      */
     public static Polygon convexS(short value, int oper, short[] array, int[] lbnd, int[] ubnd, boolean starpix) {
-        return hull(PolygonPixels.of("astConvex", value, oper, array, lbnd, ubnd), starpix);
+        return hull(new PolygonPixels("astConvex", PixelTest.of(value, oper, array), lbnd, ubnd), starpix);
     }
 
     /**
@@ -1055,7 +1055,7 @@ public class Polygon extends Region {
      * @throws AstException as for {@link #convex}
      */
     public static Polygon convexI(int value, int oper, int[] array, int[] lbnd, int[] ubnd, boolean starpix) {
-        return hull(PolygonPixels.of("astConvex", value, oper, array, lbnd, ubnd), starpix);
+        return hull(new PolygonPixels("astConvex", PixelTest.of(value, oper, array), lbnd, ubnd), starpix);
     }
 
     /**
@@ -1072,7 +1072,7 @@ public class Polygon extends Region {
      * @throws AstException as for {@link #convex}
      */
     public static Polygon convexL(long value, int oper, long[] array, int[] lbnd, int[] ubnd, boolean starpix) {
-        return hull(PolygonPixels.of("astConvex", value, oper, array, lbnd, ubnd), starpix);
+        return hull(new PolygonPixels("astConvex", PixelTest.of(value, oper, array), lbnd, ubnd), starpix);
     }
 
     /**
@@ -1089,7 +1089,7 @@ public class Polygon extends Region {
      * @throws AstException as for {@link #convex}
      */
     public static Polygon convexF(float value, int oper, float[] array, int[] lbnd, int[] ubnd, boolean starpix) {
-        return hull(PolygonPixels.of("astConvex", value, oper, array, lbnd, ubnd), starpix);
+        return hull(new PolygonPixels("astConvex", PixelTest.of(value, oper, array), lbnd, ubnd), starpix);
     }
 
     /**
@@ -1106,7 +1106,7 @@ public class Polygon extends Region {
      * @throws AstException as for {@link #convex}
      */
     public static Polygon convexD(double value, int oper, double[] array, int[] lbnd, int[] ubnd, boolean starpix) {
-        return hull(PolygonPixels.of("astConvex", value, oper, array, lbnd, ubnd), starpix);
+        return hull(new PolygonPixels("astConvex", PixelTest.of(value, oper, array), lbnd, ubnd), starpix);
     }
 
     private static Polygon hull(PolygonPixels pixels, boolean starpix) {
@@ -1196,7 +1196,12 @@ public class Polygon extends Region {
             int maxvert,
             int[] inside,
             boolean starpix) {
-        return trace(PolygonPixels.of("astOutline", value, oper, array, lbnd, ubnd), maxerr, maxvert, inside, starpix);
+        return trace(
+                new PolygonPixels("astOutline", PixelTest.of(value, oper, array), lbnd, ubnd),
+                maxerr,
+                maxvert,
+                inside,
+                starpix);
     }
 
     /**
@@ -1225,7 +1230,12 @@ public class Polygon extends Region {
             int maxvert,
             int[] inside,
             boolean starpix) {
-        return trace(PolygonPixels.of("astOutline", value, oper, array, lbnd, ubnd), maxerr, maxvert, inside, starpix);
+        return trace(
+                new PolygonPixels("astOutline", PixelTest.of(value, oper, array), lbnd, ubnd),
+                maxerr,
+                maxvert,
+                inside,
+                starpix);
     }
 
     /**
@@ -1254,7 +1264,12 @@ public class Polygon extends Region {
             int maxvert,
             int[] inside,
             boolean starpix) {
-        return trace(PolygonPixels.of("astOutline", value, oper, array, lbnd, ubnd), maxerr, maxvert, inside, starpix);
+        return trace(
+                new PolygonPixels("astOutline", PixelTest.of(value, oper, array), lbnd, ubnd),
+                maxerr,
+                maxvert,
+                inside,
+                starpix);
     }
 
     /**
@@ -1283,7 +1298,12 @@ public class Polygon extends Region {
             int maxvert,
             int[] inside,
             boolean starpix) {
-        return trace(PolygonPixels.of("astOutline", value, oper, array, lbnd, ubnd), maxerr, maxvert, inside, starpix);
+        return trace(
+                new PolygonPixels("astOutline", PixelTest.of(value, oper, array), lbnd, ubnd),
+                maxerr,
+                maxvert,
+                inside,
+                starpix);
     }
 
     /**
@@ -1312,7 +1332,12 @@ public class Polygon extends Region {
             int maxvert,
             int[] inside,
             boolean starpix) {
-        return trace(PolygonPixels.of("astOutline", value, oper, array, lbnd, ubnd), maxerr, maxvert, inside, starpix);
+        return trace(
+                new PolygonPixels("astOutline", PixelTest.of(value, oper, array), lbnd, ubnd),
+                maxerr,
+                maxvert,
+                inside,
+                starpix);
     }
 
     /**
@@ -1341,7 +1366,12 @@ public class Polygon extends Region {
             int maxvert,
             int[] inside,
             boolean starpix) {
-        return trace(PolygonPixels.of("astOutline", value, oper, array, lbnd, ubnd), maxerr, maxvert, inside, starpix);
+        return trace(
+                new PolygonPixels("astOutline", PixelTest.of(value, oper, array), lbnd, ubnd),
+                maxerr,
+                maxvert,
+                inside,
+                starpix);
     }
 
     private static Polygon trace(PolygonPixels pixels, double maxerr, int maxvert, int[] inside, boolean starpix) {

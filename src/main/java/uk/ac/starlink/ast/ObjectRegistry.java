@@ -70,6 +70,10 @@ final class ObjectRegistry {
                 return MathMap::new;
             case "MatrixMap":
                 return MatrixMap::new;
+            case "Moc":
+                return Moc::new;
+            case "MocChan":
+                return MocChan::new;
             case "NormMap":
                 return NormMap::new;
             case "NullRegion":

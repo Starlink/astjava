@@ -3298,6 +3298,83 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - Java: tests the matrix as it is applied, and writes nothing for one that is not 2 by 2 (`YamlAsdfPatterns.affine`).
   Which Mapping is written should not depend on what was done to a component since; this is a fault to harden C against, not behaviour to match.
 
+## Moc
+
+### A way of combining that is not one of the three
+
+- C: a `cmode` that is not `AST__AND`, `AST__OR` or `AST__XOR` is found only in `CombineRanges` (`moc.c:3665`), after the area has been added to the ranges, and only if there is then more than one range.
+  An area added to an empty Moc is accepted whatever `cmode` is, and the error in any other case leaves the Moc with ranges that are out of order or overlap.
+- Rust: `cmode` is an enumeration, so there is no other value.
+- Java: `cmode` is checked first, and any other value gives C's `AST__BDPAR` and leaves the Moc as it was.
+
+### The default uncertainty of a Moc that has changed
+
+- C: **C bug**: is that of the Moc when its uncertainty was first asked for (see [`c-library-bugs.md`](c-library-bugs.md)).
+- Rust: is that of the Moc as it is.
+- Java: as Rust.
+
+### A distance below zero along the boundary of a Moc
+
+- C: `RegTrace` (`moc.c:9953`) takes the first index of its list of boundary points, which is negative when no part of the Moc is larger than isolated cells, and reads before the start of the points.
+  The distances the Plot class asks for are not below zero.
+- Rust: gives a bad position if the index is negative, and otherwise the first point.
+- Java: as Rust.
+
+### Points that are not numbers and the boundary of a Moc
+
+- C: `RegPins` (`moc.c:9677`) skips boundary points until one is not below the point it is testing, which no boundary point is found to be if that is NaN, so neither it nor any point after it in order is on the boundary.
+- Rust: the NaN point is not on the boundary, and the others are judged as they would be without it.
+- Java: as Rust.
+
+### The generator named in the FITS header of a Moc
+
+- C: `astGetMocHeader` gives `MOCTOOL` the name and version of the build, `ast 9.6.0` at the pin.
+- Rust: as C.
+- Java: `ast 9.5.0`, the version of AST that `reportVersions` gives.
+
+### A pixel mask over a cube whose first axis is not a sky axis
+
+- C: **C bug**: fails with `AST__MBBNF` (see [`c-library-bugs.md`](c-library-bugs.md)).
+- Rust: its source gives the PermMap the same axis numbers (`find_sky_axes_frameset`, `regions/moc.rs`); not run.
+- Java: gives the cells that the other orders of the axes do (`MocAddTest.theSkyAxesOfACubeCanBeAnyOfItsAxes`).
+
+### MaxOrder after a Region or pixel mask that cannot be added
+
+- C: `astAddRegion` and `astAddPixelMask<X>` set MaxOrder, if it is not set, before they find the cells, so it stays set if that fails.
+- Rust: as C.
+- Java: sets it only when the cells are combined, so a call that fails leaves the Moc as it was.
+
+### A Moc of a PointList
+
+- C: **C bug**: covers most of the sky, since a point that is not on the sky is inside a PointList (see [`c-library-bugs.md`](c-library-bugs.md)).
+- Rust: a point with a bad value is outside a PointList, so the search is not misled in this way; not run.
+- Java: as C, as for a point with a bad value (`MocSearchTest.pointsOffTheSkyAreInAPointListAsInC`).
+
+### A box of cells beyond any HEALPix grid
+
+- C: converts the bounds of the box to integers without a check, which is undefined for a value no integer holds.
+- Rust: `AST__NODEF` if a bound is not finite or beyond an `i64`.
+- Java: `AST__NODEF` if a bound is not finite or beyond 2^30, the largest index a key of a cell on the boundary holds; the grid at the highest order has 5 * 2^27 cells along each axis.
+
+### The grid of points inside a Moc that has changed
+
+- C: **C bug**: is that of the Moc when it was first asked for (see [`c-library-bugs.md`](c-library-bugs.md)).
+- Rust: is that of the Moc as it is.
+- Java: as Rust.
+
+### The disc round an empty Moc
+
+- C: for a Moc that is empty or the whole sky `astGetRegionDisc` gives a radius of `AST__BAD` and leaves the caller's centre as it was, as its documentation says of any Region without bounds.
+- Rust: the centre is bad too.
+- Java: as Rust; `getRegionDisc` returns a new centre, so there is no earlier one to leave.
+
+### A Moc made from a compound Region that holds another Moc
+
+- C: a cell is in the new Moc if its centre is in the Region, and the centre of a cell is a corner of four cells at each higher order.
+  If the Moc in the Region has only some of those four, the last bits of the transformation from sky to grid decide whether the centre is in it.
+- Rust: not compared.
+- Java: may choose differently from C for such a cell: one case gives 587 cells at order 6 where C gives 588, cell 6/15837 being the other.
+
 ## Public functions
 
 ### `astHasAttribute` has no Rust counterpart
