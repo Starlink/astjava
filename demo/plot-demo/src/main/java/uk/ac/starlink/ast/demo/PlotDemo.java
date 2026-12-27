@@ -4,6 +4,7 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.GridLayout;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.nio.file.Path;
 import java.util.List;
 import javax.swing.BorderFactory;
@@ -15,13 +16,16 @@ import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
+import uk.ac.starlink.ast.AstException;
 
 /**
  * A checking tool for the Plot: for a grid test case of the C library, Java's drawing through
- * {@code DefaultGrf}, the SVG {@code SvgGrf} writes, and C's reference SVG, side by side.
+ * {@code DefaultGrf}, the SVG {@code SvgGrf} writes, and C's reference SVG, side by side; and, in
+ * another tab, the region of an STC-S document with the cells of its Moc.
  */
 public final class PlotDemo {
 
@@ -36,25 +40,60 @@ public final class PlotDemo {
     private final SvgPanel cSvg = new SvgPanel();
     private String applied = "";
 
-    private PlotDemo(Path fixtures, List<GridCase> cases) {
+    private final StcsTab stcs;
+
+    private PlotDemo(Path fixtures, List<GridCase> cases, List<StcsCase> documents) {
         this.fixtures = fixtures;
+        stcs = new StcsTab(documents, StcsTab.workers(), SwingUtilities::invokeLater);
         list = new JList<>(cases.toArray(new GridCase[0]));
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
     }
 
     /**
-     * Starts the tool. The fixtures directory is found as {@link Fixtures#locate} does.
+     * Starts the tool, or carries out a command: {@code moc <document> <order>} prints the Moc of an
+     * STC-S document's region. The fixtures directory is found as {@link Fixtures#locate} does.
      *
-     * @param args unused
+     * @param args the command, or nothing to open the window
      */
     public static void main(String[] args) {
+        if (args.length > 0) {
+            System.exit(command(args, System.out, System.err));
+        }
         try {
             Path fixtures = Fixtures.locate();
             List<GridCase> cases = Cases.load(fixtures);
-            SwingUtilities.invokeLater(() -> new PlotDemo(fixtures, cases).open());
+            List<StcsCase> documents = StcsCases.load(fixtures);
+            SwingUtilities.invokeLater(() -> new PlotDemo(fixtures, cases, documents).open());
         } catch (IOException e) {
             JOptionPane.showMessageDialog(null, e.getMessage(), "Plot checking tool", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    /**
+     * Carries out a command.
+     *
+     * @param args the command and its arguments
+     * @param out where to print what it gives
+     * @param err where to print what is wrong
+     * @return 0 if it was done, and otherwise 1
+     */
+    static int command(String[] args, PrintStream out, PrintStream err) {
+        if (args.length != 3 || !"moc".equals(args[0])) {
+            err.println("The one command is: moc <document> <order>");
+            return 1;
+        }
+        try {
+            StcsCase c = StcsCases.named(StcsCases.load(Fixtures.locate()), args[1]);
+            int order = Integer.parseInt(args[2]);
+            out.println(MocCells.build(SkyDocument.read(c.text()).region(), order, true)
+                    .getMocString(false));
+            return 0;
+        } catch (NumberFormatException e) {
+            err.println("The order " + args[2] + " is not a whole number");
+        } catch (AstException | DrawException | IOException e) {
+            err.println(e.getMessage());
+        }
+        return 1;
     }
 
     private void open() {
@@ -80,9 +119,14 @@ public final class PlotDemo {
         panels.add(titled("Java: SvgGrf (equal aspect: PGPLOT's centred square, circles stay round)", new JLabel(), javaSvg));
         panels.add(titled("C reference (720 by 540 page, x and y scaled separately, so circles are ellipses)", committedBox, cSvg, cTitle));
 
-        frame.add(north, BorderLayout.NORTH);
-        frame.add(new JScrollPane(list), BorderLayout.WEST);
-        frame.add(panels, BorderLayout.CENTER);
+        JPanel grids = new JPanel(new BorderLayout());
+        grids.add(north, BorderLayout.NORTH);
+        grids.add(new JScrollPane(list), BorderLayout.WEST);
+        grids.add(panels, BorderLayout.CENTER);
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.addTab("Grids", grids);
+        tabs.addTab("STC-S and MOC", stcs);
+        frame.add(tabs, BorderLayout.CENTER);
 
         list.addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
@@ -97,6 +141,7 @@ public final class PlotDemo {
         frame.setSize(1500, 700);
         frame.setLocationByPlatform(true);
         list.setSelectedIndex(0);
+        stcs.documents().setSelectedIndex(0);
         frame.setVisible(true);
     }
 

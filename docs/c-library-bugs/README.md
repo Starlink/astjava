@@ -109,6 +109,22 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `moc_and_empty` | none | The intersection of a Moc with nothing may not be empty |
 | `moc_mesh_memory` | highest MaxOrder, 18 by default | The boundary of a Moc with a high MaxOrder may need any amount of memory |
 | `moc_stale_grid` | none | A Moc keeps the grid of points inside it that it had before its cells changed |
+| `stcschan_read` | `allsky` | The Moc of a Region that covers the whole sky is empty |
+| `stcschan_read` | `error-range` | A StcsChan averages a range of Error values with a value it has not set |
+| `stcschan_read` | `unit-valid`, `unit-end`, `type-end` | A StcsChan crashes on a redshift that ends with `unit` or with its type |
+| `stcschan_read` | `spher3`, `unitspher`, `strict-flavour` | A StcsChan crashes on the flavours it does not support |
+| `stcschan_read` | `position-end`, `position-word` | A StcsChan crashes on a Position without its values |
+| `stcschan_read` | `clear` | The StcsProps attribute of a StcsChan cannot be cleared |
+| `stcschan_write` | `start-error`, `stop-error` | A StcsChan loses the Error of a StartTime or StopTime |
+| `stcschan_write` | `time-origin` | A StcsChan writes a time without its TimeOrigin |
+| `stcschan_write` | `refused` | A StcsChan counts as written what it refuses to write |
+| `stcschan_write` | `dump` | The dump of a StcsChan with StcsCoords or StcsProps set cannot be read back |
+| `stcschan_write` | `key-error` | A StcsChan changes the KeyMaps it writes |
+| `stcschan_write` | `polygon-format`, `last-format` | A StcsChan writes numbers in the format of another |
+| `stcschan_write` | `position` | A StcsChan writes a Position twice |
+| `stcschan_write` | `allsky-time` | A StcsChan cannot write an AllSky that follows a time |
+| `stcschan_write` | `no-doppler`, `no-doppler-resolution` | A StcsChan reads a redshift without a Doppler definition as a wavelength |
+| `stcschan_write` | `radio-redshift` | A StcsChan crashes on properties that no System has |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 `teststc_undeclared_reg.sh` is a shell script that needs only `xmllint`, and the two probes are built and run with `tools/probes.sh` (`tools/probes.sh build <commit> <dir>`, then `tools/probes.sh run <dir> stcx_refpos_probe stcx_unit_list_probe`), which reads the recipe at the end of each; `build.sh` builds `stcx_reader_defects` and `stcx_reader_values` with the other programs.

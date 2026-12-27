@@ -56,6 +56,15 @@ final class CScan {
         return c >= 'a' && c <= 'z' ? (char) (c - ('a' - 'A')) : c;
     }
 
+    /** {@code s} with each letter {@link #toUpper(char) in capitals}. */
+    static String toUpper(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            sb.append(toUpper(s.charAt(i)));
+        }
+        return sb.toString();
+    }
+
     private static boolean isDigit(char c) {
         return c >= '0' && c <= '9';
     }

@@ -117,6 +117,22 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [The intersection of a Moc with nothing may not be empty](#the-intersection-of-a-moc-with-nothing-may-not-be-empty)
 - [The boundary of a Moc with a high MaxOrder may need any amount of memory](#the-boundary-of-a-moc-with-a-high-maxorder-may-need-any-amount-of-memory)
 - [A Moc keeps the grid of points inside it that it had before its cells changed](#a-moc-keeps-the-grid-of-points-inside-it-that-it-had-before-its-cells-changed)
+- [The Moc of a Region that covers the whole sky is empty](#the-moc-of-a-region-that-covers-the-whole-sky-is-empty)
+- [A StcsChan averages a range of Error values with a value it has not set](#a-stcschan-averages-a-range-of-error-values-with-a-value-it-has-not-set)
+- [A StcsChan crashes on a redshift that ends with `unit` or with its type](#a-stcschan-crashes-on-a-redshift-that-ends-with-unit-or-with-its-type)
+- [A StcsChan crashes on the flavours it does not support](#a-stcschan-crashes-on-the-flavours-it-does-not-support)
+- [A StcsChan crashes on a Position without its values](#a-stcschan-crashes-on-a-position-without-its-values)
+- [A StcsChan loses the Error of a StartTime or StopTime](#a-stcschan-loses-the-error-of-a-starttime-or-stoptime)
+- [A StcsChan writes a time without its TimeOrigin](#a-stcschan-writes-a-time-without-its-timeorigin)
+- [A StcsChan counts as written what it refuses to write](#a-stcschan-counts-as-written-what-it-refuses-to-write)
+- [The dump of a StcsChan with StcsCoords or StcsProps set cannot be read back](#the-dump-of-a-stcschan-with-stcscoords-or-stcsprops-set-cannot-be-read-back)
+- [A StcsChan changes the KeyMaps it writes](#a-stcschan-changes-the-keymaps-it-writes)
+- [A StcsChan writes numbers in the format of another](#a-stcschan-writes-numbers-in-the-format-of-another)
+- [A StcsChan writes a Position twice](#a-stcschan-writes-a-position-twice)
+- [A StcsChan cannot write an AllSky that follows a time](#a-stcschan-cannot-write-an-allsky-that-follows-a-time)
+- [A StcsChan reads a redshift without a Doppler definition as a wavelength](#a-stcschan-reads-a-redshift-without-a-doppler-definition-as-a-wavelength)
+- [A StcsChan crashes on properties that no System has](#a-stcschan-crashes-on-properties-that-no-system-has)
+- [The StcsProps attribute of a StcsChan cannot be cleared](#the-stcsprops-attribute-of-a-stcschan-cannot-be-cleared)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -1356,6 +1372,135 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Effect: once `astGetRegionMesh` has been asked for the points inside a Moc, it gives the same ones however the Moc is changed, even if it is emptied.
 - Java: makes the grid again when the Moc has changed, as Rust does.
 - Reproducer: `moc_stale_grid`: a Moc of one cell gives 197 points, and still 197 when a second has been added and when both have been removed; a Moc of both cells not asked before gives 200.
+
+### The Moc of a Region that covers the whole sky is empty
+
+- C: at `b8c42f7b`, `AddRegion` (`moc.c:2585`) finds the cells of a Region that extends beyond the box round its boundary by finding those of its negation, and negating them.
+  `NegateRanges` returns at once if there are none to negate (`moc.c:7543`), so the negation of nothing is nothing, and not the whole sky.
+- Effect: the Moc of the STC-S description `AllSky ICRS`, or of any other Region that holds the whole sky, has no cells.
+  This is the early return that [Starlink/ast issue 116](https://github.com/Starlink/ast/issues/116) describes for a Region that covers nearly all of it.
+- Java: as C, and as Rust's source.
+- Reproducer: `stcschan_read allsky`: a Moc of length 0, where the whole sky is 12 cells.
+
+### A StcsChan averages a range of Error values with a value it has not set
+
+- C: at `b8c42f7b`, `Read` (`stcschan.c`) takes a space sub-phrase with more Error values than axes to hold a range for each axis, and uses the mean of its two values (`stcschan.c:3092`).
+  With fewer than two for each axis, as in `Error 0.1 0.2 0.3` for a sky position, the second value of the last is an element of an array on the stack that has not been set.
+- Effect: the uncertainty of the Region on that axis depends on what the stack held.
+- Java: an axis with one value keeps it, as in Rust (`StcsChanReadTest.anAxisWithoutAnUpperErrorKeepsItsLowerOne`).
+- Reproducer: `stcschan_read error-range`: the uncertainty has a height of about 0.2 degrees, the mean of 0.2 and a value near zero, which should be 0.4.
+
+### A StcsChan crashes on a redshift that ends with `unit` or with its type
+
+- C: at `b8c42f7b`, `GetNextWord` gives a null pointer at the end of the text once a redshift sub-phrase, the last a description may have, has begun.
+  `ReadProps` compares the word after `unit`, and the one after each unit it knows, with those units (`stcschan.c:4544`), and the word after a type with `OPTICAL` (`stcschan.c:4459`), without testing it.
+- Effect: a description that ends with the unit of its redshift crashes the program, as `Circle ICRS 1 2 3 Redshift VELOCITY OPTICAL 200 unit m` does.
+  So do `RedshiftInterval 1 2 unit` and `Redshift VELOCITY`, neither of which is complete STC-S.
+- Java: reads a description that ends with a unit (`StcsChanReadTest.whatCrashesCIsReadOrRefused`).
+  As Rust, it reports a unit that is not there as one that is not supported, and reads a redshift with only a type as one with no Doppler definition and no value (`StcsPropsTest.aRedshiftUnitAtTheEndOfTheTextIsAnError`, `StcsChanReadTest.aRedshiftTypeMayEndTheText`).
+- Reproducer: `stcschan_read unit-valid`, `stcschan_read unit-end` and `stcschan_read type-end`: a read through a null pointer in `ReadProps`.
+
+### A StcsChan crashes on the flavours it does not support
+
+- C: at `b8c42f7b`, `Read` reports an error for the flavours `SPHER3` and `UNITSPHER` and goes on, as it does after any other error that it finds in a space sub-phrase before it sets the units.
+  `astChrSplit` then returns a null pointer without setting the number of words, because there has been an error, and a loop frees that many words, the number being whatever the stack held (`stcschan.c:3051`).
+- Effect: a read of `Circle ICRS UNITSPHER 10 20 1` may crash the program after its error has been reported.
+  With Strict set, so that a warning is an error, so may a read of `Circle CART2 1 2 3`, whose Frame is not given.
+- Java: gives the error (`StcsChanReadTest.anUnsupportedFlavourIsAnError` and `StcsChanReadTest.whatCrashesCIsReadOrRefused`), as Rust does.
+- Reproducer: `stcschan_read spher3`, `stcschan_read unitspher` and `stcschan_read strict-flavour`: a read through a null pointer in `Read`.
+
+### A StcsChan crashes on a Position without its values
+
+- C: at `b8c42f7b`, `ReadProps` reports an error for a word after `Position` that is not a number, and goes on to remove a space from the end of the text of the values (`stcschan.c:4437`).
+  `astAppendString` adds nothing after an error, so there may be no such text.
+- Effect: `Circle ICRS 10 20 1 Position` and `Circle ICRS 10 20 1 Position fred` crash the program after their error has been reported.
+- Java: gives the error (`StcsChanReadTest.whatCrashesCIsReadOrRefused`), as Rust does.
+- Reproducer: `stcschan_read position-end` and `stcschan_read position-word`: a write through a null pointer in `ReadProps`.
+
+### A StcsChan loses the Error of a StartTime or StopTime
+
+- C: at `b8c42f7b`, `SetUnc` (`stcschan.c:5539`) centres the uncertainty of a Region at the middle of its bounding box, and the range of time that a StartTime or StopTime gives has none.
+- Effect: `StartTime TT 1996-01-01 Error 10` gives a Region whose uncertainty is not a number, written as `Error nan`.
+  `StopTime TT 1996-01-01 Error 10`, just as valid, cannot be read: "The value of axis 1 is undefined at point 1 of the box."
+- Java: centres the uncertainty at the limit there is, so that both are read and written with the Error given (`StcsChanWriteTest.theErrorOfALimitInTimeIsKept`).
+  This is a departure of Java alone, by its user's decision, since the descriptions are valid: C should do the same, and so should Rust, which by its source refuses both.
+- Reproducer: `stcschan_write start-error` and `stcschan_write stop-error`.
+
+### A StcsChan writes a time without its TimeOrigin
+
+- C: at `b8c42f7b`, `StoreTimeProp` (`stcschan.c:5911`) formats a time with a clone, and not a copy, of the TimeFrame of the Region when that has a Format, and clears its TimeOrigin before it formats the value, which is relative to that TimeOrigin.
+- Effect: a day that starts at 1995-10-10 is written as `TimeInterval TT TOPOCENTER 1858-11-17 00:00:00 1858-11-18 00:00:00`.
+- Java: converts the time to a copy of the TimeFrame, as Rust does, and gives 1995.
+- Reproducer: `stcschan_write time-origin`.
+
+### A StcsChan counts as written what it refuses to write
+
+- C: at `b8c42f7b`, `Write` (`stcschan.c:6248` and `stcschan.c:6216`) gives a warning for an Object that is not a Region or a KeyMap, and for a KeyMap with nothing to write, and goes on to return 1.
+- Effect: `astWrite` returns 1 for a SkyFrame and for an empty KeyMap, though it has written nothing.
+- Java: as C and Rust; the documentation of `StcsChan.write` says so.
+- Reproducer: `stcschan_write refused`.
+
+### The dump of a StcsChan with StcsCoords or StcsProps set cannot be read back
+
+- C: at `b8c42f7b`, `Dump` (`stcschan.c:8076`) writes the attributes as items called `StcsCoords` and `StcsProps`, and a Channel reads names of up to eight characters.
+- Effect: the text that `astToString` gives for such a StcsChan is refused by `astFromString`: "Cannot interpret the input data".
+- Java: as C and Rust.
+- Reproducer: `stcschan_write dump`.
+
+### A StcsChan changes the KeyMaps it writes
+
+- C: at `b8c42f7b`, `Write` (`stcschan.c:6187`) uses the properties it is given and not a copy, and stores in them the properties of the Regions it writes.
+  `PutRegionProps` also sets the KeyError attribute of the KeyMap of each space sub-phrase and of each Region in it, and clears it afterwards, whatever it was.
+- Effect: the properties given hold others after the write, so that a second write may give another description, and KeyError is 0 in KeyMaps in which it was set to 1.
+- Java: writes a copy, as Rust does (`StcsChanWriteTest.keyErrorIsNotChanged`).
+- Reproducer: `stcschan_write key-error`.
+
+### A StcsChan writes numbers in the format of another
+
+- C: at `b8c42f7b`, a number is written with as many digits as the one it replaces in the properties, which `GetFmt` finds by its place among several.
+  For the last of them it uses the format of the first, since it takes the end of the text to mean that there is no such number (`stcschan.c:1210`).
+  `GetRegionProps` asks for the format of the first for every number of a Polygon.
+- Effect: digits are lost: `Polygon ICRS 10 22.125 11.5 21.25 10.75 20` is written as `Polygon ICRS TOPOCENTER 10 22 12 21 11 20`, which is another shape.
+- Java: as C and Rust (`StcsChanWriteTest.theLastNumberHasTheFormatOfTheFirst`).
+- Reproducer: `stcschan_write polygon-format` and `stcschan_write last-format`.
+
+### A StcsChan writes a Position twice
+
+- C: at `b8c42f7b`, the coordinates of a `Position` are written as the arguments of the shape by `PutRegionProps`, and again by `WriteProps` as the `Position` that may follow any other shape.
+- Effect: `Position ICRS 10 20` is written as `Position ICRS TOPOCENTER 10 20 10 20`, which a StcsChan cannot read.
+- Java: as C and Rust.
+- Reproducer: `stcschan_write position`.
+
+### A StcsChan cannot write an AllSky that follows a time
+
+- C: at `b8c42f7b`, an `AllSky` with a time sub-phrase is read as a Prism, whose simplified space part is an Interval without limits.
+  `GetRegionProps` (`stcschan.c:1608`) describes any Interval as a `PositionInterval`, which must have limits.
+- Effect: what is read of `TimeInterval TT 1996-01-01 1996-01-02 AllSky ICRS` is not written, with the warnings "Spatial axis 1 has an undefined lower limit." and the same for the upper one.
+- Java: as C and Rust.
+- Reproducer: `stcschan_write allsky-time`.
+
+### A StcsChan reads a redshift without a Doppler definition as a wavelength
+
+- C: at `b8c42f7b`, `Read` sets the System of the SpecFrame only if there is a Doppler definition (`stcschan.c:3317`), and leaves it a wavelength if not.
+- Effect: `RedshiftInterval TOPOCENTER 0.5 0.6` is read as a range of wavelength in metres, and cannot be written: "Inappropriate units (km/s) specified for a wavelength axis."
+  With a Resolution it is written as `VELOCITY OPTICAL -299787.45800039015 -299786.45800100395`.
+- Java: as C and Rust.
+- Reproducer: `stcschan_write no-doppler` and `stcschan_write no-doppler-resolution`.
+
+### A StcsChan crashes on properties that no System has
+
+- C: at `b8c42f7b`, if the properties have a Resolution or PixSize, `WriteRegion` converts the Region to the System that their type or units imply.
+  It gives a warning if there is none, as for the type `REDSHIFT RADIO`, but goes on to use the variable that should hold the System (`stcschan.c:7594`), which has the value of the spectral sub-phrase, or none if there was no such sub-phrase.
+- Effect: writing what is read of `RedshiftInterval REDSHIFT RADIO 0.5 0.6 Resolution 0.1`, which a StcsChan accepts, crashes the program.
+- Java: gives the warning and writes nothing (`StcsChanWriteTest.nothingIsWrittenOfUnitsWithoutASystem`).
+- Reproducer: `stcschan_write radio-redshift`: a read through a null pointer.
+
+### The StcsProps attribute of a StcsChan cannot be cleared
+
+- C: at `b8c42f7b`, `ClearAttrib` (`stcschan.c:768`) compares the name of the attribute with `stcsprop`, without its last letter.
+- Effect: `astClear( chan, "StcsProps" )` gives an error, that the name is invalid for a StcsChan, and leaves the attribute set, and `astClear( chan, "StcsProp" )` clears it.
+- Java: clears `StcsProps`, and refuses `StcsProp` (`StcsChanTest.eachAttributeIsSetTestedAndCleared`).
+- Reproducer: `stcschan_read clear`.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

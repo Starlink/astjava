@@ -23,9 +23,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.CValues;
-import uk.ac.starlink.ast.testsupport.Deferred;
 import uk.ac.starlink.ast.testsupport.Fixtures;
-import uk.ac.starlink.ast.testsupport.NativeClasses;
 import uk.ac.starlink.ast.testsupport.ProbeOutput;
 
 /**
@@ -53,10 +51,6 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  *       {@code FixtureFullDumpOracleTest} drops them from C's Native dumps.
  * </ul>
  *
- * <p>An object row whose Object needs a class the library does not have is listed in {@code
- * deferred/xml-corpus.txt}, and {@link #theDeferredRowsStillFail} checks that it still fails for
- * that reason; its Object cannot be read from its {@code .native} file to be written either.
- *
  * <p>C ancestor: {@code ast_tester/check_xml_corpus.c}, which checks the C library against the
  * same files.
  */
@@ -72,9 +66,6 @@ class XmlChanCorpusTest {
     /** The starts of the lines of the live process counts C writes at Full 1. */
     private static final List<String> LIVE_COUNTS =
             Arrays.asList("<_attribute name=\"RefCnt\" ", "<_attribute name=\"Nobj\" ");
-
-    /** The rows that cannot be read yet, each with the reason. */
-    private static final Map<String, String> DEFERRED = Deferred.load("xml-corpus");
 
     /**
      * The {@code ivoa} rows, and the {@code rejected} rows whose documents the STC-X reader refuses,
@@ -343,17 +334,6 @@ class XmlChanCorpusTest {
         return sb.toString();
     }
 
-    /** The object rows that are not deferred. */
-    private static List<Row> writableRows() {
-        List<Row> out = new ArrayList<>();
-        for (Row row : rowsOf(Kind.OBJECT)) {
-            if (!DEFERRED.containsKey(row.name)) {
-                out.add(row);
-            }
-        }
-        return out;
-    }
-
     @Test
     void everyRowHasItsFilesAndEveryFileItsRow() {
         Set<String> top = new TreeSet<>(Arrays.asList("corpus.txt", "README.md"));
@@ -402,9 +382,6 @@ class XmlChanCorpusTest {
         List<String> failures = new ArrayList<>();
         int checked = 0;
         for (Row row : rowsOf(Kind.OBJECT)) {
-            if (DEFERRED.containsKey(row.name)) {
-                continue;
-            }
             String want = read(row.name + ".native");
             for (String setting : SETTINGS) {
                 String file = row.name + "." + setting + ".xml";
@@ -425,7 +402,7 @@ class XmlChanCorpusTest {
             }
         }
         assertTrue(failures.isEmpty(), String.join("\n", failures));
-        assertEquals(14 * SETTINGS.size(), checked);
+        assertEquals(15 * SETTINGS.size(), checked);
     }
 
     @Test
@@ -466,7 +443,7 @@ class XmlChanCorpusTest {
     void everyObjectWritesAsItsXmlFiles() throws IOException {
         List<String> failures = new ArrayList<>();
         int checked = 0;
-        for (Row row : writableRows()) {
+        for (Row row : rowsOf(Kind.OBJECT)) {
             AstObject obj = XmlChanWriteTest.nativeObject(row.name);
             for (String setting : SETTINGS) {
                 String file = row.name + "." + setting + ".xml";
@@ -479,7 +456,7 @@ class XmlChanCorpusTest {
             }
         }
         assertTrue(failures.isEmpty(), String.join("\n", failures));
-        assertEquals(14 * SETTINGS.size(), checked);
+        assertEquals(15 * SETTINGS.size(), checked);
     }
 
     @Test
@@ -501,7 +478,7 @@ class XmlChanCorpusTest {
 
     @Test
     void everyWrittenXmlReadsBackToTheObject() throws IOException {
-        for (Row row : writableRows()) {
+        for (Row row : rowsOf(Kind.OBJECT)) {
             String want = read(row.name + ".native");
             AstObject obj = XmlChanWriteTest.nativeObject(row.name);
             for (String setting : SETTINGS) {
@@ -1008,36 +985,5 @@ class XmlChanCorpusTest {
         }
         assertEquals(readers.size(), new TreeSet<>(readers).size(), "a reader is named twice");
         assertEquals(39, readers.size(), "C has 39 readers");
-    }
-
-    /**
-     * Each row of {@code deferred/xml-corpus.txt} is an object row whose every document still fails
-     * to read, for the reason the list gives: the classes its Object needs that the library does
-     * not have.
-     */
-    @Test
-    void theDeferredRowsStillFail() {
-        assertFalse(DEFERRED.isEmpty());
-        Set<String> objects = new TreeSet<>();
-        for (Row row : rowsOf(Kind.OBJECT)) {
-            objects.add(row.name);
-        }
-        for (Map.Entry<String, String> entry : DEFERRED.entrySet()) {
-            String name = entry.getKey();
-            assertTrue(objects.contains(name), name + " is not an object row");
-            String needs = NativeClasses.needs(read(name + ".native"));
-            assertNull(Deferred.reasonProblem(entry.getValue(), needs), name);
-            assertNotNull(needs, name);
-            String first = needs.substring("needs ".length()).split(", ", -1)[0];
-            for (String setting : SETTINGS) {
-                String file = name + "." + setting + ".xml";
-                AstException e = assertThrows(
-                        AstException.class,
-                        () -> XmlChanReadTest.reading(read(file)).read(),
-                        file);
-                assertEquals(AstException.AST__LDERR, e.getStatus(), file + ": " + e.getMsgText());
-                assertEquals("unknown AST class: " + first, e.getMsgText(), file);
-            }
-        }
     }
 }

@@ -14,8 +14,8 @@ class NativeClassesTest {
             + "    Frm1 = \t# Frame number 1\n"
             + "       Begin Plot3D \t# Provide facilities for 3D graphical output\n"
             + "          Ax1 = \n"
-            + "             Begin StcsChan\n"
-            + "             End StcsChan\n"
+            + "             Begin NoChan\n"
+            + "             End NoChan\n"
             + "       End Plot3D\n"
             + "    Map2 = \n"
             + "       Begin CmpMap\n"
@@ -31,14 +31,14 @@ class NativeClassesTest {
     @Test
     void listsTheBegunClassesInOrder() {
         assertEquals(
-                Arrays.asList("FrameSet", "Plot3D", "StcsChan", "CmpMap", "ZoomMap", "Plot3D"),
+                Arrays.asList("FrameSet", "Plot3D", "NoChan", "CmpMap", "ZoomMap", "Plot3D"),
                 NativeClasses.begun(DUMP));
     }
 
     @Test
     void missingClassesAreSortedWithoutRepeats() {
-        assertEquals(Arrays.asList("Plot3D", "StcsChan"), NativeClasses.missing(DUMP));
-        assertEquals("needs Plot3D, StcsChan", NativeClasses.needs(DUMP));
+        assertEquals(Arrays.asList("NoChan", "Plot3D"), NativeClasses.missing(DUMP));
+        assertEquals("needs NoChan, Plot3D", NativeClasses.needs(DUMP));
     }
 
     @Test
@@ -53,10 +53,10 @@ class NativeClassesTest {
         String header = "BEGAST_A= 'FrameSet'           / Set of inter-related coordinate systems\n"
                 + "BEGAST_B= 'Frame   '           / Coordinate system description\n"
                 + "BEGAST_C= 'Plot3D  '           / Provide facilities for 3D graphical output\n"
-                + "BEGAST_D= 'StcsChan'\n"
+                + "BEGAST_D= 'NoChan'\n"
                 + "BEGAST_E= 'Plot3D  '\n"
                 + "CTYPE1  = 'RA---TAN'\n";
-        assertEquals("needs Plot3D, StcsChan", NativeClasses.needsInFitsHeader(header));
+        assertEquals("needs NoChan, Plot3D", NativeClasses.needsInFitsHeader(header));
         assertNull(NativeClasses.needsInFitsHeader("BEGAST_A= 'ZoomMap '\nZOOM_A  =                  2.0\n"));
     }
 }

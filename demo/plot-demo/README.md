@@ -1,6 +1,10 @@
 # Plot checking tool
 
-A Swing application for checking by eye that the Java library's `Plot` draws as the C library's does.
+A Swing application for checking by eye what the Java library draws.
+The "Grids" tab compares its `Plot` with the C library's, and the "STC-S and MOC" tab shows regions read from STC-S and the cells of their Mocs.
+
+## The Grids tab
+
 Choose a grid test case from the list of `ast_tester/fixtures/plot/cases.txt`; three panels show it side by side:
 
 - Java's live drawing through `DefaultGrf`, built with jniast's pixel constructor for the panel's size and rebuilt when the window is resized;
@@ -20,6 +24,44 @@ The check box switches to C's committed reference as it stands, which draws colo
 
 The live panel draws every primitive in `Colour=1` (PGPLOT's white) by setting it before the case's attributes, since `DefaultGrf`'s own default ink is black, invisible on the black page.
 `cases.txt` sets no `Colour`, so no case's drawing is changed by this.
+
+## The STC-S and MOC tab
+
+Choose a document from the C library's STC-S corpus, `ast_tester/fixtures/stcs`; only those that describe a region on the sky are listed.
+Its text is on the right, followed by any warnings from `StcsChan`.
+The picture is in ICRS, centred on the region, in a TAN, ZEA or AIT projection as its extent needs.
+
+What is drawn:
+
+- the region's outline, or a cross for each of its points, in yellow;
+- the cells of the Moc that the library makes of the region, in blue;
+- with "CDS bracket", the cells that the CDS's programs find wholly inside the region, filled in orange, and those that the region only touches, outlined in orange;
+- in heavy red, any cell of the Moc that the region does not touch according to the CDS.
+
+The library puts a cell in a Moc if its centre is inside the region, so a right Moc has every orange filled cell and none beyond the orange outlines.
+The line under the controls counts the cells that break either rule.
+The CDS's cells are at one order only, and the box is disabled at any other.
+
+Zoom with the mouse's wheel, about the pointer; drag to move; double click to see the whole picture again.
+The view stays when the order or a layer changes, so the same piece of a boundary can be seen at one order after another.
+
+The other controls:
+
+- "MOC, order" shows or hides the Moc and sets its `MaxOrder`.
+- "MinOrder = MaxOrder" tests every cell in the region's bounding box, and otherwise the search follows the region's boundary down from the lowest order.
+  Testing every cell of a large region takes a few seconds at order 10 and about a minute at order 12; following the boundary takes about a second.
+  A Moc that is no longer wanted is dropped when it is made, and meanwhile others are made beside it, three at a time.
+- "Copy MOC" and "Copy JSON" put the Moc on the clipboard as a string or JSON MOC, which Aladin can load, to compare the cells there.
+- "Attributes" applies to the grid only, on Enter.
+
+A cell that the edge of the projection cuts is outlined and not filled.
+The Moc of the whole sky is empty, as it is in the C library (issue 116 of Starlink/ast).
+
+A Moc can also be printed without the window:
+
+```sh
+java -cp target/classes:$(cat target/cp.txt) uk.ac.starlink.ast.demo.PlotDemo moc polygon 8
+```
 
 ## Build and run
 
@@ -45,3 +87,4 @@ Run with `-Dplot.demo.fixtures=<directory>` to name another copy.
 `mvn test` needs no window (surefire runs with `java.awt.headless=true`).
 The Java SVG panel differs from the C panel in layout by design, so the two are compared by eye for the content of the drawing, not for its pixels.
 The tests check that every case draws through `DefaultGrf`, `SvgGrf` and `LogGrf`, that every panel paints every case onto an off-screen image, that the graphics box keeps the plot box's aspect ratio, that an attribute error is reported as `Plot.set` reports it, and that a panel under 100 pixels in either direction is refused with a message.
+For the other tab they check that the outline and the cells are where `Plot` puts them, that every Moc keeps to the CDS's limits, the mouse's gestures, and that a result no longer wanted is dropped.

@@ -1,4 +1,3 @@
 # Native fixtures whose reads through a Channel differ from C's:
 # ./<path relative to ast_tester/fixtures> | <reason>
 # Rewritten by FixtureReadWarningsOracleTest with -Dast.writeDeferred=true.
-./xml/stcschan.native | needs StcsChan
