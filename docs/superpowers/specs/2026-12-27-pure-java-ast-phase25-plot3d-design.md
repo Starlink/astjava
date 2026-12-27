@@ -94,7 +94,8 @@ In `uk.ac.starlink.ast.grf`:
 
 `DefaultGrf3D` measures text with the font it draws with, in the text's own plane.
 Text seen from behind or upside down is turned to read normally and keeps its place, by the rule C's module uses.
-A line that passes behind the eye is cut there, since the user can bring the eye close to the box.
+Zooming magnifies the picture and leaves the eye where it is, as in Rust's viewers, so the strength of the perspective does not change.
+A line that passes behind the eye is cut there: the eye is always outside the box, but what is drawn need not be inside it.
 Colours follow PGPLOT's table, as `DefaultGrf`'s do.
 The size of its characters in the graphics space can be set.
 

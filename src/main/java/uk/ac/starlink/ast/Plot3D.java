@@ -8,7 +8,7 @@ import java.util.function.ObjIntConsumer;
 import uk.ac.starlink.ast.PlotAttrs.AxisAttr;
 import uk.ac.starlink.ast.PlotAttrs.Scalar;
 import uk.ac.starlink.ast.PlotAttrs.StyleAttr;
-import uk.ac.starlink.ast.grf.LogGrf3D;
+import uk.ac.starlink.ast.grf.DefaultGrf3D;
 
 /**
  * A Plot that draws annotated coordinate grids in a 3-dimensional graphics space.
@@ -63,24 +63,6 @@ public class Plot3D extends Plot {
     /** The names of the corners: bits 0, 1 and 2 of the index are set for the upper limit of X, Y and Z. */
     private static final String[] CORNERS = {"LLL", "ULL", "LUL", "UUL", "LLU", "ULU", "LUU", "UUU"};
 
-    /** Discards what is written to it. */
-    private static final class Discard implements Appendable {
-        @Override
-        public Appendable append(CharSequence csq) {
-            return this;
-        }
-
-        @Override
-        public Appendable append(CharSequence csq, int start, int end) {
-            return this;
-        }
-
-        @Override
-        public Appendable append(char c) {
-            return this;
-        }
-    }
-
     private Grf3D grf3d;
 
     /** The graphics box as given: x1, y1, z1, x2, y2, z2. */
@@ -132,7 +114,7 @@ public class Plot3D extends Plot {
      *     each depend on axes of the base Frame of their own
      */
     public Plot3D(Frame frame, float[] graphbox, double[] basebox) {
-        this(frame, graphbox, basebox, new LogGrf3D(new Discard()));
+        this(frame, graphbox, basebox, new DefaultGrf3D());
     }
 
     /**
@@ -177,6 +159,7 @@ public class Plot3D extends Plot {
         removeFrame(1);
 
         gbox = new double[] {graphbox[0], graphbox[1], graphbox[2], graphbox[3], graphbox[4], graphbox[5]};
+        tellGraphicsBox();
         WinMap map = new WinMap(
                 3,
                 Arrays.copyOfRange(gbox, 0, 3),
@@ -210,7 +193,7 @@ public class Plot3D extends Plot {
     @SuppressWarnings({"this-escape", "PMD.ConstructorCallsOverridableMethod"})
     Plot3D(NativeNode node) {
         super(node);
-        grf3d = new LogGrf3D(new Discard());
+        grf3d = new DefaultGrf3D();
         super.setGrf(new Plot3DFace.Part(this));
         Plot3DSerial.Items items = Plot3DSerial.load(node, getNframe());
         norm = items.norm;
@@ -220,6 +203,7 @@ public class Plot3D extends Plot {
         basePlane = items.basePlane;
         pixIndex = items.pixFrame;
         gbox = Plot3DSerial.graphicsBox(items.planes[XY - 1], items.planes[XZ - 1], rootCorner());
+        tellGraphicsBox();
         planes = items.planes;
         for (int k = 0; k < 3; k++) {
             planes[k].setGrf(new Plot3DFace(this, k + 1));
@@ -574,12 +558,21 @@ public class Plot3D extends Plot {
     }
 
     /**
-     * Sets the Grf3D object which implements the graphics.
+     * Sets the Grf3D object which implements the graphics. A {@link DefaultGrf3D} that has not been
+     * told a graphics box is told that of this Plot3D.
      *
      * @param grf the Grf3D object to use for plotting
      */
     public void setGrf3D(Grf3D grf) {
         grf3d = Objects.requireNonNull(grf, "grf");
+        tellGraphicsBox();
+    }
+
+    /** Tells a DefaultGrf3D the graphics box, on which its viewpoint and the size of its text depend. */
+    private void tellGraphicsBox() {
+        if (grf3d instanceof DefaultGrf3D && ((DefaultGrf3D) grf3d).getGraphicsBox() == null) {
+            ((DefaultGrf3D) grf3d).setGraphicsBox(gbox);
+        }
     }
 
     private static AstException noGrf(String method) {

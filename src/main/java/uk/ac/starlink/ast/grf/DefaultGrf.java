@@ -1243,7 +1243,7 @@ public class DefaultGrf implements Grf {
      * PGPLOT's colours, a value with a zero alpha byte is opaque, and any
      * other value is taken as it is.
      */
-    private static int argb(double value) {
+    static int argb(double value) {
         int ivalue = (int) value;
         if (ivalue == 0) {
             return 0xffffffff;

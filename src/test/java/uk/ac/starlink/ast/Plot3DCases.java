@@ -17,7 +17,7 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * probes ({@code tools/oracle_fixtures/plot3d_*_probe.c}) and Rust {@code tests/test_plot3d.rs}
  * build them.
  */
-final class Plot3DCases {
+public final class Plot3DCases {
 
     /** The planes in the order in which the probes give them. */
     static final int[] PLANES = {Plot3D.XY, Plot3D.XZ, Plot3D.YZ};
@@ -27,14 +27,14 @@ final class Plot3DCases {
     static final double[] TEST1_BOX = {0.5, 0.5, 0.5, 155.5, 107.5, 1640.5};
 
     /** A row of the fixtures' {@code plot3d/cases.txt}. */
-    static final class Row {
-        final String name;
+    public static final class Row {
+        public final String name;
 
         final String input;
 
         final String attributes;
 
-        final float[] graphbox;
+        public final float[] graphbox;
 
         final double[] basebox;
 
@@ -42,7 +42,10 @@ final class Plot3DCases {
         final double mm;
 
         /** What to do with the Plot3D, in turn. */
-        final List<String> actions;
+        public final List<String> actions;
+
+        /** The camera: {@code auto}, ten numbers (eye, target, up vector and screen distance), or nothing. */
+        public final String camera;
 
         private Row(String line) {
             String[] f = line.trim().split("\\s*\\|\\s*", -1);
@@ -60,6 +63,7 @@ final class Plot3DCases {
             basebox = numbers(f[4]);
             mm = f[5].isEmpty() ? 200.0 : Double.parseDouble(f[5]);
             actions = Collections.unmodifiableList(Arrays.asList(f[6].split("\\s+", -1)));
+            camera = f[7];
         }
 
         private static double[] numbers(String text) {
@@ -78,7 +82,7 @@ final class Plot3DCases {
         }
 
         /** The Plot3D made with a Grf3D, before any of the actions. */
-        Plot3D build(Grf3D grf) {
+        public Plot3D build(Grf3D grf) {
             return withAttributes(new Plot3D(frame(), graphbox, basebox, grf));
         }
 
@@ -93,7 +97,7 @@ final class Plot3DCases {
     private Plot3DCases() {}
 
     /** The rows of {@code plot3d/cases.txt}. */
-    static List<Row> rows() {
+    public static List<Row> rows() {
         List<Row> out = new ArrayList<>();
         for (String line : Fixtures.read("plot3d/cases.txt").split("\n", -1)) {
             if (line.indexOf('|') >= 0 && line.charAt(0) != '#') {
