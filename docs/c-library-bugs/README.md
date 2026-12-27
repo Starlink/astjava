@@ -109,6 +109,10 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `moc_and_empty` | none | The intersection of a Moc with nothing may not be empty |
 | `moc_mesh_memory` | highest MaxOrder, 18 by default | The boundary of a Moc with a high MaxOrder may need any amount of memory |
 | `moc_stale_grid` | none | A Moc keeps the grid of points inside it that it had before its cells changed |
+| `stcschan_read` | `allsky` | The Moc of a Region that covers the whole sky is empty |
+| `stcschan_read` | `error-range` | A StcsChan averages a range of Error values with a value it has not set |
+| `stcschan_read` | `unit-end`, `type-end` | A StcsChan crashes on a redshift that ends with `unit` or with its type |
+| `stcschan_read` | `spher3`, `unitspher` | A StcsChan crashes on the flavours it does not support |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 `teststc_undeclared_reg.sh` is a shell script that needs only `xmllint`, and the two probes are built and run with `tools/probes.sh` (`tools/probes.sh build <commit> <dir>`, then `tools/probes.sh run <dir> stcx_refpos_probe stcx_unit_list_probe`), which reads the recipe at the end of each; `build.sh` builds `stcx_reader_defects` and `stcx_reader_values` with the other programs.

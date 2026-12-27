@@ -266,9 +266,33 @@ public class StcsChan extends Channel {
     // Reading and writing
     // ------------------------------------------------------------------
 
+    /**
+     * Reads a description from this StcsChan. The warnings of the previous read or write are
+     * discarded.
+     *
+     * <p>Of the attributes StcsArea, StcsCoords and StcsProps, if one is set, what it chooses is
+     * given: the area as a Region, the position as a PointList (or a Prism of them), or the properties
+     * as a KeyMap. If more are, they are given in a KeyMap, under the keys {@code AREA}, {@code
+     * COORDS} and {@code PROPS}, without those the description does not have. An area with sub-phrases
+     * for more than one of time, space, spectrum and redshift is a Prism, simplified, and a sub-phrase
+     * with only a position has that for its area.
+     *
+     * <p>A description uses the source up, unless it ends with a redshift sub-phrase: only then may
+     * another follow, and it must start on a line of its own, after the next one.
+     *
+     * @return what was read, or null if the description does not have the one thing asked for, as when
+     *     there is no more text; the properties, asked for alone, are then an empty KeyMap
+     * @throws IOException if {@link #source} throws it
+     * @throws AstException with status {@code AST__BADIN} if the text is not STC-S, uses a part of it
+     *     that is not supported, nests compound regions more than 100 deep, or, with the Strict
+     *     attribute set, gives rise to a warning; {@code AST__BGWRD} for a word of more than 50
+     *     characters; {@code AST__ATTIN} if none of the three attributes is set; or the error of
+     *     creating a Region from the values given
+     */
     @Override
     public AstObject read() throws IOException {
-        throw Ast.err(AstException.AST__INTER, "astRead(StcsChan): not available.");
+        clearWarnings();
+        return StcsReader.read(this);
     }
 
     @Override

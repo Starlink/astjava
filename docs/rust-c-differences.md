@@ -3375,6 +3375,26 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - Rust: not compared.
 - Java: may choose differently from C for such a cell: one case gives 587 cells at order 6 where C gives 588, cell 6/15837 being the other.
 
+## StcsChan
+
+### Compound regions nested too deeply
+
+- C: reads a compound region of an STC-S description by calling the same function for each region in it, to any depth, and overflows the stack if there are enough. **C bug.**
+- Rust: gives an error for regions nested more than 100 deep (`MAX_STCS_NESTING`).
+- Java: as Rust, with the same limit and message (`StcsPropsReader.MAX_NESTING`).
+
+### A range of Error values that is not complete
+
+- C: takes the mean of a value and one it has not set for an axis with only one value of a range. **C bug**, in [`c-library-bugs.md`](c-library-bugs.md#a-stcschan-averages-a-range-of-error-values-with-a-value-it-has-not-set).
+- Rust: such an axis keeps the value it has.
+- Java: as Rust.
+
+### Descriptions that crash C
+
+- C: may crash on a redshift that ends with `unit` or its type, and on the flavours `SPHER3` and `UNITSPHER`. **C bug**, in [`c-library-bugs.md`](c-library-bugs.md#a-stcschan-crashes-on-a-redshift-that-ends-with-unit-or-with-its-type).
+- Rust: gives an error for the unit, where it shows the word that is not there as `(null)`, and for the flavours, and reads the redshift with only a type.
+- Java: as Rust.
+
 ## Public functions
 
 ### `astHasAttribute` has no Rust counterpart

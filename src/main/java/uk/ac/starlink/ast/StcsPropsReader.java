@@ -213,6 +213,11 @@ final class StcsPropsReader {
         return new StcsPropsReader(chan).read();
     }
 
+    /** The KeyMap under {@code key}, or null if there is none. */
+    static KeyMap sub(KeyMap props, String key) {
+        return props.mapHasKey(key) ? (KeyMap) props.mapGet0A(key) : null;
+    }
+
     private KeyMap read() throws IOException {
         word = words.next();
         LookFor state = LookFor.TIME_IDENTIFIER;
@@ -411,18 +416,21 @@ final class StcsPropsReader {
     }
 
     private LookFor redshiftIdentifier() throws IOException {
+        // From here on the text may end, so the end of it is no longer an empty word.
+        words.setDone();
         interval = is("RedshiftInterval");
         if (interval || is("Redshift")) {
             naxes = 1;
             begin(Phrase.REDSHIFT);
-            words.setDone();
             return interval ? LookFor.FILL_FACTOR : LookFor.REFPOS;
         }
         if (!word.isEmpty()) {
             throw bad(
                     "Unsupported or irrelevant word '" + word + "' found in STC-S " + phraseLabel() + " sub-phrase: ");
         }
-        return LookFor.NOTHING;
+        // The source may have more to give after it has said that it has none.
+        word = words.next();
+        return LookFor.REDSHIFT_IDENTIFIER;
     }
 
     /** What follows a sub-phrase. */

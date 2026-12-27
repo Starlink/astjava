@@ -117,6 +117,10 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [The intersection of a Moc with nothing may not be empty](#the-intersection-of-a-moc-with-nothing-may-not-be-empty)
 - [The boundary of a Moc with a high MaxOrder may need any amount of memory](#the-boundary-of-a-moc-with-a-high-maxorder-may-need-any-amount-of-memory)
 - [A Moc keeps the grid of points inside it that it had before its cells changed](#a-moc-keeps-the-grid-of-points-inside-it-that-it-had-before-its-cells-changed)
+- [The Moc of a Region that covers the whole sky is empty](#the-moc-of-a-region-that-covers-the-whole-sky-is-empty)
+- [A StcsChan averages a range of Error values with a value it has not set](#a-stcschan-averages-a-range-of-error-values-with-a-value-it-has-not-set)
+- [A StcsChan crashes on a redshift that ends with `unit` or with its type](#a-stcschan-crashes-on-a-redshift-that-ends-with-unit-or-with-its-type)
+- [A StcsChan crashes on the flavours it does not support](#a-stcschan-crashes-on-the-flavours-it-does-not-support)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -1356,6 +1360,39 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Effect: once `astGetRegionMesh` has been asked for the points inside a Moc, it gives the same ones however the Moc is changed, even if it is emptied.
 - Java: makes the grid again when the Moc has changed, as Rust does.
 - Reproducer: `moc_stale_grid`: a Moc of one cell gives 197 points, and still 197 when a second has been added and when both have been removed; a Moc of both cells not asked before gives 200.
+
+### The Moc of a Region that covers the whole sky is empty
+
+- C: at `b8c42f7b`, `AddRegion` (`moc.c:2585`) finds the cells of a Region that extends beyond the box round its boundary by finding those of its negation, and negating them.
+  `NegateRanges` returns at once if there are none to negate (`moc.c:7543`), so the negation of nothing is nothing, and not the whole sky.
+- Effect: the Moc of the STC-S description `AllSky ICRS`, or of any other Region that holds the whole sky, has no cells.
+  This is the early return that [Starlink/ast issue 116](https://github.com/Starlink/ast/issues/116) describes for a Region that covers nearly all of it.
+- Java: as C, and as Rust's source.
+- Reproducer: `stcschan_read allsky`: a Moc of length 0, where the whole sky is 12 cells.
+
+### A StcsChan averages a range of Error values with a value it has not set
+
+- C: at `b8c42f7b`, `Read` (`stcschan.c`) takes a space sub-phrase with more Error values than axes to hold a range for each axis, and uses the mean of its two values (`stcschan.c:3092`).
+  With fewer than two for each axis, as in `Error 0.1 0.2 0.3` for a sky position, the second value of the last is an element of an array on the stack that has not been set.
+- Effect: the uncertainty of the Region on that axis depends on what the stack held.
+- Java: an axis with one value keeps it, as in Rust (`StcsChanReadTest.anAxisWithoutAnUpperErrorKeepsItsLowerOne`).
+- Reproducer: `stcschan_read error-range`: the uncertainty has a height of about 0.2 degrees, the mean of 0.2 and a value near zero, which should be 0.4.
+
+### A StcsChan crashes on a redshift that ends with `unit` or with its type
+
+- C: at `b8c42f7b`, `GetNextWord` gives a null pointer at the end of the text once a redshift sub-phrase, the last a description may have, has begun.
+  `ReadProps` compares the word after `unit` with the units it knows (`stcschan.c:4515`), and the word after a type with `OPTICAL` (`stcschan.c:4459`), without testing it.
+- Effect: `RedshiftInterval 1 2 unit` and `Redshift VELOCITY`, neither of which is complete STC-S, crash the program.
+- Java: as Rust, reports the unit as one that is not supported, and reads the second as a redshift with no Doppler definition and no value (`StcsPropsTest.aRedshiftUnitAtTheEndOfTheTextIsAnError`, `StcsChanReadTest.aRedshiftTypeMayEndTheText`).
+- Reproducer: `stcschan_read unit-end` and `stcschan_read type-end`: a read through a null pointer in `ReadProps`.
+
+### A StcsChan crashes on the flavours it does not support
+
+- C: at `b8c42f7b`, `Read` reports an error for the flavours `SPHER3` and `UNITSPHER` and goes on.
+  `astChrSplit` then returns a null pointer without setting the number of words, because there has been an error, and a loop frees that many words, the number being whatever the stack held (`stcschan.c:3051`).
+- Effect: a read of `Circle ICRS UNITSPHER 10 20 1` may crash the program after its error has been reported.
+- Java: gives the error (`StcsChanReadTest.anUnsupportedFlavourIsAnError`), as Rust does.
+- Reproducer: `stcschan_read spher3` and `stcschan_read unitspher`: a read through a null pointer in `Read`.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 
