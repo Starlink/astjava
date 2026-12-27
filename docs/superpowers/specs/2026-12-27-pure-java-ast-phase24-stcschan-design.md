@@ -20,7 +20,7 @@ The user checks a MOC by zooming in and seeing how its cells follow the region's
 
 - Plot3D, which is phase 25.
 - C's five example programs (`stcschan-demo1.c` to `stcschan-demo5.c`).
-- Fixing in Java alone the faults of C that give wrong but repeatable results.
+- Fixing in Java alone the faults of C that give wrong but repeatable results, but for the Error of a StartTime or StopTime and the clearing of StcsProps, below.
 
 ## Constraints
 
@@ -64,7 +64,7 @@ For the zoom:
 - Compound regions nested more than 100 deep are refused with `AST__BADIN`, as Rust does; C has no limit and can use up its stack.
 
 C's protected `astSet<Attribute>` functions change a Region's Frame and always remap the Region, where the public `astSet` does so only if Adaptive is set.
-Writing needs that, so `Region` gets a package-private method that does it, Rust's `remap_frame`.
+Writing needs that, and the package-private methods of `Region` and `Frame` that Java has for C's do it, so Rust's `remap_frame` has no counterpart.
 
 ### Faults of C
 
@@ -79,7 +79,9 @@ Java does the right thing, as Rust does, where C crashes, uses memory it never s
 - KeyError cleared in the caller's KeyMap (9);
 - the TimeOrigin of a Region's TimeFrame cleared while a time is written, so that the text is wrong (5).
 
-Java does what C does where the result is wrong but repeatable, until the three libraries are changed together:
+The Error of a StartTime or StopTime, which is valid STC-S, is kept, where C gives an uncertainty that is not a number or refuses the description; and the StcsProps attribute is cleared by its own name.
+
+Java does what C does where the result is wrong but repeatable in any other way, until the three libraries are changed together:
 
 - `write` returns 1 for an object it refuses (6);
 - a dump with StcsCoords or StcsProps set cannot be read back (8);
