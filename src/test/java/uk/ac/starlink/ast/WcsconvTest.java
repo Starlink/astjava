@@ -1,5 +1,6 @@
 package uk.ac.starlink.ast;
 
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.CValues;
 import uk.ac.starlink.ast.testsupport.Deferred;
 import uk.ac.starlink.ast.testsupport.Fixtures;
+import uk.ac.starlink.ast.testsupport.FreshThread;
 
 /**
  * Translation of Rust {@code tests/test_wcsconv.rs}: the rows of {@code fixtures/wcsconv/cases.txt},
@@ -223,7 +225,18 @@ class WcsconvTest {
     }
 
     /** {@link #outcome}, with any failure given as a string starting "FAIL". */
+    // C's files each come from a new process, whose table of sidereal times is empty.
     private static String measure(Row row) {
+        String[] result = new String[1];
+        try {
+            FreshThread.assertPasses(() -> result[0] = measureHere(row));
+        } catch (InterruptedException e) {
+            throw new AssertionError(e);
+        }
+        return result[0];
+    }
+
+    private static String measureHere(Row row) {
         try {
             return outcome(row);
         } catch (AssertionError | AstException e) {
@@ -270,6 +283,27 @@ class WcsconvTest {
                     measured);
         }
         assertTrue(failed.isEmpty(), String.join("\n", failed));
+    }
+
+    /**
+     * The sidereal time that one conversion leaves in the thread's table serves another within a
+     * thousandth of a second of it, and changes the last digit of ELEVATIO here, in C as well.
+     */
+    @Test
+    void aRowDoesNotDependOnThoseBefore() throws InterruptedException {
+        Map<String, Row> rows = new LinkedHashMap<>();
+        for (Row row : manifest()) {
+            rows.put(row.name, row);
+        }
+        FreshThread.assertPasses(() -> {
+            assertNull(measureHere(rows.get("azel_fits-wcs")));
+            Row cube = rows.get("skyspec3d-class_fits-class");
+            assertTrue(String.valueOf(measureHere(cube)).contains("11.615311"));
+        });
+        FreshThread.assertPasses(() -> {
+            assertNull(measureHere(rows.get("azel_fits-wcs")));
+            assertNull(measure(rows.get("skyspec3d-class_fits-class")));
+        });
     }
 
     @Test
