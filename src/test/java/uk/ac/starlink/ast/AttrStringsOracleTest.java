@@ -65,7 +65,7 @@ class AttrStringsOracleTest {
     }
 
     /** What an operation gave, written as the table writes C's outcome. */
-    private static String outcome(JsonNode out) {
+    static String outcome(JsonNode out) {
         String variant = out.get("variant").asText();
         switch (variant) {
             case "Done":
@@ -92,7 +92,7 @@ class AttrStringsOracleTest {
     }
 
     /** Applies operation {@code op} to {@code obj}, giving its outcome as {@link #outcome} writes C's. */
-    private static String apply(AstObject obj, JsonNode op) {
+    static String apply(AstObject obj, JsonNode op) {
         String variant = op.get("variant").asText();
         JsonNode v = op.get("value");
         try {
