@@ -8,12 +8,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import uk.ac.starlink.ast.testsupport.ProbeData;
+import uk.ac.starlink.ast.testsupport.StcsCorpus;
 
 /**
  * Mocs made from Regions and pixel masks: against C ({@code oracle/region_moc_add.json}, from
@@ -653,5 +655,24 @@ class MocAddTest {
                 () -> moc.addPixelMaskI(or, plain, 0, gt, false, 0, new int[10], new int[] {2, 5}));
         assertFalse(moc.test("MaxOrder"));
         assertEquals(0, moc.getMocLength());
+    }
+
+    /**
+     * testmoc.c {@code checkStcsFigure}: the figure of the STC-S paper has the same cells whether or
+     * not every cell is tested, and the number C finds at MaxOrder 12.
+     */
+    @Test
+    void theFigureOfTheStcsPaper() throws IOException {
+        Region figure = (Region) StcsCorpusTest.reader(StcsCorpus.text("adass2010-figure1"), true, false, false)
+                .read();
+        Moc every = ordered(10, 10);
+        every.addRegion(Moc.AST__OR, figure);
+        assertTrue(every.getMocLength() >= 1000);
+        Moc moc = ordered(10, NONE);
+        moc.addRegion(Moc.AST__OR, figure);
+        assertEquals(every.getMocString(false), moc.getMocString(false));
+        moc = ordered(12, NONE);
+        moc.addRegion(Moc.AST__OR, figure);
+        assertEquals(37009, moc.getMocLength());
     }
 }
