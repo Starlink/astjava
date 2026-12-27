@@ -84,6 +84,8 @@ final class ObjectRegistry {
                 return PermMap::new;
             case "Plot":
                 return Plot::new;
+            case "Plot3D":
+                return Plot3D::new;
             case "PointList":
                 return PointList::new;
             case "PointSet":

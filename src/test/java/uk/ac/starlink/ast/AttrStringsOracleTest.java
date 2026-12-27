@@ -405,6 +405,46 @@ class AttrStringsOracleTest {
         }
     }
 
+    /**
+     * A setting without '=' is refused by the Object C passes it to at last: the current Frame of a
+     * FrameSet and the Frame of a Region, with a message of its own from a CmpFrame. The messages are
+     * those C at {@code b8c42f7b} gives for {@code astSet} with each of these settings.
+     */
+    @Test
+    void aSettingWithoutAValueIsRefusedByTheObjectItReaches() {
+        CmpFrame cmp = new CmpFrame(new Frame(2), new Frame(1));
+        AstObject[] objects = {
+            new Frame(3),
+            new FrameSet(new Frame(3)),
+            cmp,
+            new FrameSet(cmp),
+            new SkyFrame(),
+            new FrameSet(new SkyFrame()),
+            new Box(new Frame(2), 1, new double[] {0, 0}, new double[] {1, 1}, null),
+            new CmpFrame(new SkyFrame(), new Frame(1))
+        };
+        String[] by = {
+            "a Frame",
+            "a Frame",
+            "the given CmpFrame",
+            "the given CmpFrame",
+            "a SkyFrame",
+            "a SkyFrame",
+            "a Frame",
+            "the given CmpFrame"
+        };
+        for (int i = 0; i < objects.length; i++) {
+            AstObject obj = objects[i];
+            for (String setting : new String[] {"norm(1)", "fred", "label(9)", "gap(3)"}) {
+                AstException e = assertThrows(AstException.class, () -> obj.set(setting));
+                assertEquals(AstException.AST__BADAT, e.getStatus());
+                assertEquals(
+                        "astSet: The attribute setting \"" + setting + "\" is invalid for " + by[i] + ".",
+                        e.getMsgText());
+            }
+        }
+    }
+
     /** Every case but the Plot ones is replayed by a test above. */
     @Test
     void everyCaseIsReplayed() {

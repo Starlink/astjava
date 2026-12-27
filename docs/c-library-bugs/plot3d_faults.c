@@ -1,8 +1,11 @@
-/* plot3d_faults: four faults of Plot3D's own methods, chosen by an argument.
+/* plot3d_faults: faults of Plot3D's own methods, chosen by an argument.
    index: the Plot that labels an axis is paired with the other Plot's axis.
    remove: removing a Frame before the pixel Frame uses the old pixel Frame.
    perm: permuting the axes updates the inner Plots before the Mapping.
-   last: a Plot3D made from a Plot3D keeps the Domain of its last Frame. */
+   last: a Plot3D made from a Plot3D keeps the Domain of its last Frame.
+   corner: an unusable RootCorner is reported without its text.
+   suffix: a plane's suffix is taken out of the value of a setting.
+   pixfrm: a dump whose PixFrm names no Frame is read. */
 #include <stdio.h>
 #include <string.h>
 #include "ast.h"
@@ -75,6 +78,31 @@ static void last_fault( void ) {
    }
 }
 
+static void corner_fault( void ) {
+   AstPlot3D *p = astPlot3D( astFrame( 3, " " ), gbox, bbox, " " );
+   astSet( p, "RootCorner=XYZ" );
+   astClearStatus;
+}
+
+static void suffix_fault( void ) {
+   AstPlot3D *p = astPlot3D( astFrame( 3, " " ), gbox, bbox, " " );
+   astSet( p, "Title_XY=a_xy" );
+   astClearStatus;
+}
+
+static void pixfrm_fault( void ) {
+   AstPlot3D *p = astPlot3D( astFrame( 3, " " ), gbox, bbox, " " );
+   char *text = astToString( p );
+   *( strstr( text, "PixFrm = " ) + 9 ) = '9';
+   p = astFromString( text );
+   printf( "read with status %d and %d Frames\n", status, astGetI( p, "Nframe" ) );
+   lines( p, "PixFrm", "PixFrm" );
+   astSet( p, "Title=a" );
+   printf( "status %d after astSet\n", status );
+   astClearStatus;
+   astFree( text );
+}
+
 int main( int argc, char **argv ) {
    const char *which = argc > 1 ? argv[ 1 ] : "index";
    astWatch( &status );
@@ -83,6 +111,9 @@ int main( int argc, char **argv ) {
    if( !strcmp( which, "remove" ) ) remove_fault();
    if( !strcmp( which, "perm" ) ) perm_fault();
    if( !strcmp( which, "last" ) ) last_fault();
+   if( !strcmp( which, "corner" ) ) corner_fault();
+   if( !strcmp( which, "suffix" ) ) suffix_fault();
+   if( !strcmp( which, "pixfrm" ) ) pixfrm_fault();
    astEnd;
    return 0;
 }

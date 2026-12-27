@@ -129,6 +129,9 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `plot3d_faults` | `remove` | Removing a Frame from a Plot3D uses the old index of its pixel Frame |
 | `plot3d_faults` | `perm` | A Plot3D updates its inner Plots before its axes are remapped |
 | `plot3d_faults` | `last` | A Plot made from a Plot never examines its last Frame's Domain |
+| `plot3d_faults` | `corner` | Plot3D reports an unusable RootCorner without its text |
+| `plot3d_faults` | `suffix` | Plot3D takes a plane's suffix out of the value of a setting |
+| `plot3d_faults` | `pixfrm` | The Plot3D loader does not check PixFrm |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 `teststc_undeclared_reg.sh` is a shell script that needs only `xmllint`, and the two probes are built and run with `tools/probes.sh` (`tools/probes.sh build <commit> <dir>`, then `tools/probes.sh run <dir> stcx_refpos_probe stcx_unit_list_probe`), which reads the recipe at the end of each; `build.sh` builds `stcx_reader_defects` and `stcx_reader_values` with the other programs.

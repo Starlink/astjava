@@ -57,7 +57,7 @@ The entries are grouped by area, in the order the Java classes were ported.
 - C: `SetAttrib` of frame.c and skyframe.c compares the start of a setting with `normunit`, `internalunit`, `islataxis` and `islonaxis`, so a setting without `=` that starts with one of them is AST__NOWRT, "astSet: The setting "normunit" is invalid for a Frame." and "This is a read-only attribute."; any other setting without `=` reaches object.c's AST__BADAT.
   Each AST__NOWRT error of a setting or a clear is two messages.
 - Rust: as C.
-- Java: as C (`AstObject.checkSettingWithoutValue`; `AttrStringsOracleTest`, whose 47 cases the Rust repository's `attr_strings_probe.c` took from C).
+- Java: as C (`AstObject.checkSettingWithoutValue`, and `badSetting` for the class the AST__BADAT message names; `AttrStringsOracleTest`, whose 47 cases the Rust repository's `attr_strings_probe.c` took from C).
 
 ### A Top, Bottom or Direction a SpecFrame or TimeFrame cannot read
 
@@ -2781,8 +2781,14 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### What a grid does not do
 
-- Java does not record the positions of the tick marks a grid draws (C's `SaveTick`, which only a 3-D Plot reads), and does not write the minus signs of numerical labels as U+2212 where a Grf can draw any Unicode character, which Rust does and C cannot (the Java `Grf` has no such capability).
+- Java does not write the minus signs of numerical labels as U+2212 where a Grf can draw any Unicode character, which Rust does and C cannot (the Java `Grf` has no such capability).
 - Numerical labels of equal index are sorted stably, as Rust sorts them; C's `qsort` breaks the ties as the platform does.
+
+### A Plot3D read from a dump
+
+- C: a dump does not hold the graphics box, and the loader leaves it as the memory held; the loader does not check `PixFrm`. **C quirk.**
+- Rust: finds the box from the three inner Plots, and refuses with `AST__LDERR` a `PixFrm` that is not the index of a Frame.
+- Java: as Rust (`Plot3DSerial`; `Plot3DDumpTest`).
 
 ## Tables
 

@@ -5,6 +5,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import uk.ac.starlink.ast.testsupport.Fixtures;
@@ -24,7 +26,71 @@ final class Plot3DCases {
 
     static final double[] TEST1_BOX = {0.5, 0.5, 0.5, 155.5, 107.5, 1640.5};
 
+    /** A row of the fixtures' {@code plot3d/cases.txt}. */
+    static final class Row {
+        final String name;
+
+        final String input;
+
+        final String attributes;
+
+        final float[] graphbox;
+
+        final double[] basebox;
+
+        /** Millimetres for each world unit, by which text is sized. */
+        final double mm;
+
+        /** What to do with the Plot3D, in turn. */
+        final List<String> actions;
+
+        private Row(String line) {
+            String[] f = line.trim().split("\\s*\\|\\s*", -1);
+            if (f.length != 9) {
+                throw new IllegalArgumentException(line);
+            }
+            name = f[0];
+            input = f[1];
+            attributes = f[2];
+            double[] box = numbers(f[3]);
+            graphbox = new float[box.length];
+            for (int i = 0; i < box.length; i++) {
+                graphbox[i] = (float) box[i];
+            }
+            basebox = numbers(f[4]);
+            mm = f[5].isEmpty() ? 200.0 : Double.parseDouble(f[5]);
+            actions = Collections.unmodifiableList(Arrays.asList(f[6].split("\\s+", -1)));
+        }
+
+        private static double[] numbers(String text) {
+            return Arrays.stream(text.split("\\s+", -1))
+                    .mapToDouble(Double::parseDouble)
+                    .toArray();
+        }
+
+        /** The Plot3D, before any of the actions. */
+        Plot3D build() {
+            Frame f = input.endsWith(".head") ? readHeader(input) : readDump(input);
+            Plot3D p = new Plot3D(f, graphbox, basebox);
+            if (!attributes.isEmpty()) {
+                p.set(attributes);
+            }
+            return p;
+        }
+    }
+
     private Plot3DCases() {}
+
+    /** The rows of {@code plot3d/cases.txt}. */
+    static List<Row> rows() {
+        List<Row> out = new ArrayList<>();
+        for (String line : Fixtures.read("plot3d/cases.txt").split("\n", -1)) {
+            if (line.indexOf('|') >= 0 && line.charAt(0) != '#') {
+                out.add(new Row(line));
+            }
+        }
+        return out;
+    }
 
     /** The object in the Native dump {@code rel} of the fixtures. */
     static Frame readDump(String rel) {

@@ -1368,6 +1368,11 @@ public class FrameSet extends Frame {
         currentFrame().checkSettingWithoutValue(setting);
     }
 
+    @Override
+    AstException badSetting(String setting) {
+        return currentFrame().badSetting(setting);
+    }
+
     /**
      * C's {@code SetAttrib} (frameset.c). Base and Current may also be given as {@code
      * AST__BASE}, {@code Base}, {@code AST__CURRENT} or {@code Current}, or as the Domain of a

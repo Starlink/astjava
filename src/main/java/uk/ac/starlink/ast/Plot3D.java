@@ -2,7 +2,6 @@ package uk.ac.starlink.ast;
 
 import java.awt.Graphics;
 import java.util.Arrays;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.function.ObjIntConsumer;
 import uk.ac.starlink.ast.PlotAttrs.AxisAttr;
@@ -189,6 +188,71 @@ public class Plot3D extends Plot {
         super.setScalar(Scalar.GRF, 1);
         changeRootCorner(0, 0);
         updatePlots();
+    }
+
+    /**
+     * Loads a Plot3D from its description, as C's {@code astLoadPlot3D} does. It draws through its own
+     * Grf3D until {@link #setGrf3D} gives it another.
+     *
+     * @param node the description
+     * @throws AstException with status {@code AST__LDERR}, or the status of the item, if an item is
+     *     invalid
+     */
+    // The methods called are this package's own.
+    @SuppressWarnings({"this-escape", "PMD.ConstructorCallsOverridableMethod"})
+    Plot3D(NativeNode node) {
+        super(node);
+        grf3d = new LogGrf3D(new Discard());
+        super.setGrf(new Plot3DFace.Part(this));
+        Plot3DSerial.Items items = Plot3DSerial.load(node, getNframe());
+        norm = items.norm;
+        cornerSet = items.corner;
+        axisPlot = items.axisPlot;
+        axisIndex = items.axisIndex;
+        basePlane = items.basePlane;
+        pixIndex = items.pixFrame;
+        gbox = Plot3DSerial.graphicsBox(items.planes[XY - 1], items.planes[XZ - 1], rootCorner());
+        planes = items.planes;
+        for (int k = 0; k < 3; k++) {
+            planes[k].setGrf(new Plot3DFace(this, k + 1));
+            planes[k].setScalar(Scalar.GRF, 1);
+        }
+        passOnAllThatIsSet();
+    }
+
+    /** Sets each attribute of the Plot part that is set once more, which passes it on to the three Plots. */
+    private void passOnAllThatIsSet() {
+        for (AxisAttr a : AxisAttr.values()) {
+            for (int axis = 1; axis <= 3; axis++) {
+                if (target(a) != Target.NONE && testAxisValue(a, axis)) {
+                    setAxisValue(a, axis, axisValue(a, axis));
+                }
+            }
+        }
+        for (StyleAttr a : StyleAttr.values()) {
+            for (int id = 0; id < PlotElement.NPID; id++) {
+                PlotElement e = PlotElement.at(id);
+                if (testStyle(a, e)) {
+                    setStyle(a, e, styleValue(a, e));
+                }
+            }
+        }
+        for (Scalar a : Scalar.values()) {
+            if (passedOn(a) && testScalar(a)) {
+                setScalar(a, scalar(a));
+            }
+        }
+    }
+
+    @Override
+    String dumpComment() {
+        return "Provide facilities for 3D graphical output";
+    }
+
+    @Override
+    void dump(NativeNode node) {
+        super.dump(node);
+        Plot3DSerial.dump(this, node);
     }
 
     /**
@@ -649,6 +713,32 @@ public class Plot3D extends Plot {
     // Attributes: strings
     // ------------------------------------------------------------------
 
+    @Override
+    String getAttrib(String attrib) {
+        String value = Plot3DStrings.get(this, attrib);
+        return value != null ? value : super.getAttrib(attrib);
+    }
+
+    @Override
+    void setAttrib(String attrib, String value) {
+        if (!Plot3DStrings.set(this, attrib, value)) {
+            super.setAttrib(attrib, value);
+        }
+    }
+
+    @Override
+    boolean testAttrib(String attrib) {
+        int set = Plot3DStrings.test(this, attrib);
+        return set == PlotStrings.NOT_PLOT ? super.testAttrib(attrib) : set != 0;
+    }
+
+    @Override
+    void clearAttrib(String attrib) {
+        if (!Plot3DStrings.clear(this, attrib)) {
+            super.clearAttrib(attrib);
+        }
+    }
+
     /** C's {@code VSet} (plot3d.c): the three Plots are brought up to date once all is set. */
     @Override
     void vset(String head, String value) {
@@ -858,8 +948,13 @@ public class Plot3D extends Plot {
      * @throws AstException with status {@code AST__AXIIN} if the axis is not 1, 2 or 3
      */
     public void setNorm(int axis, double value) {
-        norm[normAxis("Set", axis)] = value;
+        changeNorm(axis, value);
         updatePlots();
+    }
+
+    /** Sets Norm without bringing the three Plots up to date. */
+    final void changeNorm(int axis, double value) {
+        norm[normAxis("Set", axis)] = value;
     }
 
     final boolean testNorm(int axis) {
@@ -894,7 +989,23 @@ public class Plot3D extends Plot {
      * @throws AstException with status {@code AST__ATTIN} if the text names no corner
      */
     public void setRootCorner(String corner) {
-        int value = Arrays.asList(CORNERS).indexOf(corner.toUpperCase(Locale.ROOT));
+        changeRootCorner(corner);
+        updatePlots();
+    }
+
+    /** The index in {@link #CORNERS} of a corner's name, in any case and with any white space after it, or -1. */
+    static int cornerIndex(String name) {
+        for (int i = 0; i < CORNERS.length; i++) {
+            if (chrMatch(name, CORNERS[i])) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Sets RootCorner without bringing the three Plots up to date with the Frames. */
+    final void changeRootCorner(String corner) {
+        int value = cornerIndex(corner);
         if (value < 0) {
             // C puts an empty string in place of the text it was given.
             throw Ast.err(
@@ -906,7 +1017,6 @@ public class Plot3D extends Plot {
         } finally {
             cornerSet = value;
         }
-        updatePlots();
     }
 
     final boolean testRootCorner() {

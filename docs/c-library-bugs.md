@@ -137,6 +137,10 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [Removing a Frame from a Plot3D uses the old index of its pixel Frame](#removing-a-frame-from-a-plot3d-uses-the-old-index-of-its-pixel-frame)
 - [A Plot3D updates its inner Plots before its axes are remapped](#a-plot3d-updates-its-inner-plots-before-its-axes-are-remapped)
 - [A Plot made from a Plot never examines its last Frame's Domain](#a-plot-made-from-a-plot-never-examines-its-last-frames-domain)
+- [Plot3D reports an unusable RootCorner without its text](#plot3d-reports-an-unusable-rootcorner-without-its-text)
+- [Plot3D takes a plane's suffix out of the value of a setting](#plot3d-takes-a-planes-suffix-out-of-the-value-of-a-setting)
+- [A Plot3D read from a dump has no graphics box](#a-plot3d-read-from-a-dump-has-no-graphics-box)
+- [The Plot3D loader does not check PixFrm](#the-plot3d-loader-does-not-check-pixfrm)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -1540,6 +1544,38 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: does the same, as Rust does.
   Rust's `c-library-quirks.md` records it.
 - Reproducer: `plot3d_faults last`: Frame 4 has the Domain `GRAPHICS` as well as Frame 1.
+
+### Plot3D reports an unusable RootCorner without its text
+
+- C: at `b8c42f7b`, `SetAttrib` (`plot3d.c:5832`) puts the result of `RootCornerInt`, -1 for a value that is no corner, in `ival`, the offset of the value in the setting, and then reports the text at `setting + ival`.
+- Effect: the message quotes the byte before the setting, a null, so it always reads `Unusable value "" given for attribute RootCorner`.
+- Java: gives C's message, as Rust's attribute strings do (`Plot3DStringsOracleTest`).
+  Rust's `c-library-quirks.md` records it.
+- Reproducer: `plot3d_faults corner`.
+
+### Plot3D takes a plane's suffix out of the value of a setting
+
+- C: at `b8c42f7b`, `SetAttrib` (`plot3d.c`) removes the suffix of a plane with `astChrSub( setting, ".*(_xy).*", ... )`, whose first `.*` takes as much as it can, so the last `_xy` in the whole setting goes, not the one after the name.
+- Effect: `Title_XY=a_xy` is passed on as `title_xy=a`, which no class knows, and fails with `AST__BADAT`.
+- Java: does the same, as Rust does (`Plot3DStringsOracleTest`).
+  Rust's `c-library-quirks.md` records it, with the fix: remove the suffix where the scan found it, as getting, testing and clearing do.
+- Reproducer: `plot3d_faults suffix`.
+
+### A Plot3D read from a dump has no graphics box
+
+- C: at `b8c42f7b`, `Dump` (`plot3d.c:7587`) does not write `gbox`, the graphics box, and `astLoadPlot3D_` (`plot3d.c:8204`) does not set it, so `Set3DGrf` (`plot3d.c:5740`) gives each face a constant coordinate from memory that was never set.
+- Effect: a Plot3D read from a dump draws its three faces wherever the memory happens to say.
+- Java: finds the box again from the boxes of the three Plots, as Rust does (`Plot3DSerial.graphicsBox`; `Plot3DDumpTest.graphicsBoxSurvivesADump`).
+  Rust's `c-library-quirks.md` records it.
+- Reproducer: none, since what is drawn depends on what the memory held; `plot3d.c` writes `gbox` only at line 8134, in `astInitPlot3D_`.
+
+### The Plot3D loader does not check PixFrm
+
+- C: at `b8c42f7b`, `astLoadPlot3D_` (`plot3d.c:8450`) reads `PixFrm`, the index of the Frame the graphics box is mapped onto, without a check, where it checks every other index it reads.
+- Effect: a dump that names a Frame the Plot3D does not have, or none, is read, and the Plot3D then fails at the first call that brings its inner Plots up to date.
+- Java: refuses the dump with `AST__LDERR`, as Rust does (`Plot3DDumpTest.aPixelFrameThatIsNotThereIsRefused`).
+  Rust's `c-library-quirks.md` records it, with the check.
+- Reproducer: `plot3d_faults pixfrm`: the dump is read with status 0 and `PixFrm = 9`, and the `astSet` after it fails.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Test;
  * <ul>
  *   <li>The C test checks only the status; the messages are checked too, against C's as {@link
  *       CHardening} records them, and each dump is checked to be the one the C test read.
- *   <li>The Plot3D cases are not translated: this library does not have the class.
  *   <li>The checks of C's memory allocation functions have no counterpart here.
  * </ul>
  */
@@ -34,6 +33,15 @@ class LoaderHardeningTest {
     /** C's {@code splice}: {@code dump} with the text from {@code start} to {@code end} replaced. */
     private static String splice(String dump, int start, int end, String text) {
         return dump.substring(0, start) + text + dump.substring(end);
+    }
+
+    /** C's {@code set_value}: the value of the first item {@code key} replaced by {@code value}. */
+    private static String setValue(String dump, String key, String value) {
+        String needle = " " + key + " = ";
+        int start = dump.indexOf(needle);
+        assertTrue(start >= 0, key);
+        start += needle.length();
+        return splice(dump, start, dump.indexOf('\n', start), value);
     }
 
     /** C's {@code add_lines}: {@code lines} inserted before the last {@code " End "}. */
@@ -465,6 +473,33 @@ class LoaderHardeningTest {
     /** The start of a Moc dump, up to the data for the Moc class itself (C's {@code MOC_HEAD}). */
     private static final String MOC_HEAD = " Begin Moc\n Adapt = 1\n Frm =\n Begin SkyFrame\n Naxes = 2\n"
             + " System = \"ICRS\"\n IsA Frame\n End SkyFrame\n RegAxes = 2\n IsA Region\n";
+
+    /** A Plot3D's axes are labelled by axes its Plots have, and each of its three Plots is there and is one. */
+    @Test
+    void plot3DLabellingAndPlots() {
+        Plot3D plot = new Plot3D(null, new float[] {-1f, -1f, -1f, 1f, 1f, 1f}, new double[] {-1, -1, -1, 1, 1, 1});
+        plot.set("MinTickLen=0");
+        String dump = ChannelText.toCString(plot);
+        CHardening.assertRejected(TEST, 45, setValue(dump, "AxPlX1", "9"), AstException.AST__LDERR);
+        CHardening.assertRejected(TEST, 46, setValue(dump, "AxInX1", "99"), AstException.AST__LDERR);
+        CHardening.assertRejected(TEST, 47, setValue(dump, "BasePl", "7"), AstException.AST__LDERR);
+        CHardening.assertRejected(TEST, 48, setObject(dump, "PlotXY", " End Plot\n", ""), AstException.AST__LDERR);
+        CHardening.assertRejected(
+                TEST,
+                49,
+                setObject(dump, "PlotXZ", " End Plot\n", " PlotXZ =\n Begin Frame\n Naxes = 2\n End Frame\n"),
+                AstException.AST__LDERR);
+        CHardening.assertRejected(
+                TEST,
+                50,
+                setObject(
+                        dump,
+                        "PlotYZ",
+                        " End Plot\n",
+                        " PlotYZ =\n Begin UnitMap\n Nin = 2\n IsA Mapping\n End UnitMap\n"),
+                AstException.AST__LDERR);
+        checkValid(51, plot);
+    }
 
     /** A Moc that holds any ranges must have a valid MaxOrder, as many ranges as it says, and none below zero. */
     @Test
