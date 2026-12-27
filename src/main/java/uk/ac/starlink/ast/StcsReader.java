@@ -188,6 +188,12 @@ final class StcsReader {
         double[] ubnd = new double[nax];
         first.regBaseBox(lbnd, ubnd);
         double[] centre = frm.offset(lbnd, ubnd, frm.distance(lbnd, ubnd) / 2.0);
+        // A range of time with one limit has no middle, so its uncertainty is centred at the limit.
+        for (int i = 0; i < nax; i++) {
+            if (!isLimit(centre[i])) {
+                centre[i] = isLimit(lbnd[i]) ? lbnd[i] : ubnd[i];
+            }
+        }
         for (int i = 0; i < nax; i++) {
             error[i] *= scale;
         }
@@ -209,6 +215,11 @@ final class StcsReader {
         if (r.coordinate != null) {
             r.coordinate.setUnc(unc);
         }
+    }
+
+    /** Whether a bound is a position, and not bad or the largest value there is, which stand for no limit. */
+    private static boolean isLimit(double bound) {
+        return Math.abs(bound) < Double.MAX_VALUE;
     }
 
     /** A PointList of one position (C's {@code SinglePointList}). */

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
 import java.util.SortedSet;
 import java.util.TreeSet;
@@ -71,6 +72,88 @@ class StcsCorpusTest {
         assertNotNull(props);
         StcsCorpus.assertSameText(
                 StcsCorpus.file(row.name, ".props.native"), ChannelText.dump(props), "the properties' dump");
+    }
+
+    // ------------------------------------------------------------------
+    // Writing
+    // ------------------------------------------------------------------
+
+    /** The Indent and StcsLength of each file of the text written, by its suffix. */
+    private static final String[][] VARIANTS = {{".out", "0", "70"}, {".out-20", "1", "20"}, {".out-indent", "1", "70"}
+    };
+
+    /** The document that reads as an Interval with no limits on the sky, which cannot be written. */
+    private static final String WRITES_NOTHING = "timeinterval-allsky";
+
+    /** The document written with its position twice, which cannot be read back. */
+    private static final String NOT_READ_BACK = "position";
+
+    static List<StcsCorpus.Row> readable() {
+        return rows().stream()
+                .filter(r -> StcsCorpus.file(r.name, ".error") == null)
+                .collect(Collectors.toList());
+    }
+
+    private static AstObject readAll(String text) throws IOException {
+        AstObject obj = reader(text, true, true, true).read();
+        assertNotNull(obj);
+        return obj;
+    }
+
+    /** Writes {@code obj} as for the file with the suffix {@code variant[0]}, checking the number written. */
+    private static MemoryStcsChan write(AstObject obj, String[] variant, int count) throws IOException {
+        MemoryStcsChan chan = new MemoryStcsChan();
+        chan.setReportLevel(3);
+        chan.setIndent(Integer.parseInt(variant[1]));
+        chan.setStcsLength(Integer.parseInt(variant[2]));
+        assertEquals(count, chan.write(obj), variant[0]);
+        return chan;
+    }
+
+    private static String text(MemoryStcsChan chan) {
+        return chan.written.stream().map(s -> s + "\n").collect(Collectors.joining());
+    }
+
+    @ParameterizedTest
+    @MethodSource("readable")
+    void aDocumentIsWrittenAsCWritesIt(StcsCorpus.Row row) throws IOException {
+        AstObject obj = readAll(StcsCorpus.text(row.name));
+        String warnings = StcsCorpus.file(row.name, ".write-warnings");
+        for (String[] variant : VARIANTS) {
+            String expected = StcsCorpus.file(row.name, variant[0]);
+            assertEquals(row.indent || !".out-indent".equals(variant[0]), expected != null, variant[0]);
+            if (expected == null) {
+                continue;
+            }
+            MemoryStcsChan chan = write(obj, variant, WRITES_NOTHING.equals(row.name) ? 0 : 1);
+            StcsCorpus.assertSameText(expected, text(chan), variant[0]);
+            assertEquals(warnings == null ? Collections.emptyList() : CValues.lines(warnings), chan.warningTexts());
+        }
+    }
+
+    /**
+     * What is written, read back and written again is the same text. The Objects read are not the
+     * same, since the text holds words, such as TOPOCENTER, that the document may leave out.
+     */
+    @ParameterizedTest
+    @MethodSource("readable")
+    void whatIsWrittenReadsBack(StcsCorpus.Row row) throws IOException {
+        String out = StcsCorpus.file(row.name, ".out");
+        if (WRITES_NOTHING.equals(row.name)) {
+            assertEquals("", out);
+            return;
+        }
+        if (NOT_READ_BACK.equals(row.name)) {
+            AstException e = assertThrows(AstException.class, () -> readAll(out));
+            assertEquals(AstException.AST__BADIN, e.getStatus());
+            return;
+        }
+        for (String[] variant : VARIANTS) {
+            String text = StcsCorpus.file(row.name, variant[0]);
+            if (text != null) {
+                StcsCorpus.assertSameText(out, text(write(readAll(text), VARIANTS[0], 1)), variant[0]);
+            }
+        }
     }
 
     // ------------------------------------------------------------------

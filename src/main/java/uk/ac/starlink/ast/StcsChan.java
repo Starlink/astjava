@@ -38,9 +38,10 @@ import java.io.OutputStream;
  * <p>Where something is replaced or ignored there is a warning, which {@link #warnings} gives.
  *
  * <p>The StcsChan attributes are StcsArea, StcsCoords, StcsProps and StcsLength. It has those of a
- * Channel too, with a default for Indent of 0, but Comment, Full and Skip have no effect. A StcsChan
- * is saved in the Native encoding with its attributes, as any Object is; but a description with
- * StcsCoords or StcsProps set cannot be read again, since those names are longer than C can read.
+ * Channel too, with a default for Indent of 0, but Comment and Skip have no effect. If Full is
+ * greater than zero, properties that have their default values are written too. A StcsChan is saved in
+ * the Native encoding with its attributes, as any Object is; but a description with StcsCoords or
+ * StcsProps set cannot be read again, since those names are longer than C can read.
  *
  * @see <a href='http://star-www.rl.ac.uk/cgi-bin/htxserver/sun211.htx/?xref_StcsChan'>AST StcsChan</a>
  */
@@ -295,9 +296,35 @@ public class StcsChan extends Channel {
         return StcsReader.read(this);
     }
 
+    /**
+     * Writes a Region as an STC-S description. The Object may be a Region, or a {@link KeyMap} such as
+     * {@link #read} gives: of a Region that is the area under {@code AREA}, one that is the position
+     * under {@code COORDS} and a KeyMap of properties under {@code PROPS}, each of which may be left
+     * out, or of the properties themselves. The properties give what a Region does not have, such as
+     * a resolution, and the units and number of digits of what it has. The description is one line
+     * unless Indent is set, when each line has up to StcsLength characters. The Object is not changed.
+     *
+     * <p>A Region that STC-S cannot describe is not written, and a warning ({@link #warnings}) says
+     * why. An Object that is neither a Region nor a KeyMap, or a KeyMap with nothing to write, also
+     * gives a warning, but is counted as written, as in the C library.
+     *
+     * <p>An Object that implements {@link NeedsChannelizing} has its {@code channelize} method
+     * called before it is written, and its {@code unChannelize} method after, as for a Channel.
+     *
+     * @param obj the Region or KeyMap
+     * @return the number of Objects written, 0 or 1
+     * @throws IOException if the sink fails
+     * @throws AstException with status {@code AST__BADIN} for a warning if Strict is set, {@code
+     *     AST__MPKER} if a KeyMap lacks a property its shape needs, or another status if the Region
+     *     cannot be converted to the units of the properties
+     */
     @Override
     public int write(AstObject obj) throws IOException {
-        throw Ast.err(AstException.AST__INTER, "astWrite(StcsChan): not available.");
+        clearWarnings();
+        channelize(obj);
+        int nobj = StcsWriter.write(this, obj);
+        unChannelize(obj);
+        return nobj;
     }
 
     // ------------------------------------------------------------------

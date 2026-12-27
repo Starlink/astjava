@@ -3391,9 +3391,40 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 
 ### Descriptions that crash C
 
-- C: may crash on a redshift that ends with `unit` or its type, and on the flavours `SPHER3` and `UNITSPHER`. **C bug**, in [`c-library-bugs.md`](c-library-bugs.md#a-stcschan-crashes-on-a-redshift-that-ends-with-unit-or-with-its-type).
-- Rust: gives an error for the unit, where it shows the word that is not there as `(null)`, and for the flavours, and reads the redshift with only a type.
+- C: may crash on a redshift that ends with `unit`, a unit or its type, on the flavours `SPHER3` and `UNITSPHER`, and on a `Position` without its values. **C bug**, in [`c-library-bugs.md`](c-library-bugs.md#a-stcschan-crashes-on-a-redshift-that-ends-with-unit-or-with-its-type) and the entries after it.
+- Rust: gives an error for a unit that is not there, where it shows the word as `(null)`, for the flavours and for the `Position`, and reads the redshift that ends with a unit or its type.
 - Java: as Rust.
+
+### The Error of a StartTime or StopTime
+
+- C: gives a StartTime an uncertainty that is not a number, and refuses a StopTime. **C bug**, in [`c-library-bugs.md`](c-library-bugs.md#a-stcschan-loses-the-error-of-a-starttime-or-stoptime).
+- Rust: by its source (`set_unc` in `channel/stcschan/read.rs`), refuses both, as its Box takes no coordinate that is not a number.
+- Java: reads both, with the Error given (`StcsReader.setUnc`).
+  Java alone does this, by its user's decision, until C and Rust do.
+
+### A time written from a TimeFrame with a Format and a TimeOrigin
+
+- C: writes it without its TimeOrigin. **C bug**, in [`c-library-bugs.md`](c-library-bugs.md#a-stcschan-writes-a-time-without-its-timeorigin).
+- Rust: writes the time.
+- Java: as Rust.
+
+### Writing a KeyMap of properties
+
+- C: changes the KeyMaps given. **C bug**, in [`c-library-bugs.md`](c-library-bugs.md#a-stcschan-changes-the-keymaps-it-writes).
+- Rust: writes a copy of them.
+- Java: as Rust.
+
+### Clearing the StcsProps attribute
+
+- C: clears it by the name `StcsProp` only. **C bug**, in [`c-library-bugs.md`](c-library-bugs.md#the-stcsprops-attribute-of-a-stcschan-cannot-be-cleared).
+- Rust: has a method that clears it, `clear_stcs_props`.
+- Java: clears it by its own name.
+
+### Properties that no System has
+
+- C: goes on with a System it has not set, or the one of the spectral sub-phrase, and may crash. **C bug**, in [`c-library-bugs.md`](c-library-bugs.md#a-stcschan-crashes-on-properties-that-no-system-has).
+- Rust: gives an `AST__INTER` error.
+- Java: gives C's warning and writes nothing.
 
 ## Public functions
 
