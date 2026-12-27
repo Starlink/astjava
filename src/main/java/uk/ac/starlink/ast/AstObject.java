@@ -1182,8 +1182,11 @@ public class AstObject implements Cloneable {
                         + ".\nThis is a read-only attribute.");
     }
 
-    /** The error for a setting no class recognises (object.c {@code SetAttrib}). */
-    final AstException badSetting(String setting) {
+    /**
+     * The error for a setting no class recognises (object.c {@code SetAttrib}). A class that passes
+     * settings it does not know to another Object overrides it to give that Object's error.
+     */
+    AstException badSetting(String setting) {
         return Ast.err(
                 AstException.AST__BADAT,
                 "astSet: The attribute setting \"" + setting + "\" is invalid for a " + astClass() + ".");

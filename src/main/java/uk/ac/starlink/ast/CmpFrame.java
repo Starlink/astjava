@@ -2662,11 +2662,15 @@ public class CmpFrame extends Frame {
             }
         }
         if (!ok) {
-            throw Ast.err(
-                    AstException.AST__BADAT,
-                    "astSet: The attribute setting \"" + attrib + "=" + value + "\" is invalid for the given "
-                            + astClass() + ".");
+            throw badSetting(attrib + "=" + value);
         }
+    }
+
+    @Override
+    AstException badSetting(String setting) {
+        return Ast.err(
+                AstException.AST__BADAT,
+                "astSet: The attribute setting \"" + setting + "\" is invalid for the given " + astClass() + ".");
     }
 
     /** The Frame class's {@code SetAttrib}, which C's CmpFrame tries first. */

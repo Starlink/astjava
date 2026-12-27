@@ -49,9 +49,6 @@ class HardeningOracleTest {
 
     private static Map<String, String> excludedCases() {
         Map<String, String> m = new LinkedHashMap<>();
-        for (int i = 45; i <= 51; i++) {
-            m.put("testloaderhardening#" + i, "needs Plot3D");
-        }
         return Collections.unmodifiableMap(m);
     }
 

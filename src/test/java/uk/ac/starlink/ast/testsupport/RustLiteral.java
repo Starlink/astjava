@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  * public within a module such as {@code pub(super)}, or not) whose values are integer, float, string, raw string and boolean literals, tuples, arrays and
  * {@code &[...]} slices, {@code Some(x)} and {@code None}, negation, sums and differences of
  * numbers ({@code 5.0 + 1.0e-12}), the {@code f64} constants
- * ({@code f64::NAN}, {@code f64::INFINITY}, {@code f64::NEG_INFINITY}, {@code f64::MAX}), AST's bad
+ * ({@code f64::NAN}, {@code f32::NAN}, {@code f64::INFINITY}, {@code f64::NEG_INFINITY}, {@code f64::MAX}), AST's bad
  * value ({@code BAD_VALUE}, however qualified, or the name a {@code use ... BAD_VALUE as NAME}
  * item gives it), and names of constants defined earlier in the same
  * file, the variants of an {@code enum} the file declares, the unit variants of an enum it imports
@@ -326,6 +326,7 @@ public final class RustLiteral {
                 expect(')');
                 return v;
             case "f64::NAN":
+            case "f32::NAN":
                 return Double.NaN;
             case "f64::INFINITY":
                 return Double.POSITIVE_INFINITY;

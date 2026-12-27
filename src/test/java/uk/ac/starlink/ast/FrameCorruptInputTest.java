@@ -26,8 +26,6 @@ import org.junit.jupiter.api.function.Executable;
  *   <li>C cuts a long default Label, Symbol, Domain or Title to the buffer it is made in, and its
  *       test checks the length of the cut text; this library, as the Rust port, keeps the whole
  *       text, which must start with C's.
- *   <li>The Table column name of {@code test_long_text} and the Plot3D attribute names of {@code
- *       test_attributes} need classes this library does not have.
  *   <li>The C test checks only the status of a refused Format; the messages here are those of
  *       {@code probes/frame_checks_probe.c}, which {@link FieldsCTest#formats} compares in full.
  *   <li>Each case that writes beyond a buffer or loops for ever in the C library before {@code 51123135}
@@ -133,6 +131,18 @@ class FrameCorruptInputTest {
                 LIMIT,
                 () -> ChannelText.read(
                         longDump(" Begin Frame\n Naxes = 1\n Junk = \"", 5000, 'J', "\"\n End Frame\n")));
+    }
+
+    /** C's {@code test_long_text} for a Table whose column has a name longer than addColumn accepts. */
+    @Test
+    void longColumnNameInATableDump() {
+        Table table = new Table();
+        table.addColumn("COLNAME", KeyMap.AST__INTTYPE, null, "");
+        table.mapPut0I("COLNAME(1)", 1, null);
+        table.mapPut0I("COLNAME(3)", 3, null);
+        String dump = ChannelText.toCString(table);
+        assertTrue(dump.contains("COLNAME"), dump);
+        assertFailsWith(AstException.AST__LDERR, () -> ChannelText.read(dump.replace("COLNAME", repeat("N", 150))));
     }
 
     /**
@@ -289,7 +299,8 @@ class FrameCorruptInputTest {
      * whole by each way of setting it, on a Frame and as the Label of each axis of a CmpFrame and
      * of a Prism, which pass the setting on to the object that owns the axis; and no attribute has
      * a name of 300 characters, so clearing, getting, testing and setting one is {@code
-     * AST__BADAT} on a CmpFrame, a Prism and a FrameSet.
+     * AST__BADAT} on a CmpFrame, a Prism, a FrameSet and a Plot3D, for which a name can also end
+     * with the plane of one of its Plots.
      */
     @Test
     void longAttributeNamesAndValues() {
@@ -314,11 +325,18 @@ class FrameCorruptInputTest {
 
         String longName = repeat("x", 300) + "(1)";
         FrameSet fs = new FrameSet(cmp);
-        for (AstObject obj : new AstObject[] {cmp, prism, fs}) {
+        Plot3D plot = new Plot3D(new Frame(3), new float[] {0f, 0f, 0f, 1f, 1f, 1f}, new double[] {0, 0, 0, 1, 1, 1});
+        for (AstObject obj : new AstObject[] {cmp, prism, fs, plot}) {
             assertFailsWith(AstException.AST__BADAT, () -> obj.clear(longName));
             assertFailsWith(AstException.AST__BADAT, () -> obj.getC(longName));
             assertFailsWith(AstException.AST__BADAT, () -> obj.test(longName));
             assertFailsWith(AstException.AST__BADAT, () -> obj.set(longName + "=1"));
+        }
+        for (String name : new String[] {repeat("x", 300) + "_xy", "colour_" + repeat("xyz", 10)}) {
+            assertFailsWith(AstException.AST__BADAT, () -> plot.clear(name));
+            assertFailsWith(AstException.AST__BADAT, () -> plot.getC(name));
+            assertFailsWith(AstException.AST__BADAT, () -> plot.test(name));
+            assertFailsWith(AstException.AST__BADAT, () -> plot.set(name + "=1"));
         }
     }
 }

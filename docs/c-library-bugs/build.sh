@@ -25,7 +25,8 @@ mkdir -p "$out"
 # linker must take whole from their archives.  A reproducer whose last
 # comment line is "build.sh: grf_log" takes the logging graphics module in
 # place of the three graphics modules of AST's own interface (they define the
-# same functions).
+# same functions), and one whose last is "build.sh: grf3d_log" the logging
+# module of the 3-D interface in place of AST's own.
 whole_of() {
     archives=""
     for lib in "$@"; do
@@ -45,6 +46,8 @@ for src in "$here"/*.c; do
     name=$(basename "$src" .c)
     if grep -q 'build\.sh: grf_log \*/' "$src"; then
         whole_of err grf_log grf3d
+    elif grep -q 'build\.sh: grf3d_log \*/' "$src"; then
+        whole_of err grf_2.0 grf_3.2 grf_5.6 grf3d_log
     else
         whole_of err grf_2.0 grf_3.2 grf_5.6 grf3d
     fi

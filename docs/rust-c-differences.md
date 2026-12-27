@@ -1,6 +1,6 @@
 # Differences between the C library and the Rust port
 
-The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `b8c42f7b`, the commit the Rust port pins at `6c9bf0b0`).
+The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `b8c42f7b`, the commit the Rust port pins at `715f1e21`).
 Porting class by class, with the C source as the final reference, turns up places where the Rust port does not behave as C does.
 This document records each one, so that the Rust port can be brought into line with C, and so that the Java and Rust ports stay in agreement.
 
@@ -57,7 +57,7 @@ The entries are grouped by area, in the order the Java classes were ported.
 - C: `SetAttrib` of frame.c and skyframe.c compares the start of a setting with `normunit`, `internalunit`, `islataxis` and `islonaxis`, so a setting without `=` that starts with one of them is AST__NOWRT, "astSet: The setting "normunit" is invalid for a Frame." and "This is a read-only attribute."; any other setting without `=` reaches object.c's AST__BADAT.
   Each AST__NOWRT error of a setting or a clear is two messages.
 - Rust: as C.
-- Java: as C (`AstObject.checkSettingWithoutValue`; `AttrStringsOracleTest`, whose 47 cases the Rust repository's `attr_strings_probe.c` took from C).
+- Java: as C (`AstObject.checkSettingWithoutValue`, and `badSetting` for the class the AST__BADAT message names; `AttrStringsOracleTest`, whose 47 cases the Rust repository's `attr_strings_probe.c` took from C).
 
 ### A Top, Bottom or Direction a SpecFrame or TimeFrame cannot read
 
@@ -2781,8 +2781,33 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### What a grid does not do
 
-- Java does not record the positions of the tick marks a grid draws (C's `SaveTick`, which only a 3-D Plot reads), and does not write the minus signs of numerical labels as U+2212 where a Grf can draw any Unicode character, which Rust does and C cannot (the Java `Grf` has no such capability).
+- Java does not write the minus signs of numerical labels as U+2212 where a Grf can draw any Unicode character, which Rust does and C cannot (the Java `Grf` has no such capability).
 - Numerical labels of equal index are sorted stably, as Rust sorts them; C's `qsort` breaks the ties as the platform does.
+
+### A Plot3D after an error
+
+- C: goes on to draw three edges of the box after `astBorder` has reported an error, and a grid that fails leaves tick values and ForceExterior set in an inner Plot. **C quirk.**
+- Rust: draws nothing after an error, and puts back what a grid set.
+- Java: as Rust (`Plot3DDraw`; `Plot3DDrawTest`).
+  An invisible grid that fails while an inner Plot is brought up to date also puts back LogTicks and LogLabel, as [a failed grid of a Plot](#a-failed-grid-puts-back-the-attributes-it-set) does, so the dump differs from C's in one case (`Plot3DStringsOracleTest.DUMP_DIFFERS`).
+
+### An outline a Plot3D cannot draw
+
+- C: a Region that three Plots cannot show stays in the Plot3D as its current Frame, and later calls fail. **C quirk.**
+- Rust: the same, since `draw_region_outline` returns when adding the Region fails; it removes the Region only if the drawing fails.
+- Java: removes the Region in both cases (`Plot.regionOutline`; `Plot3DDrawTest.aFailedOutlineLeavesThePlot3DAsItWas`).
+
+### Methods a Plot3D does not have
+
+- C: `astBoundingBox`, `astClip`, `astCurve`, `astGenCurve`, `astGridLine` and `astPolyCurve` report `AST__INTER`.
+- Rust: a Plot3D has no such methods.
+- Java: `Plot3D` is a `Plot`, as in C, so it has the methods, and they throw with C's status and message; so do `getGrf` and `setGrf`, whose messages are Java's.
+
+### A Plot3D read from a dump
+
+- C: a dump does not hold the graphics box, and the loader leaves it as the memory held; the loader does not check `PixFrm`. **C quirk.**
+- Rust: finds the box from the three inner Plots, and refuses with `AST__LDERR` a `PixFrm` that is not the index of a Frame.
+- Java: as Rust (`Plot3DSerial`; `Plot3DDumpTest`).
 
 ## Tables
 

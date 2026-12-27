@@ -746,6 +746,16 @@ public abstract class Region extends Frame {
         }
     }
 
+    @Override
+    void checkSettingWithoutValue(String setting) {
+        frameset.checkSettingWithoutValue(setting);
+    }
+
+    @Override
+    AstException badSetting(String setting) {
+        return frameset.badSetting(setting);
+    }
+
     /**
      * C's {@code TestAttrib} (region.c): the Region's own attributes, and those of an Object and a
      * Mapping it keeps; a read-only attribute, Base, Current and Nframe are never set; any other

@@ -11,8 +11,8 @@ import uk.ac.starlink.ast.PlotTicks.TickInfo;
  * A grid's tick marks and the curves through them.
  *
  * <p>Ported from C {@code plot.c} ({@code DrawTicks}, {@code Ticker}, {@code EdgeCrossings} and
- * {@code DrawAxis}) with Rust {@code plot/axes.rs}. C also records the positions of the ticks it
- * draws ({@code SaveTick}) for a 3-D Plot to read, which has no use here.
+ * {@code DrawAxis}) with Rust {@code plot/axes.rs}. The positions of the ticks drawn are recorded, as
+ * C's {@code SaveTick} does, for a {@link Plot3D} to read.
  */
 final class PlotAxes {
 
@@ -287,9 +287,20 @@ final class PlotAxes {
      * the 0-based {@code axis} takes {@code value}, pointing into the plotting area. C moves on to
      * the next crossing only after drawing one, so a crossing with a bad position or vector is
      * looked at again in its place.
+     *
+     * @param major whether they are major ticks
+     * @param save whether to record where they are, which C does for one of the two edges only
      */
     private static void ticker(
-            Plot p, int edge, int axis, double value, double[] gap, double tklen, EdgeSamples[] cache) {
+            Plot p,
+            int edge,
+            int axis,
+            double value,
+            double[] gap,
+            double tklen,
+            boolean major,
+            boolean save,
+            EdgeSamples[] cache) {
         List<double[]> cross = edgeCrossings(p, edge, axis, value, gap, cache);
         int k = 0;
         for (int n = cross.size(); n > 0; n--) {
@@ -339,6 +350,9 @@ final class PlotAxes {
                     xe = x + tklen * vx * (p.ylo - y) / (ye - y);
                     ye = p.ylo;
                 }
+                if (save) {
+                    p.draw.ticks.add(axis, major, x, y);
+                }
                 if (x != xe || y != ye) {
                     PlotCurves.bpoly(p, (float) x, (float) y);
                     PlotCurves.apoly(p, (float) xe, (float) ye);
@@ -358,6 +372,7 @@ final class PlotAxes {
      */
     static void drawTicks(Plot p, TickInfo[] grid, boolean drawgrid, double[] labelat, double[] gap) {
         double mindim = (p.xhi - p.xlo) < (p.yhi - p.ylo) ? p.xhi - p.xlo : p.yhi - p.ylo;
+        p.draw.ticks.clear();
         if (labelat[0] == BAD || labelat[1] == BAD) {
             drawEdgeTicks(p, grid, drawgrid, gap, mindim);
         } else {
@@ -391,7 +406,7 @@ final class PlotAxes {
                 int nmajor = info.nmajor();
                 for (int tick = 0; tick < nmajor; tick++) {
                     double value = info.ticks[tick];
-                    ticker(p, edge, axis, value, gap, mjtklen, cache);
+                    ticker(p, edge, axis, value, gap, mjtklen, true, ed == 0, cache);
                     if (info.minticks.length == 0) {
                         if (logticks) {
                             delta1 = value * (gap[axis] - 1.0) / nminor;
@@ -410,14 +425,14 @@ final class PlotAxes {
                         double minval = value + minlo * delta2;
                         for (int i = minlo; i <= minhi; i++) {
                             if (i != 0) {
-                                ticker(p, edge, axis, minval, gap, mntklen, cache);
+                                ticker(p, edge, axis, minval, gap, mntklen, false, ed == 0, cache);
                             }
                             minval += i < 0 ? delta2 : delta1;
                         }
                     }
                 }
                 for (double value : info.minticks) {
-                    ticker(p, edge, axis, value, gap, mntklen, cache);
+                    ticker(p, edge, axis, value, gap, mntklen, false, ed == 0, cache);
                 }
                 PlotGrfAttrs.grfAttrs(p, TICKS_ID[axis], false, Grf.GRF__LINE);
             }
@@ -565,6 +580,7 @@ final class PlotAxes {
                                 x1 = x0 + mnsign * mntklen * ux;
                                 y1 = y0 + mnsign * mntklen * uy;
                             }
+                            p.draw.ticks.add(axis, major, x0, y0);
                             if (x0 != x1 || y0 != y1) {
                                 PlotCurves.bpoly(p, (float) x0, (float) y0);
                                 PlotCurves.apoly(p, (float) x1, (float) y1);

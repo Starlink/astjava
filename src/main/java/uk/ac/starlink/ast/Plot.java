@@ -541,6 +541,9 @@ public class Plot extends FrameSet {
      */
     @Override
     Frame cast(Frame obj) {
+        if (obj instanceof Plot3D) {
+            return null;
+        }
         if (obj instanceof Plot) {
             return (Frame) copy();
         }
@@ -800,7 +803,9 @@ public class Plot extends FrameSet {
         draw.gat = d.gat;
         draw.hmarkX = d.hmarkX;
         draw.hmarkY = d.hmarkY;
+        draw.ticks = d.ticks;
         d.gat = new java.util.ArrayList<>();
+        d.ticks = new PlotDrawState.DrawnTicks();
         copy.draw = d;
     }
 
@@ -810,6 +815,7 @@ public class Plot extends FrameSet {
         d.gat = draw.gat;
         d.hmarkX = draw.hmarkX;
         d.hmarkY = draw.hmarkY;
+        d.ticks = draw.ticks;
         draw = d;
     }
 
@@ -899,10 +905,15 @@ public class Plot extends FrameSet {
      * @throws AstException if the grid cannot be drawn
      */
     public void grid() {
+        drawGrid(!invisible());
+    }
+
+    /** Draws the grid, or without {@code ink} only works it out. */
+    final void drawGrid(boolean ink) {
         String saved = draw.method;
         draw.begin("astGrid");
         try {
-            PlotGrid.grid(this, !invisible());
+            PlotGrid.grid(this, ink);
         } finally {
             draw.method = saved;
         }
@@ -950,7 +961,7 @@ public class Plot extends FrameSet {
      * Checks a {@code [ncoord][n]} array of positions as jniast does, and copies the first {@code n}
      * values of the first {@code ncoord} axes.
      */
-    private static double[][] checkPositions(int n, int ncoord, double[][] in) {
+    static double[][] checkPositions(int n, int ncoord, double[][] in) {
         Objects.requireNonNull(in, "in");
         if (n < 0) {
             // C's astPointSet refuses the count when the positions are put in a PointSet.
@@ -1036,13 +1047,17 @@ public class Plot extends FrameSet {
                             + ").");
         }
         int icurr = getCurrent();
+        int nframe = getNframe();
         Mapping map = fs.getMapping(AST__BASE, AST__CURRENT);
-        addFrame(icurr, map, region);
         try {
+            // On a Plot3D this can fail with the Region already added.
+            addFrame(icurr, map, region);
             drawBorder();
         } finally {
-            removeFrame(AST__CURRENT);
             setCurrent(icurr);
+            if (getNframe() > nframe) {
+                removeFrame(nframe + 1);
+            }
         }
     }
 
@@ -1084,13 +1099,7 @@ public class Plot extends FrameSet {
      * @throws AstException if the grid cannot be worked out
      */
     PlotUsed usedValues() {
-        String saved = draw.method;
-        draw.begin("astGrid");
-        try {
-            PlotGrid.grid(this, false);
-        } finally {
-            draw.method = saved;
-        }
+        drawGrid(false);
         return used;
     }
 
@@ -1114,7 +1123,7 @@ public class Plot extends FrameSet {
      *
      * @throws AstException with status {@code AST__ATTIN} if Clip is invalid
      */
-    final void setScalar(Scalar a, double value) {
+    void setScalar(Scalar a, double value) {
         switch (a.kind) {
             case FLAG:
                 attrs.set(a, value != 0 ? 1 : 0);
@@ -1123,8 +1132,7 @@ public class Plot extends FrameSet {
                 if (value < 0 || value > 3) {
                     throw Ast.err(
                             AstException.AST__ATTIN,
-                            "astSetClip(" + astClass() + "): Invalid value " + (int) value
-                                    + " supplied for Clip attribute");
+                            "astSetClip(Plot): Invalid value " + (int) value + " supplied for Clip attribute");
                 }
                 attrs.set(a, value);
                 break;
@@ -1147,7 +1155,7 @@ public class Plot extends FrameSet {
         }
     }
 
-    final void clearScalar(Scalar a) {
+    void clearScalar(Scalar a) {
         attrs.clear(a);
     }
 
@@ -1188,7 +1196,7 @@ public class Plot extends FrameSet {
      *
      * @param axis the axis, numbered from 1
      */
-    final double axisValue(AxisAttr a, int axis) {
+    double axisValue(AxisAttr a, int axis) {
         int i = attrAxis("Get", a.cName, axis);
         if (attrs.test(a, i)) {
             return attrs.get(a, i);
@@ -1244,7 +1252,7 @@ public class Plot extends FrameSet {
      *
      * @param axis the axis, numbered from 1
      */
-    final void setAxisValue(AxisAttr a, int axis, double value) {
+    void setAxisValue(AxisAttr a, int axis, double value) {
         if (a == AxisAttr.LOGPLOT) {
             applyLogPlot(axis, value != 0);
             return;
@@ -1273,7 +1281,7 @@ public class Plot extends FrameSet {
     }
 
     /** Clears a per-axis attribute; clearing LogPlot remaps the graphics Frame if its value changes. */
-    final void clearAxisValue(AxisAttr a, int axis) {
+    void clearAxisValue(AxisAttr a, int axis) {
         if (a == AxisAttr.LOGPLOT) {
             clearLogPlot(axis);
             return;
@@ -1288,7 +1296,7 @@ public class Plot extends FrameSet {
      */
     private void applyLogPlot(int axis, boolean value) {
         int i = logPlotAxis("Set", axis);
-        int oldval = (int) attrs.get(AxisAttr.LOGPLOT, i);
+        int oldval = (int) axisValue(AxisAttr.LOGPLOT, axis);
         if (value != (oldval != 0)) {
             if (toggleLogLin(axis, oldval != 0)) {
                 attrs.set(AxisAttr.LOGPLOT, i, oldval == 0 ? 1 : 0);
@@ -1414,17 +1422,17 @@ public class Plot extends FrameSet {
     /**
      * Sets a style attribute of an element, or of each member of a group, as C's setters do: -1 for
      * an integer value and {@code AST__BAD} for a floating-point one leave it unset, and a zero
-     * Width or Size is refused.
+     * Width or Size is refused, with a message that names a Plot whatever the class, as C's does.
      *
      * @throws AstException with status {@code AST__ATTIN} if a Width or Size is zero
      */
-    final void setStyle(StyleAttr a, PlotElement element, double value) {
+    void setStyle(StyleAttr a, PlotElement element, double value) {
         for (int id : element.members(getNin())) {
             if (a.real) {
                 if (value == 0.0) {
                     throw Ast.err(
                             AstException.AST__ATTIN,
-                            "astSet" + a.cName + "(" + astClass() + "):" + (a == StyleAttr.WIDTH ? "" : " ")
+                            "astSet" + a.cName + "(Plot):" + (a == StyleAttr.WIDTH ? "" : " ")
                                     + "Invalid zero value supplied for " + a.cName + "("
                                     + PlotElement.at(id).item()
                                     + ") attribute");
@@ -1443,7 +1451,7 @@ public class Plot extends FrameSet {
     }
 
     /** Clears a style attribute of an element, or of each member of a group. */
-    final void clearStyle(StyleAttr a, PlotElement element) {
+    void clearStyle(StyleAttr a, PlotElement element) {
         for (int id : element.members(getNin())) {
             attrs.clear(a, id);
         }

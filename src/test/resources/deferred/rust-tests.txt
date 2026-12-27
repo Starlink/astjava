@@ -127,15 +127,12 @@ tests/test_region_stc_oracle.rs::error_ellipse_licence_is_still_needed | Rust-on
 tests/traits_compile.rs::dummy_region_implements_all_traits | Rust-only API (Region trait)
 tests/traits_compile.rs::region_is_object_safe | Rust-only API (Region trait)
 tests/traits_compile.rs::dyn_types_are_send | Rust-only API (Send trait bound)
-tests/test_cast.rs::casts | needs Plot3D (its Plot3D casts; the rest is CastCTest.casts)
 tests/test_attr_strings.rs::used_values_can_be_got_through_a_given_backend | Rust-only API (a backend given for one get; the Java Plot draws through its own Grf)
 tests/test_attr_strings.rs::cases_with_no_rust_value_still_differ | Rust-only API (the operations Rust cannot give; AttrStringsOracleTest compares them with C)
 tests/test_cmpframe_mapping.rs::excluded_split_dumps_still_differ | Rust-only API (Rust writes a picked Frame as a UnitMap; CmpFrameMappingOracleTest compares C's dumps)
-tests/test_corruptinput.rs::attributes | needs Plot3D (its Plot3D names; the rest is FrameCorruptInputTest.longAttributeNamesAndValues)
 tests/test_plot.rs::plot_forwards_the_frameset_methods_c_inherits | Rust-only API (checks the generated forwarding of Frame and Mapping methods that a Java subclass inherits)
 tests/test_plot_forward.rs::every_forwarded_method_has_a_case | Rust-only API (checks the generated forwarding of Frame and Mapping methods that a Java subclass inherits)
 tests/test_plot_forward.rs::a_plot_does_what_its_frameset_does | Rust-only API (the generated forwarding of Frame and Mapping methods that a Java subclass inherits)
-tests/test_plot_forward.rs::a_plot3d_does_what_its_frameset_does | needs Plot3D
 tests/test_plot_forward.rs::the_methods_a_plot_implements_itself | translated as PlotTest.aCopyAndASimplifiedPlotArePlotsAndEqualOnlyAPlot, PlotTest.tran2ThroughAPlotNormalisesAndClipsAsCDoes and CastCTest.casts
 tests/test_gridgeom.rs::the_seam_abort_reproduces_with_the_macos_rotation_matrix | Rust-only API (a defect of Rust's libm-dependent seam abort; GridGeomCTest draws every row)
 tests/test_plotclip.rs::clipping_survives_an_error | translated as PlotClipCTest.clippingSurvivesAnError except its second failure (a function that reports a message of its own before failing): an IntraMap Transformer can only throw, so the message order has no Java counterpart
@@ -148,7 +145,6 @@ tests/test_threads.rs::the_count_sees_what_a_thread_leaves | Rust-only API (coun
 tests/test_threads.rs::a_fitschan_dropped_by_another_thread_writes_its_cards | Rust-only API (a FitsChan written when it is dropped)
 tests/traits_compile.rs::every_class_is_send | Rust-only API (Send trait bound)
 tests/test_guide.rs::guide_names_nothing_the_port_lacks | Rust-only API (Rust's guide)
-tests/test_plot3d.rs::plot3d_frameset_is_the_frameset_it_is | needs Plot3D
 tests/test_yamlchan.rs::other_channels_accept_any_indent | Rust-only API (Indent held by each Channel; ChannelTest checks it here)
 tests/test_yamlchan.rs::parser_acceptance_differs_from_c | no C value (what saphyr accepts; YamlParserTest compares SnakeYAML with C)
 tests/test_yamlchan.rs::a_name_with_a_newline_starting_another_setting_is_refused | no C value (C applies the setting; YamlAsdfTest checks that)

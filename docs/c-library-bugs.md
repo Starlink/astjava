@@ -133,6 +133,20 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A StcsChan reads a redshift without a Doppler definition as a wavelength](#a-stcschan-reads-a-redshift-without-a-doppler-definition-as-a-wavelength)
 - [A StcsChan crashes on properties that no System has](#a-stcschan-crashes-on-properties-that-no-system-has)
 - [The StcsProps attribute of a StcsChan cannot be cleared](#the-stcsprops-attribute-of-a-stcschan-cannot-be-cleared)
+- [Plot3D pairs the Plot that labels an axis with the other Plot's axis](#plot3d-pairs-the-plot-that-labels-an-axis-with-the-other-plots-axis)
+- [Removing a Frame from a Plot3D uses the old index of its pixel Frame](#removing-a-frame-from-a-plot3d-uses-the-old-index-of-its-pixel-frame)
+- [A Plot3D updates its inner Plots before its axes are remapped](#a-plot3d-updates-its-inner-plots-before-its-axes-are-remapped)
+- [A Plot made from a Plot never examines its last Frame's Domain](#a-plot-made-from-a-plot-never-examines-its-last-frames-domain)
+- [Plot3D reports an unusable RootCorner without its text](#plot3d-reports-an-unusable-rootcorner-without-its-text)
+- [Plot3D takes a plane's suffix out of the value of a setting](#plot3d-takes-a-planes-suffix-out-of-the-value-of-a-setting)
+- [A Plot3D read from a dump has no graphics box](#a-plot3d-read-from-a-dump-has-no-graphics-box)
+- [The Plot3D loader does not check PixFrm](#the-plot3d-loader-does-not-check-pixfrm)
+- [Plot3D draws three edges of the box after an error](#plot3d-draws-three-edges-of-the-box-after-an-error)
+- [A Plot3D's grid that fails leaves tick values in an inner Plot](#a-plot3ds-grid-that-fails-leaves-tick-values-in-an-inner-plot)
+- [A Plot3D read from a dump loses the settings of single planes](#a-plot3d-read-from-a-dump-loses-the-settings-of-single-planes)
+- [An outline that fails leaves its Region in a Plot3D](#an-outline-that-fails-leaves-its-region-in-a-plot3d)
+- [A Plot3D has no values for attributes its grid works out](#a-plot3d-has-no-values-for-attributes-its-grid-works-out)
+- [A Plot3D draws labels of a mirrored face towards the plot](#a-plot3d-draws-labels-of-a-mirrored-face-towards-the-plot)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -1501,6 +1515,121 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Effect: `astClear( chan, "StcsProps" )` gives an error, that the name is invalid for a StcsChan, and leaves the attribute set, and `astClear( chan, "StcsProp" )` clears it.
 - Java: clears `StcsProps`, and refuses `StcsProp` (`StcsChanTest.eachAttributeIsSetTestedAndCleared`).
 - Reproducer: `stcschan_read clear`.
+
+### Plot3D pairs the Plot that labels an axis with the other Plot's axis
+
+- C: at `b8c42f7b`, `StoreAxisInfo` (`plot3d.c:6491`) makes the Plot that labels a world axis the first of the two that show it, swapping `axis_plot1` and `axis_plot2`, but in place of swapping `axis_index1` and `axis_index2` it puts `axis_index1` back.
+- Effect: where the labelling Plot is not the first found, as for a cube whose spectral axis comes first, an attribute set for the axis, such as `Gap(2)`, goes to the other axis of the labelling Plot, and a dump holds the wrong index.
+- Java: does the same, as Rust does, since the index is in every dump.
+  Rust's `c-library-quirks.md` records it, with the fix, `this->axis_index2[ axis3d ] = temp;`.
+- Reproducer: `plot3d_faults index` prints `AxPlY1 = 3` and `AxInY1 = 1`, where the Y axis is axis 0 of the YZ Plot.
+
+### Removing a Frame from a Plot3D uses the old index of its pixel Frame
+
+- C: at `b8c42f7b`, `RemoveFrame` (`plot3d.c:5450`) moves `pix_frame` after calling the parent's method, which calls `astSetCurrent` and so `UpdatePlots` with the index from before the removal.
+- Effect: if the Frame removed comes before the pixel Frame, the inner Plots are made from the Frame after the pixel Frame.
+  If the pixel Frame was the last, the call fails with `AST__FRMIN` after the Frame has gone, and `pix_frame` names no Frame.
+- Java: does the same, as Rust does (`Plot3DTest.aRemovalThatFailsLeavesThePixelFrameIndex`).
+  Rust's `c-library-quirks.md` records it.
+- Reproducer: `plot3d_faults remove`: 3 Frames become 2, with status 233933362 and `PixFrm = 3`.
+
+### A Plot3D updates its inner Plots before its axes are remapped
+
+- C: at `b8c42f7b`, `RemapFrame` (`frameset.c:8552`) selects the Frame with `astSetCurrent`, which on a Plot3D runs `UpdatePlots`, before it remaps it, and nothing updates the inner Plots afterwards.
+- Effect: `astPermAxes` and `astRemapFrame` leave the inner Plots showing the current Frame with its old Mapping until something else updates them.
+  Where a grid cannot be made of that, as for the sky axes of some cubes, `astPermAxes` fails with `AST__INTER`, with the Frame permuted and the Mapping as it was.
+- Java: does the same, as Rust does (`Plot3DTest.permutingAxesUpdatesThePlotsBeforeTheRemap`).
+  Rust's `c-library-quirks.md` records it.
+- Reproducer: `plot3d_faults perm` says that the inner Plots were out of date after `astPermAxes`.
+
+### A Plot made from a Plot never examines its last Frame's Domain
+
+- C: at `b8c42f7b`, `astInitPlot_` (`plot.c:31065`) and `astInitPlot3D_` (`plot3d.c:8018`) clear the Domain of each Frame of the Plot or Plot3D they are given that has the Domain `GRAPHICS`, with an index from 0 to one less than the number of Frames.
+  Index 0 is the base Frame, so the last Frame is never examined.
+- Effect: a last Frame with the Domain `GRAPHICS` keeps it, and the new Plot has two such Frames.
+- Java: does the same, as Rust does.
+  Rust's `c-library-quirks.md` records it.
+- Reproducer: `plot3d_faults last`: Frame 4 has the Domain `GRAPHICS` as well as Frame 1.
+
+### Plot3D reports an unusable RootCorner without its text
+
+- C: at `b8c42f7b`, `SetAttrib` (`plot3d.c:5832`) puts the result of `RootCornerInt`, -1 for a value that is no corner, in `ival`, the offset of the value in the setting, and then reports the text at `setting + ival`.
+- Effect: the message quotes the byte before the setting, a null, so it always reads `Unusable value "" given for attribute RootCorner`.
+- Java: gives C's message, as Rust's attribute strings do (`Plot3DStringsOracleTest`).
+  Rust's `c-library-quirks.md` records it.
+- Reproducer: `plot3d_faults corner`.
+
+### Plot3D takes a plane's suffix out of the value of a setting
+
+- C: at `b8c42f7b`, `SetAttrib` (`plot3d.c`) removes the suffix of a plane with `astChrSub( setting, ".*(_xy).*", ... )`, whose first `.*` takes as much as it can, so the last `_xy` in the whole setting goes, not the one after the name.
+- Effect: `Title_XY=a_xy` is passed on as `title_xy=a`, which no class knows, and fails with `AST__BADAT`.
+- Java: does the same, as Rust does (`Plot3DStringsOracleTest`).
+  Rust's `c-library-quirks.md` records it, with the fix: remove the suffix where the scan found it, as getting, testing and clearing do.
+- Reproducer: `plot3d_faults suffix`.
+
+### A Plot3D read from a dump has no graphics box
+
+- C: at `b8c42f7b`, `Dump` (`plot3d.c:7587`) does not write `gbox`, the graphics box, and `astLoadPlot3D_` (`plot3d.c:8204`) does not set it, so `Set3DGrf` (`plot3d.c:5740`) gives each face a constant coordinate from memory that was never set.
+- Effect: a Plot3D read from a dump draws its three faces wherever the memory happens to say.
+- Java: finds the box again from the boxes of the three Plots, as Rust does (`Plot3DSerial.graphicsBox`; `Plot3DDumpTest.graphicsBoxSurvivesADump`).
+  Rust's `c-library-quirks.md` records it.
+- Reproducer: none, since what is drawn depends on what the memory held; `plot3d.c` writes `gbox` only at line 8134, in `astInitPlot3D_`.
+
+### The Plot3D loader does not check PixFrm
+
+- C: at `b8c42f7b`, `astLoadPlot3D_` (`plot3d.c:8450`) reads `PixFrm`, the index of the Frame the graphics box is mapped onto, without a check, where it checks every other index it reads.
+- Effect: a dump that names a Frame the Plot3D does not have, or none, is read, and the Plot3D then fails at the first call that brings its inner Plots up to date.
+- Java: refuses the dump with `AST__LDERR`, as Rust does (`Plot3DDumpTest.aPixelFrameThatIsNotThereIsRefused`).
+  Rust's `c-library-quirks.md` records it, with the check.
+- Reproducer: `plot3d_faults pixfrm`: the dump is read with status 0 and `PixFrm = 9`, and the `astSet` after it fails.
+
+### Plot3D draws three edges of the box after an error
+
+- C: at `b8c42f7b`, `Border` (`plot3d.c:1685`) reports a base or current Frame that does not have three axes and goes on, as it does when the border of an inner Plot fails; with the status set, the inner borders return zero, which reads as "no bad coordinates met", and `astG3DLine` is the graphics module's own function, which does not test the status.
+- Effect: `astBorder` reports an error and draws three edges of the graphics box all the same, with no style, meeting at the corner opposite `LLL` whatever the root corner is.
+- Java: draws nothing after an error, as Rust does (`Plot3DDrawTest.errorsMatchC`).
+  Rust's `c-library-quirks.md` records it.
+- Reproducer: `plot3d_draw_faults border` prints `AST__NAXIN`'s message and then three `G3DLine` calls.
+
+### A Plot3D's grid that fails leaves tick values in an inner Plot
+
+- C: at `b8c42f7b`, `Grid` (`plot3d.c:3546`) gives an inner Plot the tick values of its neighbour, draws its grid and clears them again, and `GridExterior` (`plot3d.c:2921`) does the same with ForceExterior; the calls that put things back do nothing once the grid has failed.
+- Effect: the inner Plot keeps the tick values and a set ForceExterior, uses them in its next grid, and they are written in a dump.
+- Java: puts both back whether or not the grid fails, as Rust does (`Plot3DDrawTest.aFailedGridLeavesThePlotsAsTheyWere`).
+  Rust's `c-library-quirks.md` records it, with the fix.
+- Reproducer: `plot3d_draw_faults ticks` prints `FrcExt = 1` and `NMjTk1 = 8` from the dump after a grid that failed.
+
+### A Plot3D read from a dump loses the settings of single planes
+
+- C: at `b8c42f7b`, `astLoadPlot3D_` (`plot3d.c:8482`) sets each attribute that is set in the Plot3D itself again, which sets it in the three inner Plots, after it has read those Plots with their own values.
+- Effect: with `Colour(Border)=3,Colour_XY(Border)=2` the dump holds both, but `Colour_XY(Border)` is 3 once it is read; a copy keeps 2.
+- Java: does the same, as Rust does (`Plot3DDumpTest.loadingPassesThePlotAttributesOn`); the Javadoc of `Plot3D` says so.
+- Reproducer: `plot3d_draw_faults reload` prints 2, and then 3.
+
+### An outline that fails leaves its Region in a Plot3D
+
+- C: at `b8c42f7b`, `RegionOutline` (`plot.c:24736`) adds the Region to the Plot as its current Frame, draws the border and removes the Region, and the calls that remove it do nothing once an error has been reported.
+  On a Plot3D adding the Region is itself an error if three Plots cannot show it, such as a Circle on the sky for a cube of sky and frequency.
+- Effect: the Region stays as the current Frame, every later `astSet` fails with `AST__3DFSET`, and `astGrid` crashes.
+- Java: removes the Region and makes the old Frame current again, whether adding it or drawing it failed (`Plot.regionOutline`; `Plot3DDrawTest.aFailedOutlineLeavesThePlot3DAsItWas`).
+  Rust removes it if drawing fails, but not if adding it does (`plot3d/draw.rs`, `draw_region_outline`).
+- Reproducer: `plot3d_draw_faults outline`: 3 Frames become 4, and `astSet` fails.
+
+### A Plot3D has no values for attributes its grid works out
+
+- C: at `b8c42f7b`, reading an unset attribute such as `Gap(1)` (`plot.c:1242` and `:1417`) runs `astGrid` without ink and reads what the grid recorded; the `Grid` of a Plot3D (`plot3d.c:3546`) draws the grids of the inner Plots and records nothing for the Plot3D.
+- Effect: `Gap(1)` is `AST__BAD`, `Edge(1)` is `<bad>`, `Grid` is -1 and `Labelling` is `interior` for a Plot3D labelled outside; the same names with a plane, such as `Gap_XY(1)`, have the right values.
+- Java: does the same, as Rust does (`Plot3DStringsOracleTest`); the Javadoc of `Plot3D` says so.
+  Rust's `c-library-quirks.md` records it, with two ways to put it right.
+- Reproducer: `plot3d_draw_faults unset`.
+
+### A Plot3D draws labels of a mirrored face towards the plot
+
+- C: at `b8c42f7b`, `Plot3DText` and `Plot3DTxExt` (`plot3d.c:5155` and `:5321`) take the up vector's x component as it is, where a Plot whose x axis runs from right to left gives it for the screen, and `Plot3DScales` (`plot3d.c:5045`) says that both axes have a scale of 1.
+- Effect: on a face seen with its x axis reversed, which the X-Y and Y-Z faces are at the default root corner, the label at the left or right edge is drawn from its reference point towards the plot, over the numerical labels; and the pieces of a text with escape sequences are laid out in reverse order.
+- Java: does the same, as Rust does (`Plot3DDrawTest.logsMatchC`); the Javadoc of `Plot3D` says so.
+  Rust's `c-library-quirks.md` records it, with a patch.
+- Reproducer: `plot3d_draw_faults labels`: "Declination", left of the box at x = -1.104, has the up vector (1, 0, 0), towards the box.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

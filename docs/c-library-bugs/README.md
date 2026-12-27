@@ -125,6 +125,19 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `stcschan_write` | `allsky-time` | A StcsChan cannot write an AllSky that follows a time |
 | `stcschan_write` | `no-doppler`, `no-doppler-resolution` | A StcsChan reads a redshift without a Doppler definition as a wavelength |
 | `stcschan_write` | `radio-redshift` | A StcsChan crashes on properties that no System has |
+| `plot3d_faults` | `index` | Plot3D pairs the Plot that labels an axis with the other Plot's axis |
+| `plot3d_faults` | `remove` | Removing a Frame from a Plot3D uses the old index of its pixel Frame |
+| `plot3d_faults` | `perm` | A Plot3D updates its inner Plots before its axes are remapped |
+| `plot3d_faults` | `last` | A Plot made from a Plot never examines its last Frame's Domain |
+| `plot3d_faults` | `corner` | Plot3D reports an unusable RootCorner without its text |
+| `plot3d_faults` | `suffix` | Plot3D takes a plane's suffix out of the value of a setting |
+| `plot3d_faults` | `pixfrm` | The Plot3D loader does not check PixFrm |
+| `plot3d_draw_faults` | `border` | Plot3D draws three edges of the box after an error |
+| `plot3d_draw_faults` | `ticks` | A Plot3D's grid that fails leaves tick values in an inner Plot |
+| `plot3d_draw_faults` | `unset` | A Plot3D has no values for attributes its grid works out |
+| `plot3d_draw_faults` | `labels` | A Plot3D draws labels of a mirrored face towards the plot |
+| `plot3d_draw_faults` | `outline` | An outline that fails leaves its Region in a Plot3D |
+| `plot3d_draw_faults` | `reload` | A Plot3D read from a dump loses the settings of single planes |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 `teststc_undeclared_reg.sh` is a shell script that needs only `xmllint`, and the two probes are built and run with `tools/probes.sh` (`tools/probes.sh build <commit> <dir>`, then `tools/probes.sh run <dir> stcx_refpos_probe stcx_unit_list_probe`), which reads the recipe at the end of each; `build.sh` builds `stcx_reader_defects` and `stcx_reader_values` with the other programs.

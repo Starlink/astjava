@@ -427,4 +427,18 @@ class CmpFrameTest {
         fs.setTitle("x");
         assertEquals("x", fs.getTitle());
     }
+
+    /** A CmpFrame held by a CmpFrame or a FrameSet keeps the settings of its own (Rust {@code a_copy_keeps_an_inner_cmpframe_whole}). */
+    @Test
+    void aCopyKeepsAnInnerCmpFrameWhole() {
+        CmpFrame inner = new CmpFrame(new Frame(1), new Frame(1));
+        inner.set("Digits=5,UseDefs=0");
+        String whole = ChannelText.dump(inner);
+        assertTrue(whole.contains("UseDfs = 0") && whole.contains("Digits = 5"), whole);
+        CmpFrame outer = new CmpFrame(inner, new Frame(1));
+        assertEquals(whole, ChannelText.dump(outer.decompose()[0]));
+        assertEquals(whole, ChannelText.dump(((CmpFrame) outer.copy()).decompose()[0]));
+        FrameSet copy = (FrameSet) new FrameSet(inner).copy();
+        assertEquals(whole, ChannelText.dump(copy.getFrame(FrameSet.AST__BASE)));
+    }
 }

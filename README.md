@@ -15,7 +15,8 @@ The classes of jniast are ported, and `docs/reports` has a report on each phase 
 Every documented function that C has for these classes can be called, including those that jniast lacks, but for the few that serve the C language and those the [phase 21 report](docs/reports/2026-12-25-phase21-report.md) lists.
 `Moc` and `MocChan`, which jniast lacks too, hold and read and write multi-order coverage maps (MOCs) of the sky.
 `StcsChan`, another class that jniast lacks, reads and writes STC-S descriptions of regions.
-The class `Plot3D` is not ported yet.
+`Plot3D`, which jniast lacks as well, draws annotated grids round a three-dimensional coordinate system, and `uk.ac.starlink.ast.grf.DefaultGrf3D` shows them on the screen from any viewpoint.
+With it, every public class of the C library is here.
 The design is in `docs/superpowers/specs/2026-11-02-pure-java-ast-design.md`, with those of later phases beside it.
 
 ## Building and testing

@@ -849,4 +849,19 @@ class PlotTest {
         assertThrows(IndexOutOfBoundsException.class, () -> plot.getGap(3));
         assertNull(null);
     }
+
+    /** A FrameSet merged into a Plot goes into it as into a FrameSet (Rust {@code add_frameset_merges_into_the_plots_frameset}). */
+    @Test
+    void aFrameSetMergesIntoAPlot() {
+        Plot plot = new Plot(new Frame(2), new float[] {0, 0, 1, 1}, new double[] {0, 0, 10, 10});
+        FrameSet other = new FrameSet(new Frame(2));
+        other.addFrame(FrameSet.AST__BASE, new ZoomMap(2, 2.0), new Frame(2));
+        plot.addFrame(FrameSet.AST__CURRENT, new UnitMap(2), other);
+        assertEquals(4, plot.getNframe());
+        assertEquals(4, plot.getCurrent());
+        // The UnitMap joins the anchor to the merged current Frame.
+        double[][] out = plot.getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT)
+                .tran2(1, new double[] {0.5}, new double[] {0.25}, true);
+        assertArrayEquals(new double[] {5.0, 2.5}, new double[] {out[0][0], out[1][0]});
+    }
 }

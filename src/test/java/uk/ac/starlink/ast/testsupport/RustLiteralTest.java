@@ -17,6 +17,11 @@ class RustLiteralTest {
     }
 
     @Test
+    void nanOfEitherWidthIsRead() {
+        assertEquals(Arrays.asList(Double.NaN, Double.NaN), one("pub const P: [f32; 2] = [f32::NAN, f64::NAN];", "P"));
+    }
+
+    @Test
     void integerConstant() {
         assertEquals(10L, one("pub const NPTS: usize = 10;", "NPTS"));
     }
