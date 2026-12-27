@@ -1,7 +1,7 @@
 # Plot checking tool
 
 A Swing application for checking by eye what the Java library draws.
-The "Grids" tab compares its `Plot` with the C library's, and the "STC-S and MOC" tab shows regions read from STC-S and the cells of their Mocs.
+The "Grids" tab compares its `Plot` with the C library's, the "STC-S and MOC" tab shows regions read from STC-S and the cells of their Mocs, and the "3-D" tab shows a `Plot3D` that can be turned.
 
 ## The Grids tab
 
@@ -63,6 +63,40 @@ A Moc can also be printed without the window:
 java -cp target/classes:$(cat target/cp.txt) uk.ac.starlink.ast.demo.PlotDemo moc polygon 8
 ```
 
+## The 3-D tab
+
+Choose a case from the list: the rows of `ast_tester/fixtures/plot3d/cases.txt` that draw only a grid.
+The case `cube` is a FITS cube of right ascension, declination and frequency.
+
+On the left is Java's `Plot3D`, drawn once through `DefaultGrf3D` and painted again from each viewpoint:
+
+- drag to turn it, half a degree a pixel; the elevation stops at 89 degrees either way;
+- turn the wheel to zoom;
+- double click, or press "Reset view", for the first view.
+
+Text lies in the plane of the face it labels, so it follows its axis, and it is turned over when it would be seen from behind or upside down.
+The line under the controls gives the viewpoint and how long the last frame took.
+
+On the right is C's picture of the case, from the viewpoint that C's logging module `grf3d_log.c` chooses, which is also Java's first view.
+C's module stretches the picture to its page and draws text facing the screen, at the height its first letter has, so the text of the two differs in direction and shape but not in content or place.
+Its colours 1 and 2 are changed to PGPLOT's white and red.
+The library's probe `src/test/resources/probes/plot3d_svg_probe.c` made the pictures.
+
+The other controls:
+
+- "Perspective" makes things further away smaller; without it, parallel lines stay parallel.
+- "Text size" changes the height of the characters, and draws the grid again, since labels are placed by their size.
+- "Attributes" applies to the `Plot3D` on Apply or Enter; `Grid=1` draws the grid lines on all three faces, `Grid_XY=1` on one, and `RootCorner=ULU` moves the corner where the faces meet.
+  If a setting is refused, the reason is shown and the picture stays.
+
+A label can lie over the numbers of its axis, as with the vertical axis of `test1`: C places it there, and Java does the same (`docs/c-library-bugs.md`).
+
+A case can also be painted without the window:
+
+```sh
+java -cp target/classes:$(cat target/cp.txt) uk.ac.starlink.ast.demo.PlotDemo 3d cube cube.png
+```
+
 ## Build and run
 
 The demo is its own Maven project and is not part of the library's build or JAR.
@@ -88,3 +122,4 @@ Run with `-Dplot.demo.fixtures=<directory>` to name another copy.
 The Java SVG panel differs from the C panel in layout by design, so the two are compared by eye for the content of the drawing, not for its pixels.
 The tests check that every case draws through `DefaultGrf`, `SvgGrf` and `LogGrf`, that every panel paints every case onto an off-screen image, that the graphics box keeps the plot box's aspect ratio, that an attribute error is reported as `Plot.set` reports it, and that a panel under 100 pixels in either direction is refused with a message.
 For the other tab they check that the outline and the cells are where `Plot` puts them, that every Moc keeps to the CDS's limits, the mouse's gestures, and that a result no longer wanted is dropped.
+For the 3-D tab they check that every case is drawn from several viewpoints, the mouse's gestures, that settings that are refused leave the last picture, and the command.

@@ -2,11 +2,17 @@ package uk.ac.starlink.ast.demo;
 
 import java.awt.BorderLayout;
 import java.awt.Component;
+import java.awt.Graphics2D;
 import java.awt.GridLayout;
+import java.awt.image.BufferedImage;
+import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.PrintStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -25,9 +31,13 @@ import uk.ac.starlink.ast.AstException;
 /**
  * A checking tool for the Plot: for a grid test case of the C library, Java's drawing through
  * {@code DefaultGrf}, the SVG {@code SvgGrf} writes, and C's reference SVG, side by side; and, in
- * another tab, the region of an STC-S document with the cells of its Moc.
+ * another tab, the region of an STC-S document with the cells of its Moc; and, in a third, the grid of
+ * a Plot3D that can be turned.
  */
 public final class PlotDemo {
+
+    private static final int CUBE_WIDTH = 900;
+    private static final int CUBE_HEIGHT = 800;
 
     private final Path fixtures;
     private final JList<GridCase> list;
@@ -41,17 +51,20 @@ public final class PlotDemo {
     private String applied = "";
 
     private final StcsTab stcs;
+    private final CubeTab cubes;
 
-    private PlotDemo(Path fixtures, List<GridCase> cases, List<StcsCase> documents) {
+    private PlotDemo(Path fixtures, List<GridCase> cases, List<StcsCase> documents, List<Case3D> cases3D) {
         this.fixtures = fixtures;
         stcs = new StcsTab(documents, StcsTab.workers(), SwingUtilities::invokeLater);
+        cubes = new CubeTab(cases3D);
         list = new JList<>(cases.toArray(new GridCase[0]));
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
     }
 
     /**
      * Starts the tool, or carries out a command: {@code moc <document> <order>} prints the Moc of an
-     * STC-S document's region. The fixtures directory is found as {@link Fixtures#locate} does.
+     * STC-S document's region, and {@code 3d <case> <file.png>} writes the picture of a Plot3D from its
+     * automatic viewpoint. The fixtures directory is found as {@link Fixtures#locate} does.
      *
      * @param args the command, or nothing to open the window
      */
@@ -63,7 +76,8 @@ public final class PlotDemo {
             Path fixtures = Fixtures.locate();
             List<GridCase> cases = Cases.load(fixtures);
             List<StcsCase> documents = StcsCases.load(fixtures);
-            SwingUtilities.invokeLater(() -> new PlotDemo(fixtures, cases, documents).open());
+            List<Case3D> cases3D = Cases3D.load(fixtures);
+            SwingUtilities.invokeLater(() -> new PlotDemo(fixtures, cases, documents, cases3D).open());
         } catch (IOException e) {
             JOptionPane.showMessageDialog(null, e.getMessage(), "Plot checking tool", JOptionPane.ERROR_MESSAGE);
         }
@@ -78,11 +92,15 @@ public final class PlotDemo {
      * @return 0 if it was done, and otherwise 1
      */
     static int command(String[] args, PrintStream out, PrintStream err) {
-        if (args.length != 3 || !"moc".equals(args[0])) {
-            err.println("The one command is: moc <document> <order>");
+        if (args.length != 3 || !("moc".equals(args[0]) || "3d".equals(args[0]))) {
+            err.println("The commands are: moc <document> <order>, and 3d <case> <file.png>");
             return 1;
         }
         try {
+            if ("3d".equals(args[0])) {
+                writeCube(args[1], new File(args[2]));
+                return 0;
+            }
             StcsCase c = StcsCases.named(StcsCases.load(Fixtures.locate()), args[1]);
             int order = Integer.parseInt(args[2]);
             out.println(MocCells.build(SkyDocument.read(c.text()).region(), order, true)
@@ -94,6 +112,21 @@ public final class PlotDemo {
             err.println(e.getMessage());
         }
         return 1;
+    }
+
+    private static void writeCube(String name, File file) throws DrawException, IOException {
+        Case3D c = Cases3D.named(Cases3D.load(Fixtures.locate()), name);
+        Grid3D grid = Grid3D.draw(c, c.attributes(), 1.0);
+        BufferedImage image = new BufferedImage(CUBE_WIDTH, CUBE_HEIGHT, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        grid.paint(g, CUBE_WIDTH, CUBE_HEIGHT, grid.automatic());
+        g.dispose();
+        // ImageIO writes the reason a file cannot be opened on standard error, and says only that it failed.
+        try (OutputStream out = Files.newOutputStream(file.toPath())) {
+            ImageIO.write(image, "png", out);
+        } catch (IOException e) {
+            throw new IOException("Cannot write the picture: " + e, e);
+        }
     }
 
     private void open() {
@@ -126,6 +159,7 @@ public final class PlotDemo {
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Grids", grids);
         tabs.addTab("STC-S and MOC", stcs);
+        tabs.addTab("3-D", cubes);
         frame.add(tabs, BorderLayout.CENTER);
 
         list.addListSelectionListener(e -> {
@@ -142,6 +176,7 @@ public final class PlotDemo {
         frame.setLocationByPlatform(true);
         list.setSelectedIndex(0);
         stcs.documents().setSelectedIndex(0);
+        cubes.cases().setSelectedIndex(0);
         frame.setVisible(true);
     }
 

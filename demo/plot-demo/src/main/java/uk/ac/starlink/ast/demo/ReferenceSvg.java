@@ -42,4 +42,15 @@ public final class ReferenceSvg {
     public static String patched(String committed) {
         return committed.replace(PLPLOT_COLOUR_1, PGPLOT_COLOUR_1);
     }
+
+    /**
+     * A picture by {@code grf3d_log.c}, which has the same colour map, with colours 1 and 2 as PGPLOT
+     * has them. No case of the 3-D tab uses another.
+     *
+     * @param svg the picture's text
+     * @return the picture's text with PGPLOT's colours
+     */
+    public static String patched3D(String svg) {
+        return patched(svg).replace("#ffff00", "#ff0000");
+    }
 }

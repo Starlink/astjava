@@ -51,6 +51,15 @@
   </dependencies>
 
   <build>
+    <resources>
+      <!-- C's pictures of the 3-D cases, which the library's probe of the same name makes. -->
+      <resource>
+        <directory>${project.basedir}/../../src/test/resources/probes</directory>
+        <includes>
+          <include>plot3d_svg_probe.out</include>
+        </includes>
+      </resource>
+    </resources>
     <pluginManagement>
       <plugins>
         <plugin>
