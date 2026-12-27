@@ -16,6 +16,7 @@ import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
@@ -23,7 +24,8 @@ import uk.ac.starlink.ast.AstException;
 
 /**
  * A checking tool for the Plot: for a grid test case of the C library, Java's drawing through
- * {@code DefaultGrf}, the SVG {@code SvgGrf} writes, and C's reference SVG, side by side.
+ * {@code DefaultGrf}, the SVG {@code SvgGrf} writes, and C's reference SVG, side by side; and, in
+ * another tab, the region of an STC-S document with the cells of its Moc.
  */
 public final class PlotDemo {
 
@@ -38,8 +40,11 @@ public final class PlotDemo {
     private final SvgPanel cSvg = new SvgPanel();
     private String applied = "";
 
-    private PlotDemo(Path fixtures, List<GridCase> cases) {
+    private final StcsTab stcs;
+
+    private PlotDemo(Path fixtures, List<GridCase> cases, List<StcsCase> documents) {
         this.fixtures = fixtures;
+        stcs = new StcsTab(documents, StcsTab.workers(), SwingUtilities::invokeLater);
         list = new JList<>(cases.toArray(new GridCase[0]));
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
     }
@@ -57,7 +62,8 @@ public final class PlotDemo {
         try {
             Path fixtures = Fixtures.locate();
             List<GridCase> cases = Cases.load(fixtures);
-            SwingUtilities.invokeLater(() -> new PlotDemo(fixtures, cases).open());
+            List<StcsCase> documents = StcsCases.load(fixtures);
+            SwingUtilities.invokeLater(() -> new PlotDemo(fixtures, cases, documents).open());
         } catch (IOException e) {
             JOptionPane.showMessageDialog(null, e.getMessage(), "Plot checking tool", JOptionPane.ERROR_MESSAGE);
         }
@@ -113,9 +119,14 @@ public final class PlotDemo {
         panels.add(titled("Java: SvgGrf (equal aspect: PGPLOT's centred square, circles stay round)", new JLabel(), javaSvg));
         panels.add(titled("C reference (720 by 540 page, x and y scaled separately, so circles are ellipses)", committedBox, cSvg, cTitle));
 
-        frame.add(north, BorderLayout.NORTH);
-        frame.add(new JScrollPane(list), BorderLayout.WEST);
-        frame.add(panels, BorderLayout.CENTER);
+        JPanel grids = new JPanel(new BorderLayout());
+        grids.add(north, BorderLayout.NORTH);
+        grids.add(new JScrollPane(list), BorderLayout.WEST);
+        grids.add(panels, BorderLayout.CENTER);
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.addTab("Grids", grids);
+        tabs.addTab("STC-S and MOC", stcs);
+        frame.add(tabs, BorderLayout.CENTER);
 
         list.addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
@@ -130,6 +141,7 @@ public final class PlotDemo {
         frame.setSize(1500, 700);
         frame.setLocationByPlatform(true);
         list.setSelectedIndex(0);
+        stcs.documents().setSelectedIndex(0);
         frame.setVisible(true);
     }
 

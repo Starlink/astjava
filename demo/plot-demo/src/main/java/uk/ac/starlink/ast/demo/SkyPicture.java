@@ -47,6 +47,11 @@ public final class SkyPicture {
     private final StcsCase stcsCase;
     private final SkyDocument document;
     private final FrameSet grid;
+
+    /** What {@link #layers} takes its copies of, so that no two threads use the same Object. */
+    private final Region regionMaster;
+
+    private final FrameSet gridMaster;
     private final Path2D.Double outline;
     private final List<Point2D> marks;
     private final String outlineError;
@@ -98,7 +103,7 @@ public final class SkyPicture {
         private int beyond;
         private List<Cell> cells = Collections.emptyList();
         private List<Cell> cdsFull = Collections.emptyList();
-        private List<Cell> cdsTouched = Collections.emptyList();
+        private List<Cell> cdsLines = Collections.emptyList();
         private List<Cell> outside = Collections.emptyList();
         private int cut;
         private List<MocCells.Cell> mocCells = Collections.emptyList();
@@ -118,6 +123,11 @@ public final class SkyPicture {
         /** Returns the Moc AST makes of the region, or null if it was not asked for or there is none. */
         public Moc moc() {
             return moc;
+        }
+
+        /** Returns the MaxOrder that was asked for. */
+        public int order() {
+            return order;
         }
 
         /** Returns the cells of the Moc. */
@@ -168,10 +178,12 @@ public final class SkyPicture {
         } catch (AstException e) {
             throw new DrawException(e.getMessage(), e);
         }
+        regionMaster = (Region) document.region().copy();
+        gridMaster = (FrameSet) grid.copy();
         PathGrf grf = new PathGrf();
         String error = "";
         try {
-            drawRegion(plotOfPixels(grf), document.region());
+            drawRegion(plotOfPixels(grid, grf), document.region());
         } catch (AstException | DrawException e) {
             error = e.getMessage();
         }
@@ -181,7 +193,7 @@ public final class SkyPicture {
     }
 
     /** A Plot whose graphics coordinates are the image's pixels. */
-    private Plot plotOfPixels(PathGrf grf) {
+    private static Plot plotOfPixels(FrameSet grid, PathGrf grf) {
         float[] box = new float[4];
         for (int i = 0; i < 4; i++) {
             box[i] = (float) SkyPlots.PLOT_BOX[i];
@@ -221,14 +233,28 @@ public final class SkyPicture {
         return document;
     }
 
+    private Region copyOfRegion() {
+        synchronized (regionMaster) {
+            return (Region) regionMaster.copy();
+        }
+    }
+
+    private FrameSet copyOfGrid() {
+        synchronized (gridMaster) {
+            return (FrameSet) gridMaster.copy();
+        }
+    }
+
     /**
-     * Makes the shapes to draw. It may take a while. A layer that the library refuses is left out, and
-     * its message kept.
+     * Makes the shapes to draw. It may take a while, and may be done in several threads at once and
+     * while another draws. A layer that the library refuses is left out, and its message kept.
      *
      * @param settings what to draw
      * @return the shapes
      */
     public Layers layers(Settings settings) {
+        Region region = copyOfRegion();
+        FrameSet pixels = copyOfGrid();
         Layers l = new Layers();
         l.outline = outline;
         l.marks = marks;
@@ -239,12 +265,12 @@ public final class SkyPicture {
         if (settings.moc) {
             attempt(l, () -> {
                 long start = System.nanoTime();
-                Moc moc = MocCells.build(document.region(), settings.order, settings.minEqualsMax);
+                Moc moc = MocCells.build(region, settings.order, settings.minEqualsMax);
                 l.nanos = System.nanoTime() - start;
                 l.moc = moc;
-                l.reason = MocCells.emptyReason(document.region(), moc);
-                l.mocCells = MocCells.of(grid, moc, settings.order);
-                l.cells = shapes(l.mocCells);
+                l.reason = MocCells.emptyReason(region, moc);
+                l.mocCells = MocCells.of(pixels, moc, settings.order);
+                l.cells = shapes(pixels, l.mocCells);
                 l.cut = (int) l.mocCells.stream().filter(c -> c.outline() == null).count();
             });
         }
@@ -252,13 +278,15 @@ public final class SkyPicture {
             attempt(l, () -> {
                 Moc fullin = MocCells.parse(stcsCase.cdsFullin());
                 Moc overlap = MocCells.parse(stcsCase.cdsOverlap());
-                l.cdsFull = shapes(MocCells.of(grid, fullin, settings.order));
-                l.cdsTouched = shapes(MocCells.of(grid, MocCells.minus(overlap, fullin), settings.order));
+                l.cdsFull = shapes(pixels, MocCells.of(pixels, fullin, settings.order));
+                List<Cell> lines = shapes(pixels, MocCells.of(pixels, MocCells.minus(overlap, fullin), settings.order));
+                l.cdsFull.stream().filter(c -> !c.fill).forEach(lines::add);
+                l.cdsLines = lines;
                 if (l.moc != null) {
                     Moc[] outside = MocCells.outside(l.moc, fullin, overlap);
                     l.missing = outside[0].getMocLength();
                     l.beyond = outside[1].getMocLength();
-                    l.outside = shapes(MocCells.of(grid, outside[1], settings.order));
+                    l.outside = shapes(pixels, MocCells.of(pixels, outside[1], settings.order));
                     l.compared = true;
                 }
             });
@@ -275,7 +303,7 @@ public final class SkyPicture {
     }
 
     /** The shapes of cells: those that cannot be filled are the lines the Plot draws of their edges. */
-    private List<Cell> shapes(List<MocCells.Cell> cells) {
+    private static List<Cell> shapes(FrameSet grid, List<MocCells.Cell> cells) {
         List<Cell> shapes = new ArrayList<>(cells.size());
         PathGrf grf = null;
         Plot plot = null;
@@ -286,7 +314,7 @@ public final class SkyPicture {
             }
             if (plot == null) {
                 grf = new PathGrf();
-                plot = plotOfPixels(grf);
+                plot = plotOfPixels(grid, grf);
             }
             int n = c.sky()[0].length;
             double[][] closed = new double[2][n + 1];
@@ -372,7 +400,7 @@ public final class SkyPicture {
             cellFill = inView(layers.cells, true);
             cellLines = inView(layers.cells, false);
             cdsFill = inView(layers.cdsFull, true);
-            cdsLines = inView(layers.cdsTouched, false);
+            cdsLines = inView(layers.cdsLines, false);
             outsideLines = inView(layers.outside, false);
         }
 

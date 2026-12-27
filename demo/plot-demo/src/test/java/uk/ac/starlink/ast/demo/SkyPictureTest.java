@@ -3,6 +3,10 @@ package uk.ac.starlink.ast.demo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Future;
+import java.util.concurrent.ExecutorService;
+import java.util.ArrayList;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.font.FontRenderContext;
@@ -101,6 +105,55 @@ class SkyPictureTest {
             }
         }
         assertTrue(checked > 100, checked + " corners");
+    }
+
+    /** Shapes are made in several threads while this one draws, and are those made alone. */
+    @Test
+    void shapesMayBeMadeInSeveralThreadsAtOnce() throws Exception {
+        SkyPicture picture = picture("compound-with-time");
+        SkyPicture.Settings settings = new SkyPicture.Settings(true, 8, false, true);
+        SkyPicture.Layers alone = picture.layers(settings);
+        FontRenderContext frc = new FontRenderContext(null, true, true);
+        ExecutorService workers = StcsTab.workers();
+        try {
+            List<Future<SkyPicture.Layers>> made = new ArrayList<>();
+            for (int i = 0; i < 12; i++) {
+                made.add(workers.submit(() -> picture.layers(settings)));
+            }
+            for (Future<SkyPicture.Layers> f : made) {
+                picture.draw(alone, SkyView.WHOLE, "System=Galactic", 500, 500, frc);
+                SkyPicture.Layers l = f.get(60, TimeUnit.SECONDS);
+                assertEquals("", l.message());
+                assertEquals(alone.moc().getMocString(false), l.moc().getMocString(false));
+                assertEquals(
+                        alone.cells().get(5).outline().getBounds2D(),
+                        l.cells().get(5).outline().getBounds2D());
+            }
+        } finally {
+            workers.shutdown();
+        }
+    }
+
+    /** The whole sky is twelve cells, and the edge of the projection cuts some of them. */
+    @Test
+    void theCdsCellsCutByTheEdgeAreOutlined() throws Exception {
+        SkyPicture picture = picture("allsky");
+        SkyPicture.Layers layers = picture.layers(new SkyPicture.Settings(false, 8, true, true));
+        BufferedImage image = new BufferedImage(1000, 1000, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        picture.draw(layers, SkyView.WHOLE, "", 1000, 1000, g.getFontRenderContext()).paint(g);
+        g.dispose();
+        // A line of the full colour is brighter than a fill, which is translucent.
+        int lines = 0;
+        for (int y = 0; y < 1000; y++) {
+            for (int x = 0; x < 1000; x++) {
+                Color c = new Color(image.getRGB(x, y));
+                if (c.getRed() > 200 && c.getBlue() < 90 && c.getGreen() < 180) {
+                    lines++;
+                }
+            }
+        }
+        assertTrue(lines > 200, "pixels of lines: " + lines);
     }
 
     /** At the highest zoom a hundredth of a pixel of the image is under half a pixel on the screen. */
