@@ -46,6 +46,22 @@ FitsTable|method|public|void|putColumnData(String,long[])
 FitsTable|method|public|void|putColumnData(String,short[])
 FitsTable|method|public|void|putTableHeader(FitsChan)
 FitsTable|type|public|class|FitsTable
+grf.LogGrf3D|constructor|public||<init>(Appendable)
+grf.LogGrf3D|method|public|void|close()
+grf.LogGrf3D|method|public|double|getScale()
+grf.LogGrf3D|method|public|void|setScale(double)
+grf.LogGrf3D|type|public|class|grf.LogGrf3D
+Grf3D|method|public abstract|double|attr(int,double,int)
+Grf3D|method|public abstract|int|cap(int,int)
+Grf3D|method|public abstract|void|clear()
+Grf3D|method|public abstract|void|flush()
+Grf3D|method|public abstract|void|line(int,float[],float[],float[])
+Grf3D|method|public abstract|void|mark(int,float[],float[],float[],int,float[])
+Grf3D|method|public abstract|void|paint(Graphics)
+Grf3D|method|public abstract|float|qch()
+Grf3D|method|public abstract|void|text(String,float[],String,float[],float[])
+Grf3D|method|public abstract|float[][]|txExt(String,float[],String,float[],float[])
+Grf3D|type|public abstract|interface|Grf3D
 Moc|constructor|public||<init>()
 Moc|field|public static final|int|AST__AND
 Moc|field|public static final|int|AST__OR
