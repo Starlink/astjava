@@ -32,12 +32,6 @@ class Plot3DStringsOracleTest {
      */
     private static final String DUMP_DIFFERS = "update_fails";
 
-    /** Whether an operation reads a value that a grid of the Plot3D itself works out. */
-    private static boolean readsAGridsValue(String name, JsonNode op) {
-        String attribute = op.get("value").asText();
-        return "drawn_defaults".equals(name) && attribute.indexOf('_') < 0 && !attribute.contains("(4)");
-    }
-
     private static String[] pair(JsonNode n) {
         return new String[] {n.get(0).asText(), n.get(1).asText()};
     }
@@ -109,7 +103,7 @@ class Plot3DStringsOracleTest {
                     n++;
                     String got = apply(p, pair.get(0));
                     String want = wanted(pair.get(1));
-                    if (!got.equals(want) && !readsAGridsValue(name, pair.get(0))) {
+                    if (!got.equals(want)) {
                         failures.add(name + ": " + pair.get(0) + ":\n  got " + got + "\n  C   " + want);
                     }
                 }

@@ -1,6 +1,7 @@
 package uk.ac.starlink.ast;
 
 import java.awt.Graphics;
+import java.awt.geom.Rectangle2D;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.function.ObjIntConsumer;
@@ -29,8 +30,15 @@ import uk.ac.starlink.ast.grf.LogGrf3D;
  * <p>A copy of a Plot3D ({@link #copy}) draws through the same Grf3D as the original.
  *
  * <p>These methods of a Plot cannot be used with a Plot3D, and throw an {@link AstException}:
- * {@code boundingBox}, {@code clip}, {@code curve}, {@code genCurve}, {@code gridLine}, {@code
- * getGrf} and {@code setGrf}.
+ * {@code bBuf}, {@code boundingBox}, {@code clip}, {@code curve}, {@code eBuf}, {@code genCurve},
+ * {@code getGrf}, {@code gridLine}, {@code polyCurve} and {@code setGrf}.
+ *
+ * <p>Some of what is drawn is as the C library draws it, though it may surprise. With some root
+ * corners the text label of an axis on a face is on the plot's side of its reference point and lies
+ * over the numerical labels. An attribute whose default is worked out as a grid is drawn, such as
+ * {@code Gap(1)} or {@code Edge(1)}, has no useful value as long as it is not set; with a plane's
+ * suffix, as in {@code Gap_XY(1)}, it does. A dump keeps what is set for one plane, but when it is
+ * read an attribute that is set for the Plot3D as a whole is set again for all three.
  *
  * <p>Ported from C {@code plot3d.c} with Rust {@code plot3d/}.
  */
@@ -460,7 +468,7 @@ public class Plot3D extends Plot {
         basePlane = split.basePlane;
     }
 
-    private static boolean topOrBottom(int edge) {
+    static boolean topOrBottom(int edge) {
         return edge == TOP || edge == BOTTOM;
     }
 
@@ -1032,6 +1040,171 @@ public class Plot3D extends Plot {
         } finally {
             cornerSet = -1;
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Drawing
+    // ------------------------------------------------------------------
+
+    /**
+     * Draws a set of labelled coordinate axes, with a grid of lines if the Grid attribute asks for
+     * one, on the three faces of the graphics box that meet at the root corner.
+     *
+     * @throws AstException if the grid cannot be drawn
+     */
+    @Override
+    public void grid() {
+        Plot3DDraw.grid(this, true);
+    }
+
+    /**
+     * Works out the grid without drawing it. The grid is that of the three Plots, and C records no
+     * values from it for the Plot3D itself, whose own therefore stay as unset.
+     */
+    @Override
+    PlotUsed usedValues() {
+        Plot3DDraw.grid(this, false);
+        return used;
+    }
+
+    /**
+     * Draws a border round the region of valid coordinates on each of the three faces of the graphics
+     * box that meet at the root corner. If no invalid coordinates were found on them, the other three
+     * edges of the box are drawn as well.
+     *
+     * @throws AstException with status {@code AST__NAXIN} if the current Frame does not have three
+     *     axes, or if the border cannot be drawn
+     */
+    @Override
+    public void border() {
+        drawBorder();
+    }
+
+    @Override
+    boolean drawBorder() {
+        return Plot3DDraw.border(this);
+    }
+
+    /**
+     * Draws a set of markers, each in the plane through its position that is normal to the vector the
+     * Norm attribute gives. A position that is bad or has no graphics position is left out.
+     *
+     * @param nmark the number of markers
+     * @param ncoord the number of coordinates for each marker
+     * @param in the positions in the current Frame, {@code in[ncoord][nmark]}
+     * @param type the type of marker, an integer code whose meaning the graphics system defines
+     * @throws AstException with status {@code AST__ATTIN} if the vector has zero length, or if the
+     *     markers cannot be drawn
+     */
+    @Override
+    public void mark(int nmark, int ncoord, double[][] in, int type) {
+        Plot3DDraw.mark(this, nmark, checkPositions(nmark, ncoord, in), type);
+    }
+
+    /**
+     * Draws a character string at a given position, in the plane through it that is normal to the
+     * vector the Norm attribute gives. Escape sequences in the text are drawn as they stand, white
+     * space at its end is ignored, and nothing is drawn at a position with no graphics position.
+     *
+     * @param text the text to draw
+     * @param pos the position, one value for each axis of the current Frame
+     * @param up the direction of the text's up vector in graphics coordinates, {@code {x, y, z}}; its
+     *     part in the plane of the text is used
+     * @param just the justification, two characters: vertical ({@code T}, {@code C}, {@code B} or
+     *     {@code M}) then horizontal ({@code L}, {@code C} or {@code R})
+     * @throws IllegalArgumentException if {@code pos} or {@code up} has too few elements
+     * @throws AstException with status {@code AST__ATTIN} if the vector has zero length, or if the
+     *     text cannot be drawn
+     */
+    @Override
+    public void text(String text, double[] pos, float[] up, String just) {
+        Objects.requireNonNull(text, "text");
+        Objects.requireNonNull(just, "just");
+        if (up.length < 3) {
+            throw new IllegalArgumentException("up must have 3 elements");
+        }
+        Plot3DDraw.text(this, text, pos, up, just);
+    }
+
+    /** The error of a method of a Plot that a Plot3D does not have. */
+    private AstException notFor3D(String method) {
+        return Ast.err(
+                AstException.AST__INTER,
+                method + "(" + astClass() + "): The " + method
+                        + " method cannot be used with a Plot3D (programming error).");
+    }
+
+    /**
+     * Refused: what a Plot3D draws has no 2-dimensional bounding box.
+     *
+     * @return never returns
+     * @throws AstException always
+     */
+    @Override
+    public Rectangle2D boundingBox() {
+        throw notFor3D("astBoundingBox");
+    }
+
+    /**
+     * Refused: what a Plot3D draws cannot be clipped.
+     *
+     * @param iframe not used
+     * @param lbnd not used
+     * @param ubnd not used
+     * @throws AstException always
+     */
+    @Override
+    public void clip(int iframe, double[] lbnd, double[] ubnd) {
+        throw notFor3D("astClip");
+    }
+
+    /**
+     * Refused: a Plot3D draws no curves but those of its grid.
+     *
+     * @param start not used
+     * @param finish not used
+     * @throws AstException always
+     */
+    @Override
+    public void curve(double[] start, double[] finish) {
+        throw notFor3D("astCurve");
+    }
+
+    /**
+     * Refused: a Plot3D draws no curves but those of its grid.
+     *
+     * @param map not used
+     * @throws AstException always
+     */
+    @Override
+    public void genCurve(Mapping map) {
+        throw notFor3D("astGenCurve");
+    }
+
+    /**
+     * Refused: a Plot3D draws no curves but those of its grid.
+     *
+     * @param axis not used
+     * @param start not used
+     * @param length not used
+     * @throws AstException always
+     */
+    @Override
+    public void gridLine(int axis, double[] start, double length) {
+        throw notFor3D("astGridLine");
+    }
+
+    /**
+     * Refused: a Plot3D draws no curves but those of its grid.
+     *
+     * @param npoint not used
+     * @param ncoord not used
+     * @param in not used
+     * @throws AstException always
+     */
+    @Override
+    public void polyCurve(int npoint, int ncoord, double[][] in) {
+        throw notFor3D("astPolyCurve");
     }
 
     @Override

@@ -141,6 +141,12 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [Plot3D takes a plane's suffix out of the value of a setting](#plot3d-takes-a-planes-suffix-out-of-the-value-of-a-setting)
 - [A Plot3D read from a dump has no graphics box](#a-plot3d-read-from-a-dump-has-no-graphics-box)
 - [The Plot3D loader does not check PixFrm](#the-plot3d-loader-does-not-check-pixfrm)
+- [Plot3D draws three edges of the box after an error](#plot3d-draws-three-edges-of-the-box-after-an-error)
+- [A Plot3D's grid that fails leaves tick values in an inner Plot](#a-plot3ds-grid-that-fails-leaves-tick-values-in-an-inner-plot)
+- [A Plot3D read from a dump loses the settings of single planes](#a-plot3d-read-from-a-dump-loses-the-settings-of-single-planes)
+- [An outline that fails leaves its Region in a Plot3D](#an-outline-that-fails-leaves-its-region-in-a-plot3d)
+- [A Plot3D has no values for attributes its grid works out](#a-plot3d-has-no-values-for-attributes-its-grid-works-out)
+- [A Plot3D draws labels of a mirrored face towards the plot](#a-plot3d-draws-labels-of-a-mirrored-face-towards-the-plot)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -1576,6 +1582,54 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: refuses the dump with `AST__LDERR`, as Rust does (`Plot3DDumpTest.aPixelFrameThatIsNotThereIsRefused`).
   Rust's `c-library-quirks.md` records it, with the check.
 - Reproducer: `plot3d_faults pixfrm`: the dump is read with status 0 and `PixFrm = 9`, and the `astSet` after it fails.
+
+### Plot3D draws three edges of the box after an error
+
+- C: at `b8c42f7b`, `Border` (`plot3d.c:1685`) reports a base or current Frame that does not have three axes and goes on, as it does when the border of an inner Plot fails; with the status set, the inner borders return zero, which reads as "no bad coordinates met", and `astG3DLine` is the graphics module's own function, which does not test the status.
+- Effect: `astBorder` reports an error and draws three edges of the graphics box all the same, with no style, meeting at the corner opposite `LLL` whatever the root corner is.
+- Java: draws nothing after an error, as Rust does (`Plot3DDrawTest.errorsMatchC`).
+  Rust's `c-library-quirks.md` records it.
+- Reproducer: `plot3d_draw_faults border` prints `AST__NAXIN`'s message and then three `G3DLine` calls.
+
+### A Plot3D's grid that fails leaves tick values in an inner Plot
+
+- C: at `b8c42f7b`, `Grid` (`plot3d.c:3546`) gives an inner Plot the tick values of its neighbour, draws its grid and clears them again, and `GridExterior` (`plot3d.c:2921`) does the same with ForceExterior; the calls that put things back do nothing once the grid has failed.
+- Effect: the inner Plot keeps the tick values and a set ForceExterior, uses them in its next grid, and they are written in a dump.
+- Java: puts both back whether or not the grid fails, as Rust does (`Plot3DDrawTest.aFailedGridLeavesThePlotsAsTheyWere`).
+  Rust's `c-library-quirks.md` records it, with the fix.
+- Reproducer: `plot3d_draw_faults ticks` prints `FrcExt = 1` and `NMjTk1 = 8` from the dump after a grid that failed.
+
+### A Plot3D read from a dump loses the settings of single planes
+
+- C: at `b8c42f7b`, `astLoadPlot3D_` (`plot3d.c:8482`) sets each attribute that is set in the Plot3D itself again, which sets it in the three inner Plots, after it has read those Plots with their own values.
+- Effect: with `Colour(Border)=3,Colour_XY(Border)=2` the dump holds both, but `Colour_XY(Border)` is 3 once it is read; a copy keeps 2.
+- Java: does the same, as Rust does (`Plot3DDumpTest.loadingPassesThePlotAttributesOn`); the Javadoc of `Plot3D` says so.
+- Reproducer: `plot3d_draw_faults reload` prints 2, and then 3.
+
+### An outline that fails leaves its Region in a Plot3D
+
+- C: at `b8c42f7b`, `RegionOutline` (`plot.c:24736`) adds the Region to the Plot as its current Frame, draws the border and removes the Region, and the calls that remove it do nothing once an error has been reported.
+  On a Plot3D adding the Region is itself an error if three Plots cannot show it, such as a Circle on the sky for a cube of sky and frequency.
+- Effect: the Region stays as the current Frame, every later `astSet` fails with `AST__3DFSET`, and `astGrid` crashes.
+- Java: removes the Region and makes the old Frame current again, whether adding it or drawing it failed (`Plot.regionOutline`; `Plot3DDrawTest.aFailedOutlineLeavesThePlot3DAsItWas`).
+  Rust removes it if drawing fails, but not if adding it does (`plot3d/draw.rs`, `draw_region_outline`).
+- Reproducer: `plot3d_draw_faults outline`: 3 Frames become 4, and `astSet` fails.
+
+### A Plot3D has no values for attributes its grid works out
+
+- C: at `b8c42f7b`, reading an unset attribute such as `Gap(1)` (`plot.c:1242` and `:1417`) runs `astGrid` without ink and reads what the grid recorded; the `Grid` of a Plot3D (`plot3d.c:3546`) draws the grids of the inner Plots and records nothing for the Plot3D.
+- Effect: `Gap(1)` is `AST__BAD`, `Edge(1)` is `<bad>`, `Grid` is -1 and `Labelling` is `interior` for a Plot3D labelled outside; the same names with a plane, such as `Gap_XY(1)`, have the right values.
+- Java: does the same, as Rust does (`Plot3DStringsOracleTest`); the Javadoc of `Plot3D` says so.
+  Rust's `c-library-quirks.md` records it, with two ways to put it right.
+- Reproducer: `plot3d_draw_faults unset`.
+
+### A Plot3D draws labels of a mirrored face towards the plot
+
+- C: at `b8c42f7b`, `Plot3DText` and `Plot3DTxExt` (`plot3d.c:5155` and `:5321`) take the up vector's x component as it is, where a Plot whose x axis runs from right to left gives it for the screen, and `Plot3DScales` (`plot3d.c:5045`) says that both axes have a scale of 1.
+- Effect: on a face seen with its x axis reversed, which the X-Y and Y-Z faces are at the default root corner, the label at the left or right edge is drawn from its reference point towards the plot, over the numerical labels; and the pieces of a text with escape sequences are laid out in reverse order.
+- Java: does the same, as Rust does (`Plot3DDrawTest.logsMatchC`); the Javadoc of `Plot3D` says so.
+  Rust's `c-library-quirks.md` records it, with a patch.
+- Reproducer: `plot3d_draw_faults labels`: "Declination", left of the box at x = -1.104, has the up vector (1, 0, 0), towards the box.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

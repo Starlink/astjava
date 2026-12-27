@@ -905,10 +905,15 @@ public class Plot extends FrameSet {
      * @throws AstException if the grid cannot be drawn
      */
     public void grid() {
+        drawGrid(!invisible());
+    }
+
+    /** Draws the grid, or without {@code ink} only works it out. */
+    final void drawGrid(boolean ink) {
         String saved = draw.method;
         draw.begin("astGrid");
         try {
-            PlotGrid.grid(this, !invisible());
+            PlotGrid.grid(this, ink);
         } finally {
             draw.method = saved;
         }
@@ -956,7 +961,7 @@ public class Plot extends FrameSet {
      * Checks a {@code [ncoord][n]} array of positions as jniast does, and copies the first {@code n}
      * values of the first {@code ncoord} axes.
      */
-    private static double[][] checkPositions(int n, int ncoord, double[][] in) {
+    static double[][] checkPositions(int n, int ncoord, double[][] in) {
         Objects.requireNonNull(in, "in");
         if (n < 0) {
             // C's astPointSet refuses the count when the positions are put in a PointSet.
@@ -1042,13 +1047,17 @@ public class Plot extends FrameSet {
                             + ").");
         }
         int icurr = getCurrent();
+        int nframe = getNframe();
         Mapping map = fs.getMapping(AST__BASE, AST__CURRENT);
-        addFrame(icurr, map, region);
         try {
+            // On a Plot3D this can fail with the Region already added.
+            addFrame(icurr, map, region);
             drawBorder();
         } finally {
-            removeFrame(AST__CURRENT);
             setCurrent(icurr);
+            if (getNframe() > nframe) {
+                removeFrame(nframe + 1);
+            }
         }
     }
 
@@ -1090,13 +1099,7 @@ public class Plot extends FrameSet {
      * @throws AstException if the grid cannot be worked out
      */
     PlotUsed usedValues() {
-        String saved = draw.method;
-        draw.begin("astGrid");
-        try {
-            PlotGrid.grid(this, false);
-        } finally {
-            draw.method = saved;
-        }
+        drawGrid(false);
         return used;
     }
 

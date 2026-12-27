@@ -67,11 +67,10 @@ Where the drawing module lives:
 - `getNorm(int axis)`, `setNorm(int axis, double value)`; `getRootCorner()`, `setRootCorner(String corner)`.
 - `getGrf3D()`, `setGrf3D(Grf3D grf)`.
 - Every Plot attribute works through `set`, `get`, `test` and `clear` as in C, with the plane suffixes `_XY`, `_XZ` and `_YZ`, and the axis-specific members of `Plot` accept axis 3.
-- `grid`, `border`, `mark`, `text`, `polyCurve` and `regionOutline` draw.
+- `grid`, `border`, `mark`, `text` and `regionOutline` draw.
   The up vector given to `text` has three elements.
-- The methods C says cannot be used with a Plot3D throw what C reports: `boundingBox`, `clip`, `curve`, `genCurve` and `gridLine`.
+- The methods C says cannot be used with a Plot3D throw what C reports: `boundingBox`, `clip`, `curve`, `genCurve`, `gridLine` and `polyCurve`.
   `setGrf` and `getGrf` are refused in the same way, as C refuses `astGrfSet`, and their messages name `setGrf3D` and `getGrf3D`.
-  C's prologue lists `astPolyCurve` with them, but C draws it, and so does Java.
 - `paint(Graphics)` and `clear()` go to the Grf3D, as a Plot's go to its Grf.
 - Adding, removing and remapping Frames, and merging a FrameSet, bring the three inner Plots up to date in C's order.
 - Its Native, XML and YAML dumps are C's.

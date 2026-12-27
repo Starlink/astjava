@@ -68,10 +68,21 @@ final class Plot3DCases {
                     .toArray();
         }
 
+        private Frame frame() {
+            return input.endsWith(".head") ? readHeader(input) : readDump(input);
+        }
+
         /** The Plot3D, before any of the actions. */
         Plot3D build() {
-            Frame f = input.endsWith(".head") ? readHeader(input) : readDump(input);
-            Plot3D p = new Plot3D(f, graphbox, basebox);
+            return withAttributes(new Plot3D(frame(), graphbox, basebox));
+        }
+
+        /** The Plot3D made with a Grf3D, before any of the actions. */
+        Plot3D build(Grf3D grf) {
+            return withAttributes(new Plot3D(frame(), graphbox, basebox, grf));
+        }
+
+        private Plot3D withAttributes(Plot3D p) {
             if (!attributes.isEmpty()) {
                 p.set(attributes);
             }

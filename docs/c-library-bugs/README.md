@@ -132,6 +132,12 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `plot3d_faults` | `corner` | Plot3D reports an unusable RootCorner without its text |
 | `plot3d_faults` | `suffix` | Plot3D takes a plane's suffix out of the value of a setting |
 | `plot3d_faults` | `pixfrm` | The Plot3D loader does not check PixFrm |
+| `plot3d_draw_faults` | `border` | Plot3D draws three edges of the box after an error |
+| `plot3d_draw_faults` | `ticks` | A Plot3D's grid that fails leaves tick values in an inner Plot |
+| `plot3d_draw_faults` | `unset` | A Plot3D has no values for attributes its grid works out |
+| `plot3d_draw_faults` | `labels` | A Plot3D draws labels of a mirrored face towards the plot |
+| `plot3d_draw_faults` | `outline` | An outline that fails leaves its Region in a Plot3D |
+| `plot3d_draw_faults` | `reload` | A Plot3D read from a dump loses the settings of single planes |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 `teststc_undeclared_reg.sh` is a shell script that needs only `xmllint`, and the two probes are built and run with `tools/probes.sh` (`tools/probes.sh build <commit> <dir>`, then `tools/probes.sh run <dir> stcx_refpos_probe stcx_unit_list_probe`), which reads the recipe at the end of each; `build.sh` builds `stcx_reader_defects` and `stcx_reader_values` with the other programs.

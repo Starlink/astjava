@@ -2784,6 +2784,25 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Java does not write the minus signs of numerical labels as U+2212 where a Grf can draw any Unicode character, which Rust does and C cannot (the Java `Grf` has no such capability).
 - Numerical labels of equal index are sorted stably, as Rust sorts them; C's `qsort` breaks the ties as the platform does.
 
+### A Plot3D after an error
+
+- C: goes on to draw three edges of the box after `astBorder` has reported an error, and a grid that fails leaves tick values and ForceExterior set in an inner Plot. **C quirk.**
+- Rust: draws nothing after an error, and puts back what a grid set.
+- Java: as Rust (`Plot3DDraw`; `Plot3DDrawTest`).
+  An invisible grid that fails while an inner Plot is brought up to date also puts back LogTicks and LogLabel, as [a failed grid of a Plot](#a-failed-grid-puts-back-the-attributes-it-set) does, so the dump differs from C's in one case (`Plot3DStringsOracleTest.DUMP_DIFFERS`).
+
+### An outline a Plot3D cannot draw
+
+- C: a Region that three Plots cannot show stays in the Plot3D as its current Frame, and later calls fail. **C quirk.**
+- Rust: the same, since `draw_region_outline` returns when adding the Region fails; it removes the Region only if the drawing fails.
+- Java: removes the Region in both cases (`Plot.regionOutline`; `Plot3DDrawTest.aFailedOutlineLeavesThePlot3DAsItWas`).
+
+### Methods a Plot3D does not have
+
+- C: `astBoundingBox`, `astClip`, `astCurve`, `astGenCurve`, `astGridLine` and `astPolyCurve` report `AST__INTER`.
+- Rust: a Plot3D has no such methods.
+- Java: `Plot3D` is a `Plot`, as in C, so it has the methods, and they throw with C's status and message; so do `getGrf` and `setGrf`, whose messages are Java's.
+
 ### A Plot3D read from a dump
 
 - C: a dump does not hold the graphics box, and the loader leaves it as the memory held; the loader does not check `PixFrm`. **C quirk.**
