@@ -125,6 +125,10 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `stcschan_write` | `allsky-time` | A StcsChan cannot write an AllSky that follows a time |
 | `stcschan_write` | `no-doppler`, `no-doppler-resolution` | A StcsChan reads a redshift without a Doppler definition as a wavelength |
 | `stcschan_write` | `radio-redshift` | A StcsChan crashes on properties that no System has |
+| `plot3d_faults` | `index` | Plot3D pairs the Plot that labels an axis with the other Plot's axis |
+| `plot3d_faults` | `remove` | Removing a Frame from a Plot3D uses the old index of its pixel Frame |
+| `plot3d_faults` | `perm` | A Plot3D updates its inner Plots before its axes are remapped |
+| `plot3d_faults` | `last` | A Plot made from a Plot never examines its last Frame's Domain |
 
 `resample_rebin` reads the cases of a file, one per line; its header comment describes the fields.
 `teststc_undeclared_reg.sh` is a shell script that needs only `xmllint`, and the two probes are built and run with `tools/probes.sh` (`tools/probes.sh build <commit> <dir>`, then `tools/probes.sh run <dir> stcx_refpos_probe stcx_unit_list_probe`), which reads the recipe at the end of each; `build.sh` builds `stcx_reader_defects` and `stcx_reader_values` with the other programs.

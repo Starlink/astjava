@@ -133,6 +133,10 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A StcsChan reads a redshift without a Doppler definition as a wavelength](#a-stcschan-reads-a-redshift-without-a-doppler-definition-as-a-wavelength)
 - [A StcsChan crashes on properties that no System has](#a-stcschan-crashes-on-properties-that-no-system-has)
 - [The StcsProps attribute of a StcsChan cannot be cleared](#the-stcsprops-attribute-of-a-stcschan-cannot-be-cleared)
+- [Plot3D pairs the Plot that labels an axis with the other Plot's axis](#plot3d-pairs-the-plot-that-labels-an-axis-with-the-other-plots-axis)
+- [Removing a Frame from a Plot3D uses the old index of its pixel Frame](#removing-a-frame-from-a-plot3d-uses-the-old-index-of-its-pixel-frame)
+- [A Plot3D updates its inner Plots before its axes are remapped](#a-plot3d-updates-its-inner-plots-before-its-axes-are-remapped)
+- [A Plot made from a Plot never examines its last Frame's Domain](#a-plot-made-from-a-plot-never-examines-its-last-frames-domain)
 - [For discussion upstream, not a bug: Regions with infinite bounds](#for-discussion-upstream-not-a-bug-regions-with-infinite-bounds)
 - [C quirks recorded with the differences from Rust](#c-quirks-recorded-with-the-differences-from-rust)
 
@@ -1501,6 +1505,41 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Effect: `astClear( chan, "StcsProps" )` gives an error, that the name is invalid for a StcsChan, and leaves the attribute set, and `astClear( chan, "StcsProp" )` clears it.
 - Java: clears `StcsProps`, and refuses `StcsProp` (`StcsChanTest.eachAttributeIsSetTestedAndCleared`).
 - Reproducer: `stcschan_read clear`.
+
+### Plot3D pairs the Plot that labels an axis with the other Plot's axis
+
+- C: at `b8c42f7b`, `StoreAxisInfo` (`plot3d.c:6491`) makes the Plot that labels a world axis the first of the two that show it, swapping `axis_plot1` and `axis_plot2`, but in place of swapping `axis_index1` and `axis_index2` it puts `axis_index1` back.
+- Effect: where the labelling Plot is not the first found, as for a cube whose spectral axis comes first, an attribute set for the axis, such as `Gap(2)`, goes to the other axis of the labelling Plot, and a dump holds the wrong index.
+- Java: does the same, as Rust does, since the index is in every dump.
+  Rust's `c-library-quirks.md` records it, with the fix, `this->axis_index2[ axis3d ] = temp;`.
+- Reproducer: `plot3d_faults index` prints `AxPlY1 = 3` and `AxInY1 = 1`, where the Y axis is axis 0 of the YZ Plot.
+
+### Removing a Frame from a Plot3D uses the old index of its pixel Frame
+
+- C: at `b8c42f7b`, `RemoveFrame` (`plot3d.c:5450`) moves `pix_frame` after calling the parent's method, which calls `astSetCurrent` and so `UpdatePlots` with the index from before the removal.
+- Effect: if the Frame removed comes before the pixel Frame, the inner Plots are made from the Frame after the pixel Frame.
+  If the pixel Frame was the last, the call fails with `AST__FRMIN` after the Frame has gone, and `pix_frame` names no Frame.
+- Java: does the same, as Rust does (`Plot3DTest.aRemovalThatFailsLeavesThePixelFrameIndex`).
+  Rust's `c-library-quirks.md` records it.
+- Reproducer: `plot3d_faults remove`: 3 Frames become 2, with status 233933362 and `PixFrm = 3`.
+
+### A Plot3D updates its inner Plots before its axes are remapped
+
+- C: at `b8c42f7b`, `RemapFrame` (`frameset.c:8552`) selects the Frame with `astSetCurrent`, which on a Plot3D runs `UpdatePlots`, before it remaps it, and nothing updates the inner Plots afterwards.
+- Effect: `astPermAxes` and `astRemapFrame` leave the inner Plots showing the current Frame with its old Mapping until something else updates them.
+  Where a grid cannot be made of that, as for the sky axes of some cubes, `astPermAxes` fails with `AST__INTER`, with the Frame permuted and the Mapping as it was.
+- Java: does the same, as Rust does (`Plot3DTest.permutingAxesUpdatesThePlotsBeforeTheRemap`).
+  Rust's `c-library-quirks.md` records it.
+- Reproducer: `plot3d_faults perm` says that the inner Plots were out of date after `astPermAxes`.
+
+### A Plot made from a Plot never examines its last Frame's Domain
+
+- C: at `b8c42f7b`, `astInitPlot_` (`plot.c:31065`) and `astInitPlot3D_` (`plot3d.c:8018`) clear the Domain of each Frame of the Plot or Plot3D they are given that has the Domain `GRAPHICS`, with an index from 0 to one less than the number of Frames.
+  Index 0 is the base Frame, so the last Frame is never examined.
+- Effect: a last Frame with the Domain `GRAPHICS` keeps it, and the new Plot has two such Frames.
+- Java: does the same, as Rust does.
+  Rust's `c-library-quirks.md` records it.
+- Reproducer: `plot3d_faults last`: Frame 4 has the Domain `GRAPHICS` as well as Frame 1.
 
 ## For discussion upstream, not a bug: Regions with infinite bounds
 

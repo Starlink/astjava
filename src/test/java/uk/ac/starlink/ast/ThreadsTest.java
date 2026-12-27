@@ -460,4 +460,44 @@ class ThreadsTest {
             pool.shutdownNow();
         }
     }
+
+    /** What a thread makes of a Plot3D of its own, built, changed and copied. */
+    private static List<String> plot3DChanges() {
+        Plot3D p = Plot3DCases.attrsStart("test1");
+        Plot3D copy = (Plot3D) p.copy();
+        copy.setRootCorner("ULU");
+        copy.setCurrent(3);
+        p.setTitle("changed");
+        List<String> out = new ArrayList<>(Plot3DCases.dumps(p));
+        out.addAll(Plot3DCases.dumps(copy));
+        return out;
+    }
+
+    /** Threads that each build, change and copy a Plot3D of their own get what one thread gets. */
+    @Test
+    // ExecutorService is not AutoCloseable before Java 19; the pool is shut down in the finally block.
+    @SuppressWarnings("PMD.CloseResource")
+    void plot3DsOnThreadsGiveWhatOneThreadGives() throws Exception {
+        List<String> want = plot3DChanges();
+        CountDownLatch go = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<List<String>>> runs = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                runs.add(pool.submit(() -> {
+                    go.await();
+                    for (int k = 0; k < 4; k++) {
+                        assertEquals(want, plot3DChanges());
+                    }
+                    return plot3DChanges();
+                }));
+            }
+            go.countDown();
+            for (Future<List<String>> run : runs) {
+                assertEquals(want, run.get(LIMIT, TimeUnit.SECONDS));
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }
