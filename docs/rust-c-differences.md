@@ -528,10 +528,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### PolyMap with all-zero coefficients
 
-- C: the per-output coefficient arrays exist, so the transformation is defined and the IterInverse default follows from it.
-  **C quirk**: since `c0603536` the iterative inverse of a PolyMap whose forward coefficients are all zero writes through a null pointer in `GetJacobian` (`docs/c-library-bugs.md`, "The Jacobian of a PolyMap whose forward transformation has no terms is written through a null pointer"); before, it reported `AST__TRNND`.
+- C: the per-output coefficient arrays exist, so the transformation is defined and the IterInverse default follows from it; the iterative inverse of such a PolyMap gives bad positions, as for any singular Jacobian.
+  Between `c0603536` and `d518d89d` it wrote through a null pointer in `GetJacobian`, and before that it reported `AST__TRNND`.
 - Rust: treats all-zero coefficients as undefined.
-- Java: as C, except that the iterative inverse of such a PolyMap gives bad positions, the result `c0603536` intends for a singular Jacobian (`PolyMapTest.aForwardTransformationWithNoTermsHasABadInverse`).
+- Java: as C (`PolyMapTest.aForwardTransformationWithNoTermsHasABadInverse`).
 
 ### An iterative inverse for a PolyMap with no forward coefficients
 
@@ -567,7 +567,7 @@ The entries are grouped by area, in the order the Java classes were ported.
 - C: `astTransform` replaces values that are not finite in its result with AST__BAD only when the environment variable `AST_REPLACE_NAN` is set (`mapping.c:24815`, `pointset.c:1896`); by default a NaN or an infinity a polynomial makes, including one inside `IterInverse`, is kept.
 - C: since `e256cf92` `IterInverse` makes a position bad on every axis if its target, or an element of the Jacobian there, is bad on any; before, the bad value ran through the arithmetic as a number.
 - Rust: as C since `0f7be038` for a bad value, but `mappings/polymap.rs` writes a NaN output of a polynomial as bad, and replaces each NaN in each set of values inside the iterative inverse with bad (`substitute_nan_to_bad_in_place`), so an infinite target is bad on every axis, where C gives NaN on every axis.
-- Java: a NaN output is bad, as in Rust, but the iterative inverse carries a NaN on through its arithmetic as C does and makes it bad in the result, so an infinite target is bad on every axis (`PolyMap.iterInverse`; `OverflowStepsCTest`, `PolyMapTest.polymapBulkNrInverseBadValues`, `MatrixInvTest`, and the C values of `poly_iter_inverse.json`).
+- Java: a NaN output is bad, as in Rust, but the iterative inverse carries a NaN on through its arithmetic as C does and makes it bad in the result, so an infinite target is bad on every axis (`PolyMapInverse`; `OverflowStepsCTest`, `PolyMapTest.polymapBulkNrInverseBadValues`, `MatrixInvTest`, and the C values of `poly_iter_inverse.json`).
 
 ### PolyMap `StoreArrays` caches
 
@@ -1081,17 +1081,21 @@ The entries are grouped by area, in the order the Java classes were ported.
 - C: since `cda4a848` and the commits after it up to `8f08a9bd`, `IterInverse` (`chebymap.c`) solves by Newton's method confined to the forward bounding box, seeded by `LinearGuess` (the affine approximation at the centre of the box, then the linear Chebyshev terms) and clipped into the box, with a Jacobian built from Chebyshev derivatives (`GetJacobian`), batch backtracking of up to 32 halvings (`IterSteps`), one nudge of a quarter of the half-width off a singular point, and NiterInverse defaulting to 10; a position it cannot solve is bad, without an error.
   `GetJacobian` sorts the derivative terms with `qsort`, which need not keep the order of terms that compare equal, so the order in which three or more of them are summed can depend on the C library's `qsort`.
 - Rust: as C since `4e8c1829`, with a stable sort.
-- Java: as C, with a stable sort as Rust (`ChebyMap.iterInverse`, `ChebyMap.getJacobian`, `ChebyMap.linearGuess`; `ChebyInverseCTest`, the `ChebyMapTest` checks 700 to 803).
+- Java: as C, with a stable sort as Rust (`ChebyMapInverse`, `ChebyMap.getJacobian`, `ChebyMap.linearGuess`; `ChebyInverseCTest`, the `ChebyMapTest` checks 700 to 803).
   A NaN target or one produced by the forward transformation is bad, as with `AST_REPLACE_NAN` set (see "Values that are not finite in a PolyMap").
 
 ### The derivatives in an iterative inverse
 
-- C: `IterInverse` (`polymap.c`, `chebymap.c`) transforms the positions with the polynomial and then with one Mapping of derivatives for each input, forming the same powers each time.
-  In a ChebyMap, the derivatives are found at every position again after each step.
-- Rust: since `ff574c97`, the polynomial and its derivatives are one polynomial with `n + n*n` outputs, so the powers are formed once, and a ChebyMap keeps the derivatives of each trial position it accepts.
-  Rust proposes this for C in `docs/issues/polynomial-speedups-for-c.md`.
-- Java: as Rust (`PolyMap.withDerivatives`; the tests `theDerivativesAreThoseOfTheJacobian` and `theIterativeInverseKeepsItsBits` of `PolyMapBlockTest` and `ChebyMapBlockTest`).
-  Only the speed differs: the results are the same bits as with C's order of work.
+- C: since `d518d89d` `GetJacobian` (`polymap.c`, `chebymap.c`) gives one Mapping of `n + n*n` outputs, the polynomial and its derivatives, so `IterInverse` forms the powers once for both, and a ChebyMap keeps the derivatives of each trial position it accepts.
+  **C bug**: a Mapping cannot have so many outputs from 256 axes on, so the iterative inverse of such a PolyMap or ChebyMap is an error (`docs/c-library-bugs.md`, "A PolyMap of more than 255 axes has no iterative inverse").
+- Rust: evaluates them together since `ff574c97`.
+- Java: as C, but the derivatives are terms of polynomials and not a Mapping, so there is no such limit (`PolyMap.getJacobian`, `PolyMapInverse`, `ChebyMapInverse`; `PolyMapBlockTest.inverseOfManyAxes`).
+
+### An iterative inverse whose output arrays are its input arrays
+
+- C: since `023106ef` `IterInverse` (`polymap.c`, `chebymap.c`) copies the targets if the output arrays overlap the input arrays.
+  Before, the first estimates replaced them, so the positions were wrong for a PolyMap and bad for a ChebyMap, without an error.
+- Java: each block of positions copies its targets before it writes any result, so the output arrays may be the input arrays, in both directions (`PolyMapBlockTest.inverseInPlace`, `PolyMapBlockTest.inPlace`); Java's arrays cannot overlap in part.
 
 ### A ChebyMap compared with a PolyMap
 
