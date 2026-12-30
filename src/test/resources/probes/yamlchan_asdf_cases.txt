@@ -829,3 +829,173 @@ T !transform/rotate3d-1.3.0 {phi: .nan, theta: 30.0, psi: 170.0}
 T !transform/rotate3d-1.3.0 {phi: 12.0, theta: .nan, psi: 170.0}
 == rotate3d-nan-psi
 T !transform/rotate3d-1.3.0 {phi: 12.0, theta: 30.0, psi: .nan}
+== time-byear-number
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 1950.0, format: byear, scale: tdb}}}}
+== time-byear-text
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: '1950.0', format: byear, scale: tdb}}}}
+== time-byear-upper
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: B1950.0, format: byear, scale: tdb}}}}
+== time-byear-lower
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: b1950.0, format: byear, scale: tdb}}}}
+== time-byear-utc
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 1984.5, format: byear, scale: utc}}}}
+== time-byear-julian
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: J2000.0, format: byear, scale: tdb}}}}
+== time-byear-str-number
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 1950.0, format: byear_str, scale: tdb}}}}
+== time-byear-str-text
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: '1950.0', format: byear_str, scale: tdb}}}}
+== time-byear-str-upper
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: B1950.0, format: byear_str, scale: tdb}}}}
+== time-byear-str-lower
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: b1950.0, format: byear_str, scale: tdb}}}}
+== time-byear-str-utc
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 1984.5, format: byear_str, scale: utc}}}}
+== time-byear-str-julian
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: J2000.0, format: byear_str, scale: tdb}}}}
+== time-jyear-number
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 2000.0, format: jyear, scale: tdb}}}}
+== time-jyear-text
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: '2000.0', format: jyear, scale: tdb}}}}
+== time-jyear-upper
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: J2000.0, format: jyear, scale: tdb}}}}
+== time-jyear-lower
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: j2000.0, format: jyear, scale: tdb}}}}
+== time-jyear-utc
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 2010.5, format: jyear, scale: utc}}}}
+== time-jyear-besselian
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: B1950.0, format: jyear, scale: tdb}}}}
+== time-jyear-str-number
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 2000.0, format: jyear_str, scale: tdb}}}}
+== time-jyear-str-text
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: '2000.0', format: jyear_str, scale: tdb}}}}
+== time-jyear-str-upper
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: J2000.0, format: jyear_str, scale: tdb}}}}
+== time-jyear-str-lower
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: j2000.0, format: jyear_str, scale: tdb}}}}
+== time-jyear-str-utc
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 2010.5, format: jyear_str, scale: utc}}}}
+== time-jyear-str-besselian
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: B1950.0, format: jyear_str, scale: tdb}}}}
+== time-jd-number
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 2451545.0, format: jd, scale: tdb}}}}
+== time-jd-digits
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 2455197.123456789, format: jd, scale: tdb}}}}
+== time-jd-digits-text
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: '2455197.123456789', format: jd, scale: tdb}}}}
+== time-jd-upper
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 'JD 2451545.0', format: jd, scale: tdb}}}}
+== time-jd-lower
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 'jd2451545.0', format: jd, scale: tdb}}}}
+== time-jd-tt
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 2451545.25, format: jd, scale: tt}}}}
+== time-jd-julian
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: J2000.0, format: jd, scale: tdb}}}}
+== time-jd-mjd
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 'MJD 51544.5', format: jd, scale: tdb}}}}
+== time-mjd-number
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 51544.5, format: mjd, scale: tdb}}}}
+== time-mjd-upper
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 'MJD 51544.5', format: mjd, scale: tdb}}}}
+== time-mjd-lower
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 'mjd51544.5', format: mjd, scale: tdb}}}}
+== time-mjd-two-letters
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 'MJ 51544.5', format: mjd, scale: tdb}}}}
+== time-mjd-integer
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 51544, format: mjd, scale: tdb}}}}
+== time-mjd-jd
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 'JD 2451545.0', format: mjd, scale: tdb}}}}
+== time-iso-number
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 51544.5, format: iso, scale: tdb}}}}
+== time-iso-julian
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: J2000.0, format: iso, scale: tdb}}}}
+== time-iso-date
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: '2000-01-01 12:00:00', format: iso, scale: tdb}}}}
+== time-no-format-number
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 51544.5, scale: tdb}}}}
+== time-null-format
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 51544.5, format: null, scale: tdb}}}}
+== time-jyear-integer
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 2000, format: jyear, scale: tdb}}}}
+== time-jyear-negative
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: -100.0, format: jyear, scale: tdb}}}}
+== time-jyear-exponent
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 2.0e3, format: jyear, scale: tdb}}}}
+== time-jyear-date
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: '2000-01-01', format: jyear, scale: tdb}}}}
+== time-jyear-empty
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: '', format: jyear, scale: tdb}}}}
+== time-jyear-word
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: abc, format: jyear, scale: tdb}}}}
+== time-jyear-space-before
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: '  2000.0', format: jyear, scale: tdb}}}}
+== time-jyear-space-after
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: '2000.0  ', format: jyear, scale: tdb}}}}
+== time-jyear-prefix-space
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 'J 2000.0', format: jyear, scale: tdb}}}}
+== time-format-upper
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 2000.0, format: JYEAR, scale: tdb}}}}
+== time-format-space-before
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 2000.0, format: ' jyear', scale: tdb}}}}
+== time-format-space-after
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 2000.0, format: 'jyear ', scale: tdb}}}}
+== time-format-byear-string
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 1950.0, format: byear_string, scale: tdb}}}}
+== time-format-jd-str
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: 2451545.0, format: jd_str, scale: tdb}}}}
+== time-jyear-no-value
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: null, format: jyear, scale: tdb}}}}
+== time-jyear-198-characters
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [deg, deg], reference_frame: !<@a/frames/fk5-1.0.0> {frame_attributes: {equinox: !time/time-1.1.0 {value: '0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002000.0', format: jyear, scale: tdb}}}}
+== altaz-obstime-jyear
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.az.azi, pos.az.alt], unit: [deg, deg], reference_frame: !<@a/frames/altaz-1.0.0> {frame_attributes: {location: !<@a/earthlocation-1.0.0> {ellipsoid: WGS84, x: !unit/quantity-1.1.0 {value: -5464487.8, unit: m}, y: !unit/quantity-1.1.0 {value: -2492.8, unit: km}, z: !unit/quantity-1.1.0 {value: 2151240.2, unit: m}}, obstime: !time/time-1.1.0 {value: 2010.5, format: jyear, scale: utc}}}}
+== ortho-type-absent
+T !transform/ortho_polynomial-1.0.0 {coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0, 3.0]}}
+== ortho-type-null
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: null, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0, 3.0]}}
+== ortho-type-mixed-case
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: Chebyshev, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0, 3.0]}}
+== ortho-type-upper
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: CHEBYSHEV, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0, 3.0]}}
+== ortho-type-empty
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: '', coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0, 3.0]}}
+== ortho-type-space
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: ' chebyshev', coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0, 3.0]}}
+== ortho-type-longer
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev2, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0, 3.0]}}
+== ortho-type-shorter
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: cheby, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0, 3.0]}}
+== ortho-type-number
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: 1.5, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0, 3.0]}}
+== ortho-type-mapping
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: {a: 1}, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0, 3.0]}}
+== ortho-type-sequence
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: [chebyshev, legendre], coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0, 3.0]}}
+== ortho-type-sequence-other
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: [legendre, chebyshev], coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0, 3.0]}}
+== ortho-legendre-3d
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: legendre, coefficients: !core/ndarray-1.0.0 {data: [[[1.0]]]}}
+== poly-type-legendre
+T !transform/polynomial-1.2.0 {polynomial_type: legendre, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0, 3.0]}}
+== ortho-legendre-no-coefficients
+T !transform/ortho_polynomial-1.0.0 {polynomial_type: legendre}
+== ortho-legendre-inverse
+T !transform/shift-1.2.0 {offset: 1.0, inverse: !transform/ortho_polynomial-1.0.0 {polynomial_type: legendre, coefficients: !core/ndarray-1.0.0 {data: [1.0, 2.0]}}}
+== ndarray-1.1.0
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.1.0 {data: [[0.6, -0.8], [0.8, 0.6]]}, translation: !core/ndarray-1.1.0 {data: [1.0, 2.0]}}
+== ndarray-1.2.0
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.2.0 {data: [[0.6, -0.8], [0.8, 0.6]]}, translation: !core/ndarray-1.2.0 {data: [1.0, 2.0]}}
+== ndarray-1.2.5
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.2.5 {data: [[0.6, -0.8], [0.8, 0.6]]}, translation: !core/ndarray-1.2.5 {data: [1.0, 2.0]}}
+== ndarray-1.3.0
+T !transform/affine-1.3.0 {matrix: !core/ndarray-1.3.0 {data: [[0.6, -0.8], [0.8, 0.6]]}, translation: !core/ndarray-1.3.0 {data: [1.0, 2.0]}}
+== ndarray-2.0.0
+T !transform/affine-1.3.0 {matrix: !core/ndarray-2.0.0 {data: [[0.6, -0.8], [0.8, 0.6]]}, translation: !core/ndarray-2.0.0 {data: [1.0, 2.0]}}
+== ndarray-1.2.0-polynomial
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.2.0 {data: [1.0, 2.0, 3.0]}}
+== ndarray-1.3.0-polynomial
+T !transform/polynomial-1.2.0 {coefficients: !core/ndarray-1.3.0 {data: [1.0, 2.0, 3.0]}}
+== altaz-iso-nan-x
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.az.azi, pos.az.alt], unit: [deg, deg], reference_frame: !<@a/frames/altaz-1.0.0> {frame_attributes: {location: !<@a/earthlocation-1.0.0> {ellipsoid: WGS84, x: !unit/quantity-1.1.0 {value: .nan, unit: m}, y: !unit/quantity-1.1.0 {value: -2492.8, unit: km}, z: !unit/quantity-1.1.0 {value: 2151240.2, unit: m}}, obstime: !time/time-1.1.0 {value: '2010-01-02T03:04:05', format: iso, scale: utc}}}}
+== altaz-iso-inf-z
+G !<@g/celestial_frame-1.2.0> {axis_physical_types: [pos.az.azi, pos.az.alt], unit: [deg, deg], reference_frame: !<@a/frames/altaz-1.0.0> {frame_attributes: {location: !<@a/earthlocation-1.0.0> {ellipsoid: WGS84, x: !unit/quantity-1.1.0 {value: -5464487.8, unit: m}, y: !unit/quantity-1.1.0 {value: -2492.8, unit: km}, z: !unit/quantity-1.1.0 {value: .inf, unit: m}}, obstime: !time/time-1.1.0 {value: '2010-01-02T03:04:05', format: iso, scale: utc}}}}

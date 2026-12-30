@@ -77,13 +77,11 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A YamlChan crashes on an Object in an entry called `SOURCE_TEXT`](#a-yamlchan-crashes-on-an-object-in-an-entry-called-source_text)
 - [A YamlChan scales an `arcsec` celestial axis as `arcmin`](#a-yamlchan-scales-an-arcsec-celestial-axis-as-arcmin)
 - [A YamlChan scales a `rad` axis beside a scaled one by an unset value](#a-yamlchan-scales-a-rad-axis-beside-a-scaled-one-by-an-unset-value)
-- [A YamlChan reads a Julian or Besselian epoch or a Julian date given as a number as an MJD](#a-yamlchan-reads-a-julian-or-besselian-epoch-or-a-julian-date-given-as-a-number-as-an-mjd)
+- [A YamlChan cuts a time of more than 199 characters short](#a-yamlchan-cuts-a-time-of-more-than-199-characters-short)
 - [A YamlChan names a time format wrongly after another error](#a-yamlchan-names-a-time-format-wrongly-after-another-error)
-- [A YamlChan reports a minor version that is too new as one that is too old](#a-yamlchan-reports-a-minor-version-that-is-too-new-as-one-that-is-too-old)
 - [A YamlChan swaps the two numbers when a property has the wrong length](#a-yamlchan-swaps-the-two-numbers-when-a-property-has-the-wrong-length)
 - [A YamlChan refuses a `rotate3d` that does not rotate](#a-yamlchan-refuses-a-rotate3d-that-does-not-rotate)
 - [A YamlChan loses the domain of an `ortho_polynomial` that has a window](#a-yamlchan-loses-the-domain-of-an-ortho_polynomial-that-has-a-window)
-- [A YamlChan reads every `ortho_polynomial` as a Chebyshev polynomial](#a-yamlchan-reads-every-ortho_polynomial-as-a-chebyshev-polynomial)
 - [A YamlChan writes a TranMap of one Mapping twice with its forward transformation inverted](#a-yamlchan-writes-a-tranmap-of-one-mapping-twice-with-its-forward-transformation-inverted)
 - [A YamlChan names every `wcs` with an empty string](#a-yamlchan-names-every-wcs-with-an-empty-string)
 - [A YamlChan overwrites the Proxy of what it writes, and takes any Proxy for its own mark](#a-yamlchan-overwrites-the-proxy-of-what-it-writes-and-takes-any-proxy-for-its-own-mark)
@@ -963,17 +961,17 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan crashes on an Object in an entry called `SOURCE_TEXT`
 
-- C location: `yamlchan.c` `GetNextData` (4917) at the pin, `b8c42f7b`: `astMapGet0C( texts, key, &cptr )` and then `strlen( cptr )` (5163) with no test of `cptr`.
+- C location: `yamlchan.c` `GetNextData` (4942) at the pin, `77e916f2`: `astMapGet0C( texts, key, &cptr )` and then `strlen( cptr )` (5188) with no test of `cptr`.
 - What happens: the reader keeps the texts of a mapping's scalars in a KeyMap under the key `SOURCE_TEXT`, and takes a document's own mapping of that name to be it; an Object there under the name of an item cannot be read as a string, so the status is set, `cptr` stays null, and `strlen` reads through it.
 - Consequence: a small NATIVE document crashes the program.
   The fix: return when the status is set, before using `cptr`.
 - Java: reports the entry, `AST__MPGER`, "The value of KeyMap key "Zoom" cannot be read using the requested data type." (`YamlChanTest.anObjectAmongTheKeptTextsIsAnError`).
 - Rust: not in its quirks file.
-- Reproducer: `yamlchan_source_text_object` gives that message and then an AddressSanitizer SEGV in `strlen` from `GetNextData yamlchan.c:5163`.
+- Reproducer: `yamlchan_source_text_object` gives that message and then an AddressSanitizer SEGV in `strlen` from `GetNextData yamlchan.c:5188`.
 
 ### A YamlChan scales an `arcsec` celestial axis as `arcmin`
 
-- C location: `yamlchan.c` `ReadCelestialFrame` (8101) at the pin, `b8c42f7b`.
+- C location: `yamlchan.c` `ReadCelestialFrame` (8132) at the pin, `77e916f2`.
 - What happens: the factor for `arcsec` is `AST__DD2R/60.0`, the line for `arcmin` repeated.
 - Consequence: positions of such a frame are 60 times too large.
   The fix: divide by 3600.
@@ -983,7 +981,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan scales a `rad` axis beside a scaled one by an unset value
 
-- C location: `yamlchan.c` `ReadCelestialFrame` (8092 to 8112) at the pin, `b8c42f7b`.
+- C location: `yamlchan.c` `ReadCelestialFrame` (8123 to 8143) at the pin, `77e916f2`.
 - What happens: `rad` sets no element of `scale`, which the MatrixMap for two different factors then uses.
 - Consequence: the axis is scaled by what the stack holds.
   The fix: set the factor to 1.
@@ -991,19 +989,19 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Rust: refuses it; its quirks file, "YamlChan reads an unset scale factor for a `rad` celestial axis beside a scaled one".
 - Reproducer: `yamlchan_asdf_read rad` gives 0.5 radians as a number such as 1.0757E-314.
 
-### A YamlChan reads a Julian or Besselian epoch or a Julian date given as a number as an MJD
+### A YamlChan cuts a time of more than 199 characters short
 
-- C location: `yamlchan.c` `GetTime` (5818 to 5839) at the pin, `b8c42f7b`.
-- What happens: the prefix `B`, `J`, `JD` or `MJD` is left out if the *format* starts with that letter, which it always does; the test should be of the value.
-- Consequence: the epoch 2010.5 is read as MJD 2010.5, in 1864, with no error, though astropy writes these formats as numbers.
-  The open upstream pull request #91 changes it.
-- Java: as C (`YamlAsdfValues.getTime`).
-- Rust: the same, in its quirks file, "YamlChan reads a `byear`, `jyear` or `jd` time given as a number as an MJD".
-- Reproducer: `yamlchan_asdf_read time-number` gives `Equinox = 1864.38` for an equinox of 2010.5.
+- C location: `yamlchan.c` `GetTime` (5850 to 5872) at the pin, `77e916f2`.
+- What happens: a value that lacks the prefix of its format (`B`, `J`, `JD` or `MJD`) is copied after one into a buffer of 200 characters with `snprintf`, which leaves out what comes after the 199th.
+- Consequence: a time that should be refused is read, with no error, if the text that makes it wrong is beyond the end of the buffer.
+  The fix: give the string the length it needs, as `astAppendStringf` does.
+- Java: reads the whole of the value (`YamlAsdfValuesTest.aLongTimeIsReadWhole`).
+- Rust: as Java; not in its quirks file.
+- Reproducer: `yamlchan_asdf_read time-long` gives `Equinox = 2010.5` for 2010.5, 200 spaces and `BC`.
 
 ### A YamlChan names a time format wrongly after another error
 
-- C location: `yamlchan.c` `GetTime` (5782 to 5803) at the pin, `b8c42f7b`.
+- C location: `yamlchan.c` `GetTime` (5807 to 5830) at the pin, `77e916f2`.
 - What happens: once the `scale` of a time is found missing, `astFandl` returns 1 for the first character of a string, which it does for any string when the status is set, so `format` is advanced past its first character and then found to be unsupported.
 - Consequence: a second message, about a format such as `so` that the document does not have; for an empty format the pointer passes the end of the string, which is then read.
   The fix: return when the status is set.
@@ -1011,20 +1009,9 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Rust: as Java; not in its quirks file.
 - Reproducer: `yamlchan_asdf_read time-no-scale` gives "Supplied ASDF Time uses unsupported format 'so'." for the format `iso`.
 
-### A YamlChan reports a minor version that is too new as one that is too old
-
-- C location: `yamlchan.c` the `MAKE_TEST` macro (6223 to 6226) at the pin, `b8c42f7b`.
-- What happens: the class of a leaf is refused if its minor version is greater than the greatest known, with a message that says it "should be at least" that.
-- Consequence: a user is told the opposite of what is wrong; a document of a newer gwcs is refused with it.
-  The fix: "at most".
-  The open upstream pull request #91 changes it.
-- Java: as C (`YamlAsdfClass`).
-- Rust: the same, in its quirks file, "YamlChan reports a minor version that is too new as one that is too old".
-- Reproducer: `yamlchan_asdf_read minor-version` gives "unsupported minor version number 9 (should be at least 4)".
-
 ### A YamlChan swaps the two numbers when a property has the wrong length
 
-- C location: `yamlchan.c` `Get1A`, `Get1C`, `Get1D` and `Get1I` (4317, 4434, 4539 and 4639) at the pin, `b8c42f7b`.
+- C location: `yamlchan.c` `Get1A`, `Get1C`, `Get1D` and `Get1I` (4342, 4459, 4564 and 4664) at the pin, `77e916f2`.
 - What happens: the arguments of "(is %d, should be %d)" are the wrong way round.
 - Consequence: the message is misleading.
   The fix: swap them.
@@ -1034,7 +1021,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan refuses a `rotate3d` that does not rotate
 
-- C location: `yamlchan.c` `ReadRotate3d` (10494) at the pin, `b8c42f7b`.
+- C location: `yamlchan.c` `ReadRotate3d` (10541) at the pin, `77e916f2`.
 - What happens: if the celestial and native systems are the same, a UnitMap of two axes takes the place of the rotation matrix, but it is joined to SphMaps that need three.
 - Consequence: a valid document is refused with `AST__INNCO`.
   The fix: `astUnitMap( 3, ...)`.
@@ -1044,7 +1031,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan loses the domain of an `ortho_polynomial` that has a window
 
-- C location: `yamlchan.c` `ReadPoly` (10047) at the pin, `b8c42f7b`.
+- C location: `yamlchan.c` `ReadPoly` (10094) at the pin, `77e916f2`.
 - What happens: the corners of the domain are set to -1 and 1, for the ChebyMap, before the WinMap that should map the domain onto the window is made from them.
 - Consequence: the polynomial is evaluated at the wrong place, with no error, for any window but [-1, 1].
   The fix: make the WinMap first.
@@ -1052,19 +1039,9 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Rust: the same, in its quirks file, "YamlChan loses the domain of an `ortho_polynomial` read with a WinMap".
 - Reproducer: `yamlchan_asdf_read ortho-window` gives the polynomial T1 at 0.5, with a domain of [0, 10] and a window of [0, 1], as 0.75, which should be 0.05.
 
-### A YamlChan reads every `ortho_polynomial` as a Chebyshev polynomial
-
-- C location: `yamlchan.c` `ReadOrthoPolynomial` and `ReadPoly` at the pin, `b8c42f7b`.
-- What happens: `polynomial_type`, which may be `legendre` or `hermite`, is never read.
-- Consequence: such a polynomial gives wrong values with no error.
-  The fix: refuse the types AST has no Mapping for.
-- Java: as C (`YamlAsdfCompound.readOrthoPolynomial`).
-- Rust: the same, in its quirks file, "YamlChan reads every `ortho_polynomial` as a Chebyshev polynomial".
-- Reproducer: `yamlchan_asdf_read ortho-legendre` gives the Legendre polynomial P2 at 0.5 as -0.5, which should be -0.125.
-
 ### A YamlChan writes a TranMap of one Mapping twice with its forward transformation inverted
 
-- C location: `yamlchan.c` `WriteTranMap` (18915 to 18937) at the pin, `b8c42f7b`.
+- C location: `yamlchan.c` `WriteTranMap` (18964 to 18986) at the pin, `77e916f2`.
 - What happens: the function sets the Invert attribute of each component to the value the TranMap uses, and then inverts the second, whose inverse transformation ASDF gives as a forward one; if both components are the same Mapping, that inverts the first too.
 - Consequence: `astTranMap( map, map )` is written, with no error, with its forward transformation inverted, so positions are wrong when the document is read.
   The fix: copy the second component if it is the first, as `IsAsdfTransform` does for a Mapping that a CmpMap holds twice.
@@ -1074,7 +1051,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan names every `wcs` with an empty string
 
-- C location: `yamlchan.c` `WriteAsdfWcs` (17535) at the pin, `b8c42f7b`.
+- C location: `yamlchan.c` `WriteAsdfWcs` (17584) at the pin, `77e916f2`.
 - What happens: the `name` of the `wcs` is the ID, or with PreserveName the Ident, of the FrameSet that `astFrameChain` makes, which has neither, and not of the FrameSet written.
 - Consequence: the name of a FrameSet is lost, though the prologue of the function says that it is written.
   The fix: take the name from the FrameSet that is written.
@@ -1084,7 +1061,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan overwrites the Proxy of what it writes, and takes any Proxy for its own mark
 
-- C location: `yamlchan.c` `SetNotAsdf` (13286), `WritePermMap` (18187) and `WritePolyMap` (18427) at the pin, `b8c42f7b`.
+- C location: `yamlchan.c` `SetNotAsdf` (13333), `WritePermMap` (18236) and `WritePolyMap` (18476) at the pin, `77e916f2`.
 - What happens: the writer marks a CmpMap that is no single ASDF transform, and a Mapping it writes as the inverse of another, by storing small integers as their Proxy, which `astSetProxy` documents as a pointer for the use of an interface to another language.
 - Consequence: a CmpMap that such an interface holds loses the interface's pointer, which is then 0x1 or 0x3; and a PermMap or PolyMap that has any Proxy is written without its inverse.
   The fix: keep the marks elsewhere, and test for the mark and not for any Proxy.
@@ -1094,7 +1071,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan overflows the stack writing a Mapping of many axes
 
-- C location: `yamlchan.c` `WriteShiftMap` (18826), `WriteZoomMap` (21163) and `WriteWinMap` (19562) at the pin, `b8c42f7b`.
+- C location: `yamlchan.c` `WriteShiftMap` (18875), `WriteZoomMap` (21212) and `WriteWinMap` (19611) at the pin, `77e916f2`.
 - What happens: each writes its first axis, or first two, and calls the writer again for the rest, so the calls nest a level for each axis; a chain of CmpMaps nests them in the same way.
 - Consequence: a small dump of a Mapping of many axes crashes a program that writes it as ASDF.
   The build with the default flags overflows a 1 MB stack at 2,000 axes (not at 1,000), and the time grows faster than the number of axes: 0.3 s for 1,000 and 3.3 s for 4,000.
@@ -1104,7 +1081,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan writes the inverse of a projection or a SphMap between scalings to degrees
 
-- C location: `yamlchan.c` `WriteWcsMap` (19442, 19445), `WriteSphMap` (21055, 21060) and `WriteProxyRotate3d` (18554, 18555) at the pin, `b8c42f7b`, with `AddR2D`.
+- C location: `yamlchan.c` `WriteWcsMap` (19491, 19494), `WriteSphMap` (21104, 21109) and `WriteProxyRotate3d` (18603, 18604) at the pin, `77e916f2`, with `AddR2D`.
 - What happens: ASDF's transforms of angles take degrees, so each is written in a `compose` with scalings from and to radians; an explicit inverse, such as the second component of a TranMap, takes and gives radians, but is stored in the transform within the scalings.
 - Consequence: the inverse transformation of the document is wrong, with no error; the forward one is right.
   The fix: store the inverse in the outer `compose`.
@@ -1114,7 +1091,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan loses a factor when it merges two scalings between degrees and radians
 
-- C location: `yamlchan.c` `MergeAsdf` (7457 to 7463) at the pin, `b8c42f7b`.
+- C location: `yamlchan.c` `MergeAsdf` (7488 to 7494) at the pin, `77e916f2`.
 - What happens: a `scale` named `AST__DR2D` or `AST__DD2R` is known by its name as a conversion that can be merged into its neighbour; one that has taken another scaling in keeps the name, and is then merged by it as if it were the conversion alone.
 - Consequence: positions are wrong by a factor of 57.3, with no error, for a FrameSet with two conversions in the same direction beside another scaling, such as one from a SkyFrame whose Mapping starts with a ZoomMap of pi/180.
   The fix: remove the name from the merged transform.
@@ -1124,7 +1101,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan writes a matrix that is not 2 by 2 as an `affine`
 
-- C location: `yamlchan.c` `FindAffine` (3049 to 3079) at the pin, `b8c42f7b`.
+- C location: `yamlchan.c` `FindAffine` (3074 to 3104) at the pin, `77e916f2`.
 - What happens: the number of inputs of the MatrixMap is tested before its Invert attribute is set to the value the CmpMap uses, so if it has been inverted since the CmpMap was made, the test is of its outputs; four elements are then taken from the matrix, whatever its shape.
 - Consequence: the document describes another Mapping, with no error, and a matrix of fewer than four elements is read past its end, so that the document holds whatever number is there.
   The fix: set the Invert attribute first.
@@ -1134,7 +1111,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan reports a null pointer for a SphMap whose inverse it cannot write
 
-- C location: `yamlchan.c` `WriteSphMap` (21055, 21060) and `WriteProxyRotate3d` (18554) at the pin, `b8c42f7b`.
+- C location: `yamlchan.c` `WriteSphMap` (21104, 21109) and `WriteProxyRotate3d` (18603) at the pin, `77e916f2`.
 - What happens: neither tests the KeyMap that it gives to `AddR2D`, which is null if the explicit inverse has no equivalent in ASDF; `WriteWcsMap` does.
 - Consequence: a write that should give 0 with no error fails with `AST__OBJIN`, "astIsAObject(<NULL>): Invalid Object pointer given (points at address 0x0)."
   The fix: test it, as `WriteWcsMap` does.
@@ -1144,7 +1121,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan reads a ChebyMap with an output of no terms with the wrong domain
 
-- C location: `yamlchan.c` `IsPolyMap` (6892 to 6950) at the pin, `b8c42f7b`.
+- C location: `yamlchan.c` `IsPolyMap` (6923 to 6981) at the pin, `77e916f2`.
 - What happens: each output of a ChebyMap is a polynomial of its own in ASDF, and the reader joins them into one ChebyMap on the domain they share; that of a polynomial with no terms is bad, and is taken into the domain as a number.
 - Consequence: the other outputs are wrong, with no error.
   The fix: leave a bad bound out.
@@ -1164,7 +1141,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### A YamlChan writes a bad element of a matrix as a number
 
-- C location: `yamlchan.c` `MergeAsdf` (7288) at the pin, `b8c42f7b`.
+- C location: `yamlchan.c` `MergeAsdf` (7319) at the pin, `77e916f2`.
 - What happens: a scaling between degrees and radians is merged into an `affine` by multiplying each element of its matrix, and a bad one is multiplied as if it were a number.
 - Consequence: an element written as `.nan` for a MatrixMap alone is written, beside a SkyFrame, as `-.inf`, or as -3.1375664143845866e+306 where the scaling is to radians, with no error, and is not bad when it is read.
   The fix: leave a bad element bad.

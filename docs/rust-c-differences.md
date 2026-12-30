@@ -3256,7 +3256,7 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 
 ### The warnings given before a nested Object is read
 
-- C: `astRead_` (`channel.c` 6884) discards the warnings at the start of every read, that of a nested Object included, so in any Channel an item not recognised before a nested Object in the text is not warned of.
+- C: `astRead_` (`channel.c` 6891) discards the warnings at the start of every read, that of a nested Object included, so in any Channel an item not recognised before a nested Object in the text is not warned of.
 - Rust: keeps the warnings of the whole read.
 - Java: as Rust.
 
@@ -3274,7 +3274,7 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 
 ### A key repeated with a sequence
 
-- **C quirk**: a second entry of the same key whose value is a sequence is refused with `AST__INTER`, "The container for the nested YAML sequence named '<key>' should be a KeyMap but has type <n> (internal AST programming error).", though the fault is the document's (`yamlchan.c` 13153).
+- **C quirk**: a second entry of the same key whose value is a sequence is refused with `AST__INTER`, "The container for the nested YAML sequence named '<key>' should be a KeyMap but has type <n> (internal AST programming error).", though the fault is the document's (`yamlchan.c` 13200).
 - Rust: as C.
 - Java: as C (`YamlTree.storeSequence`; `YamlMutationTest`).
 
@@ -3295,6 +3295,12 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - C: sets the name with `astFrameSet( frame, "ID=%s", name )`, so what follows a newline in it is another attribute setting.
 - Rust: refuses such a name if what follows is a setting, `AST__INTER`.
 - Java: as C (`YamlAsdfFrames.readWcs`; `YamlAsdfTest`, `name-newline`).
+
+### A time of more than 199 characters
+
+- C: **C bug**: cuts a time to which it adds the prefix of its format short, so text after the 199th character, the prefix counted, that makes the time wrong is not seen (see [`c-library-bugs.md`](c-library-bugs.md#a-yamlchan-cuts-a-time-of-more-than-199-characters-short)).
+- Rust: by its source (`get_time` in `asdf/values.rs`), reads the whole of the value.
+- Java: as Rust (`YamlAsdfValues.getTime`).
 
 ### Messages after the first error of an ASDF read
 

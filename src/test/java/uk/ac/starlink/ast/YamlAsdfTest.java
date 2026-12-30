@@ -24,7 +24,7 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
 class YamlAsdfTest {
 
     /** The number of cases. */
-    private static final int NUMBER_OF_CASES = 386;
+    private static final int NUMBER_OF_CASES = 471;
 
     /** The parts of the document of a case, in order, and what each is if the case does not say. */
     private static final String PARTS = "WNFTGE";
