@@ -1,6 +1,6 @@
 # Differences between the C library and the Rust port
 
-The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `b8c42f7b`, the commit the Rust port pins at `715f1e21`).
+The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `77e916f2`, version 9.7.0, the commit the Rust port pins at `508f0f87`).
 Porting class by class, with the C source as the final reference, turns up places where the Rust port does not behave as C does.
 This document records each one, so that the Rust port can be brought into line with C, and so that the Java and Rust ports stay in agreement.
 
@@ -3349,12 +3349,6 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - C: `RegPins` (`moc.c:9677`) skips boundary points until one is not below the point it is testing, which no boundary point is found to be if that is NaN, so neither it nor any point after it in order is on the boundary.
 - Rust: the NaN point is not on the boundary, and the others are judged as they would be without it.
 - Java: as Rust.
-
-### The generator named in the FITS header of a Moc
-
-- C: `astGetMocHeader` gives `MOCTOOL` the name and version of the build, `ast 9.6.0` at the pin.
-- Rust: as C.
-- Java: `ast 9.5.0`, the version of AST that `reportVersions` gives.
 
 ### A pixel mask over a cube whose first axis is not a sky axis
 
