@@ -1,0 +1,7 @@
+# Tests of the ast_tester programs of the C library that are not translated because what they are about
+# has no counterpart here, one per line:
+# <program>::<test function, or * for all of them> | <reason>
+testlockcontention.c::* | astLock and astUnlock: an Object has no lock, and the threads that share one arrange between them that one uses it at a time
+testthreads.c::test_unlocked_use_fails | astLock and astUnlock: using an Object from a thread that has not locked it is not an error
+testobject.c::TestCloneInvalid | astClone of an annulled pointer: a reference is always to an Object; AstObjectTest.anAnnulledObjectCanStillBeHeld is what remains
+testobject.c::TestCloneStatusSet | astClone with an error status set: there is no inherited status; AstObjectTest.anObjectThatIsNotTakenIsNotShared is what remains
