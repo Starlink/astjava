@@ -3413,12 +3413,6 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - Rust: such an axis keeps the value it has.
 - Java: as Rust.
 
-### Descriptions that crash C
-
-- C: may crash on a redshift that ends with `unit`, a unit or its type, on the flavours `SPHER3` and `UNITSPHER`, and on a `Position` without its values. **C bug**, in [`c-library-bugs.md`](c-library-bugs.md#a-stcschan-crashes-on-a-redshift-that-ends-with-unit-or-with-its-type) and the entries after it.
-- Rust: gives an error for a unit that is not there, where it shows the word as `(null)`, for the flavours and for the `Position`, and reads the redshift that ends with a unit or its type.
-- Java: as Rust.
-
 ### The Error of a StartTime or StopTime
 
 - C: gives a StartTime an uncertainty that is not a number, and refuses a StopTime. **C bug**, in [`c-library-bugs.md`](c-library-bugs.md#a-stcschan-loses-the-error-of-a-starttime-or-stoptime).

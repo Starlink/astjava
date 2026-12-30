@@ -107,9 +107,6 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `moc_stale_grid` | none | A Moc keeps the grid of points inside it that it had before its cells changed |
 | `stcschan_read` | `allsky` | The Moc of a Region that covers the whole sky is empty |
 | `stcschan_read` | `error-range` | A StcsChan averages a range of Error values with a value it has not set |
-| `stcschan_read` | `unit-valid`, `unit-end`, `type-end` | A StcsChan crashes on a redshift that ends with `unit` or with its type |
-| `stcschan_read` | `spher3`, `unitspher`, `strict-flavour` | A StcsChan crashes on the flavours it does not support |
-| `stcschan_read` | `position-end`, `position-word` | A StcsChan crashes on a Position without its values |
 | `stcschan_read` | `clear` | The StcsProps attribute of a StcsChan cannot be cleared |
 | `stcschan_write` | `start-error`, `stop-error` | A StcsChan loses the Error of a StartTime or StopTime |
 | `stcschan_write` | `time-origin` | A StcsChan writes a time without its TimeOrigin |

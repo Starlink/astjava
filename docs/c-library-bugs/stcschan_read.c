@@ -13,18 +13,9 @@ static const struct {
    const char *text;
    int unc;
    int moc;
-   int strict;
 } cases[] = {
-   { "error-range", "Circle ICRS 10 20 1 Error 0.1 0.2 0.3", 1, 0, 0 },
-   { "unit-end", "RedshiftInterval 1 2 unit", 0, 0, 0 },
-   { "type-end", "Redshift VELOCITY", 0, 0, 0 },
-   { "unit-valid", "Circle ICRS 1 2 3 Redshift VELOCITY OPTICAL 200 unit m", 0, 0, 0 },
-   { "position-end", "Circle ICRS 10 20 1 Position", 0, 0, 0 },
-   { "position-word", "Circle ICRS 10 20 1 Position fred", 0, 0, 0 },
-   { "strict-flavour", "Circle CART2 1 2 3", 0, 0, 1 },
-   { "spher3", "Circle ICRS SPHER3 10 20 30 1", 0, 0, 0 },
-   { "unitspher", "Circle ICRS UNITSPHER 10 20 1", 0, 0, 0 },
-   { "allsky", "AllSky ICRS", 0, 1, 0 }
+   { "error-range", "Circle ICRS 10 20 1 Error 0.1 0.2 0.3", 1, 0 },
+   { "allsky", "AllSky ICRS", 0, 1 }
 };
 
 static const char *text;
@@ -66,7 +57,6 @@ int main( int argc, char *argv[] ) {
    text = cases[ i ].text;
    printf( "%s\n", text );
    chan = astStcsChan( source, NULL, " " );
-   if( cases[ i ].strict ) astSet( chan, "Strict=1" );
    obj = astRead( chan );
    printf( "class %s, status %d\n", obj ? astGetC( obj, "Class" ) : "none", astStatus );
    if( obj && cases[ i ].unc ) {
