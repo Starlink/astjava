@@ -401,7 +401,7 @@ final class FitsWcsRead {
         FrameSet ret = new FrameSet(pixelFrame(npix));
         int pixel = ret.getCurrent();
         if (stores.primary != null) {
-            cursors.add(new int[] {warnings.size(), stores.primary.naxis});
+            addCursor(cursors, warnings, stores.primary);
             MapFrm mf = wcsMapFrm(stores.primary, defB1950, iwc, cards, ' ', fc, warnings, cursors);
             addFrame(ret, pixel, npix, mf);
         }
@@ -409,7 +409,7 @@ final class FitsWcsRead {
         for (int k = 0; k < stores.alts.size(); k++) {
             char letter = stores.altLetters.get(k);
             FitsStore alt = stores.alts.get(k);
-            cursors.add(new int[] {warnings.size(), alt.naxis});
+            addCursor(cursors, warnings, alt);
             MapFrm mf;
             try {
                 mf = wcsMapFrm(alt, defB1950, iwc, cards, letter, fc, warnings, cursors);
@@ -427,6 +427,16 @@ final class FitsWcsRead {
         ret.setCurrent(physical);
         tidyOffsets(ret);
         return ret;
+    }
+
+    /**
+     * Notes in {@code cursors} that C reads the NAXIS cards for the axis description {@code store},
+     * which it does not reach if the number of WCS axes cannot be used.
+     */
+    private static void addCursor(List<int[]> cursors, FitsWarnings warnings, FitsStore store) {
+        if (store.axesError == null) {
+            cursors.add(new int[] {warnings.size(), store.naxis});
+        }
     }
 
     /**
@@ -463,6 +473,8 @@ final class FitsWcsRead {
      *
      * <p>The store is copied first, as {@code DistortMaps} removes any distortion code from the
      * CTYPE values it holds, and every later step reads the shortened form.
+     *
+     * @throws AstException if the description cannot be used, the error of its number of axes first
      */
     private static MapFrm wcsMapFrm(
             FitsStore store0,
@@ -473,6 +485,9 @@ final class FitsWcsRead {
             FitsChan fc,
             FitsWarnings warnings,
             List<int[]> cursors) {
+        if (store0.axesError != null) {
+            throw store0.axesError;
+        }
         FitsStore store = store0.copy();
         // C's WcsMapFrm first makes the look-up Mapping of any -TAB axes, which removes the -TAB
         // from their CTYPE values.

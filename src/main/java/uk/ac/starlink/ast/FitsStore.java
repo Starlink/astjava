@@ -113,6 +113,12 @@ final class FitsStore {
     Integer wcsaxes;
 
     /**
+     * The error to report when the Frame of this axis description is made, because WCSAXES gives a
+     * number of axes that cannot be used, or null.
+     */
+    AstException axesError;
+
+    /**
      * Whether both of the first two CTYPE values carried a {@code -SIP} distortion code. C tests
      * the CTYPE values in {@code DistortMaps} (fitschan.c:8919-8942) before truncating them; this
      * keeps the answer for the later step, which sees only the truncated values.
@@ -260,6 +266,7 @@ final class FitsStore {
         c.restwav = restwav;
         c.velosys = velosys;
         c.wcsaxes = wcsaxes;
+        c.axesError = axesError;
         c.sip = sip;
         c.sipA = copyOf(sipA);
         c.sipB = copyOf(sipB);

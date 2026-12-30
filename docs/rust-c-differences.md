@@ -2088,8 +2088,9 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 - C: since `df9c0243`, `GetWcsAxes` refuses a WCSAXES that is not from 1 to 999, the largest number of axes FITS allows, with AST__BDFTS "The FITS keyword WCSAXES<s> has an invalid value (<%g>) - it should be an integer between 1 and 999.", in the primary description or an alternate one; and the FitsStore holds the keywords of intermediate axes 0 to 98 only, so `GetItem`, `GetItemC`, `SetItem` and `SetItemC` raise AST__INTER for any other axis (`fitschan.c` `GetItem`, `SetItem`), and a header with from 100 to 999 WCS axes fails with "intermediate axis index 99 is invalid".
   Before, any WCSAXES was used: 1000 failed as 100 does, and 2147483647 first built a Frame of that many axes until memory ran out.
+  The error is that of the axis description, raised as its Frame is made, so that IgnoreBadAlt leaves out an alternate description with such a WCSAXES.
 - Rust: as C (`wcsaxes_out_of_range_is_refused_as_c_refuses_it`).
-- Java: as C (`FitsWcsKeywords.extractWcsKeywords`; `FitsChanTest.wcsaxesOutOfRangeIsRefusedAsCRefusesIt`, `FitsCorruptInputTest.anInvalidAlternateWcsaxesFailsTheRead`, with the messages of `src/test/resources/probes/fitschan_read_fail_probe.c`).
+- Java: as C (`FitsWcsKeywords.extractWcsKeywords`; `FitsChanTest.wcsaxesOutOfRangeIsRefusedAsCRefusesIt`, `FitsCorruptInputTest.anUnusableWcsaxesIsAnErrorOfItsDescription`, `FitsCorruptInputTest.anInvalidAlternateWcsaxesFailsTheRead`, with the messages of `src/test/resources/probes/fitschan_read_fail_probe.c`).
 
 ### SpecTrans translations of FITS-PC keywords for every encoding
 
@@ -2146,6 +2147,12 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: `WcsFcRead` reads DUT1, DTAI and IMAGFREQ for the primary description only, and SSYSSRC and ZSOURCE for each description (`fitschan.c:37025-37046`, `fitschan.c:37171`); a Frame takes the values stored for its own letter (`fitschan.c:38360-38365`).
 - Rust: `fitschan/wcs_keywords.rs` reads `DUT1<s>` and `DTAI<s>`, and gives every description the primary SSYSSRC, ZSOURCE and IMAGFREQ.
 - Java: as C.
+
+### Observation keywords with no value
+
+- C: `WcsFcRead` reads DUT1, MJD-OBS, MJD-AVG, OBSGEO-X, OBSGEO-Y, OBSGEO-Z and TIMESYS, and DTAI if TELESCOP names JCMT or UKIRT, as it reads the keywords that describe the axes, though it leaves them in the header: one with no value ends the read with AST__FUNDEF, "The FITS keyword 'MJD-OBS' has an undefined value.", and a value that is not a number gives a `BadVal` warning.
+- Rust: `fitschan/wcs_mark.rs` leaves them out of the keywords that it checks, so the read succeeds with no warning.
+- Java: as C (`FitsWcsMark`; `FitsCorruptInputTest.observationDetailsAreCheckedAsCChecksThem`).
 
 ### The CRPIX shift of a FITS-WCS read
 
@@ -2434,7 +2441,7 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### The units of celestial axes
 
-- C: since `48df6054` CUNITi applies to CRVALi, CDELTi and CDi_j of a celestial axis with a projection; a unit that is not one of angle is taken as degrees with a `BadUnit` warning, and a blank one as degrees with no warning (`fitschan.c` `CelestialUnits`, `CardFactor`).
+- C: since `48df6054` CUNITi applies to CRVALi, CDELTi and CDi_j of a celestial axis, with or without a projection; a unit that is not one of angle is taken as degrees with a `BadUnit` warning, and a blank one as degrees with no warning (`fitschan.c` `CelestialUnits`, `CardFactor`).
   The coordinates in the table of a `-TAB` axis are in degrees whatever CUNITi says, with no warning. **C quirk**, open upstream as `docs/issues/2026-12-29-cunit-ignored-for-tab-axes.md`.
 - Rust: as C since `998c931b` (`fitschan/celestial_units.rs`).
 - Java: as C (`FitsCelestialUnits`; `FitsCelestialUnitsTest`).

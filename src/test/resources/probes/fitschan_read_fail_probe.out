@@ -156,3 +156,294 @@ read FrameSet
 !  AST: Error in routine run at line 39 in file fitschan_read_fail_probe.c.
 !  astRead(FitsChan): FITS keyword 'CTYPE3' refers to an unknown projection type '-TPV'.
 status 233933266
+== wcsaxesA 1000
+!  AST: Error in routine run_cards at line 76 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): The FITS keyword WCSAXESA has an invalid value (1000) - it should be an integer between 1 and 999.
+status 233933266
+card CTYPE1  = 'RA---TAN'
+card CTYPE2  = 'DEC--TAN'
+card CRVAL1  =                180.0
+card CRVAL2  =                 45.0
+card CRPIX1  =                256.5
+card CRPIX2  =                256.5
+card CDELT1  =              -3.0E-4
+card CDELT2  =               0.0003
+card WCSAXESA=                 1000
+card CUNIT1A = 'Jy      '
+card CTYPE1A = 'RA---TAN'
+card CTYPE2A = 'DEC--TAN'
+card CRVAL1A =                181.0
+card CRVAL2A =                 45.0
+card CRPIX1A =                256.5
+card CRPIX2A =                256.5
+card CDELT1A =              -3.0E-4
+card CDELT2A =               0.0003
+card ASTWARN = '        '
+card ASTWARN = 'CUNIT1A=''Jy'' is not an angle: degrees assumed'
+card ASTWARN = '        '
+== wcsaxesA 1000 ignored
+read FrameSet 2
+card ASTWARN = '        '
+card ASTWARN = 'CUNIT1A=''Jy'' is not an angle: degrees assumed'
+card ASTWARN = '        '
+card ASTWARN = '        '
+card ASTWARN = 'Ignoring unusable FITS-WCS alternate axes label ''A''.'
+card ASTWARN = '        '
+== wcsaxes 1000 units
+!  AST: Error in routine run_cards at line 76 in file fitschan_read_fail_probe.c.
+!  astRead(FitsChan): The FITS keyword WCSAXES  has an invalid value (1000) - it should be an integer between 1 and 999.
+status 233933266
+card CTYPE1  = 'RA---TAN'
+card CTYPE2  = 'DEC--TAN'
+card CRVAL1  =                180.0
+card CRVAL2  =                 45.0
+card CRPIX1  =                256.5
+card CRPIX2  =                256.5
+card CDELT1  =              -3.0E-4
+card CDELT2  =               0.0003
+card WCSAXES =                 1000
+card CUNIT1  = 'Jy      '
+card ASTWARN = '        '
+card ASTWARN = 'CUNIT1=''Jy'' is not an angle: degrees assumed'
+card ASTWARN = '        '
+== wcsaxesA 200
+!  AST: Error in routine run_cards at line 76 in file fitschan_read_fail_probe.c.
+!  GetItemC(fitschan): AST internal error; intermediate axis index 99 is invalid.
+status 233933410
+card CTYPE1  = 'RA---TAN'
+card CTYPE2  = 'DEC--TAN'
+card CRVAL1  =                180.0
+card CRVAL2  =                 45.0
+card CRPIX1  =                256.5
+card CRPIX2  =                256.5
+card CDELT1  =              -3.0E-4
+card CDELT2  =               0.0003
+card WCSAXESA=                  200
+card CUNIT1A = 'Jy      '
+card CTYPE1A = 'RA---TAN'
+card CTYPE2A = 'DEC--TAN'
+card CRVAL1A =                181.0
+card CRVAL2A =                 45.0
+card CRPIX1A =                256.5
+card CRPIX2A =                256.5
+card CDELT1A =              -3.0E-4
+card CDELT2A =               0.0003
+card ASTWARN = '        '
+card ASTWARN = 'CUNIT1A=''Jy'' is not an angle: degrees assumed'
+card ASTWARN = '        '
+== wcsaxesA 200 ignored
+read FrameSet 2
+card ASTWARN = '        '
+card ASTWARN = 'CUNIT1A=''Jy'' is not an angle: degrees assumed'
+card ASTWARN = '        '
+card ASTWARN = '        '
+card ASTWARN = 'Ignoring unusable FITS-WCS alternate axes label ''A''.'
+card ASTWARN = '        '
+== wcsaxes 200 units
+!  AST: Error in routine run_cards at line 76 in file fitschan_read_fail_probe.c.
+!  GetItemC(fitschan): AST internal error; intermediate axis index 99 is invalid.
+status 233933410
+card CTYPE1  = 'RA---TAN'
+card CTYPE2  = 'DEC--TAN'
+card CRVAL1  =                180.0
+card CRVAL2  =                 45.0
+card CRPIX1  =                256.5
+card CRPIX2  =                256.5
+card CDELT1  =              -3.0E-4
+card CDELT2  =               0.0003
+card WCSAXES =                  200
+card CUNIT1  = 'Jy      '
+card ASTWARN = '        '
+card ASTWARN = 'CUNIT1=''Jy'' is not an angle: degrees assumed'
+card ASTWARN = '        '
+== observation DUT1    =
+!! AST: Error in routine run_cards at line 76 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'DUT1' has an undefined value.
+status 233934218
+card CTYPE1  = 'RA---TAN'
+card CTYPE2  = 'DEC--TAN'
+card CRVAL1  =                180.0
+card CRVAL2  =                 45.0
+card CRPIX1  =                256.5
+card CRPIX2  =                256.5
+card CDELT1  =              -3.0E-4
+card CDELT2  =               0.0003
+card DUT1    =
+== observation MJD-OBS =
+!! AST: Error in routine run_cards at line 76 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'MJD-OBS' has an undefined value.
+status 233934218
+card CTYPE1  = 'RA---TAN'
+card CTYPE2  = 'DEC--TAN'
+card CRVAL1  =                180.0
+card CRVAL2  =                 45.0
+card CRPIX1  =                256.5
+card CRPIX2  =                256.5
+card CDELT1  =              -3.0E-4
+card CDELT2  =               0.0003
+card MJD-OBS =
+== observation MJD-AVG =
+!! AST: Error in routine run_cards at line 76 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'MJD-AVG' has an undefined value.
+status 233934218
+card CTYPE1  = 'RA---TAN'
+card CTYPE2  = 'DEC--TAN'
+card CRVAL1  =                180.0
+card CRVAL2  =                 45.0
+card CRPIX1  =                256.5
+card CRPIX2  =                256.5
+card CDELT1  =              -3.0E-4
+card CDELT2  =               0.0003
+card MJD-AVG =
+== observation OBSGEO-X=
+!! AST: Error in routine run_cards at line 76 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'OBSGEO-X' has an undefined value.
+status 233934218
+card CTYPE1  = 'RA---TAN'
+card CTYPE2  = 'DEC--TAN'
+card CRVAL1  =                180.0
+card CRVAL2  =                 45.0
+card CRPIX1  =                256.5
+card CRPIX2  =                256.5
+card CDELT1  =              -3.0E-4
+card CDELT2  =               0.0003
+card OBSGEO-X=
+== observation OBSGEO-Y=
+!! AST: Error in routine run_cards at line 76 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'OBSGEO-Y' has an undefined value.
+status 233934218
+card CTYPE1  = 'RA---TAN'
+card CTYPE2  = 'DEC--TAN'
+card CRVAL1  =                180.0
+card CRVAL2  =                 45.0
+card CRPIX1  =                256.5
+card CRPIX2  =                256.5
+card CDELT1  =              -3.0E-4
+card CDELT2  =               0.0003
+card OBSGEO-Y=
+== observation OBSGEO-Z=
+!! AST: Error in routine run_cards at line 76 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'OBSGEO-Z' has an undefined value.
+status 233934218
+card CTYPE1  = 'RA---TAN'
+card CTYPE2  = 'DEC--TAN'
+card CRVAL1  =                180.0
+card CRVAL2  =                 45.0
+card CRPIX1  =                256.5
+card CRPIX2  =                256.5
+card CDELT1  =              -3.0E-4
+card CDELT2  =               0.0003
+card OBSGEO-Z=
+== observation TIMESYS =
+!! AST: Error in routine run_cards at line 76 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'TIMESYS' has an undefined value.
+status 233934218
+card CTYPE1  = 'RA---TAN'
+card CTYPE2  = 'DEC--TAN'
+card CRVAL1  =                180.0
+card CRVAL2  =                 45.0
+card CRPIX1  =                256.5
+card CRPIX2  =                256.5
+card CDELT1  =              -3.0E-4
+card CDELT2  =               0.0003
+card TIMESYS =
+== observation DTAI    =
+read FrameSet 2
+card DTAI    =
+== observation DUT1    = 'abc'
+read FrameSet 2
+card ASTWARN = '        '
+card ASTWARN = 'The original FITS header contained a value for keyword DUT1 '
+card ASTWARN = 'which could not be converted to a floating point number.'
+card ASTWARN = '        '
+card DUT1    = 'abc     '
+== observation MJD-OBS = 'FREQ-LSR'
+read FrameSet 2
+card ASTWARN = '        '
+card ASTWARN = 'The original FITS header contained a value for keyword '
+card ASTWARN = 'MJD-OBS which could not be converted to a floating point '
+card ASTWARN = 'number. '
+card ASTWARN = '        '
+card MJD-OBS = 'FREQ-LSR'
+== observation MJD-AVG = 'abc'
+read FrameSet 2
+card ASTWARN = '        '
+card ASTWARN = 'The original FITS header contained a value for keyword '
+card ASTWARN = 'MJD-AVG which could not be converted to a floating point '
+card ASTWARN = 'number. '
+card ASTWARN = '        '
+card MJD-AVG = 'abc     '
+== observation OBSGEO-X= 'abc'
+read FrameSet 2
+card ASTWARN = '        '
+card ASTWARN = 'The original FITS header contained a value for keyword '
+card ASTWARN = 'OBSGEO-X which could not be converted to a floating point '
+card ASTWARN = 'number. '
+card ASTWARN = '        '
+card OBSGEO-X= 'abc     '
+== observation OBSGEO-Z= 'abc'
+read FrameSet 2
+card ASTWARN = '        '
+card ASTWARN = 'The original FITS header contained a value for keyword '
+card ASTWARN = 'OBSGEO-Z which could not be converted to a floating point '
+card ASTWARN = 'number. '
+card ASTWARN = '        '
+card OBSGEO-Z= 'abc     '
+== observation DTAI    = 'abc'
+read FrameSet 2
+card DTAI    = 'abc     '
+== observation MJD-OBS = '51234.5'
+read FrameSet 2
+card MJD-OBS = '51234.5 '
+== observation JCMT DTAI    =
+!! AST: Error in routine run_cards at line 76 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'DTAI' has an undefined value.
+status 233934218
+card CTYPE1  = 'RA---TAN'
+card CTYPE2  = 'DEC--TAN'
+card CRVAL1  =                180.0
+card CRVAL2  =                 45.0
+card CRPIX1  =                256.5
+card CRPIX2  =                256.5
+card CDELT1  =              -3.0E-4
+card CDELT2  =               0.0003
+card TELESCOP= 'JCMT    '
+card DTAI    =
+== observation JCMT DTAI    = 'abc'
+read FrameSet 2
+card TELESCOP= 'JCMT    '
+card ASTWARN = '        '
+card ASTWARN = 'The original FITS header contained a value for keyword DTAI '
+card ASTWARN = 'which could not be converted to a floating point number.'
+card ASTWARN = '        '
+card DTAI    = 'abc     '
+== observation UKIRT DTAI    =
+!! AST: Error in routine run_cards at line 76 in file fitschan_read_fail_probe.c.
+!  The FITS keyword 'DTAI' has an undefined value.
+status 233934218
+card CTYPE1  = 'RA---TAN'
+card CTYPE2  = 'DEC--TAN'
+card CRVAL1  =                180.0
+card CRVAL2  =                 45.0
+card CRPIX1  =                256.5
+card CRPIX2  =                256.5
+card CDELT1  =              -3.0E-4
+card CDELT2  =               0.0003
+card TELESCOP= 'UKIRT   '
+card DTAI    =
+== observation UKIRT DTAI    = 'abc'
+read FrameSet 2
+card TELESCOP= 'UKIRT   '
+card ASTWARN = '        '
+card ASTWARN = 'The original FITS header contained a value for keyword DTAI '
+card ASTWARN = 'which could not be converted to a floating point number.'
+card ASTWARN = '        '
+card DTAI    = 'abc     '
+== observation Keck I DTAI    =
+read FrameSet 2
+card TELESCOP= 'Keck I  '
+card DTAI    =
+== observation Keck I DTAI    = 'abc'
+read FrameSet 2
+card TELESCOP= 'Keck I  '
+card DTAI    = 'abc     '
