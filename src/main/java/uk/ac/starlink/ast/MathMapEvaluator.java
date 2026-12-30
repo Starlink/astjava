@@ -174,11 +174,11 @@ final class MathMapEvaluator {
             double[] con,
             int stacksize,
             double[] out) {
-        double[][] stack = new double[Math.max(stacksize, 1)][];
+        Scratch scratch = Scratch.own();
+        double[][] work = scratch.take(Math.max(stacksize, 1) - 1, npoint);
+        double[][] stack = new double[work.length + 1][];
         stack[0] = out;
-        for (int istk = 1; istk < stacksize; istk++) {
-            stack[istk] = new double[npoint];
-        }
+        System.arraycopy(work, 0, stack, 1, work.length);
         int tos = -1;
         int icon = 0;
         int ncode = code[0];
@@ -368,6 +368,7 @@ final class MathMapEvaluator {
                     throw Ast.err(AstException.AST__INTER, "EvaluateFunction(MathMap): unknown opcode " + op + ".");
             }
         }
+        scratch.give(work);
     }
 
     /**

@@ -853,8 +853,10 @@ public class MathMap extends Mapping {
             double[] values = in[idata];
             data[ndata++] = isOneOf(values, out) ? Arrays.copyOf(values, npoint) : values;
         }
-        for (int idata = 0; idata < nfun - ncoordOut; idata++) {
-            data[ndata++] = new double[npoint];
+        Scratch scratch = Scratch.own();
+        double[][] work = scratch.take(nfun - ncoordOut, npoint);
+        for (double[] values : work) {
+            data[ndata++] = values;
         }
         for (int idata = 0; idata < ncoordOut; idata++) {
             data[ndata++] = out[idata];
@@ -862,10 +864,9 @@ public class MathMap extends Mapping {
         for (int ifun = 0; ifun < nfun; ifun++) {
             MathMapEvaluator.evaluate(rcontext, npoint, data, code[ifun], con[ifun], stacksize, data[ifun + ncoordIn]);
         }
-        for (double[] values : out) {
-            for (int point = 0; point < npoint; point++) {
-                values[point] = orBad(values[point], bad);
-            }
+        scratch.give(work);
+        for (int idata = 0; idata < ncoordOut; idata++) {
+            orBad(out[idata], npoint, bad);
         }
     }
 
