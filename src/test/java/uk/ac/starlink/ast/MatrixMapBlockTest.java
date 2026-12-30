@@ -55,7 +55,7 @@ class MatrixMapBlockTest {
     void rotation() {
         int np = 1030;
         double[][] in = pair(np, 1000.0);
-        assertAgree("rotation", full(2, 2, ROT), in, true, 13);
+        assertAgree("rotation", full(2, 2, ROT), in, true, 7);
         for (int i = 0; i < np; i++) {
             if (i % 7 == 0) {
                 in[0][i] = BAD;
@@ -69,7 +69,7 @@ class MatrixMapBlockTest {
         in[1][256] = BAD;
         in[0][511] = BAD;
         in[0][np - 1] = BAD;
-        double[][] out = assertAgree("rotation with bad inputs", full(2, 2, ROT), in, true, 13);
+        double[][] out = assertAgree("rotation with bad inputs", full(2, 2, ROT), in, true, 7);
         for (int i = 0; i < np; i++) {
             boolean anyBad = bad(in[0][i]) || bad(in[1][i]);
             assertEquals(anyBad, bad(out[0][i]), "output 1 of point " + i);
@@ -82,7 +82,7 @@ class MatrixMapBlockTest {
     void oneBlockWithABadInput() {
         double[][] in = pair(1030, 1000.0);
         in[1][600] = BAD;
-        double[][] out = assertAgree("one bad input", full(2, 2, ROT), in, true, 13);
+        double[][] out = assertAgree("one bad input", full(2, 2, ROT), in, true, 7);
         for (int i = 0; i < 1030; i++) {
             assertEquals(i == 600, bad(out[0][i]), "output 1 of point " + i);
             assertEquals(i == 600, bad(out[1][i]), "output 2 of point " + i);
@@ -193,8 +193,8 @@ class MatrixMapBlockTest {
         MatrixMap mm = full(2, 2, ROT);
         double[][] in = pair(np, 1000.0);
         in[0][17] = BAD;
-        double[][] fwd = assertAgree("rotation forward", mm, in, true, 13);
-        double[][] back = assertAgree("rotation inverse", mm, fwd, false, 13);
+        double[][] fwd = assertAgree("rotation forward", mm, in, true, 7);
+        double[][] back = assertAgree("rotation inverse", mm, fwd, false, 7);
         for (int i = 0; i < np; i++) {
             for (int a = 0; a < 2; a++) {
                 if (i == 17) {
@@ -205,7 +205,7 @@ class MatrixMapBlockTest {
             }
         }
         mm.invert();
-        assertSame("inverted rotation", assertAgree("inverted rotation", mm, fwd, true, 13), back, np);
+        assertSame("inverted rotation", assertAgree("inverted rotation", mm, fwd, true, 7), back, np);
     }
 
     @Test
@@ -218,6 +218,41 @@ class MatrixMapBlockTest {
         assertEquals(2.0 * in[0][3], out[0][3]);
         MatrixMap unit = new MatrixMap(2, 2, MatrixMap.UNIT, new double[0]);
         assertSame("unit", assertAgree("unit", unit, in, true, 7), in, 300);
+    }
+
+    /** A bad diagonal element makes its output bad at every point, and leaves the other one alone. */
+    @Test
+    void badDiagonal() {
+        double[][] in = pair(300, 10.0);
+        in[0][2] = BAD;
+        MatrixMap mm = new MatrixMap(2, 2, MatrixMap.DIAGONAL, new double[] {2.0, BAD});
+        double[][] out = assertAgree("bad diagonal", mm, in, true, 7);
+        for (int i = 0; i < 300; i++) {
+            assertEquals(i == 2 ? BAD : 2.0 * in[0][i], out[0][i]);
+            assertTrue(bad(out[1][i]));
+        }
+    }
+
+    /**
+     * Diagonal matrices that are not square. An input with no output is not used, and an output with no
+     * input is zero, even where the inputs are bad.
+     */
+    @Test
+    void diagonalShapes() {
+        double[][] in = {u.fill(300, -10.0, 10.0), u.fill(300, -10.0, 10.0), u.fill(300, -10.0, 10.0)};
+        in[0][2] = BAD;
+        in[2][4] = BAD;
+        double[] diagonal = {2.0, 0.5};
+        double[][] three = assertAgree(
+                "three outputs", new MatrixMap(2, 3, MatrixMap.DIAGONAL, diagonal), Arrays.copyOf(in, 2), true, 7);
+        double[][] two = assertAgree("three inputs", new MatrixMap(3, 2, MatrixMap.DIAGONAL, diagonal), in, true, 7);
+        for (int i = 0; i < 300; i++) {
+            assertEquals(i == 2 ? BAD : 2.0 * in[0][i], three[0][i]);
+            assertEquals(0.5 * in[1][i], three[1][i]);
+            assertEquals(0.0, three[2][i]);
+            assertEquals(three[0][i], two[0][i]);
+            assertEquals(three[1][i], two[1][i]);
+        }
     }
 
     @Test
