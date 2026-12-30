@@ -1124,24 +1124,27 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### A SplineMap position the spline does not cover
 
 - C: a spline of order k with n coefficients covers knots k to n + 1 (counting from one), which is the whole range of the knots only when the first k and the last k knots are equal.
-  Since `fd90f3b1` and `0b427150`, `Db2val` (`splinemap.c`) tests that range, in a form a NaN fails, so a position within the knots but outside the range covered, and a NaN, gives the default value (bad, or with OutUnit set the input), and the result is bad when a column's value along X is bad.
-  Before, it tested only the range of the knots, combining bad values arithmetically outside the range covered along X, and reading beyond its arrays along Y and for a NaN.
-- C: when the range covered along X has zero width (knots k to n + 1 equal), `Dbvalu` (`splinemap.c`), since `9a598e55`, stops when it reaches the first knot interval and gives AST__BAD, as CMLIB's `DBVALU` does, so for order 2 with knots 0, 1, 1, 2 and order 1 with knots 1, 1 the transformation at x = 1 is bad, and so are the rates other than those of the order-1 spline with respect to x, which are zero without evaluating it (probe case `tran_zero_width_x`); before, it evaluated the first interval, of zero width, dividing 0 by 0.
-- Rust: as C since `2473e407`.
-- Java: as C (`SplineMap.db2val` and `SplineMap.dbvalu`; probe cases `tran_open_knots_x`, `tran_zero_width_x`, `open_knots_x` and `open_knots_y`; `SplineMapEdgeCTest`); a NaN input to `transform` or `rate` is bad, as for every Mapping.
+  `EvalBlock` (`splinemap.c`) tests that range, in a form a NaN fails, so a position within the knots but outside the range covered, and a NaN, gives the default value (bad, or with OutUnit set the input).
+  Before `fd90f3b1` and `0b427150` it tested only the range of the knots, combining bad values arithmetically outside the range covered along X, and reading beyond its arrays along Y and for a NaN.
+- C: when the range covered along either axis has zero width (knots k to n + 1 equal), no knot interval has a width and the splines have no value anywhere: the transformation and every rate are bad, whatever the order (probe case `tran_zero_width_x`, for order 2 with knots 0, 1, 1, 2 and order 1 with knots 1, 1).
+  Before `e810f6af` the rates of an order-1 spline with respect to its own axis were zero there.
+- Rust: as C since `7e541c6f`.
+- Java: as C (`VSpline.eval`; probe cases `tran_open_knots_x`, `tran_zero_width_x`, `open_knots_x` and `open_knots_y`; `SplineMapEdgeCTest`, `VSplineTest.axisWithNoWidth`); a NaN input to `transform` or `rate` is bad on both axes even with OutUnit set, as a NaN is for every Mapping.
 
-### A SplineMap on the upper limit of a single knot interval along Y
+### A SplineMap on the upper limit of a single knot interval
 
-- C: since `9a598e55`, `Db2val` (`splinemap.c`) searches only the knots up to the upper limit of the range covered along Y and steps back from that limit to the last knot interval of non-zero width, giving bad only when none remains, so a spline with a single interval along Y, such as the linear one over [0, 1] with knots 0, 0, 1, 1, gives its value along y = 1 (probe cases `tran_linear_edges` and `order1`); before, it gave bad there.
-- Rust: as C since `2473e407`.
-- Java: as C (`SplineMap.db2val`; `SplineMapEdgeCTest`).
+- C: at the upper limit of the range covered along an axis, `astVsplineInterval` (`vspline.c`) takes the last knot interval of non-zero width, so a spline with a single interval, such as the linear one over [0, 1] with knots 0, 0, 1, 1, gives its value at 1 (probe cases `tran_linear_edges` and `order1`).
+  Before `9a598e55` it gave bad there along Y.
+- Rust: as C.
+- Java: as C (`VSpline.interval`; `SplineMapEdgeCTest`).
 
-### The iterative inverse of a SplineMap depends on the other points
+### The iterative inverse of a SplineMap
 
-- **C quirk**: `IterInverse` (`splinemap.c`) moves every guess into the domain of the knots at the start of each iteration, those already converged included, and stops when every point has converged.
-  A point whose first guess is outside the domain and counts as converged at once, as an infinite target's does, is therefore moved only if another point in the same call still iterates, so it has a different inverse alone than among others.
-- Rust: as C (`iter_inverse` in `mappings/splinemap.rs`).
-- Java: as C (`InfinityOracleTest.splineInverseDependsOnTheOtherPointsAsInC`).
+- C: since `e90adc70`, `InverseBlock` (`splinemap.c`) does the iterations of each point as if it were alone, so the inverse of a point does not depend on the others in the call.
+  Before, `IterInverse` moved every guess into the domain of the knots at the start of each iteration, those already converged included, so a point that converged outside the domain had a different inverse alone than among others.
+- C: since `da258698`, a value whose square overflows has no position, since both sides of the test for convergence are then infinite; before, its inverse was a position on the edge of the area covered.
+- Rust: as C since `7e541c6f`.
+- Java: as C (`SplineMap.iterInverse`; `InfinityOracleTest.splineInverseOfAnInfiniteTargetIsBadAsInC`, `SplineMapBlockTest`).
 
 ### SplineMaps compared without their attributes
 
@@ -1156,12 +1159,26 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: compares the SplineMaps in the list's orientations without changing them.
 - Java: the simplified Mapping is C's, but Java sets back both SplineMaps' Invert attributes as they were, set or unset, whether or not they cancel, so a SplineMap the caller holds is unchanged (`SplineMapProbeTest.simplifyingAnInvertedCmpMapLeavesTheSplineMapsAsTheyWere` and `simplifyingLeavesNoInvertAttributeSet`).
 
-### Multiply-adds contracted in a SplineMap's arithmetic
+### The trigonometry of a SphMap
 
-- C: built with a compiler that contracts a multiply and an add into a fused multiply-add, as Apple clang does by default when it optimises, `splinemap.c` gives values a few units in the last place away from the unfused ones: `Dbvalu`'s step `work[jj+1]*dm + work[jj]*dp`, and `IterInverse`'s first guess `2*u - a` and convergence test `x*x + y*y` are fused (probe `src/test/resources/probes/splinemap_probe.c`, built against both a default and a `-ffp-contract=off` library; the rows that differ are listed in `src/test/resources/deferred/oracle-rows.txt`).
-  The Rust repository's `spline_inverse_oracle`, `src/test/resources/oracle/spline_inverse.json` here, holds the unfused values.
-- Rust: never contracts.
-- Java: never contracts, so it gives the unfused values.
+- C: since `e9d308a2` a SphMap finds sines, cosines and arctangents with the kernels of `vmath.c`, which are within one unit in the last place and give the same bits on every platform; angles beyond 1e6 radians and vectors whose components or their ratios are near the limits of a double still go to the platform's libm.
+  WcsMap, SlaMap and the rest of the library use libm.
+- Rust: uses its own form of the kernels in SphMap, and also in the projections of WcsMap and the FK4 and FK5 conversions of SlaMap.
+- Java: as C, so SphMap uses `internal/vmath/VMath.java` and the other classes `Math`; where C's SphMap calls libm, Java calls `Math`, and the two can differ in the last bit.
+
+### The sign of a zero in a SphMap's longitude
+
+- C: since `e9d308a2` the longitude of a vector is `atan2(y, x)` with the signs of zeros counted, so (-1, -0, 0) has longitude -pi and (1, -0, -0) longitude -0; before, a negative zero counted as positive in the first and gave pi.
+- Rust: counts a negative zero as positive, so gives pi and 0.
+- Java: as C (`SphMapTest.minusXMeridianWithNegativeZeroYGivesMinusPi`, `SphMapBlockTest`).
+
+### Fused multiply-adds in a SphMap and a SplineMap
+
+- C: `vmath.c`, which `sphmap.c` uses, and `vspline.c`, which `splinemap.c` uses, call `fma` by name on a processor that has the instruction, whatever the compiler's options, and otherwise use a separate multiply and add, so the results of the two classes differ between processors by a few units in the last place.
+  The fixtures in `ast_tester/fixtures/vmath` hold the values of both kinds.
+- Rust: as C.
+- Java: Java 8 has no fused multiply-add, so Java gives the values of a processor without one, bit for bit (`VMathTest`, `VSplineTest`).
+  `oracle/spline_inverse.json` and `oracle/plot_grid.json` come from C built for such a processor (`build-ast-nofma` of `tools/probes.sh`), and `src/test/resources/deferred/oracle-rows.txt` lists the rows of the SplineMap probe in which that build and the default one differ.
 
 ## Units
 
@@ -2792,10 +2809,10 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### Grid lines along the edge between two faces of a projection
 
-- C: a grid line along the edge between two faces of a cube or HEALPix projection (`cobe`, `tsc`, `hpxsky-gal`) is drawn on one face or the other according to a last bit of the projection's trigonometry, which are the platform libm's; no test or probe has pinned which function and argument differ, so the cause is an unidentified last-bit difference.
-- Rust: uses the platform libm, so draws what C draws on that platform; its grid test leaves out the two label ties off Linux.
-- Java: uses `Math`, whose last bits differ from the libm's at some arguments, so the call logs of those three grids differ from C's (`GridCTest.LOG_TIES`, with `theExcludedLogsStillDiffer`); the sorted `<text>` lines of `cobe` match C's references, and those of `hpxsky-gal` match the references drawn on Linux, which is where its capture on macOS differs.
-  The geometry of every grid line still passes `GridGeomCTest`, which checks each segment against the Mapping.
+- C: a grid line along the edge between two faces of a cube or HEALPix projection (`cobe`, `tsc`, `hpxsky-gal`) is drawn on one face or the other, and breaks at one point or another, according to the last bits of the SphMap and the projection.
+  One grid line of `tsc` ends at x = 0.659 with fused multiply-adds and at 0.657 without; `oracle/plot_grid.json` holds the log without.
+- Rust: as C; its grid test leaves out the log of `tsc` on a processor without fused multiply-adds.
+- Java: gives the logs that C gives without fused multiply-adds, those of `hpxsky-gal` excepted, where which of several meridians is labelled is a tie that C itself breaks differently on macOS and Linux; Java's labels match the references, which were drawn on Linux (`GridCTest.LABEL_TIES`, with `theExcludedLogsStillDiffer`).
 
 ### What a grid does not do
 
