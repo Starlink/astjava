@@ -245,6 +245,13 @@ final class FitsEncPc {
             String cval = at(st.cunit, i);
             if (cval != null) {
                 setString(cards, key("CUNIT", "NIT", is, i + 1), cval, "Units for axis " + (i + 1), rnd);
+            } else {
+                // A celestial axis of an alternate description may have its units in either of the
+                // names, both of which are read.
+                FitsCelestialUnits.degreeUnits(cards, st, i, FitsWcsKeywords.keyFor("CUNIT", i + 1, s), rnd);
+                if (!primary) {
+                    FitsCelestialUnits.degreeUnits(cards, st, i, key("CUNIT", "NIT", is, i + 1), rnd);
+                }
             }
         }
 

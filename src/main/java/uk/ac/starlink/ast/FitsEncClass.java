@@ -349,6 +349,11 @@ final class FitsEncClass {
             setFloat(cards, "CDELT" + (i + 1), cdelt[i], "Pixel size", rnd);
         }
 
+        // Any existing units of the celestial axes must agree with the values.
+        for (int i = 0; i < naxis; i++) {
+            FitsCelestialUnits.degreeUnits(cards, st, i, "CUNIT" + (i + 1), rnd);
+        }
+
         if (equ != BAD) {
             setFloat(cards, "EQUINOX", equ, "Epoch of reference equinox", rnd);
         }

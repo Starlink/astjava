@@ -1,6 +1,7 @@
 package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -649,5 +650,52 @@ class FitsWriteCTest {
                         "CDELT1  =                    3 / x",
                         "FOO     =                    1"),
                 trimmed);
+    }
+
+    /**
+     * Cards with no value are over-written like any others, except for a CRVAL, which C reads for
+     * the reference point before it writes and reports as undefined. The cards are C's.
+     */
+    @Test
+    void cardsWithNoValueAreOverwritten() {
+        FitsChan fc = fitsChan(
+                "Encoding=FITS-WCS",
+                "CRPIX1  = / a",
+                "CRPIX2  =",
+                "CTYPE1  = / b",
+                "CDELT1  = / f",
+                "CDELT2  = 0.001 / g",
+                "CUNIT1  = / h");
+        fc.clear("Card");
+        checkWrite(fc, tanFrameSet(), 1);
+        List<String> trimmed = new ArrayList<>();
+        for (String card : FitsHeaders.foundCards(fc)) {
+            trimmed.add(FitsCard.trimEnd(card));
+        }
+        assertEquals(
+                Arrays.asList(
+                        "CRPIX1  =                 50.0 / Reference pixel on axis 1",
+                        "CRPIX2  =                100.0 / Reference pixel on axis 2",
+                        "CTYPE1  = 'RA---TAN'           / Type of co-ordinate on axis 1", // codespell:ignore
+                        "CDELT1  =               -0.001 / Pixel size on axis 1",
+                        "CDELT2  =                0.001 / g",
+                        "CUNIT1  = 'deg     '           / Units for celestial axis",
+                        "WCSAXES =                    2 / Number of WCS axes",
+                        "CRVAL1  =                 10.0 / Value at ref. pixel on axis 1",
+                        "CRVAL2  =                 20.0 / Value at ref. pixel on axis 2",
+                        "CTYPE2  = 'DEC--TAN'           / Type of co-ordinate on axis 2", // codespell:ignore
+                        "RADESYS = 'ICRS    '           / Reference frame for RA/DEC values"),
+                trimmed);
+
+        for (String keyword : new String[] {"CRVAL1", "CRVAL2"}) {
+            FitsChan none = fitsChan("Encoding=FITS-WCS", "CRVAL1  = 3", keyword + "  =");
+            if ("CRVAL1".equals(keyword)) {
+                none.setCard(1);
+                none.delFits();
+            }
+            none.clear("Card");
+            AstException e = assertThrows(AstException.class, () -> none.write(tanFrameSet()));
+            assertEquals(AstException.AST__FUNDEF, e.getStatus(), keyword);
+        }
     }
 }

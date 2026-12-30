@@ -172,6 +172,8 @@ final class FitsEncIraf {
             String cval = at(st.cunit, i);
             if (cval != null) {
                 setString(cards, "CUNIT" + (i + 1), cval, "Units for axis " + (i + 1), rnd);
+            } else {
+                FitsCelestialUnits.degreeUnits(cards, st, i, "CUNIT" + (i + 1), rnd);
             }
         }
 

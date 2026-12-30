@@ -270,4 +270,35 @@ class FitsCardListTest {
         list.setValueAsWriter("PV1_1", FitsCard.Value.ofFloat(2.0), "Projection parameter", 10);
         assertEquals("Projection parameter", list.find("PV1_1").comment);
     }
+
+    /** Two values closer than 1e-12, or the same to within rounding, are the same to C's {@code astEQUAL}. */
+    @Test
+    void aCommentIsKeptIfTheValueIsClose() {
+        FitsCardList list = FitsCardList.fromHeader("A_0_4   = 1.347E-15 / mine\nCRVAL1  = 5.0 / mine");
+        Object[][] rows = {
+            {"A_0_4", 1.4275e-15, "mine"},
+            {"A_0_4", 1.4275e-9, "new"},
+            {"CRVAL1", 5.0 + 1.0e-10, "mine"},
+            {"CRVAL1", 5.0 + 1.0e-9, "new"}
+        };
+        for (Object[] row : rows) {
+            String keyword = (String) row[0];
+            list.setValueAsWriter(keyword, FitsCard.Value.ofFloat((Double) row[1]), "new", 10);
+            assertEquals(row[2], list.find(keyword).comment, keyword + " " + row[1]);
+        }
+    }
+
+    /** A card with no value has nothing to compare with the new value, so it takes the new comment. */
+    @Test
+    void aCardWithNoValueIsOverwritten() {
+        FitsCardList list = FitsCardList.fromHeader("CRVAL1  = / mine\nCRVAL2  = / mine\nCTYPE1  = / mine");
+        list.setValueAsWriter("CRVAL1", FitsCard.Value.ofFloat(5.0), "new", 10);
+        list.setValueAsWriter("CRVAL2", FitsCard.Value.ofFloat(5.0), null, 10);
+        list.setValueAsWriter("CTYPE1", FitsCard.Value.ofString("RA---TAN"), "new", 10);
+        assertEquals(3, list.len());
+        assertEquals("new", list.find("CRVAL1").comment);
+        assertEquals("mine", list.find("CRVAL2").comment);
+        assertEquals("new", list.find("CTYPE1").comment);
+        assertEquals("RA---TAN", list.find("CTYPE1").value.s);
+    }
 }

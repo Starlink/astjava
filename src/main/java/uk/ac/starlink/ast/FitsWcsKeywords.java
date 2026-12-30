@@ -243,6 +243,15 @@ final class FitsWcsKeywords {
             this.altLetters = altLetters;
             this.alts = alts;
         }
+
+        /** Axis description {@code s}, a space for the primary one, or null if no Frame is made for it. */
+        FitsStore description(char s) {
+            if (s == ' ') {
+                return primary;
+            }
+            int k = altLetters.indexOf(s);
+            return k >= 0 ? alts.get(k) : null;
+        }
     }
 
     /** Every axis description of a FITS-WCS header. */

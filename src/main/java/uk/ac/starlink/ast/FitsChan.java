@@ -2145,7 +2145,7 @@ public class FitsChan extends Channel {
      * gives and stored as {@code ASTWARN} cards in front of the current card; a warning for another
      * condition is not recorded at all, and none is while Clean is set. With Strict set, a reported
      * warning is instead an error. The default is {@code "BadKeyName BadKeyValue Tnx Zpx BadPV
-     * BadCel BadMat BadCTYPE"}.
+     * BadCel BadMat BadCTYPE BadUnit"}.
      *
      * @return the Warnings attribute
      */
@@ -2173,7 +2173,8 @@ public class FitsChan extends Channel {
      * (an illegal character in a keyword name), BadKeyValue (a value whose type cannot be
      * determined), BadLat (a reference latitude beyond 90 degrees), BadMat (a pixel to intermediate
      * world coordinate matrix that cannot be inverted), BadPV (projection parameters unsuited to the
-     * projection), BadVal (a value that cannot be converted to the type expected), Distortion (an
+     * projection), BadUnit (a CUNIT of a celestial axis that is not a unit of angle, so that its
+     * values are taken to be in degrees), BadVal (a value that cannot be converted to the type expected), Distortion (an
      * unsupported distortion code), NoCTYPE, NoEquinox, NoRadesys, NoLonpole, NoLatpole and NoMjd-obs
      * (a default used for a missing keyword), Tnx and Zpx (unsupported terms of IRAF's TNX and ZPX
      * projections).

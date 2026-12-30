@@ -1167,6 +1167,31 @@ final class FitsCardList {
     }
 
     /**
+     * The card {@link #setValueAsWriter} replaces when it writes {@code keyword}, or null if it adds
+     * a card.
+     */
+    FitsCard replacedBy(String keyword) {
+        int k = replacedIndex(keyword);
+        return k >= 0 ? list.get(k) : null;
+    }
+
+    /**
+     * The index of the card C's {@code SearchCard} finds for {@code keyword}, consumed or not: the
+     * card after the current one, else the first; or -1 for none.
+     */
+    private int replacedIndex(String keyword) {
+        if (pos + 1 < list.size() && FitsCard.equalsIgnoreAsciiCase(list.get(pos + 1).keyword, keyword)) {
+            return pos + 1;
+        }
+        for (int k = 0; k < list.size(); k++) {
+            if (FitsCard.equalsIgnoreAsciiCase(list.get(k).keyword, keyword)) {
+                return k;
+            }
+        }
+        return -1;
+    }
+
+    /**
      * C's {@code SetValue} as the writers of the foreign encodings call it, with the comment rules
      * of C's {@code SetFits} and {@code astSetFits<X>}: a card with keyword {@code keyword} (the
      * card after the current one, else the first, consumed or not) is replaced, and otherwise the
@@ -1177,11 +1202,10 @@ final class FitsCardList {
      * when the new card has none, or when its value, converted to the type of the new value as C's
      * {@code CnvValue} converts it (with {@code fitsRounding}), is the same as the new value: equal
      * integers or logical values, floating values equal to C's {@code astEQUAL}, or strings that
-     * C's {@code Similar} finds alike.
+     * C's {@code Similar} finds alike. A card with an undefined value has none to compare.
      *
      * @throws AstException with status {@code AST__BDFTS} if a floating value is {@code AST__BAD},
-     *     as C's {@code SetValue} reports; {@code AST__FUNDEF} if the card replaced has an
-     *     undefined value, which C's {@code CnvValue} reports
+     *     as C's {@code SetValue} reports
      */
     void setValueAsWriter(String keyword, FitsCard.Value value, String comment, int fitsRounding) {
         checkNotBad(keyword, value);
@@ -1191,17 +1215,7 @@ final class FitsCardList {
             card.flags.newWrite = true;
             card.flags.newVersion = true;
         }
-        int found = -1;
-        if (pos + 1 < list.size() && FitsCard.equalsIgnoreAsciiCase(list.get(pos + 1).keyword, card.keyword)) {
-            found = pos + 1;
-        } else {
-            for (int k = 0; k < list.size(); k++) {
-                if (FitsCard.equalsIgnoreAsciiCase(list.get(k).keyword, card.keyword)) {
-                    found = k;
-                    break;
-                }
-            }
-        }
+        int found = replacedIndex(card.keyword);
         if (found >= 0) {
             FitsCard old = list.get(found);
             // C's SaveReplaced: a card that was there before the axis descriptions now being
@@ -1245,11 +1259,14 @@ final class FitsCardList {
      * value}; otherwise {@code com}.
      */
     private static String keptComment(FitsCard old, FitsCard.Value value, String com, int fitsRounding) {
-        FitsCardValue.Got got = FitsCardValue.cnvType(old.value, want(value.kind), fitsRounding, old.cName());
-        if (com == null || (got != null && old.comment != null && sameValue(got, value))) {
+        if (com == null) {
             return old.comment;
+        } else if (old.comment == null || old.value.kind == FitsCard.Kind.UNDEF) {
+            return com;
+        } else {
+            FitsCardValue.Got got = FitsCardValue.cnvType(old.value, want(value.kind), fitsRounding, old.cName());
+            return got != null && sameValue(got, value) ? old.comment : com;
         }
-        return com;
     }
 
     /** A comment trimmed as C's {@code NewCard} trims one, or null if none is left. */

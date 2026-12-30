@@ -623,6 +623,8 @@ final class FitsEncAips {
                     cval = spec.unit;
                 }
                 setString(cards, "CUNIT" + (i + 1), cval, "Units for axis " + (i + 1), rnd);
+            } else {
+                FitsCelestialUnits.degreeUnits(cards, st, i, "CUNIT" + (i + 1), rnd);
             }
         }
         return ok;
