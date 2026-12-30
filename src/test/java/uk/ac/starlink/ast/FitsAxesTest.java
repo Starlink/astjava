@@ -1031,6 +1031,44 @@ class FitsAxesTest {
     }
 
     /**
+     * Maps of the whole sky in the HPX projection. Near the poles the sky is cut into facets, whose edges
+     * are at 45 degrees to the pixel axes and pass through many pixel centres. A position on an edge has the
+     * same celestial coordinates as one on the edge of the next facet, and the two can be confused because
+     * of rounding errors. That must not make the map appear to be distorted.
+     */
+    @Test
+    void facetsOfTheHpxProjection() {
+        for (int i = 0; i < 16; i++) {
+            int facets = (i & 1) == 0 ? 4 : 3;
+            double lon = (i >> 1 & 1) == 0 ? 0.0 : 180.0;
+            boolean sized = (i >> 2 & 1) == 1;
+            boolean reversed = (i >> 3 & 1) == 1;
+            int[] dim = {sized ? 720 : -720, sized ? 360 : -360};
+            String test = "facets-" + facets + "-ra" + lon + (reversed ? "-reversed" : "") + (sized ? "" : "-nosize");
+            FrameSet fs = readImage(Arrays.asList(
+                    "CTYPE1  = 'RA---HPX'",
+                    "CTYPE2  = 'DEC--HPX'",
+                    "RADESYS = 'ICRS'",
+                    "PV2_1   = " + facets,
+                    "PV2_2   = 3",
+                    "CRPIX1  = 360.5",
+                    "CRPIX2  = 180.5",
+                    "CRVAL1  = " + lon,
+                    "CRVAL2  = 0.0",
+                    "CDELT1  = -0.5",
+                    "CDELT2  = 0.5"));
+
+            // Reverse the direction of longitude in half of them.
+            if (reversed) {
+                MatrixMap flip = new MatrixMap(2, 2, MatrixMap.DIAGONAL, new double[] {-1.0, 1.0});
+                fs = FitsAxesChecks.frameSet(
+                        new CmpMap(FitsAxesChecks.mapping(fs), flip, true), fs.getFrame(FrameSet.AST__CURRENT));
+            }
+            checks.checkWrite(test, fs, dim, false, FitsAxesChecks.TOL, FitsAxesChecks.PIXTOL);
+        }
+    }
+
+    /**
      * Every projection, with its reference point at each celestial pole and between them, with a default and
      * another LONPOLE, and in a coordinate system that is changed after the header has been read, which
      * changes the value of LONPOLE.

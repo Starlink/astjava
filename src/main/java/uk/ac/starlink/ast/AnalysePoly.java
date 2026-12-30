@@ -26,6 +26,9 @@ final class AnalysePoly {
      * a unit linear term, and the PolyMap made from them is simplified. The Invert attribute of
      * {@code polymap} is cleared while it is analysed, and set again afterwards if it was set.
      *
+     * <p>The PolyMap cannot be analysed if its inverse is undefined at the origin, or if its linear
+     * terms are so large that nothing is left of the others when they are divided by them.
+     *
      * @param polymap the PolyMap
      * @param maps an array of at least three elements, which receives the three Mappings, or nulls
      *     if the PolyMap cannot be analysed
@@ -63,6 +66,9 @@ final class AnalysePoly {
             // The input position the PolyMap takes to the origin; map1 shifts it to the origin.
             double[][] origin = polymap.tran2(1, new double[] {0.0}, new double[] {0.0}, false);
             double[] shift = {origin[0][0], origin[1][0]};
+            if (shift[0] == AstObject.AST__BAD || shift[1] == AstObject.AST__BAD) {
+                return false;
+            }
             shift[0] *= -1.0;
             shift[1] *= -1.0;
             ShiftMap shiftMap = new ShiftMap(shift);
@@ -170,10 +176,13 @@ final class AnalysePoly {
                 }
 
                 // Simplifying amalgamates coefficients that refer to the same powers.
-                PolyMap tmap = new PolyMap(2, 2, 2 * nhigh + 2, coeffsNew, 0, null);
-                map2 = tmap.simplify();
-                if (polymap.testIterInverse() || polymap.testNiterInverse() || polymap.testTolInverse()) {
-                    ScalePolyInputs.copyIterInverse(polymap, asPolyMap(map2));
+                Mapping scaled = new PolyMap(2, 2, 2 * nhigh + 2, coeffsNew, 0, null).simplify();
+
+                // If the scaled coefficients of all the higher terms are zero, the Mapping is linear and is
+                // not a PolyMap.
+                if (scaled instanceof PolyMap) {
+                    map2 = scaled;
+                    ScalePolyInputs.copyIterInverse(polymap, (PolyMap) scaled);
                 }
             }
         } finally {
@@ -189,19 +198,5 @@ final class AnalysePoly {
         maps[1] = map2;
         maps[2] = map3;
         return true;
-    }
-
-    /**
-     * {@code map} as a PolyMap, for setting a PolyMap attribute on it; C's {@code astCheckPolyMap}
-     * reports any other class as an invalid object.
-     *
-     * @throws AstException with status {@code AST__OBJIN} if {@code map} is not a PolyMap
-     */
-    private static PolyMap asPolyMap(Mapping map) {
-        if (map instanceof PolyMap) {
-            return (PolyMap) map;
-        }
-        throw Ast.err(
-                AstException.AST__OBJIN, "Pointer to PolyMap required, but pointer to " + map.astClass() + " given.");
     }
 }

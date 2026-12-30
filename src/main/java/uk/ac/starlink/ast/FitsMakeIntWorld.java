@@ -24,6 +24,12 @@ final class FitsMakeIntWorld {
     /** The number of positions {@link FitsWcsDecompose#fitLine} uses on each axis. */
     private static final int NPLINE = 101;
 
+    /** The gap between the positions of {@link #crossOK} on the first axis of a pair, in units of the fit's gap. */
+    private static final double STEP1 = 10.007;
+
+    /** The same for the second axis of a pair. */
+    private static final double STEP2 = 10.002;
+
     private FitsMakeIntWorld() {}
 
     /**
@@ -387,11 +393,26 @@ final class FitsMakeIntWorld {
                     continue;
                 }
 
-                // Every tenth position that the fits use on each axis. These do not quite reach the ends: the edges of
-                // a map of the whole sky are often at a native longitude of exactly -180 and +180 degrees, and a
-                // rounding error would move a position there to the opposite edge.
-                double gap1 = 10.0 * (dim[i1] != AST__BAD ? dim[i1] / NPLINE : 1.0);
-                double gap2 = 10.0 * (dim[i2] != AST__BAD ? dim[i2] / NPLINE : 1.0);
+                // A position for about every tenth one that the fits use on each axis, covering the length of
+                // the axis, or 100 pixels if it is not known. None should be on an edge of the sky, since the
+                // same celestial position is then also on another edge, and a rounding error could move it there.
+                // The edges of a map of the whole sky are often at a native longitude of exactly -180 and +180
+                // degrees, so the positions do not quite reach the ends of the axis. A map can also have edges
+                // inside it, at an angle to the axes, such as those of the polar facets in the HPX projection.
+                // These often pass through the centres of many pixels, or along a diagonal of the array. So each
+                // gap is very slightly more than ten times that of the fits, by a different amount on each axis,
+                // and is not a whole number of pixels. A position is then unlikely to be on such an edge,
+                // although it can be for an unusual fraction in the reference pixel.
+                //
+                // The amounts a1 and a2 added to 10 in STEP1 and STEP2 cannot be chosen freely. Consider the
+                // position that is n1 gaps from g0 on axis i1 and n2 gaps on axis i2, where neither exceeds NPO2,
+                // and an edge with a slope s of 1, 2 or 1/2. Unless n1 and n2 are both zero, n1*a1 + s*n2*a2 and
+                // n1*a1 - s*n2*a2 must not be a multiple of a half, or zero. For instance, 0.004 and 0.002 are
+                // not suitable, since n1 = 1 and n2 = 2 give zero if s is 1. The amounts must also be small, so
+                // that the outermost positions stay on the map: undefined positions are ignored, so with 0.07 and
+                // 0.02 a map that is distorted near its edge can be accepted.
+                double gap1 = STEP1 * (dim[i1] != AST__BAD ? dim[i1] / NPLINE : 1.0);
+                double gap2 = STEP2 * (dim[i2] != AST__BAD ? dim[i2] / NPLINE : 1.0);
                 for (int k = 0; k < NP * NP; k++) {
                     for (int i = 0; i < nin; i++) {
                         ptr1[i][k] = g0[i];

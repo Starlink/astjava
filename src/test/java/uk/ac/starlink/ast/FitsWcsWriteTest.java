@@ -330,8 +330,9 @@ class FitsWcsWriteTest {
 
     /**
      * The SIP coefficients, in order of the powers, each table followed by its order, the highest
-     * sum of the powers; the coefficients of an alternate version carry its letter, but the order
-     * keyword does not (C-library quirk).
+     * sum of the powers, or 2 if that is larger. If one axis has no coefficients its order comes
+     * after that of the other. The coefficients of an alternate version carry its letter, but the
+     * order keyword does not.
      */
     @Test
     void sipCoefficientsAndOrders() {
@@ -347,8 +348,13 @@ class FitsWcsWriteTest {
         assertTrue(fromStore(fc, stores, "astWrite", "FrameSet"));
         List<String> kw = keywords(fc);
         int i = kw.indexOf("A_0_2A");
-        assertEquals(Arrays.asList("A_0_2A", "A_2_1A", "A_ORDER", "BP_1_0A", "BP_ORDER"), kw.subList(i, i + 5));
+        assertEquals(
+                Arrays.asList("A_0_2A", "A_2_1A", "A_ORDER", "B_ORDER", "BP_1_0A", "BP_ORDER", "AP_ORDER"),
+                kw.subList(i, kw.size()));
         assertEquals(3, fc.getFitsI("A_ORDER"));
-        assertEquals(1, fc.getFitsI("BP_ORDER"));
+        assertEquals(2, fc.getFitsI("B_ORDER"));
+        fc.clear("Card");
+        assertEquals(2, fc.getFitsI("BP_ORDER"));
+        assertEquals(2, fc.getFitsI("AP_ORDER"));
     }
 }

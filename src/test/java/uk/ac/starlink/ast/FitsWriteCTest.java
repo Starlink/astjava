@@ -35,6 +35,8 @@ class FitsWriteCTest {
     private static final double[] LUT4 = {-1.0, 0.0, 1.0, 8.0, 27.0};
     private static final double[] COEFFS1 = {2.0, 1, 1, 0, 1.0E-6, 1, 2, 0, 2.0, 2, 0, 1};
     private static final double[] COEFFS2 = {1.0, 1, 1, 0, 1.0E-3, 1, 2, 0, 1.0, 2, 0, 1};
+    private static final double[] COEFFS3 = {1.0E-4, 1, 0, 2, 1.0E-4, 2, 2, 0};
+    private static final double[] COEFFS4 = {1.0E200, 1, 1, 0, 1.0E-4, 1, 2, 0, 1.0E200, 2, 0, 1, 1.0E-4, 2, 0, 2};
 
     private static final String[] TAN_CARDS = {
         "NAXIS   = 2",
@@ -48,6 +50,26 @@ class FitsWriteCTest {
         "CTYPE2  = 'DEC--TAN'",
         "CDELT1  = -0.001",
         "CDELT2  = 0.001"
+    };
+
+    private static final String[] SIP_CARDS = {
+        "NAXIS   = 2",
+        "NAXIS1  = 100",
+        "NAXIS2  = 200",
+        "CRPIX1  = 50",
+        "CRPIX2  = 100",
+        "CRVAL1  = 10",
+        "CRVAL2  = 20",
+        "CTYPE1  = 'RA---TAN-SIP'",
+        "CTYPE2  = 'DEC--TAN-SIP'",
+        "CDELT1  = -0.001",
+        "CDELT2  = 0.001",
+        "A_ORDER = 2",
+        "A_1_0   = -1.0",
+        "A_0_2   = 1.0E-4",
+        "B_ORDER = 2",
+        "B_0_1   = -1.0",
+        "B_2_0   = 1.0E-4"
     };
 
     private static final String[] SIN_CARDS = {
@@ -263,6 +285,33 @@ class FitsWriteCTest {
         poly.set("IterInverse=1");
         FrameSet fs2 = twoFrames(base(fs), new CmpMap(poly, baseToCurrent(fs), true), current(fs));
         checkWrite(fitsChan("Encoding=FITS-WCS", "NAXIS1  = 100", "NAXIS2  = 200"), fs2, 1);
+    }
+
+    /**
+     * The inverse of a polynomial with no linear terms is undefined at the reference point, so the
+     * CRPIX values cannot be found.
+     */
+    @Test
+    void aPolynomialWithNoLinearTerms() {
+        FrameSet fs = tanFrameSet();
+        FrameSet fs2 = twoFrames(base(fs), polySky(fs, COEFFS3), current(fs));
+        checkWrite(fitsChan("Encoding=FITS-WCS", "NAXIS1  = 100", "NAXIS2  = 200"), fs2, 0);
+    }
+
+    /** The coefficients cancel the linear terms. */
+    @Test
+    void aSipHeaderWithNoLinearTerms() {
+        FitsChan fc = fitsChan("Encoding=FITS-WCS", "NAXIS1  = 100", "NAXIS2  = 200");
+        checkWrite(fc, readCards(SIP_CARDS), 0);
+    }
+
+    /** The other terms are lost when they are divided by the linear ones, so the polynomial is kept as it is. */
+    @Test
+    void aPolynomialWithHugeLinearTerms() {
+        FrameSet fs = tanFrameSet();
+        FrameSet fs2 = twoFrames(base(fs), polySky(fs, COEFFS4), current(fs));
+        FitsChan fc = fitsChan("Encoding=FITS-WCS", "NAXIS1  = 100", "NAXIS2  = 200");
+        checkWrite(fc, fs2, 1);
     }
 
     @Test

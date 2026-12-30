@@ -125,23 +125,11 @@ final class FitsStore {
      */
     boolean sip;
 
-    /** A_ORDER (write side only; a read takes the powers from the coefficients, as C does). */
-    Integer sipAOrder;
-
-    /** B_ORDER (write side only). */
-    Integer sipBOrder;
-
     /** SIP A coefficients, indexed [i][j]; an absent element holds {@code AST__BAD}. */
     double[][] sipA = new double[0][];
 
     /** SIP B coefficients, indexed [i][j]. */
     double[][] sipB = new double[0][];
-
-    /** AP_ORDER (write side only). */
-    Integer sipApOrder;
-
-    /** BP_ORDER (write side only). */
-    Integer sipBpOrder;
 
     /** SIP AP coefficients (inverse), indexed [i][j]. */
     double[][] sipAp = new double[0][];
@@ -282,12 +270,8 @@ final class FitsStore {
         c.velosys = velosys;
         c.wcsaxes = wcsaxes;
         c.sip = sip;
-        c.sipAOrder = sipAOrder;
-        c.sipBOrder = sipBOrder;
         c.sipA = copyOf(sipA);
         c.sipB = copyOf(sipB);
-        c.sipApOrder = sipApOrder;
-        c.sipBpOrder = sipBpOrder;
         c.sipAp = copyOf(sipAp);
         c.sipBp = copyOf(sipBp);
         c.skyrefis = skyrefis;
