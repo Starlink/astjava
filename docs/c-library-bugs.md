@@ -97,6 +97,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [The reference position of an offset SkyFrame is written with its axes exchanged](#the-reference-position-of-an-offset-skyframe-is-written-with-its-axes-exchanged)
 - [A singular matrix has an inverse if the scales of its axes differ enough](#a-singular-matrix-has-an-inverse-if-the-scales-of-its-axes-differ-enough)
 - [Writing a cylindrical image on the equator after a change of system is an error](#writing-a-cylindrical-image-on-the-equator-after-a-change-of-system-is-an-error)
+- [An image of a whole cube with an extreme value of LONPOLE is not always written](#an-image-of-a-whole-cube-with-an-extreme-value-of-lonpole-is-not-always-written)
 - [The size of a SwitchMap is found by reading past an array](#the-size-of-a-switchmap-is-found-by-reading-past-an-array)
 - [Downsizing a Polygon whose boundary crosses itself uses the index of a vertex that was never set](#downsizing-a-polygon-whose-boundary-crosses-itself-uses-the-index-of-a-vertex-that-was-never-set)
 - [The number of points of a quadratic fit overflows](#the-number-of-points-of-a-quadratic-fit-overflows)
@@ -1191,6 +1192,20 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as C (`FitsWcsCelestial`).
 - Rust: not in its quirks file; not tried.
 - Reproducer: `fits_write_faults conditioning`.
+
+### An image of a whole cube with an extreme value of LONPOLE is not always written
+
+- C location: `fitschan.c` `WcsNatPole` (42371, the latitude of the pole at 42555 to 42557) and `MakeIntWorld` (25012) at `77e916f2` (9.7.0).
+- What happens: with the TSC, CSC or QSC projection, CRVAL2 = 60 and LONPOLE = 30, the native pole is on the celestial equator, and the two solutions for its latitude become one.
+  The latitude is then found from the square root of a difference that should be zero, so a rounding error of one unit in the last place of LONPOLE, which a write works out from the Mapping, moves the pole by about 2.5E-7 degrees.
+  When CRPIX and CDELT put the centres of pixels on the edges between the faces of the cube (CRPIX of 88 and 45.5 with CDELT of 3.6 degrees), some of these pixels go to another face, and the test of whether the Mapping to intermediate world coordinates is linear fails.
+- Consequence: `astWrite` returns 0 for a header that `astRead` has read, depending on CRVAL1: for 9 of the 25 values that the reproducer tries, and for 8 with a build without multiply-add contraction.
+  Before `339cf822` ("Handle a fiducial point that is close to a native pole") the angle came from an inverse cosine of a value that rounds to 1, and fewer values failed.
+  The fix: leave out of the test of linearity the pixels that a change of the pole within its rounding error takes to another face.
+- Java: as C (`FitsNativePole.wcsNatPole`, `FitsMakeIntWorld`), but the elementary functions of java.lang.Math round differently, and 16 of the 25 values fail, the eight of C among them.
+  C's `testfitsaxes` has this image with CRVAL1 = 120, which C writes and Java does not, so `FitsAxesTest.everyProjectionIsWrittenBack` checks its header only if one is written.
+- Rust: not in its quirks file; not tried.
+- Reproducer: `cube_native_pole_equator`, with `TSC`, `CSC` or `QSC`.
 
 ### The size of a SwitchMap is found by reading past an array
 
