@@ -83,7 +83,8 @@ def time(args):
     java = java_command()
     commands = [java + ["--sides", args.sides] + pick]
     if args.rust:
-        commands.append([args.rust / "target/release/ast-bench", "engines", "--sides", args.sides] + pick)
+        native = [args.rust / "target/release/ast-bench", "engines", "--engine", "both"]
+        commands.append(native + ["--sides", args.sides] + pick)
     with open(args.output, "w") as out:
         out.writelines(f"# {line}\n" for line in fingerprint(java[0], args))
         out.write(rust_tool.COLUMNS + "\n")
@@ -167,7 +168,7 @@ def values(args):
     java = java_command()
     with tempfile.TemporaryDirectory() as where:
         pick = ["--only", ",".join(names), "--values", where]
-        output(args.rust / "target/release/ast-bench", "engines", *pick)
+        output(args.rust / "target/release/ast-bench", "engines", "--engine", "both", *pick)
         output(*java, *pick)
         print("| Case | Direction | rust - c | java - c | java - rust |\n| --- | --- | ---: | ---: | ---: |")
         for case in names:
