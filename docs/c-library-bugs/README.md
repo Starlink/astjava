@@ -17,7 +17,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `polygon_vertex_ray` | none | A Polygon counts the crossings of a line from its reference point through a vertex wrongly |
 | `polygon_infinite_vertex` | none | The boundary mesh of a Polygon with a vertex at infinity converts NaN to `int` |
 | `polygon_infinite_vertex` | `dump` | A Channel writes an infinite value that it refuses to read |
-| `polygon_box_overlap` | none, or `circle` | The overlap of a Region with no boundary mesh and a Region about the origin recurses without end |
+| `polygon_box_overlap` | none, or `circle`, `cmpregion` or `simplify` | The overlap of a Region with no boundary mesh and a Region about the origin recurses without end |
 | `pointlist_grid_growth` | none, or a MeshSize such as `2500` | The grid of a PointList grows to about the cube of its MeshSize |
 | `selectormap_merge` | none | Two equal 1-D SelectorMaps in series simplify to a UnitMap |
 | `tab_missing_table` | none, or `first` | Reading a `-TAB` header whose table is missing annuls a UnitMap twice |
