@@ -275,7 +275,9 @@ class FitsChanWriteTest {
      * angle to both pixel axes and C's write, without multiply-add contraction, gives GLAT to
      * pixel axis 1, and the cards read back give the two outputs swapped, where the build that
      * contracts keeps the header's order: C probe {@code fitschan_header_roundtrip_probe}, checked by
-     * {@link #cRoundTripsTheProbeHeadersAsListed}; scp, at a point 1.3E-6 radians
+     * {@link #cRoundTripsTheProbeHeadersAsListed}; tnx-offaxis and tpv-offaxis, whose CD matrix turns the axes
+     * through 90 degrees, so that C's write gives declination to pixel axis 1 and the cards read back give the two
+     * outputs swapped; scp, at a point 1.3E-6 radians
      * from the pole, where longitude changes fast; the offset SkyFrames, whose offset
      * coordinates C describes without a projection, with the absolute coordinates as an alternate
      * description; and vopt-f2w, vopt-geo, vrad-v2f and vrad-wav, whose velocity axes, sampled
@@ -317,6 +319,8 @@ class FitsChanWriteTest {
                 "wcsconv/inputs/offset-sky.head",
                 "wcsconv/inputs/offset-sref.head",
                 "wcsconv/inputs/scp.head",
+                "wcsconv/inputs/tnx-offaxis.head",
+                "wcsconv/inputs/tpv-offaxis.head",
                 "wcsconv/inputs/vopt-f2w.head",
                 "wcsconv/inputs/vopt-geo.head",
                 "wcsconv/inputs/vrad-v2f.head",

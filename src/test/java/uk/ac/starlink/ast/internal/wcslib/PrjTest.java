@@ -10,7 +10,9 @@ import static org.junit.jupiter.api.Assertions.fail;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.AstException;
 import uk.ac.starlink.ast.testsupport.KernelInputs;
@@ -34,10 +36,11 @@ import uk.ac.starlink.ast.testsupport.KernelInputs;
  * cop_margins_cover_the_kernels_drift_and_a_zero_margin_does_not}, and every {@code
  * *_slice_builds_agree}.
  *
- * <p>{@code tpn_cap_points_agree_on_bad_or_good} keeps its check of which points the per-value
- * entry accepts and its slices; its checks of the iteration at which each point converges call
- * Rust's {@code tpn_fwd_solve} with an iteration limit, and its checks of a front end nudged by 2
- * ULP stand in for the kernels, so neither is translated.
+ * <p>{@code tpn_cap_points_agree_on_bad_or_good} keeps its checks of the iteration at which each
+ * point converges and its slices; its checks of a front end nudged by 2 ULP stand in for the
+ * kernels and are not translated. {@code tpn_slices_start_where_the_per_value_entry_does} keeps its
+ * search for the points at which the start of the iteration changes and its slices, but not its
+ * count of those at which the kernels' rounding changes it.
  */
 class PrjTest {
 
@@ -449,17 +452,32 @@ class PrjTest {
         }
     }
 
-    /** One axis's parameters of the DSS plate solution: the values at their indices, and 0 for indices 17, 19 and 21. */
-    private static double[] dssAxis(double[][] pv) {
-        double[] out = new double[22];
-        Arrays.fill(out, BAD);
+    /**
+     * One axis's parameters of a TPN projection: the values in {@code pv} at their indices, 0 for indices 17, 19
+     * and 21, and bad for the rest.
+     */
+    private static double[] tpnAxis(double[][] pv) {
+        int len = 22;
         for (double[] mv : pv) {
-            out[(int) mv[0]] = mv[1];
+            len = Math.max(len, (int) mv[0] + 1);
         }
+        double[] out = new double[len];
+        Arrays.fill(out, BAD);
         for (int m : new int[] {17, 19, 21}) {
             out[m] = 0.0;
         }
+        for (double[] mv : pv) {
+            out[(int) mv[0]] = mv[1];
+        }
         return out;
+    }
+
+    /**
+     * The TPN projection with the {@code PV1_m} in {@code pv1}, of the longitude axis, and the {@code PV2_m} in
+     * {@code pv2}, of the latitude axis.
+     */
+    private static Prj tpnPrj(double[][] pv1, double[][] pv2, boolean tpnTan) {
+        return Prj.create(WcsProjection.TPN, tpnAxis(pv2), tpnAxis(pv1), tpnTan);
     }
 
     /**
@@ -491,13 +509,150 @@ class PrjTest {
             {9, 6.849106198956944e-10},
             {10, 7.332585963470833e-13},
         };
-        return Prj.create(WcsProjection.TPN, dssAxis(pv2), dssAxis(pv1), tpnTan);
+        return tpnPrj(pv1, pv2, tpnTan);
+    }
+
+    /**
+     * The TPN projections the slice is tested with, by name, each including the TAN projection: {@link #dssPrj}'s;
+     * those of C's {@code ast_tester/testwcsmap.c}, a chip far from the reference point, whose iteration starts
+     * from the uncorrected position, one with large cross terms, whose iteration must not, and one with the scale
+     * of a photographic plate; and {@link #highOrderPrj}'s.
+     */
+    private static Map<String, Prj> tpnPrjs() {
+        double[][] chip1 = {
+            {0, -0.295878504077707},
+            {1, 0.866011183676709},
+            {2, 2.26750342356808},
+            {4, 0.219348000270931},
+            {5, 0.580325418698329},
+            {6, -6.12064826098557},
+            {7, -0.400748913633612},
+            {8, 0.199777012808791},
+            {9, -0.91899841611033},
+            {10, 5.39787916372972},
+        };
+        double[][] chip2 = {
+            {0, 0.248275105477227},
+            {1, -0.966265659677964},
+            {2, -0.0419135875361023},
+            {4, 5.40170768186432},
+            {5, -0.00614867079910255},
+            {6, 0.161238624870791},
+            {7, -4.83609948306927},
+            {8, 0.305525497073842},
+            {9, -0.458337350267591},
+            {10, 0.013775093888852},
+        };
+        double[][] cross1 = {{1, 1.0}, {2, 3.0}, {10, 0.3}};
+        double[][] cross2 = {{1, 1.0}, {2, -3.0}, {10, 0.3}};
+        double[][] plate1 = {{0, 0.05}, {1, 0.0187}, {2, 1e-5}, {7, 1e-8}};
+        double[][] plate2 = {{0, -0.02}, {1, 0.0187}, {2, -2e-5}, {7, 1e-8}};
+        Map<String, Prj> out = new LinkedHashMap<>();
+        out.put("dss", dssPrj(true));
+        out.put("chip", tpnPrj(chip1, chip2, true));
+        out.put("cross", tpnPrj(cross1, cross2, true));
+        out.put("plate", tpnPrj(plate1, plate2, true));
+        out.put("high", highOrderPrj(true));
+        return out;
+    }
+
+    /**
+     * A TPN projection with every term from fourth to seventh order on both axes, each a few thousandths of a
+     * degree at a degree from the reference point. With this scale the iteration starts from the uncorrected
+     * position close to the reference point, and from the linear solution where the high terms are large.
+     */
+    private static Prj highOrderPrj(boolean tpnTan) {
+        double[][][] axes = new double[2][29][];
+        for (int phase = 0; phase < 2; phase++) {
+            axes[phase][0] = new double[] {1, 1.2};
+            for (int m = 12; m < 40; m++) {
+                double sign = (m + phase) % 3 == 0 ? -1.0 : 1.0;
+                axes[phase][m - 11] = new double[] {m, sign * (1.0 + (m + phase) % 5) * 1.0e-3};
+            }
+        }
+        return tpnPrj(axes[0], axes[1], tpnTan);
+    }
+
+    /** {@code n v^(n - 1)}, which is zero for a constant. */
+    private static double slope(double v, int n) {
+        return n == 0 ? 0.0 : n * Math.pow(v, n - 1);
+    }
+
+    /**
+     * The terms that {@code PV1_0} to {@code PV1_39} multiply, at (x, y): the products of each degree from
+     * {@code x^d} to {@code y^d}, and after them {@code r^d} where {@code d} is odd. Each is given as its value and
+     * its derivatives with respect to x and y. On the latitude axis x and y change places.
+     */
+    private static List<double[]> tpnTerms(double x, double y) {
+        List<double[]> out = new ArrayList<>();
+        for (int d = 0; d <= 7; d++) {
+            for (int j = 0; j <= d; j++) {
+                int i = d - j;
+                out.add(new double[] {
+                    Math.pow(x, i) * Math.pow(y, j), slope(x, i) * Math.pow(y, j), Math.pow(x, i) * slope(y, j)
+                });
+            }
+            if (d % 2 == 1) {
+                double r = Math.hypot(x, y);
+                double dr = slope(r, d) / r;
+                out.add(new double[] {Math.pow(r, d), dr * x, dr * y});
+            }
+        }
+        return out;
+    }
+
+    /** Parameter {@code m} of one axis multiplies its term: the body of {@link #tpnParametersMultiplyTheirTerms}. */
+    private static void checkTpnParameter(int m, boolean lat, double x, double y) {
+        // Small enough that no term's slope cancels the coordinate's own.
+        double c = 0.01;
+        // The other axis has its default, a coordinate unchanged.
+        double[][] pv = m == 1 ? new double[][] {{1, 1.0 + c}} : new double[][] {{1, 1.0}, {m, c}};
+        double[][] none = {{1, 1.0}};
+        Prj p = lat ? tpnPrj(none, pv, false) : tpnPrj(pv, none, false);
+        String what = "PV" + (lat ? 2 : 1) + "_" + m + " at (" + x + ", " + y + ")";
+        double u = lat ? y : x;
+        double v = lat ? x : y;
+        List<double[]> terms = tpnTerms(u, v);
+        assertEquals(40, terms.size());
+        double[] term = terms.get(m);
+
+        double[] w = new double[2];
+        assertEquals(Prj.Status.OK, p.revRaw(x, y, w), what);
+        double xi = w[0];
+        double eta = w[1];
+        assertEquals(u + c * term[0], lat ? eta : xi, 1.0e-14, what);
+        assertEquals(v, lat ? xi : eta, 0.0, what);
+
+        double[] jacobian = new double[4];
+        Tpn.start(prm(p), xi, eta, w);
+        assertEquals(Prj.Status.OK, Tpn.iterate(prm(p), xi, eta, Tpn.NEWTON_MAX_ITERATIONS, w, jacobian), what);
+        assertEquals(x, w[0], 1.0e-9, what);
+        assertEquals(y, w[1], 1.0e-9, what);
+        // The derivatives are those a step before the last, which was within the iteration's tolerance of the
+        // point.
+        assertEquals(1.0 + c * term[1], lat ? jacobian[3] : jacobian[0], 3.0e-5, what + ", along");
+        assertEquals(c * term[2], lat ? jacobian[2] : jacobian[1], 3.0e-5, what + ", across");
+    }
+
+    /**
+     * Each parameter multiplies the term it stands for, in the polynomials and in the derivatives that the Newton
+     * iteration uses, and the iteration finds the point again.
+     */
+    @Test
+    void tpnParametersMultiplyTheirTerms() {
+        double[][] points = {{0.9, 0.7}, {-0.8, 0.6}, {0.5, -1.1}, {-0.7, -0.9}};
+        for (int m = 0; m < 40; m++) {
+            for (double[] xy : points) {
+                checkTpnParameter(m, false, xy[0], xy[1]);
+                checkTpnParameter(m, true, xy[0], xy[1]);
+            }
+        }
     }
 
     /**
      * The native (phi, theta) of the points (0, c) and (c, 0) of the projection plane, for each
-     * {@code c}: points whose forward projection has a coordinate at zero, below the rounding floor
-     * of the Newton iteration's convergence test.
+     * {@code c}: points whose forward projection has a coordinate at zero, which is only ever found
+     * to be some rounding error.
      */
     private static List<double[]> tpnAxisImages(Prj p, double[] coords) {
         List<double[]> out = new ArrayList<>(2 * coords.length);
@@ -511,36 +666,85 @@ class PrjTest {
         return out;
     }
 
-    /** Points on the axes of the projection plane get the per-value entry's bits in a slice, bad or good. */
+    /**
+     * The points of an image on the axes of the projection plane are found by the per-value entry and in a slice,
+     * although a coordinate that should be zero is only ever found to be some rounding error.
+     */
     @Test
-    void tpnAxisPointsMatchThePerValueEntryInASlice() {
-        Prj p = dssPrj(true);
-        List<double[]> pairs = tpnAxisImages(p, KernelInputs.degrees(20_000));
-        double[][] got = throughSlice(p, pairs, true);
-        double[] w = new double[2];
-        int bad = 0;
-        for (int i = 0; i < pairs.size(); i++) {
-            double u = pairs.get(i)[0];
-            double v = pairs.get(i)[1];
-            double wx;
-            double wy;
-            if (p.fwdRaw(u, v, w) == Prj.Status.OK) {
-                wx = w[0];
-                wy = w[1];
-            } else {
-                bad++;
-                wx = BAD;
-                wy = BAD;
+    void tpnAxisPointsAreFoundInASlice() {
+        for (Map.Entry<String, Prj> entry : tpnPrjs().entrySet()) {
+            String name = entry.getKey();
+            Prj p = entry.getValue();
+            if ("chip".equals(name)) {
+                // The image does not reach the axes.
+                continue;
             }
-            if (Double.doubleToRawLongBits(got[0][i]) != Double.doubleToRawLongBits(wx)
-                    || Double.doubleToRawLongBits(got[1][i]) != Double.doubleToRawLongBits(wy)) {
-                fail("(" + u + ", " + v + "): slice gives (" + got[0][i] + ", " + got[1][i] + "), per-value entry ("
-                        + wx + ", " + wy + ")");
+            // The images reach the edge of the plate, or half a degree.
+            double scale = ("cross".equals(name) || "high".equals(name) ? 0.5 : 170.0) / 720.0;
+            double[] c = Arrays.stream(KernelInputs.degrees(20_000))
+                    .filter(v -> Math.abs(v) <= 720.0)
+                    .map(v -> v * scale)
+                    .toArray();
+            assertTrue(c.length > 10_000, c.length + " coordinates");
+            List<double[]> pairs = tpnAxisImages(p, c);
+            double[] w = new double[2];
+            for (double[] q : pairs) {
+                assertEquals(Prj.Status.OK, p.fwdRaw(q[0], q[1], w), name + " (" + q[0] + ", " + q[1] + ")");
             }
+            assertSliceMatchesPerValue(p, pairs, true);
         }
-        // Some of these points are bad in the per-value entry, its iteration stepping about a
-        // coordinate that is rounding noise.
-        assertTrue(bad > 0, "no axis point is bad; is the class exercised?");
+    }
+
+    /** Whether the iteration for native (phi, theta) starts from the uncorrected position. */
+    private static boolean tpnStartsUncorrected(Prj p, double phi, double theta) {
+        double[] w = new double[2];
+        assertEquals(Prj.Status.OK, Tpn.front(prm(p), phi, theta, w), "(" + phi + ", " + theta + ")");
+        double xi = w[0];
+        double eta = w[1];
+        Tpn.start(prm(p), xi, eta, w);
+        return w[0] == xi && w[1] == eta;
+    }
+
+    /**
+     * Adjacent points of which the iteration starts from the uncorrected position for one and from the linear
+     * solution for the other get the per-value entry's bits in a slice, so the root found there is the same.
+     */
+    @Test
+    void tpnSlicesStartWhereThePerValueEntryDoes() {
+        double[] a = KernelInputs.degrees(8000);
+        for (Map.Entry<String, Prj> entry : tpnPrjs().entrySet()) {
+            Prj p = entry.getValue();
+            List<double[]> pairs = new ArrayList<>();
+            for (int i = 0; i < a.length; i++) {
+                double u = a[i];
+                double v = a[a.length - 1 - i];
+                if (!(Math.abs(u) <= 720.0 && Math.abs(v) <= 720.0)) {
+                    continue;
+                }
+                // Two latitudes from which the iteration starts differently, brought together until no double is
+                // between them.
+                double lo = 90.0 - Math.abs(v) / 720.0;
+                double hi = 90.0 - Math.abs(v) / 8.0;
+                boolean atLo = tpnStartsUncorrected(p, u, lo);
+                if (atLo == tpnStartsUncorrected(p, u, hi)) {
+                    continue;
+                }
+                double mid = 0.5 * (lo + hi);
+                while (mid != lo && mid != hi) {
+                    if (tpnStartsUncorrected(p, u, mid) == atLo) {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                    mid = 0.5 * (lo + hi);
+                }
+                pairs.add(pair(u, lo));
+                pairs.add(pair(u, hi));
+            }
+            // The cross terms make the linear solution the better guess nearly everywhere.
+            assertTrue(!pairs.isEmpty() || "cross".equals(entry.getKey()), entry.getKey() + ": no points");
+            assertSliceMatchesPerValue(p, pairs, true);
+        }
     }
 
     @Test
@@ -550,8 +754,8 @@ class PrjTest {
 
     /**
      * Points just off an axis of the projection plane, from 1e-16 to 1e-6 of a plane unit from it,
-     * near the floor below which the convergence test is decided by rounding: bad in the slice
-     * exactly when bad in the per-value entry, and otherwise the per-value entry's bits.
+     * near the size of the rounding errors of the iteration: bad in the slice exactly when bad in the
+     * per-value entry, and otherwise the per-value entry's bits.
      */
     @Test
     void tpnPointsNearTheFloorAgreeAndStayWithinTheBound() {
@@ -577,15 +781,15 @@ class PrjTest {
      * counts. Those converging at the 51st are bad: the per-value entry stops at the 50th.
      */
     private static final double[][] TPN_CAP_POINTS = {
-        {49, 28.458582279307073, 4.709692032133452e-11},
-        {49, -158.55330477812421, 3.7952685308572407e-11},
-        {49, -134.31793310169147, 6.35517181385545e-11},
-        {50, 55.45920210984241, 2.801028035332779e-11},
-        {50, 90.91227084307462, 3.30257334268539e-11},
-        {50, -21.350194372456656, 3.669788568433079e-11},
-        {51, -113.96782653838751, 1.1827860341910004e-11},
-        {51, -160.2045647649468, 1.5607410389929512e-11},
-        {51, -154.86670272665023, 1.827352429797668e-11},
+        {49, -103.34919338383155, 1.2376631196714052e-13},
+        {49, -116.56008054453618, 1.6996327887313868e-13},
+        {49, 140.92818622591517, 1.3977826998656415e-13},
+        {50, 35.38878855128709, 6.02279143055981e-14},
+        {50, 8.69649344460899, 8.645732166379528e-14},
+        {50, -179.8125969494164, 8.870919997244939e-14},
+        {51, 130.11494266086368, 3.523572078488852e-14},
+        {51, -67.98570872657812, 3.963181878183597e-14},
+        {51, 100.82066291559295, 4.4660337908080165e-14},
     };
 
     /**
@@ -601,10 +805,18 @@ class PrjTest {
             int k = (int) kpt[0];
             double phi = kpt[1];
             double theta = kpt[2];
-            assertEquals(
-                    k <= Tpn.NEWTON_MAX_ITERATIONS,
-                    p.fwdRaw(phi, theta, w) == Prj.Status.OK,
-                    "(" + phi + ", " + theta + ")");
+            String point = "(" + phi + ", " + theta + ")";
+            assertEquals(Prj.Status.OK, Tpn.front(prm(p), phi, theta, w), point);
+            double xi = w[0];
+            double eta = w[1];
+            for (int limit = k - 1; limit <= k; limit++) {
+                Tpn.start(prm(p), xi, eta, w);
+                assertEquals(
+                        limit < k ? Prj.Status.BAD_POINT : Prj.Status.OK,
+                        Tpn.iterate(prm(p), xi, eta, limit, w, null),
+                        point + " should converge at iteration " + k);
+            }
+            assertEquals(k <= Tpn.NEWTON_MAX_ITERATIONS, p.fwdRaw(phi, theta, w) == Prj.Status.OK, point);
             cap.add(pair(phi, theta));
         }
         // Alone, together, and among other points and points on the axes of the projection plane.

@@ -78,7 +78,6 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `yamlchan_asdf_write` | `empty-output` | A YamlChan reads a ChebyMap with an output of no terms with the wrong domain |
 | `yamlchan_asdf_write` | `shared-tranmap`, or `shared-tranmap 20` | Checking the lock of a TranMap or CmpMap takes twice as long for each one that holds one Mapping twice |
 | `yamlchan_asdf_write` | `bad-element` | A YamlChan writes a bad element of a matrix as a number |
-| `tpn_reference_pixel` | none | The inverse of a TPN projection can fail at the reference pixel |
 | `fits_write_faults` | `table` | A write that returns 0 leaves its table in the FitsChan |
 | `fits_write_faults` | `sref` | The reference position of an offset SkyFrame is written with its axes exchanged |
 | `matrixmap_scaled_singular` | none | A singular matrix has an inverse if the scales of its axes differ enough |
