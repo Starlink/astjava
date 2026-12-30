@@ -287,7 +287,7 @@ class ChannelDumpOracleTest {
             assertEquals(0, status, name + ": C reported an error");
             assertEquals(dump, CValues.lines(ChannelText.dump(obj)), name);
         }
-        assertEquals(13, run, "cases run");
+        assertEquals(14, run, "cases run");
     }
 
     /** A dump reads the source, leaving its cards in the FitsChan, and a second dump is the same. */
