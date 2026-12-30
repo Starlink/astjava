@@ -335,4 +335,24 @@ class WcsMapEdgesTest {
         double beyond = 127.27922061357866;
         checkRev("xph 1e-13 beyond the south pole", xph, "", beyond, beyond, 135.0, -90.0, 1.0e-10);
     }
+
+    /**
+     * CSC: the polynomials which approximate the projection are evaluated in single precision, but the geometry
+     * around them needs double precision. In single precision it is wrong by up to 3 arc-seconds close to a
+     * pole, where the latitude is the arc-sine of a value close to 1. The tolerance of 0.02 arc-seconds allows
+     * for the rounding of the polynomials, which depends on whether multiply-adds are fused.
+     */
+    @Test
+    void cscGeometryIsInDoublePrecision() {
+        int csc = WcsMap.AST__CSC;
+        double tol = 5.6e-6;
+        checkRev("csc reverse near the south pole", csc, "", 0.05, -89.93, 35.537556454941594, -89.92036478348231, tol);
+        checkRev("csc reverse near the north pole", csc, "", -0.25, 89.95, -78.68978458387599, 89.76398130437899, tol);
+        checkRev("csc reverse past the north pole", csc, "", 0.05, 90.4, 172.87520974630823, 89.6268175335984, tol);
+        checkRev("csc reverse face 1", csc, "", 20.0, -30.0, 18.99137529393292, -27.30802411375251, tol);
+        checkRev("csc reverse face 2", csc, "", 100.0, 25.0, 99.35592121115529, 23.33935380953926, tol);
+        checkFwd("csc near the north pole", csc, "", 40.0, 89.9, 0.06940846040379256, 89.91728067398071, tol);
+        checkFwd("csc face 5", csc, "", 200.0, -70.0, -7.628937363624573, -110.13409852981567, tol);
+        checkFwd("csc face 2", csc, "", 100.0, 20.0, 100.72489857673645, 21.587959080934525, tol);
+    }
 }
