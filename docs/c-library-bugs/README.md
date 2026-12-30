@@ -25,7 +25,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `unitnormmap_bad_centre` | none | A UnitNormMap with a bad centre writes outside its output |
 | `chebymap_polymap_cancel` | none | A ChebyMap cancels with a PolyMap of the same coefficients |
 | `skyaxis_infinite_angle` | none, or `large` | SkyAxis `AxisIn` never returns for an infinite angle |
-| `polymap_empty_jacobian` | none | The Jacobian of a PolyMap whose forward transformation has no terms is written through a null pointer |
+| `polymap_inverse_many_axes` | none | A PolyMap of more than 255 axes has no iterative inverse |
 | `merge_invert` | none | Simplifying a CmpMap changes the Invert attribute of a component it holds |
 | `cmpmap_equal_shared` | none | Comparing two CmpMaps that share a component gives a wrong answer and changes the component |
 | `fitsdigits_int_min` | none | A FitsDigits of `INT_MIN` overflows `int` |
