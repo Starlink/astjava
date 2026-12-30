@@ -257,10 +257,12 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
   `astOverlap` of such a Region and the box goes to `OverlapX` again, which finds no mesh of the Region again and asks `BndBaseMesh` again, for a box of twice the bounds of the first box's mesh, and so on.
   A visit can succeed only through the boundary mesh of the AND of the Region and the box, which needs the Region's own mesh, so each visit ends by failing: when the bounds grow they become infinite after about 1000 visits, and the overlap fails with "The current implementation of astOverlap cannot determine the overlap between the supplied Regions"; when every bound is zero, a box about the origin, they never grow, and the recursion has no end.
 - Consequence: `astOverlap` of a Polygon of one vertex and a PointList holding only the origin (or a Region whose mesh points are all at the origin) overflows the stack; with any other second Region it fails as above, after recursing more than 1000 deep (6134 frames of the unoptimised build for a Circle of radius 1 about the vertex).
+  Ordinary Regions can do it too: the union of the outsides of a Box and of an Interval with a missing limit has no boundary mesh, and its overlap with a triangle, or `astSimplify` of the union of all three, overflows the stack at `77e916f2`.
 - Java: refuses the second visit to `BndBaseMesh` for the same Region, so the first visit fails at once and `astOverlap` reports C's error (`RegionOverlap.bndBaseMesh`, `Region.isInBndBaseMesh`; `PolygonTest.overlapAskingForABoxThatCannotGrowEnds`, and `PolygonTest.coincidentVerticesMatchC` for C's error); `docs/rust-c-differences.md`, "A second visit to `BndBaseMesh` for the same Region".
 - Rust: recurses as C does: the overlap of a Polygon of one vertex and a PointList of the origin overflows the stack of the main thread; not in its quirks file.
 - Reproducer: `polygon_box_overlap`: against the build with the default flags, a SIGSEGV (exit status 139) after 0.7 s, with a peak of 400 MB; against the sanitiser build, AddressSanitizer reports a stack-overflow, the stack repeating `BndBaseMesh` at `region.c:1868`, `Overlap` at `region.c:7303` and `OverlapX` at `region.c:7663`.
   `polygon_box_overlap circle` gives the error, then `overlap 0 status 233933410`, in 0.05 s.
+  `polygon_box_overlap cmpregion` and `polygon_box_overlap simplify` crash as the first does; Java gives C's error for both.
 
 ### The grid of a PointList grows to about the cube of its MeshSize
 
