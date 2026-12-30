@@ -275,14 +275,12 @@ class FitsChanWriteTest {
      * angle to both pixel axes and C's write, without multiply-add contraction, gives GLAT to
      * pixel axis 1, and the cards read back give the two outputs swapped, where the build that
      * contracts keeps the header's order: C probe {@code fitschan_header_roundtrip_probe}, checked by
-     * {@link #cRoundTripsTheProbeHeadersAsListed}; scp, at a point 1.3E-6 radians
-     * from the pole, where longitude changes fast; the offset SkyFrames, whose offset
+     * {@link #cRoundTripsTheProbeHeadersAsListed}; tnx-offaxis and tpv-offaxis, whose CD matrix turns the axes
+     * through 90 degrees, so that C's write gives declination to pixel axis 1 and the cards read back give the two
+     * outputs swapped; scp, at a point 1.3E-6 radians
+     * from the pole, where longitude changes fast; and the offset SkyFrames, whose offset
      * coordinates C describes without a projection, with the absolute coordinates as an alternate
-     * description; and vopt-f2w, vopt-geo, vrad-v2f and vrad-wav, whose velocity axes, sampled
-     * linearly in frequency or wavelength, C writes with the {@code -X2P} algorithm, the reference
-     * at pixel 1 and a CDELT from the numerical rate of the conversion there, so that the cards
-     * read back give velocities up to 1e-3 m/s from those of the header, the same values as C's
-     * read of C's cards: C probe {@code roundtrip_probe} of Task 8), or C's read of the cards written fails (skyref, whose
+     * description), or C's read of the cards written fails (skyref, whose
      * alternate description, CTYPE1A {@code RA} and CTYPE2A {@code Dec}, C's read rejects as a longitude axis without a
      * latitude axis).
      */
@@ -291,8 +289,6 @@ class FitsChanWriteTest {
     private static Map<String, String> notRoundTripped() {
         Map<String, String> m = new LinkedHashMap<>();
         for (String h : Arrays.asList(
-                "programs/joye_car_headers/CHIPASS_Equ.head",
-                "wcsconv/inputs/car6.head",
                 "wcsconv/inputs/class-spec-hel.head",
                 "wcsconv/inputs/class-spec.head",
                 "wcsconv/inputs/crota-3d.head",
@@ -308,19 +304,19 @@ class FitsChanWriteTest {
             m.put(h, WRITE_FAILS);
         }
         for (String h : Arrays.asList(
+                "programs/joye_car_headers/CHIPASS_Equ.head",
                 "programs/joye_car_headers/car1.head",
                 "programs/joye_car_headers/car2.head",
                 "wcsconv/inputs/hpx-chipass.head",
                 "wcsconv/inputs/car1.head",
                 "wcsconv/inputs/car2.head",
+                "wcsconv/inputs/car6.head",
                 "wcsconv/inputs/offset-sky-pole.head",
                 "wcsconv/inputs/offset-sky.head",
                 "wcsconv/inputs/offset-sref.head",
                 "wcsconv/inputs/scp.head",
-                "wcsconv/inputs/vopt-f2w.head",
-                "wcsconv/inputs/vopt-geo.head",
-                "wcsconv/inputs/vrad-v2f.head",
-                "wcsconv/inputs/vrad-wav.head")) {
+                "wcsconv/inputs/tnx-offaxis.head",
+                "wcsconv/inputs/tpv-offaxis.head")) {
             m.put(h, DIFFERS);
         }
         m.put("wcsconv/inputs/skyref.head", READ_FAILS);

@@ -198,12 +198,11 @@ class StcsPropsTest {
                         + "description: 'CART3 1 2 3 4 5 6 unit deg deg'.");
     }
 
-    /** C compares the word that is not there with the units it knows, and crashes. */
     @Test
     void aRedshiftUnitAtTheEndOfTheTextIsAnError() {
         assertBad(
                 "RedshiftInterval 1 2 unit",
-                "Unsupported units ((null)) for the redshift sub-phrase within an STC-S description: "
+                "Unsupported units () for the redshift sub-phrase within an STC-S description: "
                         + "'RedshiftInterval 1 2 unit'.");
     }
 

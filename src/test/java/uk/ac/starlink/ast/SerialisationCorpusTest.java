@@ -54,10 +54,10 @@ class SerialisationCorpusTest {
     static final int SIMPLIFY_FIXTURES = 887;
 
     /** The number of fixtures {@link #framesetFixtures} gives. */
-    static final int FRAMESET_FIXTURES = 161;
+    static final int FRAMESET_FIXTURES = 177;
 
     /** The number of fixtures {@link #serialisationFixtures} gives. */
-    static final int SERIALISATION_FIXTURES = 34;
+    static final int SERIALISATION_FIXTURES = 35;
 
     /** The fixtures of one sweep, relative to the fixture root, sorted. */
     static List<String> fixtures(Path dir, boolean recurse, String... exts) {

@@ -216,13 +216,13 @@ public class Interval extends Region {
      * Box keeps, if there is one, and otherwise those {@link #regBaseMask} keeps.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         Box b = cache();
         if (b != null) {
-            b.transformInto(in, npoint, forward, out);
+            b.kernel(in, npoint, forward, out, bad);
             return;
         }
-        super.transformInto(in, npoint, forward, out);
+        super.kernel(in, npoint, forward, out, bad);
     }
 
     /** Which base Frame points are in the un-negated Interval, as {@link #regBaseMask} decides. */
@@ -270,7 +270,7 @@ public class Interval extends Region {
                     lb -= wid;
                     ub += wid;
                 }
-                if (p == AST__BAD) {
+                if (isBad(p)) {
                     setbad = true;
                     break;
                 }

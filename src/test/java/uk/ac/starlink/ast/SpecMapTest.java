@@ -192,7 +192,7 @@ class SpecMapTest {
     // The rate
     // ------------------------------------------------------------------
 
-    /** specmap.c {@code Rate}: a lone wavelength to frequency step has the rate -c/x^2. */
+    /** specmap.c {@code SystemRate}: a wavelength to frequency step has the rate -c/x^2. */
     @Test
     void rateWvtofrIsAnalytic() {
         double wave = 0.21106199521261618;
@@ -201,7 +201,7 @@ class SpecMapTest {
         assertTrue(Math.abs(rate - want) <= 1e-12 * Math.abs(want), "WvToFr rate " + rate);
     }
 
-    /** specmap.c {@code Rate} reads the first conversion's code, whatever the Invert attribute. */
+    /** specmap.c {@code SystemRate}: the rate of a frequency to wavelength step has the same form. */
     @Test
     void rateFrtowvIsAnalytic() {
         double freq = 1.4204e9;
@@ -210,13 +210,251 @@ class SpecMapTest {
         assertTrue(Math.abs(rate - want) <= 1e-12 * Math.abs(want), "FrToWv rate " + rate);
     }
 
-    /** More than one step: the rate is estimated as the Mapping class estimates it. */
+    /** The rest frequency of testspecmap.c's rates, in hertz. */
+    private static final double F0 = 1.42e9;
+
+    /** A step of a SpecMap: a conversion and its arguments. */
+    private static final class Step {
+        final String cvt;
+        final double[] args;
+
+        Step(String cvt, double... args) {
+            this.cvt = cvt;
+            this.args = args;
+        }
+    }
+
+    /** A step of testspecmap.c {@code check_rates}, with the value to test at and the step of the estimate. */
+    private static final class RateCase {
+        final double x;
+        final double h;
+        final Step step;
+
+        RateCase(double x, double h, String cvt, double... args) {
+            this.x = x;
+            this.h = h;
+            this.step = new Step(cvt, args);
+        }
+    }
+
+    /**
+     * testspecmap.c {@code estimate}: the rate of change of a one-dimensional Mapping from its
+     * values at eight points around {@code x}. The error is of order h^8 for a step {@code h} that
+     * is small compared with the scale on which the function changes.
+     */
+    private static double estimate(Mapping map, double x, double h) {
+        double[] c = {4.0 / 5.0, -1.0 / 5.0, 4.0 / 105.0, -1.0 / 280.0};
+        double[] in = new double[8];
+        for (int i = 0; i < 4; i++) {
+            in[2 * i] = x + (i + 1) * h;
+            in[2 * i + 1] = x - (i + 1) * h;
+        }
+        double[] out = map.transform(new double[][] {in}, 8, true)[0];
+        double sum = 0.0;
+        for (int i = 0; i < 4; i++) {
+            sum += c[i] * (out[2 * i] - out[2 * i + 1]);
+        }
+        return sum / h;
+    }
+
+    /**
+     * testspecmap.c {@code check_rate}: the rate of a SpecMap made of {@code steps}, at {@code x}
+     * and, for the inverted SpecMap, at the corresponding output value. {@code h} is the step to
+     * use for the estimate.
+     */
+    private static void checkRate(double x, double h, Step... steps) {
+        SpecMap map = new SpecMap(1, 0);
+        StringBuilder name = new StringBuilder();
+        for (Step s : steps) {
+            map.specAdd(s.cvt, s.args);
+            name.append(name.length() > 0 ? "+" : "").append(s.cvt);
+        }
+        double y = fwd(map, x);
+        double rate = map.rate(new double[] {x}, 1, 1);
+        assertRate(rate, estimate(map, x, h), name.toString());
+        map.invert();
+        assertRate(
+                map.rate(new double[] {y}, 1, 1),
+                estimate(map, y, Math.abs(h * rate)),
+                name.append(" inverted").toString());
+    }
+
+    private static void assertRate(double got, double want, String label) {
+        assertTrue(
+                got != BAD && Math.abs(got - want) <= 2.0e-11 * Math.abs(want),
+                label + ": rate is " + got + ", expected " + want);
+    }
+
+    /** testspecmap.c {@code check_rates}: the rate is exact for every conversion, in either direction. */
     @Test
-    void rateMultistepFallsBackToNumeric() {
-        SpecMap m = spec("FRTOWV");
-        m.specAdd("WVTOFR", new double[0]);
-        double rate = m.rate(new double[] {1.4204e9}, 1, 1);
-        assertTrue(Math.abs(rate - 1.0) <= 1e-6, "multi-step rate " + rate);
+    void rateIsExactForEveryConversion() {
+        RateCase[] one = {
+            new RateCase(1.40e9, 2.0e7, "FRTOVL", F0),
+            new RateCase(0.0, 3.0e6, "VLTOFR", F0),
+            new RateCase(-1.0e8, 2.0e6, "VLTOFR", F0),
+            new RateCase(9.4e-25, 1.0e-26, "ENTOFR"),
+            new RateCase(1.4e9, 1.0e7, "FRTOEN"),
+            new RateCase(5.0, 0.1, "WNTOFR"),
+            new RateCase(1.4e9, 1.0e7, "FRTOWN"),
+            new RateCase(5.0e-7, 1.0e-8, "WVTOFR"),
+            new RateCase(6.0e14, 1.0e13, "FRTOWV"),
+            new RateCase(5.0e-7, 1.0e-8, "AWTOFR"),
+            new RateCase(6.0e14, 1.0e13, "FRTOAW"),
+            new RateCase(0.0, 3.0e6, "VRTOVL"),
+            new RateCase(1.0e8, 2.0e6, "VLTOVR"),
+            new RateCase(0.0, 3.0e6, "VOTOVL"),
+            new RateCase(-1.0e8, 2.0e6, "VLTOVO"),
+            new RateCase(0.5, 0.02, "ZOTOVL"),
+            new RateCase(1.0e8, 2.0e6, "VLTOZO"),
+            new RateCase(0.1, 0.01, "BTTOVL"),
+            new RateCase(1.0e7, 1.0e6, "VLTOBT"),
+            new RateCase(1.4e9, 1.0e7, "USF2HL", 3.0e4, 1.5, 0.1),
+            new RateCase(1.4e9, 1.0e7, "TPF2HL", -2.71, 0.34, 4200.0, 60000.0, 1.5, 0.1),
+            new RateCase(1.4e9, 1.0e7, "GEF2HL", 60000.0, 1.5, 0.1),
+            new RateCase(1.4e9, 1.0e7, "BYF2HL", 60000.0, 1.5, 0.1),
+            new RateCase(1.4e9, 1.0e7, "LKF2HL", 1.5, 0.1),
+            new RateCase(1.4e9, 1.0e7, "LDF2HL", 1.5, 0.1),
+            new RateCase(1.4e9, 1.0e7, "LGF2HL", 1.5, 0.1),
+            new RateCase(1.4e9, 1.0e7, "GLF2HL", 1.5, 0.1),
+        };
+        for (RateCase c : one) {
+            checkRate(c.x, c.h, c.step);
+        }
+    }
+
+    /**
+     * testspecmap.c {@code check_rates}: the rates of the steps of a chain are multiplied. The
+     * chains go from optical velocity to radio velocity in another rest frame, and from wavelength
+     * in air to redshift.
+     */
+    @Test
+    void rateIsExactForAChain() {
+        Step[] vopt = {
+            new Step("VOTOVL"),
+            new Step("VLTOFR", F0),
+            new Step("LKF2HL", 1.5, 0.1),
+            new Step("FRTOVL", F0),
+            new Step("VLTOVR"),
+        };
+        checkRate(0.0, 3.0e6, vopt);
+        checkRate(5.0e7, 3.0e6, vopt);
+        checkRate(7.0e-7, 1.0e-8, new Step("AWTOFR"), new Step("FRTOVL", 4.6e14), new Step("VLTOZO"));
+    }
+
+    /**
+     * testspecmap.c {@code check_no_rate}: the rate is bad where the output value is bad or the
+     * rate is infinite. A SpecMap with no conversions is also bad at a bad value.
+     */
+    @Test
+    void rateIsBadWhereThereIsNone() {
+        RateCase[] none = {
+            new RateCase(0.0, 0.0, "WVTOFR"),
+            new RateCase(C_LIGHT, 0.0, "VLTOFR", F0),
+            new RateCase(-C_LIGHT, 0.0, "VLTOFR", F0),
+            new RateCase(2.0 * C_LIGHT, 0.0, "VLTOFR", F0),
+            new RateCase(C_LIGHT, 0.0, "VLTOVO"),
+            new RateCase(-C_LIGHT, 0.0, "VLTOVR"),
+            new RateCase(BAD, 0.0, "FRTOVL", F0),
+            new RateCase(BAD, 0.0, "BTTOVL"),
+        };
+        for (RateCase c : none) {
+            double rate = spec(c.step.cvt, c.step.args).rate(new double[] {c.x}, 1, 1);
+            assertEquals(BAD, rate, c.step.cvt + " at " + c.x);
+        }
+        assertEquals(BAD, new SpecMap(1, 0).rate(new double[] {BAD}, 1, 1));
+    }
+
+    /**
+     * testspecmap.c {@code check_rate_3d}: a SpecMap with three axes copies the sky position, and
+     * uses it to find the change of rest frame.
+     */
+    @Test
+    void rateOfAThreeDimensionalSpecMap() {
+        double[] at = {1.4e9, 1.5, 0.1};
+        for (boolean converts : new boolean[] {false, true}) {
+            SpecMap map = new SpecMap(3, 0);
+            if (converts) {
+                map.specAdd("TPF2HL", new double[] {-2.71, 0.34, 4200.0, 60000.0, 0.5, 0.2});
+            }
+            for (int inv = 0; inv < 2; inv++) {
+                double[][] out = map.transform(new double[][] {{at[0]}, {at[1]}, {at[2]}}, 1, true);
+                double want = out[0][0] / at[0];
+                double rate = map.rate(at, 1, 1);
+                assertTrue(Math.abs(rate - want) <= 1.0e-15, "3D rate is " + rate + ", expected " + want);
+                for (int ax1 = 1; ax1 <= 3; ax1++) {
+                    for (int ax2 = 1; ax2 <= 3; ax2++) {
+                        if (ax1 == 1 && (ax2 == 1 || converts)) {
+                            continue;
+                        }
+                        assertEquals(
+                                ax1 == ax2 ? 1.0 : 0.0,
+                                map.rate(at, ax1, ax2),
+                                "3D rate of output " + ax1 + " with input " + ax2);
+                    }
+                }
+                map.invert();
+            }
+            if (converts) {
+                // The frequency also depends on the sky position.
+                double rate = map.rate(at, 1, 2);
+                assertTrue(rate != BAD && rate != 0.0, "3D rate with RA is " + rate);
+            }
+        }
+    }
+
+    /**
+     * testspecmap.c {@code check_header}: reads a header with one spectral axis and checks the
+     * value of pixel 1.
+     */
+    private static void checkHeader(String ctype, String cunit, double cdelt, double want, double tol) {
+        FitsChan fc = new FitsChan();
+        fc.setFits("NAXIS", 1, " ", false);
+        fc.setFits("NAXIS1", 1024, " ", false);
+        fc.setFits("CTYPE1", ctype, " ", false);
+        fc.setFits("CUNIT1", cunit, " ", false);
+        fc.setFits("CRVAL1", 0.0, " ", false);
+        fc.setFits("CRPIX1", 512.5, " ", false);
+        fc.setFits("CDELT1", cdelt, " ", false);
+        fc.setFits("RESTFRQ", 1.4204e9, " ", false);
+        fc.setFits("SPECSYS", "LSRK", " ", false);
+        fc.clear("Card");
+        double out = fwd((FrameSet) fc.read(), 1.0);
+        assertTrue(Math.abs(out - want) <= tol, ctype + " in " + cunit + " is " + out + ", expected " + want);
+    }
+
+    /** Radio velocity at pixel 1 of an axis linear in relativistic velocity, in m/s. */
+    private static double vradAtPixel1() {
+        double v = -511.5 * 1.0e3;
+        return C_LIGHT * (1.0 - Math.sqrt((C_LIGHT - v) / (C_LIGHT + v)));
+    }
+
+    /** Optical velocity at pixel 1 of an axis linear in frequency, in m/s. */
+    private static double voptAtPixel1() {
+        // The frequency, as a fraction of the rest frequency.
+        double f = 1.0 + 511.5 * 1.0e6 / C_LIGHT;
+        return C_LIGHT * (1.0 / f - 1.0);
+    }
+
+    /**
+     * testspecmap.c {@code check_headers}: the axis is linear in "X", and its rate of change at the
+     * reference point is CDELT, so X is easily found at any pixel. At zero velocity the rate of
+     * change of any type of velocity with any other is one.
+     */
+    @Test
+    void anAxisNotLinearInItsOwnQuantityIsScaledByTheExactRate() {
+        checkHeader("VRAD-V2F", "m/s", 1000.0, vradAtPixel1(), 1.0e-6);
+        checkHeader("VOPT-F2W", "m/s", 1.0e6, voptAtPixel1(), 1.0e-3);
+    }
+
+    /**
+     * testspecmap.c {@code check_headers}: the same axes in km/s, for which the conversion from X
+     * is a SpecMap followed by a change of units, whose rates fitschan.c {@code ChainRate}
+     * multiplies.
+     */
+    @Test
+    void anAxisWithOtherUnitsIsScaledByTheExactRate() {
+        checkHeader("VRAD-V2F", "km/s", 1.0, vradAtPixel1() / 1000.0, 1.0e-9);
+        checkHeader("VOPT-F2W", "km/s", 1.0e3, voptAtPixel1() / 1000.0, 1.0e-6);
     }
 
     // ------------------------------------------------------------------

@@ -185,7 +185,7 @@ class MocTextTest {
                 e.getMessage());
     }
 
-    /** The headers are C's but for MOCTOOL, which names this library's version of AST. */
+    /** The headers are C's, with MOCTOOL, which names the version of AST that the library follows. */
     @Test
     void headersMatchC() {
         Moc[] mocs = {low(), high()};
@@ -198,8 +198,7 @@ class MocTextTest {
             }
             assertEquals(wants[i].size(), got.size());
             for (int j = 0; j < got.size(); j++) {
-                String want = wants[i].get(j).textValue();
-                assertEquals(want.replace("'ast 9.6.0'", "'ast 9.5.0'"), got.get(j));
+                assertEquals(wants[i].get(j).textValue(), got.get(j));
             }
         }
     }

@@ -662,9 +662,8 @@ public class Plot3D extends Plot {
 
     /** Transforms points as the FrameSet does: C's Plot3D does not normalise or clip them as a Plot does. */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
-        getMapping(AST__BASE, AST__CURRENT).transformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
+        getMapping(AST__BASE, AST__CURRENT).transformWith(in, npoint, forward, out, bad);
     }
 
     /**

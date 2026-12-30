@@ -11,17 +11,18 @@ import uk.ac.starlink.ast.internal.wcslib.Prj.Status;
  * PrjPrm}, and a forward and a reverse function. The bounds tests apply unconditionally, as {@link
  * Prj} explains.
  *
- * <p>CSC works in single precision, as the C does. Its working variables and coefficients are
- * {@code float}, and an expression of {@code float} operands is evaluated in single precision.
- * Where a {@code float} meets a {@code double} value (in C, often a {@code double} literal such as
- * {@code 1.0}), the expression is evaluated in double precision and rounded to {@code float} once,
- * on assignment. A coefficient is converted from its {@code double} value rather than written as a
- * {@code float} literal, so it rounds twice, as C's initialisation of a {@code float} from a {@code
- * double} literal does. The C reference is built without floating-point contraction, so no
- * multiply-add is fused.
+ * <p>CSC's polynomials, which map the tangent plane onto the cube face and back, are those of the
+ * COBE software and are evaluated in single precision, with {@code float} variables and
+ * coefficients. The spherical geometry on either side of them is in double precision: in single
+ * precision it would be wrong by up to 3 arc-seconds close to a pole, where the latitude is the
+ * arc-sine of a value close to 1. The division between the two is that of WCSLIB 8.10. The C
+ * reference is built without floating-point contraction, so no multiply-add is fused; C's results
+ * differ by up to 0.016 arc-seconds on the sky where its compiler fuses them.
  *
  * <p>Ported from Rust {@code wcslib/quadcube.rs}; C {@code wcslib/proj.c}.
  */
+// CSC's coefficients are C's literals, which have more digits than a float holds.
+@SuppressWarnings("FloatingPointLiteralPrecision")
 final class Quadcube {
 
     /** 1/sqrt(2), {@code SQRT2INV} of {@code wcsmath.h}. */
@@ -30,60 +31,60 @@ final class Quadcube {
     /** astTSCfwd: a coordinate may exceed 1 by this much for rounding. */
     private static final double TSC_FWD_TOL = 1.0e-12;
 
-    /** astCSCfwd: a coordinate may exceed 1 by this much for rounding (a {@code float} in C). */
-    private static final float CSC_FWD_TOL = (float) 1.0e-7;
+    /** astCSCfwd: a coordinate may exceed 1 by this much for rounding. */
+    private static final double CSC_FWD_TOL = 1.0e-7;
 
     /**
      * astCSCfwd: the squares below this are taken as zero, "to avoid floating underflows" in the
      * C.
      */
-    private static final double CSC_FWD_UNDERFLOW = 1.0e-16;
+    private static final float CSC_FWD_UNDERFLOW = 1.0e-16f;
 
     // astCSCfwd: the coefficients of the polynomial that maps the tangent plane onto the cube
     // face, float in C.
-    private static final float CSC_GSTAR = (float) 1.37484847732;
-    private static final float CSC_MM = (float) 0.004869491981;
-    private static final float CSC_GAMMA = (float) -0.13161671474;
-    private static final float CSC_OMEGA1 = (float) -0.159596235474;
-    private static final float CSC_D0 = (float) 0.0759196200467;
-    private static final float CSC_D1 = (float) -0.0217762490699;
-    private static final float CSC_C00 = (float) 0.141189631152;
-    private static final float CSC_C10 = (float) 0.0809701286525;
-    private static final float CSC_C01 = (float) -0.281528535557;
-    private static final float CSC_C11 = (float) 0.15384112876;
-    private static final float CSC_C20 = (float) -0.178251207466;
-    private static final float CSC_C02 = (float) 0.106959469314;
+    private static final float CSC_GSTAR = 1.37484847732f;
+    private static final float CSC_MM = 0.004869491981f;
+    private static final float CSC_GAMMA = -0.13161671474f;
+    private static final float CSC_OMEGA1 = -0.159596235474f;
+    private static final float CSC_D0 = 0.0759196200467f;
+    private static final float CSC_D1 = -0.0217762490699f;
+    private static final float CSC_C00 = 0.141189631152f;
+    private static final float CSC_C10 = 0.0809701286525f;
+    private static final float CSC_C01 = -0.281528535557f;
+    private static final float CSC_C11 = 0.15384112876f;
+    private static final float CSC_C20 = -0.178251207466f;
+    private static final float CSC_C02 = 0.106959469314f;
 
     // astCSCrev: the coefficients of the polynomial that maps the cube face onto the tangent
     // plane, float in C.
-    private static final float CSC_P00 = (float) -0.27292696;
-    private static final float CSC_P10 = (float) -0.07629969;
-    private static final float CSC_P20 = (float) -0.22797056;
-    private static final float CSC_P30 = (float) 0.54852384;
-    private static final float CSC_P40 = (float) -0.62930065;
-    private static final float CSC_P50 = (float) 0.25795794;
-    private static final float CSC_P60 = (float) 0.02584375;
-    private static final float CSC_P01 = (float) -0.02819452;
-    private static final float CSC_P11 = (float) -0.01471565;
-    private static final float CSC_P21 = (float) 0.48051509;
-    private static final float CSC_P31 = (float) -1.74114454;
-    private static final float CSC_P41 = (float) 1.71547508;
-    private static final float CSC_P51 = (float) -0.53022337;
-    private static final float CSC_P02 = (float) 0.2705816;
-    private static final float CSC_P12 = (float) -0.56800938;
-    private static final float CSC_P22 = (float) 0.30803317;
-    private static final float CSC_P32 = (float) 0.98938102;
-    private static final float CSC_P42 = (float) -0.83180469;
-    private static final float CSC_P03 = (float) -0.6044156;
-    private static final float CSC_P13 = (float) 1.50880086;
-    private static final float CSC_P23 = (float) -0.93678576;
-    private static final float CSC_P33 = (float) 0.08693841;
-    private static final float CSC_P04 = (float) 0.93412077;
-    private static final float CSC_P14 = (float) -1.4160192;
-    private static final float CSC_P24 = (float) 0.33887446;
-    private static final float CSC_P05 = (float) -0.63915306;
-    private static final float CSC_P15 = (float) 0.52032238;
-    private static final float CSC_P06 = (float) 0.14381585;
+    private static final float CSC_P00 = -0.27292696f;
+    private static final float CSC_P10 = -0.07629969f;
+    private static final float CSC_P20 = -0.22797056f;
+    private static final float CSC_P30 = 0.54852384f;
+    private static final float CSC_P40 = -0.62930065f;
+    private static final float CSC_P50 = 0.25795794f;
+    private static final float CSC_P60 = 0.02584375f;
+    private static final float CSC_P01 = -0.02819452f;
+    private static final float CSC_P11 = -0.01471565f;
+    private static final float CSC_P21 = 0.48051509f;
+    private static final float CSC_P31 = -1.74114454f;
+    private static final float CSC_P41 = 1.71547508f;
+    private static final float CSC_P51 = -0.53022337f;
+    private static final float CSC_P02 = 0.2705816f;
+    private static final float CSC_P12 = -0.56800938f;
+    private static final float CSC_P22 = 0.30803317f;
+    private static final float CSC_P32 = 0.98938102f;
+    private static final float CSC_P42 = -0.83180469f;
+    private static final float CSC_P03 = -0.6044156f;
+    private static final float CSC_P13 = 1.50880086f;
+    private static final float CSC_P23 = -0.93678576f;
+    private static final float CSC_P33 = 0.08693841f;
+    private static final float CSC_P04 = 0.93412077f;
+    private static final float CSC_P14 = -1.4160192f;
+    private static final float CSC_P24 = 0.33887446f;
+    private static final float CSC_P05 = -0.63915306f;
+    private static final float CSC_P15 = 0.52032238f;
+    private static final float CSC_P06 = 0.14381585f;
 
     /** astQSCfwd: a coordinate may exceed 1 by this much for rounding. */
     private static final double QSC_FWD_TOL = 1.0e-12;
@@ -119,8 +120,7 @@ final class Quadcube {
 
     /**
      * The cube face of the direction cosines (l, m, n): the index of the first of the largest of
-     * {@code n}, {@code l}, {@code m}, {@code -l}, {@code -m}, {@code -n}. CSC passes its {@code
-     * float} values widened, which compare and negate as they do in single precision.
+     * {@code n}, {@code l}, {@code m}, {@code -l}, {@code -m}, {@code -n}.
      */
     private static int cubeFace(double l, double m, double n) {
         int face = 0;
@@ -367,18 +367,17 @@ final class Quadcube {
     }
 
     // proj.c astCSCfwd.
-    // The C works in float throughout; see the class documentation.
     static Status cscFwd(PrjPrm prm, double phi, double theta, double[] out) {
-        float cthe = (float) Trig.cosd(theta);
-        float l = (float) (cthe * Trig.cosd(phi));
-        float m = (float) (cthe * Trig.sind(phi));
-        float n = (float) Trig.sind(theta);
+        double cthe = Trig.cosd(theta);
+        double l = cthe * Trig.cosd(phi);
+        double m = cthe * Trig.sind(phi);
+        double n = Trig.sind(theta);
 
         int face = cubeFace(l, m, n);
-        float rho = (float) cubeRho(face, l, m, n);
+        double rho = cubeRho(face, l, m, n);
 
-        float xi;
-        float eta;
+        double xi;
+        double eta;
         float x0;
         float y0;
         if (face == 0) {
@@ -413,16 +412,16 @@ final class Quadcube {
             y0 = -2.0f;
         }
 
-        float a = xi / rho;
-        float b = eta / rho;
+        float a = (float) (xi / rho);
+        float b = (float) (eta / rho);
 
         float a2 = a * a;
         float b2 = b * b;
-        float ca2 = (float) (1.0 - a2);
-        float cb2 = (float) (1.0 - b2);
+        float ca2 = 1.0f - a2;
+        float cb2 = 1.0f - b2;
 
         // Avoid floating underflows.
-        float ab = (float) Math.abs((double) (a * b));
+        float ab = Math.abs(a * b);
         float a4 = a2 > CSC_FWD_UNDERFLOW ? a2 * a2 : 0.0f;
         float b4 = b2 > CSC_FWD_UNDERFLOW ? b2 * b2 : 0.0f;
         float a2b2 = ab > CSC_FWD_UNDERFLOW ? a2 * b2 : 0.0f;
@@ -496,7 +495,6 @@ final class Quadcube {
     }
 
     // proj.c astCSCrev.
-    // The C works in float throughout; see the class documentation.
     static Status cscRev(PrjPrm prm, double x, double y, double[] out) {
         double[] f = {(float) (x * prm.w[1]), (float) (y * prm.w[1])};
         int face = revFace(f, true);
@@ -509,46 +507,41 @@ final class Quadcube {
         float xx = xf * xf;
         float yy = yf * yf;
 
-        // xf + xf*(1.0 - xx)*a mixes in double literals: it is evaluated in double precision and
-        // rounded once.
-        float a = cscSeries(xx, yy);
-        a = (float) (xf + xf * (1.0 - xx) * a);
+        float a = xf + xf * (1.0f - xx) * cscSeries(xx, yy);
+        float b = yf + yf * (1.0f - yy) * cscSeries(yy, xx);
 
-        float b = cscSeries(yy, xx);
-        b = (float) (yf + yf * (1.0 - yy) * b);
-
-        // a*a + b*b is single precision; adding 1.0 makes the rest double.
-        double root = Math.sqrt((a * a + b * b) + 1.0);
-        float l = 0.0f;
-        float m = 0.0f;
-        float n = 0.0f;
+        // a*a + b*b is single precision; the rest is double.
+        double t = 1.0 / Math.sqrt((a * a + b * b) + 1.0);
+        double l = 0.0;
+        double m = 0.0;
+        double n = 0.0;
         if (face == 0) {
-            n = (float) (1.0 / root);
+            n = t;
             l = -b * n;
             m = a * n;
         } else if (face == 1) {
-            l = (float) (1.0 / root);
+            l = t;
             m = a * l;
             n = b * l;
         } else if (face == 2) {
-            m = (float) (1.0 / root);
+            m = t;
             l = -a * m;
             n = b * m;
         } else if (face == 3) {
-            l = (float) (-1.0 / root);
+            l = -t;
             m = a * l;
             n = -b * l;
         } else if (face == 4) {
-            m = (float) (-1.0 / root);
+            m = -t;
             l = -a * m;
             n = -b * m;
         } else if (face == 5) {
-            n = (float) (-1.0 / root);
+            n = -t;
             l = -b * n;
             m = -a * n;
         }
 
-        if (l == 0.0f && m == 0.0f) {
+        if (l == 0.0 && m == 0.0) {
             out[0] = 0.0;
         } else {
             out[0] = Trig.atan2d(m, l);

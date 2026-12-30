@@ -23,10 +23,10 @@ final class FitsWarnings {
      * each name (C's {@code ALLWARNINGS}).
      */
     static final String ALL_WARNINGS = " distortion noequinox noradesys nomjd-obs nolonpole nolatpole tnx zpx badcel"
-            + " noctype badlat badmat badval badctype badpv badkeyname badkeyvalue badalt ";
+            + " noctype badlat badmat badval badctype badpv badkeyname badkeyvalue badalt badunit ";
 
     /** The default of the Warnings attribute. */
-    static final String DEFAULT_WARNINGS = "BadKeyName BadKeyValue Tnx Zpx BadPV BadCel BadMat BadCTYPE";
+    static final String DEFAULT_WARNINGS = "BadKeyName BadKeyValue Tnx Zpx BadPV BadCel BadMat BadCTYPE BadUnit";
 
     /** A warning and the condition that raised it. */
     static final class Warning {

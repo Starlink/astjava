@@ -850,11 +850,11 @@ class WcsMapTest {
         WcsMap.LonRange tested = new WcsMap.LonRange(true, -180.0, 180.0, 1.0e-10);
         double bad = AstObject.AST__BAD;
         double[] out = new double[2];
-        untested.finish(0.5, Double.NaN, 30.0, out);
+        untested.finish(0.5, Double.NaN, 30.0, out, bad);
         assertArrayEquals(new double[] {bad, 15.0}, out);
-        tested.finish(0.5, Double.NaN, 30.0, out);
+        tested.finish(0.5, Double.NaN, 30.0, out, bad);
         assertArrayEquals(new double[] {bad, bad}, out);
-        untested.finish(0.5, 10.0, Double.NaN, out);
+        untested.finish(0.5, 10.0, Double.NaN, out, bad);
         assertArrayEquals(new double[] {bad, bad}, out);
     }
 }

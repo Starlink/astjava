@@ -103,10 +103,6 @@ final class FitsWcsRead {
         FitsCardList cards = fc.cards();
         FitsCard entry = cards.current();
         FitsStore store = FitsEncDss.dssToStore(fc, METHOD, fc.astClass());
-        // C's DistortMaps reads the image dimensions from the FitsChan whatever the encoding.
-        for (int i = 0; i < store.naxis; i++) {
-            store.dims[i] = cards.getFloat("NAXIS" + (i + 1));
-        }
         store.sipReplace = fc.getSipReplace();
         store.carLin = fc.getCarLin();
         FitsWcsKeywords.WcsStores stores =
@@ -143,7 +139,10 @@ final class FitsWcsRead {
     private static FrameSet decodeWcsStores(
             FitsChan fc, FitsCardList trans, boolean defB1950, List<int[]> cursors, FitsWarnings warnings) {
         FitsWcsKeywords.WcsStores stores = FitsWcsKeywords.extractWcsKeywordsWithAlts(trans, fc.getFitsRounding());
-        boolean sipReplace = fc.getSipReplace();
+        // The sweep of the cards leaves C at end-of-file, where the warnings of this step go.
+        cursors.add(new int[] {warnings.size(), -1});
+        FitsCelestialUnits.toDegrees(trans, stores, fc.getFitsRounding(), warnings);
+        int sipReplace = fc.getSipReplace();
         boolean carLin = fc.getCarLin();
         if (stores.primary != null) {
             stores.primary.sipReplace = sipReplace;
@@ -289,7 +288,7 @@ final class FitsWcsRead {
     /**
      * Stores the {@code ASTWARN} blocks the decoding raised, each in front of the card current in
      * C when it was raised (see {@link #decodeWcsWithAltsInner} for {@code cursors}). C's {@code
-     * DistortMaps} reads NAXIS1 to NAXIS{@code n} as each axis description is read, {@code n} its
+     * WcsIntWorld} reads ZNAXIS1, ZNAXIS2 and NAXIS1 to NAXIS{@code n} as each axis description is read, {@code n} its
      * number of WCS axes, from the card {@code start} (null for end-of-file, where the sweep of a
      * FITS-WCS read leaves the cursor), leaving the cursor {@link #moveCursorToLastNaxis}
      * reproduces; a cursor of -1 is end-of-file.
@@ -324,11 +323,10 @@ final class FitsWcsRead {
     }
 
     /**
-     * Looks up NAXIS1 to NAXIS{@code naxes} on {@code cards} as C's {@code DistortMaps}'s opening
-     * loop does (fitschan.c:8903-8907), from the card {@code start}: null for end-of-file, where
+     * Looks up ZNAXIS1, ZNAXIS2 and NAXIS1 to NAXIS{@code naxes} on {@code cards} as C's {@code WcsIntWorld}
+     * does to note the dimensions of the pixel axes, from the card {@code start}: null for end-of-file, where
      * {@code WcsFcRead}'s card loop leaves the cursor, or for DSS the card current when the read
-     * started, which C's {@code GetValue} restores after each keyword {@code DSSToStore} reads. The
-     * values reach the FitsStore through the extraction; what this reproduces is the
+     * started, which C's {@code GetValue} restores after each keyword {@code DSSToStore} reads. What this reproduces is the
      * cursor: {@code astGetFitsF} finds its card with {@code SearchCard}, which makes it current,
      * and does not reinstate the original card. The card left current, NAXIS{@code naxes}, or
      * end-of-file when there is none, is where C's {@code Warn} then inserts any {@code ASTWARN}
@@ -336,6 +334,9 @@ final class FitsWcsRead {
      */
     private static void moveCursorToLastNaxis(FitsCardList cards, int naxes, FitsCard start) {
         cards.setPosition(start == null ? cards.len() : cards.indexOf(start));
+        for (int i = 1; i <= 2 && i <= naxes; i++) {
+            cards.searchCard("ZNAXIS" + i, "astGetFitsF");
+        }
         for (int i = 1; i <= naxes; i++) {
             cards.searchCard("NAXIS" + i, "astGetFitsF");
         }
@@ -400,7 +401,7 @@ final class FitsWcsRead {
         FrameSet ret = new FrameSet(pixelFrame(npix));
         int pixel = ret.getCurrent();
         if (stores.primary != null) {
-            cursors.add(new int[] {warnings.size(), stores.primary.naxis});
+            addCursor(cursors, warnings, stores.primary);
             MapFrm mf = wcsMapFrm(stores.primary, defB1950, iwc, cards, ' ', fc, warnings, cursors);
             addFrame(ret, pixel, npix, mf);
         }
@@ -408,7 +409,7 @@ final class FitsWcsRead {
         for (int k = 0; k < stores.alts.size(); k++) {
             char letter = stores.altLetters.get(k);
             FitsStore alt = stores.alts.get(k);
-            cursors.add(new int[] {warnings.size(), alt.naxis});
+            addCursor(cursors, warnings, alt);
             MapFrm mf;
             try {
                 mf = wcsMapFrm(alt, defB1950, iwc, cards, letter, fc, warnings, cursors);
@@ -426,6 +427,16 @@ final class FitsWcsRead {
         ret.setCurrent(physical);
         tidyOffsets(ret);
         return ret;
+    }
+
+    /**
+     * Notes in {@code cursors} that C reads the NAXIS cards for the axis description {@code store},
+     * which it does not reach if the number of WCS axes cannot be used.
+     */
+    private static void addCursor(List<int[]> cursors, FitsWarnings warnings, FitsStore store) {
+        if (store.axesError == null) {
+            cursors.add(new int[] {warnings.size(), store.naxis});
+        }
     }
 
     /**
@@ -462,6 +473,8 @@ final class FitsWcsRead {
      *
      * <p>The store is copied first, as {@code DistortMaps} removes any distortion code from the
      * CTYPE values it holds, and every later step reads the shortened form.
+     *
+     * @throws AstException if the description cannot be used, the error of its number of axes first
      */
     private static MapFrm wcsMapFrm(
             FitsStore store0,
@@ -472,6 +485,9 @@ final class FitsWcsRead {
             FitsChan fc,
             FitsWarnings warnings,
             List<int[]> cursors) {
+        if (store0.axesError != null) {
+            throw store0.axesError;
+        }
         FitsStore store = store0.copy();
         // C's WcsMapFrm first makes the look-up Mapping of any -TAB axes, which removes the -TAB
         // from their CTYPE values.

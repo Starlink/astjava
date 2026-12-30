@@ -828,8 +828,7 @@ public class PermMap extends Mapping {
      * {@link #permVal}).
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         int[] perm = permFor(forward);
         int ncoordIn = in.length;
         int ncoordOut = forward ? getNout() : getNin();
@@ -840,34 +839,12 @@ public class PermMap extends Mapping {
             if (p >= 0 && p < ncoordIn) {
                 double[] a = in[p];
                 for (int i = 0; i < npoint; i++) {
-                    o[i] = nanToBad(a[i]);
+                    o[i] = orBad(a[i], bad);
                 }
             } else if (p < 0) {
-                Arrays.fill(o, 0, npoint, nanToBad(constantFor(p)));
+                Arrays.fill(o, 0, npoint, orBad(constantFor(p), bad));
             } else {
-                Arrays.fill(o, 0, npoint, AST__BAD);
-            }
-        }
-    }
-
-    /**
-     * NaN protocol: inputs are copied as they are, and a bad constant, or a coordinate given the
-     * bad value, is NaN.
-     */
-    @Override
-    void transformIntoNan(double[][] in, int npoint, boolean forward, double[][] out) {
-        int[] perm = permFor(forward);
-        int ncoordIn = in.length;
-        int ncoordOut = forward ? getNout() : getNin();
-        int maxperm = maxPerm(forward, ncoordIn, ncoordOut);
-        for (int coord = 0; coord < ncoordOut; coord++) {
-            int p = permVal(perm, coord, maxperm);
-            double[] o = out[coord];
-            if (p >= 0 && p < ncoordIn) {
-                System.arraycopy(in[p], 0, o, 0, npoint);
-            } else {
-                double c = p < 0 ? constantFor(p) : AST__BAD;
-                Arrays.fill(o, 0, npoint, isBad(c) ? Double.NaN : c);
+                Arrays.fill(o, 0, npoint, bad);
             }
         }
     }

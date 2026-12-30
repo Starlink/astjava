@@ -11,25 +11,109 @@ final class FitsFiducial {
     /** C's {@code AST__DD2R}: degrees to radians. */
     private static final double AST__DD2R = 0.017453292519943295;
 
+    /** C's {@code AST__DPIBY2}: pi/2. */
+    private static final double AST__DPIBY2 = 1.5707963267948966;
+
+    /** C's {@code TOL2}: a tolerance for equality between angular values in radians. */
+    static final double TOL2 = 1.0e-10;
+
     private FitsFiducial() {}
 
     /**
-     * C's {@code GetFiducialNSC} (fitschan.c:12902): the native spherical coordinates, in radians,
-     * of the fiducial point of {@code wcsmap}, as {@code {phi, theta}}.
+     * C's {@code FiducialAtNativePole}: whether a fiducial point of native latitude {@code theta0}, in
+     * radians, is at a native pole.
      *
-     * <p>When parameter 0 of the longitude axis is non-zero, parameters 1 and 2 of that axis, in
-     * degrees, give the fiducial point; their defaults are the native coordinates of the
-     * projection's reference point, which are otherwise used. A TPN projection always uses the
-     * reference point, since its parameters hold polynomial coefficients.
+     * <p>The equations that give the position of the native pole on the sky are indeterminate if the fiducial
+     * point is at a native pole, so this case needs its own code, which is only correct at the pole itself.
+     * The tolerance only allows for rounding errors, and corresponds to 2.0E-5 arc-seconds. The cosine is
+     * tested because the sine of an angle changes too slowly near a pole.
+     *
+     * @return 1 at the native north pole, -1 at the native south pole, and 0 elsewhere
+     */
+    static int atNativePole(double theta0) {
+        if (Math.abs(Math.cos(theta0)) > TOL2) {
+            return 0;
+        }
+        return Math.sin(theta0) > 0.0 ? 1 : -1;
+    }
+
+    /**
+     * C's {@code FiducialAtPole}: whether the fiducial point, of native latitude {@code theta0} and celestial
+     * latitude {@code delta0}, in radians, is the native south pole and is at a celestial pole.
+     *
+     * <p>If the fiducial point is the native south pole, the native north pole is at the opposite point on
+     * the sky, and so its celestial longitude differs from that of the fiducial point by 180 degrees. But if
+     * both are also at celestial poles their longitudes are arbitrary, and note 1 in section 2.4 of FITS-WCS
+     * paper II gives the native north pole the longitude of the fiducial point.
+     */
+    static boolean atPole(double theta0, double delta0) {
+        return atNativePole(theta0) == -1 && Math.abs(Math.cos(delta0)) <= TOL2;
+    }
+
+    /**
+     * C's {@code IgnoreFiducial}: whether projection parameters 1 and 2 of the longitude axis of {@code
+     * wcsmap} do not describe the fiducial point.
+     *
+     * <p>A TPN projection uses them to hold polynomial coefficients.
+     *
+     * <p>If the reference point of the projection is the native north pole, a latitude of zero is 90 degrees
+     * from it, where some projections, such as TAN, are not defined. If parameter 0 is also zero, the pixel
+     * given by CRPIX, and so usually the whole image, would be 90 degrees from the position given by CRVAL. No
+     * useful header describes this, but headers in which all projection parameters were given the value zero
+     * exist, as do ones in which the parameters of a TAN projection are the coefficients of a polynomial, for
+     * which 1 and 0 represent no distortion. If parameter 0 is not zero the fiducial point is at the pixel
+     * given by CRPIX, and the latitude is used.
+     */
+    private static boolean ignored(WcsMap wcsmap) {
+        if (wcsmap.getWcsType() == WcsMap.AST__TPN) {
+            return true;
+        }
+        int axlon = wcsmap.getWcsAxis(1) - 1;
+        return FitsStore.equalAng(wcsmap.natLat(), AST__DPIBY2)
+                && wcsmap.getPV(axlon, 0) == 0.0
+                && wcsmap.getPV(axlon, 2) == 0.0;
+    }
+
+    /**
+     * C's {@code CheckFiducial}: clears projection parameters 1 and 2 of the longitude axis of {@code wcsmap}
+     * if they are to be ignored because they would put CRVAL 90 degrees from the reference pixel.
+     *
+     * @param warnings where a {@code badpv} warning that they are ignored goes, or null for none
+     * @param s the coordinate version character, for the warning
+     */
+    static void check(WcsMap wcsmap, char s, FitsWarnings warnings) {
+        if (wcsmap.getWcsType() == WcsMap.AST__TPN || !ignored(wcsmap)) {
+            return;
+        }
+        int axlon = wcsmap.getWcsAxis(1) - 1;
+        if (warnings != null) {
+            String alt = s == ' ' ? "" : String.valueOf(s);
+            warnings.push(new FitsWarnings.Warning(
+                    "badpv",
+                    "PV" + (axlon + 1) + "_1" + alt + " and PV" + (axlon + 1) + "_2" + alt
+                            + " are ignored: they put CRVAL 90 degrees from the reference pixel."));
+        }
+        wcsmap.clearPV(axlon, 1);
+        wcsmap.clearPV(axlon, 2);
+    }
+
+    /**
+     * C's {@code GetFiducialNSC}: the native spherical coordinates, in radians, of the fiducial point of
+     * {@code wcsmap}, as {@code {phi, theta}}.
+     *
+     * <p>These are the values, in degrees, of parameters 1 and 2 of the longitude axis, whose defaults are the
+     * native coordinates of the projection's reference point. The reference point is also used if the
+     * parameters do not describe the fiducial point (see {@link #ignored}).
+     *
+     * <p>Parameter 0 does not affect the native spherical coordinates of the fiducial point. It says whether
+     * the fiducial point, rather than the reference point of the projection, is at the pixel given by CRPIX.
      */
     static double[] getFiducialNsc(WcsMap wcsmap) {
-        if (wcsmap.getWcsType() != WcsMap.AST__TPN) {
-            int axlon = wcsmap.getWcsAxis(1) - 1;
-            if (wcsmap.getPV(axlon, 0) != 0.0) {
-                return new double[] {AST__DD2R * wcsmap.getPV(axlon, 1), AST__DD2R * wcsmap.getPV(axlon, 2)};
-            }
+        if (ignored(wcsmap)) {
+            return new double[] {wcsmap.natLon(), wcsmap.natLat()};
         }
-        return new double[] {wcsmap.natLon(), wcsmap.natLat()};
+        int axlon = wcsmap.getWcsAxis(1) - 1;
+        return new double[] {AST__DD2R * wcsmap.getPV(axlon, 1), AST__DD2R * wcsmap.getPV(axlon, 2)};
     }
 
     /**

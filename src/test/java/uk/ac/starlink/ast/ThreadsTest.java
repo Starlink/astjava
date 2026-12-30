@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -33,7 +34,14 @@ import org.junit.jupiter.api.io.TempDir;
  * What Objects and threads share: the class initialisers, the tables of the process and the values
  * kept for a thread. An Object may pass from one thread to another, but no two use it at once. The
  * hand-over of Objects follows C's {@code testthreadexit.c}, whose memory cache, locks and unloading
- * have no counterpart here.
+ * have no counterpart here, and {@code testthreads.c}.
+ *
+ * <p>C gives each Object a lock, which a thread must hold to use it. Here nothing locks an Object: the
+ * threads that share one arrange between them that one uses it at a time, or each takes a copy. So of
+ * {@code testthreads.c} {@code test_unlocked_use_fails} has no counterpart, and the others are {@link
+ * #threadsUseCopiesOfOneMappingAtOnce}, {@link #aChebymapTakesItsInverseToAnotherThread} and {@link
+ * #aThreadCopiesAnObjectOnceAnotherHasDoneWithIt}; {@code testlockcontention.c}, which is about {@code
+ * astLock} alone, has none.
  */
 class ThreadsTest {
 
@@ -82,6 +90,8 @@ class ThreadsTest {
         Process p = new ProcessBuilder(
                         Paths.get(System.getProperty("java.home"), "bin", "java")
                                 .toString(),
+                        // On macOS a thread of AWT, which a Plot starts, can keep the program from ending.
+                        "-Djava.awt.headless=true",
                         "-cp",
                         System.getProperty("java.class.path"),
                         ThreadsStartChild.class.getName(),
@@ -211,6 +221,80 @@ class ThreadsTest {
             return made;
         });
         checkGalactic(copy);
+    }
+
+    /** Each of two threads transforms with a copy of its own, both at the same moment. */
+    @Test
+    void threadsUseCopiesOfOneMappingAtOnce() throws Exception {
+        UnitMap original = new UnitMap(1);
+        CyclicBarrier start = new CyclicBarrier(2);
+        List<FutureTask<Double>> runs = new ArrayList<>();
+        for (UnitMap map : new UnitMap[] {original, (UnitMap) original.copy()}) {
+            FutureTask<Double> run = new FutureTask<>(() -> {
+                start.await(LIMIT, TimeUnit.SECONDS);
+                return map.tran1(1, new double[] {1.5}, true)[0];
+            });
+            runs.add(run);
+            Thread thread = new Thread(run);
+            thread.setDaemon(true);
+            thread.start();
+        }
+        for (FutureTask<Double> run : runs) {
+            assertEquals(1.5, run.get(LIMIT, TimeUnit.SECONDS));
+        }
+    }
+
+    private static ChebyMap iterativeChebymap() {
+        double[] coeffs = {1.0, 1.0, 1.0, 0.125, 1.0, 2.0};
+        ChebyMap map = new ChebyMap(1, 1, 2, coeffs, 0, null, new double[] {0.0}, new double[] {10.0}, null, null);
+        map.set("NiterInverse=20,TolInverse=1e-12");
+        return map;
+    }
+
+    /**
+     * What a ChebyMap keeps from its first inverse, found by iteration, goes with it to another thread,
+     * which inverts the ChebyMap and gets the inverse a ChebyMap of its own gives.
+     */
+    @Test
+    void aChebymapTakesItsInverseToAnotherThread() throws Exception {
+        double[] target = {0.0};
+        ChebyMap used = iterativeChebymap();
+        double here = used.tran1(1, target, false)[0];
+        used.invert();
+        double there = inNewThread(() -> used.tran1(1, target, true)[0]);
+        double own = inNewThread(() -> iterativeChebymap().tran1(1, target, false)[0]);
+        // The value and the tolerance are the C test's.
+        assertEquals(5.0 * (1.0 + 0.25 / (1.0 + Math.sqrt(1.125))), there, 1.0e-10);
+        assertEquals(here, there);
+        assertEquals(own, there);
+    }
+
+    /**
+     * A thread can have a reference to an Object that another is using, wait until the other has done
+     * with it, and take a copy, which is its own to use and change. In C it takes the reference with
+     * {@code astClone} and waits in {@code astLock}.
+     */
+    @Test
+    void aThreadCopiesAnObjectOnceAnotherHasDoneWithIt() throws Exception {
+        ZoomMap map = new ZoomMap(1, 4.0);
+        CountDownLatch hasReference = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(1);
+        FutureTask<Double> waiter = new FutureTask<>(() -> {
+            hasReference.countDown();
+            assertTrue(done.await(LIMIT, TimeUnit.SECONDS), "the first thread has done with the ZoomMap");
+            ZoomMap copy = (ZoomMap) map.copy();
+            double result = copy.tran1(1, new double[] {1.0}, true)[0];
+            copy.setZoom(5.0);
+            return result;
+        });
+        Thread thread = new Thread(waiter);
+        thread.setDaemon(true);
+        thread.start();
+        assertTrue(hasReference.await(LIMIT, TimeUnit.SECONDS), "the second thread starts");
+        map.setZoom(2.0);
+        done.countDown();
+        assertEquals(2.0, waiter.get(LIMIT, TimeUnit.SECONDS));
+        assertEquals(2.0, map.getZoom());
     }
 
     // ------------------------------------------------------------------

@@ -1,5 +1,7 @@
 package uk.ac.starlink.ast;
 
+import java.util.ArrayList;
+import java.util.List;
 import uk.ac.starlink.ast.internal.pal.Pal;
 
 /**
@@ -399,7 +401,7 @@ final class FitsWcsSpectral {
         double crv = store.crval[i] != null ? store.crval[i] : 0.0;
         crv = map1.tran1(1, new double[] {crv}, true)[0];
         map1.invert();
-        double ds = map1.rate(new double[] {crv}, 1, 1);
+        double ds = chainRate(map1, crv);
         if (ds == AstObject.AST__BAD || ds == 0.0) {
             return null;
         }
@@ -515,14 +517,58 @@ final class FitsWcsSpectral {
     }
 
     /**
+     * C's {@code ChainRate} (fitschan.c): the rate of change of the output of a one-dimensional Mapping with respect
+     * to its input. If the Mapping is made of several Mappings in series, it is the product of their individual
+     * rates.
+     *
+     * <p>The rate of a CmpMap is found numerically, but the classes that describe spectral axes and changes of units
+     * give exact rates. So the rate of a Mapping made from them, such as a SpecMap followed by a change of units, is
+     * exact.
+     *
+     * @param map the Mapping, with one input and one output
+     * @param at the input value at which the rate is required
+     * @return the rate, or {@link AstObject#AST__BAD} if it is undefined
+     */
+    static double chainRate(Mapping map, double at) {
+        List<Mapping> mapList = new ArrayList<>();
+        List<Boolean> invertList = new ArrayList<>();
+        map.mapList(true, map.getInvert(), mapList, invertList);
+
+        // The rates can only be multiplied if a single value is passed from each Mapping to the next.
+        for (Mapping m : mapList) {
+            if (m.getNin() != 1 || m.getNout() != 1) {
+                return map.rate(new double[] {at}, 1, 1);
+            }
+        }
+
+        double ret = 1.0;
+        double[] x = {at};
+        for (int imap = 0; imap < mapList.size(); imap++) {
+            Mapping m = mapList.get(imap);
+            int saved = m.swapInvert(invertList.get(imap));
+            try {
+                double rate = m.rate(x, 1, 1);
+                x = m.tran1(1, x, true);
+                if (rate == AstObject.AST__BAD || x[0] == AstObject.AST__BAD) {
+                    return AstObject.AST__BAD;
+                }
+                ret *= rate;
+            } finally {
+                m.restoreInvert(saved);
+            }
+        }
+        return ret;
+    }
+
+    /**
      * C's {@code GrismRate} (fitschan.c): the rate of change of the grism parameter with the
      * spectral system S of the axis at the reference point of a grism, dg/dS, which fixes the
      * scale of the axis (FITS-WCS paper III eq. (82)). It is the product of the rates of the
      * GrismMap and of the Mapping from S to wavelength, found separately because the rate of a
      * CmpMap is found numerically, for a GrismMap only to about 1e-9, whereas the GrismMap gives
-     * its own rate analytically (eq. (81) at the reference wavelength). The Mapping from S to
-     * wavelength may itself be differentiated numerically; it is linear when S is the wavelength
-     * system the grism uses.
+     * its own rate analytically (eq. (81) at the reference wavelength). S may be any spectral system,
+     * so the Mapping from S to wavelength may be a CmpMap that includes a change of units ({@link
+     * #chainRate}).
      *
      * @param gmap the GrismMap, inverted so that it transforms wavelength into the grism
      *     parameter; the reference point is at its GrismWaveR value
@@ -533,7 +579,7 @@ final class FitsWcsSpectral {
     static double grismRate(GrismMap gmap, Mapping smap, double sref) {
         double waver = gmap.getGrismWaveRValue();
         double dgdwave = gmap.rate(new double[] {waver}, 1, 1);
-        double dwaveds = smap.rate(new double[] {sref}, 1, 1);
+        double dwaveds = chainRate(smap, sref);
         // C: dgdwave != AST__BAD && dwaveds != AST__BAD.
         if (dgdwave != AstObject.AST__BAD && dwaveds != AstObject.AST__BAD) {
             return dgdwave * dwaveds;

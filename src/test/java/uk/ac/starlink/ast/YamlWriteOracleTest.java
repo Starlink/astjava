@@ -336,7 +336,8 @@ class YamlWriteOracleTest {
      */
     @Test
     void aMappingReadFromOneTransformIsWrittenAsIt() throws IOException {
-        String head = "1\n#ASDF 1.0.0\n%YAML 1.1\n%TAG ! tag:stsci.edu:asdf/\n--- !core/asdf-1.1.0\ntransform: ";
+        String head = "1\n#ASDF 1.0.0\n#ASDF_STANDARD 1.5.0\n%YAML 1.1\n%TAG ! tag:stsci.edu:asdf/\n"
+                + "--- !core/asdf-1.1.0\ntransform: ";
         String scale = "    - !transform/scale-1.2.0\n      name: AST__DD2R\n      factor: 0.017453292519943295\n";
         String divide = firstTransform("corpus-divide", 2);
         String imaging = firstTransform("corpus-fitswcs_imaging", 4);

@@ -48,6 +48,48 @@ static void run( const char *name, const char *attrs, const char *cards[],
    astEnd;
 }
 
+/* Reads a header as "run" does, and also gives the number of Frames read and
+ * each card that is left in the FitsChan, warnings included.
+ *
+ *   wcsaxesA <value> [ignored]: a TAN header with an alternate description A
+ *       whose WCSAXESA is not usable and whose CUNIT1A is not an angle, with
+ *       IgnoreBadAlt set for "ignored" (WcsMapFrm, AddFrame).
+ *   wcsaxes <value> units: the same with the primary description alone.
+ *   observation <card>: a TAN header with a card that gives a detail of the
+ *       observation (WcsFcRead).
+ *   observation <telescope> <card>: the same with a TELESCOP card. */
+static void run_cards( const char *name, int ignore,
+                       const char *cards[], int ncard, const char *more[],
+                       int nmore ) {
+   AstFitsChan *fc;
+   AstObject *obj;
+   char card[ 81 ];
+   int i;
+
+   astBegin;
+   printf( "== %s\n", name );
+   fc = astFitsChan( NULL, NULL, "Warnings=BadVal BadUnit BadAlt,IgnoreBadAlt=%d",
+                     ignore );
+   for( i = 0; i < ncard; i++ ) astPutFits( fc, cards[ i ], 0 );
+   for( i = 0; i < nmore; i++ ) astPutFits( fc, more[ i ], 0 );
+   astClear( fc, "Card" );
+   obj = astRead( fc );
+   if( !astOK ) {
+      printf( "status %d\n", astStatus );
+      astClearStatus;
+   } else if( !obj ) {
+      printf( "read none\n" );
+   } else {
+      printf( "read %s %d\n", astGetC( obj, "Class" ),
+              astGetI( obj, "Nframe" ) );
+   }
+   astClear( fc, "Card" );
+   while( astFindFits( fc, "%f", card, 1 ) ) {
+      printf( "card %.*s\n", (int) astChrLen( card ), card );
+   }
+   astEnd;
+}
+
 int main( void ) {
    const char *encodings[] = { " ", "Encoding=FITS-WCS", "Encoding=FITS-PC",
       "Encoding=FITS-IRAF", "Encoding=FITS-AIPS", "Encoding=FITS-AIPS++",
@@ -137,6 +179,11 @@ int main( void ) {
    const char *lonetype[] = { "DEC--GLS", "RA---GLS", "DEC--ATF", "RA---NCP",
       "DEC--NCP", "DEC--CAR", "RA---CAR", "DEC--ZPX", "RA---TNX",
       "DEC--TPV" };
+   const char *observation[] = { "DUT1    =", "MJD-OBS =", "MJD-AVG =",
+      "OBSGEO-X=", "OBSGEO-Y=", "OBSGEO-Z=", "TIMESYS =", "DTAI    =",
+      "DUT1    = 'abc'", "MJD-OBS = 'FREQ-LSR'", "MJD-AVG = 'abc'",
+      "OBSGEO-X= 'abc'", "OBSGEO-Z= 'abc'", "DTAI    = 'abc'",
+      "MJD-OBS = '51234.5'" };
    char card[ 81 ];
    char name[ 100 ];
    int i;
@@ -167,6 +214,36 @@ int main( void ) {
       run( name, " ", lone, nlone + 1 );
       sprintf( name, "lone %s full", lonetype[ i ] );
       run( name, " ", lone, nlone + 4 );
+   }
+
+   for( i = 0; i < 2; i++ ) {
+      const char *value = i ? "200" : "1000";
+      const char *more[] = { card, "CUNIT1A = 'Jy'", "CTYPE1A = 'RA---TAN'",
+         "CTYPE2A = 'DEC--TAN'", "CRVAL1A =                181.0",
+         "CRVAL2A =                 45.0", "CRPIX1A =                256.5",
+         "CRPIX2A =                256.5", "CDELT1A =              -0.0003",
+         "CDELT2A =               0.0003" };
+      const char *units[] = { card, "CUNIT1  = 'Jy'" };
+      sprintf( card, "WCSAXESA= %s", value );
+      sprintf( name, "wcsaxesA %s", value );
+      run_cards( name, 0, sky, NCARD( sky ) - 1, more, NCARD( more ) );
+      sprintf( name, "wcsaxesA %s ignored", value );
+      run_cards( name, 1, sky, NCARD( sky ) - 1, more,
+                 NCARD( more ) );
+      sprintf( card, "WCSAXES = %s", value );
+      sprintf( name, "wcsaxes %s units", value );
+      run_cards( name, 0, sky, NCARD( sky ) - 1, units, NCARD( units ) );
+   }
+   for( i = 0; i < NCARD( observation ); i++ ) {
+      sprintf( name, "observation %s", observation[ i ] );
+      run_cards( name, 0, sky, NCARD( sky ) - 1, observation + i, 1 );
+   }
+   for( i = 0; i < 6; i++ ) {
+      const char *telescope[] = { "JCMT", "UKIRT", "Keck I" };
+      const char *more[] = { card, i % 2 ? "DTAI    = 'abc'" : "DTAI    =" };
+      sprintf( card, "TELESCOP= '%s'", telescope[ i/2 ] );
+      sprintf( name, "observation %s %s", telescope[ i/2 ], more[ 1 ] );
+      run_cards( name, 0, sky, NCARD( sky ) - 1, more, NCARD( more ) );
    }
    return 0;
 }

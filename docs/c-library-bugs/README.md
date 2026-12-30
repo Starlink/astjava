@@ -17,7 +17,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `polygon_vertex_ray` | none | A Polygon counts the crossings of a line from its reference point through a vertex wrongly |
 | `polygon_infinite_vertex` | none | The boundary mesh of a Polygon with a vertex at infinity converts NaN to `int` |
 | `polygon_infinite_vertex` | `dump` | A Channel writes an infinite value that it refuses to read |
-| `polygon_box_overlap` | none, or `circle` | The overlap of a Region with no boundary mesh and a Region about the origin recurses without end |
+| `polygon_box_overlap` | none, or `circle`, `cmpregion` or `simplify` | The overlap of a Region with no boundary mesh and a Region about the origin recurses without end |
 | `pointlist_grid_growth` | none, or a MeshSize such as `2500` | The grid of a PointList grows to about the cube of its MeshSize |
 | `selectormap_merge` | none | Two equal 1-D SelectorMaps in series simplify to a UnitMap |
 | `tab_missing_table` | none, or `first` | Reading a `-TAB` header whose table is missing annuls a UnitMap twice |
@@ -25,7 +25,7 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `unitnormmap_bad_centre` | none | A UnitNormMap with a bad centre writes outside its output |
 | `chebymap_polymap_cancel` | none | A ChebyMap cancels with a PolyMap of the same coefficients |
 | `skyaxis_infinite_angle` | none, or `large` | SkyAxis `AxisIn` never returns for an infinite angle |
-| `polymap_empty_jacobian` | none | The Jacobian of a PolyMap whose forward transformation has no terms is written through a null pointer |
+| `polymap_inverse_many_axes` | none | A PolyMap of more than 255 axes has no iterative inverse |
 | `merge_invert` | none | Simplifying a CmpMap changes the Invert attribute of a component it holds |
 | `cmpmap_equal_shared` | none | Comparing two CmpMaps that share a component gives a wrong answer and changes the component |
 | `fitsdigits_int_min` | none | A FitsDigits of `INT_MIN` overflows `int` |
@@ -62,13 +62,11 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `yamlchan_source_text_object` | none | A YamlChan crashes on an Object in an entry called `SOURCE_TEXT` |
 | `yamlchan_asdf_read` | `arcsec` | A YamlChan scales an `arcsec` celestial axis as `arcmin` |
 | `yamlchan_asdf_read` | `rad` | A YamlChan scales a `rad` axis beside a scaled one by an unset value |
-| `yamlchan_asdf_read` | `time-number` | A YamlChan reads a Julian or Besselian epoch or a Julian date given as a number as an MJD |
+| `yamlchan_asdf_read` | `time-long` | A YamlChan cuts a time of more than 199 characters short |
 | `yamlchan_asdf_read` | `time-no-scale` | A YamlChan names a time format wrongly after another error |
-| `yamlchan_asdf_read` | `minor-version` | A YamlChan reports a minor version that is too new as one that is too old |
 | `yamlchan_asdf_read` | `wrong-length` | A YamlChan swaps the two numbers when a property has the wrong length |
 | `yamlchan_asdf_read` | `rotate3d` | A YamlChan refuses a `rotate3d` that does not rotate |
 | `yamlchan_asdf_read` | `ortho-window` | A YamlChan loses the domain of an `ortho_polynomial` that has a window |
-| `yamlchan_asdf_read` | `ortho-legendre` | A YamlChan reads every `ortho_polynomial` as a Chebyshev polynomial |
 | `yamlchan_asdf_write` | `same-mapping` | A YamlChan writes a TranMap of one Mapping twice with its forward transformation inverted |
 | `yamlchan_asdf_write` | `wcs-name` | A YamlChan names every `wcs` with an empty string |
 | `yamlchan_asdf_write` | `proxy` | A YamlChan overwrites the Proxy of what it writes, and takes any Proxy for its own mark |
@@ -80,12 +78,11 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `yamlchan_asdf_write` | `empty-output` | A YamlChan reads a ChebyMap with an output of no terms with the wrong domain |
 | `yamlchan_asdf_write` | `shared-tranmap`, or `shared-tranmap 20` | Checking the lock of a TranMap or CmpMap takes twice as long for each one that holds one Mapping twice |
 | `yamlchan_asdf_write` | `bad-element` | A YamlChan writes a bad element of a matrix as a number |
-| `tpn_reference_pixel` | none | The inverse of a TPN projection can fail at the reference pixel |
-| `gls_pole_half_turn` | none | An image centred on the south pole at a longitude of 180 degrees is not written with the SFL projection |
 | `fits_write_faults` | `table` | A write that returns 0 leaves its table in the FitsChan |
 | `fits_write_faults` | `sref` | The reference position of an offset SkyFrame is written with its axes exchanged |
 | `matrixmap_scaled_singular` | none | A singular matrix has an inverse if the scales of its axes differ enough |
 | `fits_write_faults` | `conditioning` | Writing a cylindrical image on the equator after a change of system is an error |
+| `cube_native_pole_equator` | none, `CSC` or `QSC` | An image of a whole cube with an extreme value of LONPOLE is not always written |
 | `teststc_undeclared_reg.sh` | none, or the C library's `ast_tester/fixtures` | Five teststc STC-X documents use the prefix `reg` without declaring it |
 | `../../src/test/resources/probes/stcx_refpos_probe.c` | none (built and run by `tools/probes.sh`) | STC-X `AstroCoordAreaReader` formats the reference position with the value and axis of `astFormat` swapped |
 | `../../src/test/resources/probes/stcx_unit_list_probe.c` | the corpus's `teststc-eg7.xml` and `teststc-eg8.xml` (built and run by `tools/probes.sh`) | The STC-X readers give a per-axis unit list such as `deg deg` to the unit mapper whole |
@@ -111,9 +108,6 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `moc_stale_grid` | none | A Moc keeps the grid of points inside it that it had before its cells changed |
 | `stcschan_read` | `allsky` | The Moc of a Region that covers the whole sky is empty |
 | `stcschan_read` | `error-range` | A StcsChan averages a range of Error values with a value it has not set |
-| `stcschan_read` | `unit-valid`, `unit-end`, `type-end` | A StcsChan crashes on a redshift that ends with `unit` or with its type |
-| `stcschan_read` | `spher3`, `unitspher`, `strict-flavour` | A StcsChan crashes on the flavours it does not support |
-| `stcschan_read` | `position-end`, `position-word` | A StcsChan crashes on a Position without its values |
 | `stcschan_read` | `clear` | The StcsProps attribute of a StcsChan cannot be cleared |
 | `stcschan_write` | `start-error`, `stop-error` | A StcsChan loses the Error of a StartTime or StopTime |
 | `stcschan_write` | `time-origin` | A StcsChan writes a time without its TimeOrigin |
@@ -146,7 +140,7 @@ For an entry about time or memory, which the sanitisers do not see, the times an
 
 ## Building
 
-Build the C library, at the pinned commit (`b8c42f7b`, the `reference/starlink-ast` submodule) or at an upstream commit, with the sanitisers, so that they see inside the library (`tools/probes.sh build <commit> <dir>` makes this build as `<dir>/build-ast-san`, with the builds the probes use):
+Build the C library, at the pinned commit (`77e916f2`, the `reference/starlink-ast` submodule) or at an upstream commit, with the sanitisers, so that they see inside the library (`tools/probes.sh build <commit> <dir>` makes this build as `<dir>/build-ast-san`, with the builds the probes use):
 
 ```sh
 cmake -S reference/starlink-ast -B /path/to/build-ast-san -DCMAKE_BUILD_TYPE=Debug -DAST_ENABLE_SANITIZERS=ON

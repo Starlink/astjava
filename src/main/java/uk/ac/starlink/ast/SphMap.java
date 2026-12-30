@@ -1,6 +1,6 @@
 package uk.ac.starlink.ast;
 
-import uk.ac.starlink.ast.internal.pal.Pal;
+import uk.ac.starlink.ast.internal.vmath.VMath;
 
 /**
  * A Mapping from 3-dimensional Cartesian coordinates to 2-dimensional spherical coordinates
@@ -14,7 +14,8 @@ import uk.ac.starlink.ast.internal.pal.Pal;
  * pole. At either pole the longitude is the PolarLong attribute. A zero vector transforms to a
  * longitude and latitude of zero.
  *
- * <p>Ported from Rust {@code mappings/sphmap.rs} and C {@code sphmap.c}.
+ * <p>Ported from Rust {@code mappings/sphmap.rs} and C {@code sphmap.c}. The points are transformed by
+ * {@link VMath}, a port of C {@code vmath.c}.
  */
 public class SphMap extends Mapping {
 
@@ -261,7 +262,8 @@ public class SphMap extends Mapping {
      * elements have equal magnitudes, then by a SphMap applied forward, becomes a WinMap that
      * reflects or turns the longitude and latitude as the signs of the elements do, followed by a
      * copy of the SphMap whose PolarLong has been through the WinMap, provided that equals the
-     * PolarLong of the last SphMap; the two SphMaps then cancel on a later pass.
+     * PolarLong of the last SphMap, give or take a whole number of turns, which the WinMap then
+     * includes; the two SphMaps then cancel on a later pass.
      */
     @Override
     int mapMerge(MergeList list, int where, boolean series) {
@@ -302,14 +304,21 @@ public class SphMap extends Mapping {
                 }
                 a[1] = 0.0;
                 b[1] = diag[2] < 0.0 ? -1.0 : 1.0;
-                WinMap wm = new WinMap(a, b);
-                double polarlong = ((SphMap) list.map(where)).getPolarLong();
-                polarlong = a[0] + b[0] * polarlong;
-                if (MappingHelpers.astEqual(polarlong, ((SphMap) list.map(where + 2)).getPolarLong())) {
+
+                // The PolarLong of the first SphMap, through the WinMap. The longitude shift can include
+                // any whole number of turns, so choose the number that brings that value closest to the
+                // PolarLong of the second. The shift for the inverse of the three Mappings is then the
+                // exact opposite of this one, so the two cancel if they are combined.
+                double polarlong = a[0] + b[0] * ((SphMap) list.map(where)).getPolarLong();
+                double polarlong2 = ((SphMap) list.map(where + 2)).getPolarLong();
+                double turns = 2 * Math.PI * Math.floor((polarlong2 - polarlong) / (2 * Math.PI) + 0.5);
+                a[0] += turns;
+                polarlong += turns;
+                if (MappingHelpers.astEqual(polarlong, polarlong2)) {
                     SphMap sm = (SphMap) list.map(where).copy();
                     sm.setPolarLong(polarlong);
                     list.set(where + 1, sm, list.invert(where));
-                    list.set(where, wm, false);
+                    list.set(where, new WinMap(a, b), false);
                     result = where;
                 }
             }
@@ -362,109 +371,17 @@ public class SphMap extends Mapping {
     // ------------------------------------------------------------------
 
     /**
-     * Whether the vector ({@code x}, {@code y}, {@code z}) is at a pole: x and y effectively zero
-     * relative to z, both below {@code |1000 z| * DBL_EPSILON} (sphmap.c {@code Transform}). When
-     * z is zero the bound is zero and no point passes, so the zero vector goes to {@code palDcc2s},
-     * which gives (0, 0).
-     */
-    private static boolean atPole(double x, double y, double z) {
-        double mxerr = Math.abs(1000.0 * z) * Math.ulp(1.0);
-        return Math.abs(x) < mxerr && Math.abs(y) < mxerr;
-    }
-
-    /** The latitude C gives at a pole for {@code z}: its sign, with BAD for the zero C never reaches. */
-    private static double poleLatitude(double z) {
-        if (z < 0.0) {
-            return -Math.PI / 2;
-        } else if (z > 0.0) {
-            return Math.PI / 2;
-        }
-        return AST__BAD;
-    }
-
-    /**
      * Transforms as C's {@code Transform} (sphmap.c) does: forward, each vector to its longitude
      * and latitude, the PolarLong attribute at a pole; inverse, each longitude and latitude to a
      * unit vector. A bad input coordinate gives bad outputs, and an output that infinite inputs make a
      * NaN is bad.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         if (effectiveForward(forward)) {
-            double polar = getPolarLong();
-            double[] p0 = in[0];
-            double[] p1 = in[1];
-            double[] p2 = in[2];
-            double[] q0 = out[0];
-            double[] q1 = out[1];
-            for (int i = 0; i < npoint; i++) {
-                double x = p0[i];
-                double y = p1[i];
-                double z = p2[i];
-                if (isBad(x) || isBad(y) || isBad(z)) {
-                    q0[i] = AST__BAD;
-                    q1[i] = AST__BAD;
-                } else if (atPole(x, y, z)) {
-                    double lat = poleLatitude(z);
-                    q0[i] = lat == AST__BAD ? AST__BAD : polar;
-                    q1[i] = lat;
-                } else {
-                    double[] ab = Pal.dcc2s(new double[] {x, y, z});
-                    q0[i] = nanToBad(ab[0]);
-                    q1[i] = nanToBad(ab[1]);
-                }
-            }
+            VMath.cartToSph(npoint, orBad(getPolarLong(), bad), in[0], in[1], in[2], out[0], out[1], bad);
         } else {
-            double[] q0 = in[0];
-            double[] q1 = in[1];
-            double[] p0 = out[0];
-            double[] p1 = out[1];
-            double[] p2 = out[2];
-            for (int i = 0; i < npoint; i++) {
-                if (isBad(q0[i]) || isBad(q1[i])) {
-                    p0[i] = AST__BAD;
-                    p1[i] = AST__BAD;
-                    p2[i] = AST__BAD;
-                } else {
-                    double[] v = Pal.dcs2c(q0[i], q1[i]);
-                    p0[i] = nanToBad(v[0]);
-                    p1[i] = nanToBad(v[1]);
-                    p2[i] = nanToBad(v[2]);
-                }
-            }
-        }
-    }
-
-    /**
-     * NaN protocol: no bad-value tests. The pole test compares with a bound that is NaN when z is,
-     * so a point with a NaN coordinate is never a pole and keeps the NaN results of {@code
-     * palDcc2s}; the inverse is {@code palDcs2c} alone, through which NaN propagates.
-     */
-    @Override
-    void transformIntoNan(double[][] in, int npoint, boolean forward, double[][] out) {
-        if (effectiveForward(forward)) {
-            double polar = getPolarLong();
-            for (int i = 0; i < npoint; i++) {
-                double x = in[0][i];
-                double y = in[1][i];
-                double z = in[2][i];
-                if (atPole(x, y, z)) {
-                    out[0][i] = polar;
-                    out[1][i] = poleLatitude(z);
-                } else {
-                    double[] ab = Pal.dcc2s(new double[] {x, y, z});
-                    out[0][i] = ab[0];
-                    out[1][i] = ab[1];
-                }
-            }
-        } else {
-            for (int i = 0; i < npoint; i++) {
-                double[] v = Pal.dcs2c(in[0][i], in[1][i]);
-                out[0][i] = v[0];
-                out[1][i] = v[1];
-                out[2][i] = v[2];
-            }
+            VMath.sphToCart(npoint, in[0], in[1], out[0], out[1], out[2], bad);
         }
     }
 }

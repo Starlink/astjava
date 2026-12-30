@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -142,6 +143,71 @@ class FitsWcsMarkTest {
         AstException e = FitsWcsMark.markWcsCards(cards, Collections.emptyList(), new FitsWarnings()).error;
         assertNotNull(e);
         // CnvType's error (fitschan.c:7797-7799).
+        assertEquals(AstException.AST__FUNDEF, e.getStatus());
+    }
+
+    /** C reads the observation details too, and refuses one that has no value. */
+    @Test
+    void anUndefinedObservationDetailIsAnError() {
+        for (String keyword :
+                new String[] {"DUT1", "MJD-OBS", "MJD-AVG", "OBSGEO-X", "OBSGEO-Y", "OBSGEO-Z", "TIMESYS"}) {
+            FitsCardList cards = FitsCardList.fromHeader(String.format("%-8s=\nEND", keyword));
+            AstException e = FitsWcsMark.markWcsCards(cards, Collections.emptyList(), new FitsWarnings()).error;
+            assertNotNull(e, keyword);
+            assertEquals(AstException.AST__FUNDEF, e.getStatus());
+            assertTrue(e.getMessage().contains("The FITS keyword '" + keyword + "' has an undefined value."));
+        }
+    }
+
+    /** C warns of an observation detail whose value does not convert. */
+    @Test
+    void anUnconvertibleObservationDetailWarns() {
+        FitsCardList cards = FitsCardList.fromHeader("MJD-OBS = 'FREQ-LSR'\nOBSGEO-Z= 'abc'\nDUT1    = '0.5'\nEND");
+        FitsWcsMark.SweepResult r = FitsWcsMark.markWcsCards(cards, Collections.emptyList(), new FitsWarnings());
+        assertNull(r.error);
+        assertEquals(2, r.warnings.size());
+        assertEquals(
+                "The original FITS header contained a value for keyword MJD-OBS which could not be converted to a"
+                        + " floating point number.",
+                ((FitsWarnings.Warning) r.warnings.get(0)[1]).text);
+        assertEquals(1, r.warnings.get(1)[0]);
+    }
+
+    /** C reads DTAI only in a header of JCMT or UKIRT. */
+    @Test
+    void dtaiIsReadOnlyForTwoTelescopes() {
+        for (String telescope : new String[] {"JCMT", "UKIRT", "Keck I", null}) {
+            boolean read = "JCMT".equals(telescope) || "UKIRT".equals(telescope);
+            String header = (telescope == null ? "" : "TELESCOP= '" + telescope + "'\n") + "DTAI    =";
+            FitsCardList cards = FitsCardList.fromHeader(header + "\nEND");
+            FitsWcsMark.SweepResult r = FitsWcsMark.markWcsCards(cards, Collections.emptyList(), new FitsWarnings());
+            assertEquals(read, r.error != null, telescope);
+            cards = FitsCardList.fromHeader(header + " 'abc'\nEND");
+            r = FitsWcsMark.markWcsCards(cards, Collections.emptyList(), new FitsWarnings());
+            assertNull(r.error);
+            assertEquals(read ? 1 : 0, r.warnings.size(), telescope);
+        }
+    }
+
+    /** A read of a header with an observation detail that has no value is an error, as in C. */
+    @Test
+    void aReadRefusesAnUndefinedObservationDetail() {
+        FitsChan fc = new FitsChan();
+        for (String card : new String[] {
+            "CTYPE1  = 'RA---TAN'",
+            "CTYPE2  = 'DEC--TAN'",
+            "CRPIX1  = 88.0",
+            "CRPIX2  = 45.5",
+            "CDELT1  = -0.01",
+            "CDELT2  = 0.01",
+            "CRVAL1  = 10.0",
+            "CRVAL2  = 60.0",
+            "OBSGEO-Z="
+        }) {
+            fc.putFits(card, false);
+        }
+        fc.clear("Card");
+        AstException e = assertThrows(AstException.class, fc::read);
         assertEquals(AstException.AST__FUNDEF, e.getStatus());
     }
 

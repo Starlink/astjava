@@ -17,6 +17,17 @@ final class CMath {
     }
 
     /**
+     * C's {@code pow}: 1 to any power is 1, and -1 to an infinite power is 1, where {@link Math#pow}
+     * gives NaN for an infinite power of either.
+     */
+    static double pow(double x, double y) {
+        if (x == 1.0 || (x == -1.0 && Double.isInfinite(y))) {
+            return 1.0;
+        }
+        return Math.pow(x, y);
+    }
+
+    /**
      * C's {@code pow( 10.0, x )}. For a whole number {@code x} the correctly rounded power of ten
      * is the nearest double to the decimal {@code 1e<x>}, which the C library's {@code pow} gives
      * for the powers of ten that matter here and {@link Math#pow} does not always (it is 1 ulp out

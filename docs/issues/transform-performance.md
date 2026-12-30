@@ -51,3 +51,15 @@ Status: open, to investigate.
 
 At a million points, forward: SplineMap 293 ns per point against C's 188 and Rust's 169; ChebyMap 56 against 40 and 33; and the DSS, ACSIS cube and `timj.ast` FrameSets 1.6 to 1.8 times C.
 Profile each before deciding whether the gap is in the class's own arithmetic or in item 3 or 4.
+
+The block code of C 9.7.0 has closed part of it ([report of 2026-12-30](../reports/2026-12-30-performance-java-rust-c.md), another computer and another C).
+For 65536 points, a SplineMap now takes 1.5 times as long as C forward and 2.1 times inverse, a ChebyMap 1.2 and 1.6, and the DSS and cube images 1.1 to 1.4.
+
+## 6. The projections of a WcsMap in blocks
+
+Status: open.
+
+The Rust port works out the trigonometry of a WcsMap's projections for many points at once, where C and Java do one point at a time.
+A TAN projection from the sky takes 12 ns a point in Rust, 25 in C and 26 in Java, and an image with a plain TAN projection takes 28 ns a point to pixels in Rust, 42 in C and 51 in Java ([report](../reports/2026-12-30-performance-java-rust-c.md)).
+The block sines, cosines and arctangents that SphMap uses here could serve.
+Results would then differ from C's in the last digits, since C calls its mathematical library for each point, so this needs a decision first.

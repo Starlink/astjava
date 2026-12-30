@@ -587,6 +587,8 @@ final class FitsFsetToStore {
      * FITS-CLASS header the CRVAL values are those {@link #translateCrval} gives.
      *
      * @return the reference point, with an element for each axis of {@code wcsfrm}, or null
+     * @throws AstException with status {@code AST__FUNDEF} if a CRVAL card it reads has no value,
+     *     as C's {@code GetValue} reports before C starts to clear errors
      */
     static double[] readCrval(FitsChan fc0, Frame wcsfrm, char s, String method, String cls) {
         FitsChan fc = (FitsChan) fc0.copy();
@@ -602,11 +604,19 @@ final class FitsFsetToStore {
         double[] crval = new double[hii];
         boolean ok = true;
         for (int iax = 0; iax < hii && ok; iax++) {
-            Double v = fc.cards().getFloat(FitsWcsKeywords.keyFor("CRVAL", iax + 1, s));
+            FitsCardValue.Got v = fc.cards()
+                    .getValue(
+                            FitsWcsKeywords.keyFor("CRVAL", iax + 1, s),
+                            FitsCardValue.Want.FLOAT,
+                            false,
+                            false,
+                            0,
+                            method,
+                            cls);
             if (v == null) {
                 ok = false;
             } else {
-                crval[iax] = v;
+                crval[iax] = v.d;
             }
         }
         if (!ok) {

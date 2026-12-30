@@ -27,17 +27,21 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * C's {@code ast_tester/testgrid.c} over the 24 cases of {@code fixtures/plot/cases.txt}, as C's
  * {@code run_grid_test.cmake} and the Rust port's {@code test_grid.rs} check it. The expected call
  * logs, and the {@code <text>} lines and hash of the SVG, are {@code oracle/plot_grid.json},
- * converted from the output of {@code plot_grid_probe} run against the C library at {@code
- * 51123135} with {@code grf_log.c} using PGPLOT's colours.
+ * converted by {@link uk.ac.starlink.ast.testsupport.CasesToJson} from the output of {@code
+ * plot_grid_probe} run against the C library at {@code 77e916f2} with {@code grf_log.c} using
+ * PGPLOT's colours.
  *
  * <p>C's own references, {@code fixtures/plot/expected/*.svg}, were drawn on Linux with the
  * unpatched colours. {@code hpxsky-gal} has a label tie that macOS breaks differently from Linux
  * (C's check skips it, {@code skip_text_compare}), so it is a named exclusion from the comparison
- * with the capture, which was made on macOS; Java breaks it as the references do. A grid line that
- * runs along the edge between two faces of a cube or HEALPix projection ({@code cobe}, {@code tsc},
- * {@code hpxsky-gal}) is drawn on one face or the other according to the last bit of the sines and
- * cosines of the projection, which Java's {@code Math} does not reproduce, so those three are
- * named exclusions from the comparison of call logs.
+ * of the labels, and of the call log that has them, with the capture, which was made on macOS;
+ * Java breaks it as the references do.
+ *
+ * <p>The logs of {@code hpx} are not compared. Some of its grid lines run along the edge between two
+ * faces of the projection, and are drawn on one face or the other according to the last bit of the
+ * latitude of the native pole ({@code WcsNatPole} of fitschan.c), an arc tangent for which Java's
+ * {@code Math} gives another last bit than C's library. {@link GridGeomCTest} checks that every line
+ * of the grid is where it should be.
  */
 class GridCTest {
 
@@ -50,10 +54,10 @@ class GridCTest {
     private static final List<String> LABEL_TIES = Arrays.asList("hpxsky-gal");
 
     /**
-     * Cases whose call logs are not compared with C's, each drawn along the edge between two faces
-     * of its projection; {@code theExcludedLogsStillDiffer} fails when one starts to match.
+     * The case whose call logs are not compared with C's; {@code theExcludedLogStillDiffers} fails
+     * when it starts to match.
      */
-    private static final List<String> LOG_TIES = Arrays.asList("cobe", "tsc", "hpxsky-gal");
+    private static final String LOG_TIE = "hpx";
 
     private static final String LINES_ATTRS = "NumLab=0,TextLab=0,DrawTitle=0";
 
@@ -91,10 +95,6 @@ class GridCTest {
         return PlotDrawTest.logOf(plot, Plot::grid);
     }
 
-    private static boolean logsComparable(String name) {
-        return !LOG_TIES.contains(name);
-    }
-
     @Test
     void thereAreTwentyFourCases() {
         assertEquals(24, CASES.size());
@@ -105,7 +105,7 @@ class GridCTest {
         List<String> failures = new ArrayList<>();
         for (JsonNode c : CASES) {
             String name = c.get(0).textValue();
-            if (!logsComparable(name)) {
+            if (LOG_TIE.equals(name)) {
                 continue;
             }
             String got = logOfGrid(name, LINES_ATTRS);
@@ -122,7 +122,7 @@ class GridCTest {
         List<String> failures = new ArrayList<>();
         for (JsonNode c : CASES) {
             String name = c.get(0).textValue();
-            if (!logsComparable(name)) {
+            if (LOG_TIE.equals(name) || LABEL_TIES.contains(name)) {
                 continue;
             }
             String got = logOfGrid(name, "");
@@ -132,6 +132,19 @@ class GridCTest {
             }
         }
         assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
+    /** Where the exclusion was found, an Apple-silicon Mac, the last bit still changes the log. */
+    @Test
+    void theExcludedLogStillDiffers() {
+        if (!(onCapturePlatform() && "aarch64".equals(System.getProperty("os.arch")))) {
+            return;
+        }
+        for (JsonNode c : CASES) {
+            if (LOG_TIE.equals(c.get(0).textValue())) {
+                assertNotEquals(c.get(4).textValue(), logOfGrid(LOG_TIE, LINES_ATTRS), LOG_TIE + " now matches C");
+            }
+        }
     }
 
     @Test
@@ -213,8 +226,8 @@ class GridCTest {
     }
 
     /**
-     * Where the exclusions were found, an Apple-silicon Mac, Java's last-bit differences from the
-     * platform libm still change the logs of the excluded cases.
+     * On an Apple-silicon Mac, the platform the capture was made on, the label ties still make the logs
+     * of the excluded cases differ from C's.
      */
     @Test
     void theExcludedLogsStillDiffer() {
@@ -223,7 +236,7 @@ class GridCTest {
         }
         for (JsonNode c : CASES) {
             String name = c.get(0).textValue();
-            if (LOG_TIES.contains(name)) {
+            if (LABEL_TIES.contains(name)) {
                 assertNotEquals(
                         c.get(1).textValue(), logOfGrid(name, ""), name + " now matches C's log; remove its exclusion");
             }

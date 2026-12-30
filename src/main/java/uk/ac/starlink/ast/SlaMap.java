@@ -752,8 +752,7 @@ public class SlaMap extends Mapping {
      * number, whose arithmetic may give a NaN, which is bad.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         boolean fwd = effectiveForward(forward);
         double[] alpha = out[0];
         double[] delta = out[1];
@@ -773,8 +772,8 @@ public class SlaMap extends Mapping {
         }
         // One pass after the last conversion: each conversion takes the NaNs of the one before to be bad.
         for (int i = 0; i < npoint; i++) {
-            alpha[i] = nanToBad(alpha[i]);
-            delta[i] = nanToBad(delta[i]);
+            alpha[i] = orBad(alpha[i], bad);
+            delta[i] = orBad(delta[i], bad);
         }
     }
 

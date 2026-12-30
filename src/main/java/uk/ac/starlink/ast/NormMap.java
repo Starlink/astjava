@@ -115,8 +115,7 @@ public class NormMap extends Mapping {
      * receives for a bad value, and a NaN the Frame gives is returned as {@link #AST__BAD}.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         int ncoord = in.length;
         double[] work = new double[ncoord];
         for (int p = 0; p < npoint; p++) {
@@ -127,7 +126,7 @@ public class NormMap extends Mapping {
             frame.norm(work);
             for (int c = 0; c < ncoord; c++) {
                 double v = work[c];
-                out[c][p] = Double.isNaN(v) ? AST__BAD : v;
+                out[c][p] = orBad(v, bad);
             }
         }
     }

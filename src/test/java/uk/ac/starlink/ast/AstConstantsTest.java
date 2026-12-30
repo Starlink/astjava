@@ -16,7 +16,7 @@ class AstConstantsTest {
     /** The integer names of jniast's table, each with the value of astjava's field. */
     private static final Object[][] INTS = {
         {"AST_MAJOR_VERS", 9},
-        {"AST_MINOR_VERS", 5},
+        {"AST_MINOR_VERS", 7},
         {"AST_RELEASE", 0},
         {"JNIAST_MAJOR_VERS", 5},
         {"JNIAST_MINOR_VERS", 1},

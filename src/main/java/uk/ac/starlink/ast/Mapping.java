@@ -829,14 +829,41 @@ public abstract class Mapping extends AstObject {
 
     /**
      * The value a transformation gives for the coordinate {@code v}, for which its arithmetic gives
-     * {@code result}: bad if {@code v} is bad, or if the arithmetic made a NaN, as it does of a NaN
-     * or of infinite values.
+     * {@code result}: {@code bad} if {@code v} is bad, or if the arithmetic made a NaN, as it does of
+     * a NaN or of infinite values.
      *
      * @param v the coordinate
      * @param result what the arithmetic gives for it
+     * @param bad the bad value to write (see {@link #kernel})
      */
-    static double goodResult(double v, double result) {
-        return v == AST__BAD || Double.isNaN(result) ? AST__BAD : result;
+    static double goodResult(double v, double result, double bad) {
+        return v == AST__BAD || Double.isNaN(result) ? bad : result;
+    }
+
+    /**
+     * {@code v}, or {@code bad} if it is bad.
+     *
+     * @param bad the bad value to write (see {@link #kernel})
+     */
+    static double orBad(double v, double bad) {
+        return isBad(v) ? bad : v;
+    }
+
+    /**
+     * {@code v}, which arithmetic on good values gave, or {@code bad} if it is NaN. This is quicker
+     * than {@link #orBad(double, double)}, and does not change an {@link #AST__BAD}.
+     *
+     * @param bad the bad value to write (see {@link #kernel})
+     */
+    static double nanToBad(double v, double bad) {
+        return Double.isNaN(v) ? bad : v;
+    }
+
+    /** Writes {@code bad} for each bad value among the first {@code npoint} of {@code axis}. */
+    static void orBad(double[] axis, int npoint, double bad) {
+        for (int p = 0; p < npoint; p++) {
+            axis[p] = orBad(axis[p], bad);
+        }
     }
 
     /** {@code v}, with a NaN made bad. */
@@ -878,34 +905,48 @@ public abstract class Mapping extends AstObject {
     }
 
     /**
-     * Transforms the first {@code npoint} points of {@code in} into {@code out}, both {@code
-     * [ncoord][npoint or more]}, applying the forward transformation if {@code forward} is true
-     * and the inverse otherwise. {@code forward} is the direction the caller asks for; each class
-     * applies {@link #effectiveForward} to it. Only the first {@code npoint} points of each output
-     * coordinate the transformation produces are written. Each class checks its arguments first,
-     * with {@link #validateTransformInto}.
+     * The transformation of the class: transforms the first {@code npoint} points of {@code in} into
+     * {@code out}, both {@code [ncoord][npoint or more]}, applying the forward transformation if
+     * {@code forward} is true and the inverse otherwise. {@code forward} is the direction the caller
+     * asks for; each class applies {@link #effectiveForward} to it. Only the first {@code npoint}
+     * points of each output coordinate the transformation produces are written. {@code in} and {@code
+     * out} have no array in common: some classes write one output before they read the last input.
+     * {@link #transformWith} has checked the arguments.
+     *
+     * <p>A class has this one loop for the two values that can mark a bad coordinate, so that they
+     * cannot come to give different results. An input is bad if {@link #isBad} says so, whichever
+     * value is in use, and a bad output, including one the arithmetic makes NaN, is written as
+     * {@code bad} ({@link #nanToBad(double, double)}, {@link #goodResult}). What a Mapping stores, and what a function
+     * gives that knows only {@link #AST__BAD}, is written through {@link #orBad(double, double)} too.
+     *
+     * @param bad the bad value to write: {@link #AST__BAD}, or NaN under the NaN protocol
      */
-    abstract void transformInto(double[][] in, int npoint, boolean forward, double[][] out);
+    abstract void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad);
 
     /**
-     * {@link #transformInto} under the NaN protocol: bad input values arrive as NaN, and bad output
-     * values may be left as NaN. The caller has converted {@link #AST__BAD} inputs to NaN once at
-     * the start of a chain of transformations ({@link #transformNanProtocol}), so a class whose
-     * arithmetic propagates NaN may skip its per-point checks. This default runs {@link
-     * #transformInto}, which treats a NaN input as bad, and turns the {@link #AST__BAD} values it
-     * writes into NaN, so that a later stage that does not check cannot take them for numbers.
+     * Checks the arguments ({@link #validateTransformInto}) and transforms the points ({@link
+     * #kernel}), writing {@code bad}, which is {@link #AST__BAD} or NaN, for a bad output.
      */
-    void transformIntoNan(double[][] in, int npoint, boolean forward, double[][] out) {
-        transformInto(in, npoint, forward, out);
-        int ncoordOut = forward ? getNout() : getNin();
-        for (int c = 0; c < ncoordOut; c++) {
-            double[] axis = out[c];
-            for (int p = 0; p < npoint; p++) {
-                if (axis[p] == AST__BAD) {
-                    axis[p] = Double.NaN;
-                }
-            }
-        }
+    final void transformWith(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
+        validateTransformInto(in, npoint, forward, out);
+        kernel(in, npoint, forward, out, bad);
+    }
+
+    /**
+     * Transforms the first {@code npoint} points of {@code in} into {@code out}, both {@code
+     * [ncoord][npoint or more]}, in the direction {@code forward} asks for. A bad output is {@link
+     * #AST__BAD}, and none is NaN.
+     */
+    final void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
+        transformWith(in, npoint, forward, out, AST__BAD);
+    }
+
+    /**
+     * {@link #transformInto} under the NaN protocol: a bad output is NaN, and none is {@link
+     * #AST__BAD}. A bad input may be either.
+     */
+    final void transformIntoNan(double[][] in, int npoint, boolean forward, double[][] out) {
+        transformWith(in, npoint, forward, out, Double.NaN);
     }
 
     /**
@@ -1010,8 +1051,7 @@ public abstract class Mapping extends AstObject {
     }
 
     /**
-     * The first check of {@link #validateTransformInto}, which a class's {@link #transformIntoNan}
-     * makes when it does not call {@link #transformInto}: the transformation in direction {@code
+     * The first check of {@link #validateTransformInto}: the transformation in direction {@code
      * forward} must be defined ({@code AST__TRNND}).
      */
     final void requireDirection(boolean forward) {

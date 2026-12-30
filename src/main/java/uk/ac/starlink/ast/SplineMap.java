@@ -2,6 +2,7 @@ package uk.ac.starlink.ast;
 
 import java.util.Arrays;
 import java.util.Objects;
+import uk.ac.starlink.ast.internal.vmath.VSpline;
 
 /**
  * Map coordinates using spline functions.
@@ -42,18 +43,17 @@ import java.util.Objects;
  * <p>On each axis, a spline of order k with n coefficients covers the range from knot k to knot
  * n + 1 (counting from one), the whole range of the knots when the first k knots coincide and the
  * last k knots coincide, as is usual. A position outside the range covered is treated as one
- * outside the knots, even when it lies within the range of the knots (OutUnit applies to it). A
- * range covered along X of zero width, a single position, gives bad values there.
+ * outside the knots, even when it lies within the range of the knots (OutUnit applies to it). If
+ * the range covered along either axis has zero width, the splines have no value anywhere.
  *
  * <p>Ported from C {@code splinemap.c}, with Rust {@code mappings/splinemap.rs} as a guide. The
- * B-spline evaluation is C's, from the CMLIB routines {@code DB2VAL}, {@code DBVALU} and {@code
- * DINTRV}; the coefficients are held as C holds them, the X index varying fastest, the transpose
- * of the order the constructor takes.
+ * splines are evaluated by {@link VSpline}, a port of C {@code vspline.c}; the coefficients are held
+ * as C holds them, the X index varying fastest, the transpose of the order the constructor takes.
  */
 public class SplineMap extends Mapping {
 
     /** The largest spline order, C's {@code MAX_K} (order 4 is a cubic). */
-    private static final int MAX_K = 6;
+    private static final int MAX_K = VSpline.MAX_ORDER;
 
     /** The value C stores while InvNiter or OutUnit is unset, {@code -INT_MAX}. */
     private static final int UNSET = -Integer.MAX_VALUE;
@@ -726,93 +726,43 @@ public class SplineMap extends Mapping {
 
     /**
      * C's {@code Transform} (splinemap.c): forward, each output is the value of its spline at the
-     * input position, or, outside the knots, bad or (with OutUnit set) the input value; inverse,
-     * the iterative inverse ({@link #iterInverse}). A point bad on either input is bad on both
-     * outputs. A NaN is bad, and an infinite input a position outside the knots.
+     * input position, or, outside the area that the splines cover, bad or (with OutUnit set) the input
+     * value; inverse, the iterative inverse ({@link #iterInverse}). A point bad on either input is bad on
+     * both outputs. A NaN is bad, and an infinite input a position outside the splines.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         if (effectiveForward(forward)) {
-            forwardInto(in[0], in[1], npoint, out[0], out[1]);
+            splines().values(npoint, in[0], in[1], getOutUnit(), out[0], out[1], bad);
         } else {
-            iterInverse(in[0], in[1], npoint, out[0], out[1]);
-            // One pass after the iteration, which carries a NaN on as C does.
-            for (int point = 0; point < npoint; point++) {
-                out[0][point] = nanToBad(out[0][point]);
-                out[1][point] = nanToBad(out[1][point]);
-            }
+            iterInverse(in[0], in[1], npoint, out[0], out[1], bad);
         }
     }
 
-    /**
-     * The forward transformation of C's {@code Transform}, of the original forward transformation
-     * whatever the Invert attribute: a point whose x or y is {@link #AST__BAD} is bad on both
-     * outputs; otherwise each output is its spline's value, as {@link #db2val} gives it, with the
-     * input value as the default outside the knots when OutUnit is set.
-     */
-    private void forwardInto(double[] xin, double[] yin, int npoint, double[] xout, double[] yout) {
-        boolean outunit = getOutUnit();
-        double[] work = new double[4 * MAX_K];
-        int[] iw = new int[2];
-        for (int point = 0; point < npoint; point++) {
-            double x = xin[point];
-            double y = yin[point];
-            if (!isBad(x) && !isBad(y)) {
-                xout[point] = nanToBad(db2val(outunit ? x : AST__BAD, x, y, 0, 0, cu, work, iw));
-                yout[point] = nanToBad(db2val(outunit ? y : AST__BAD, x, y, 0, 0, cv, work, iw));
-            } else {
-                xout[point] = AST__BAD;
-                yout[point] = AST__BAD;
-            }
-        }
+    /** An evaluator of the splines, for one thread to use. */
+    private VSpline splines() {
+        return new VSpline(kx, ky, nx, ny, tx, ty, cu, cv);
     }
 
     /**
-     * C's {@code IterInverse} (splinemap.c): the original inverse transformation of the outputs
-     * {@code (pu, pv)}, found by Newton-Raphson iteration of the original forward transformation.
-     * The first guess at each input is {@code 2u - u'}, where {@code u'} is the spline's value at
-     * the output position, or the output itself where that is bad. Each iteration holds every
-     * guess that is not bad to the knots, shrunk by a tiny amount, transforms the guesses forward,
-     * and solves the Jacobian, from the splines' derivatives, for the step to the required output
-     * ({@link MtrSolve#mtrSolveVec}); a bad value or a singular Jacobian makes the point bad, and a point
-     * converges when the squared length of its step is no more than InvTol squared times the
-     * squared length of its position. Iterations stop when every point has converged or after
-     * InvNiter of them, and a point that has not converged is bad.
+     * C's {@code IterInverse} and {@code InverseBlock} (splinemap.c): the original inverse transformation of
+     * the outputs {@code (pu, pv)}, found by Newton-Raphson iteration of the original forward transformation.
+     *
+     * <p>The splines are taken to add small displacements to a position, which hardly change over that
+     * distance, so the first guess at each input is {@code 2u - u'}, where {@code u'} is the spline's value
+     * at the output position, or the output itself where there is no value. Each iteration restricts the
+     * guess to the region covered by the knots, shrunk by a tiny amount to avoid edge cases, and solves the
+     * Jacobian, from the splines' derivatives, for the step to the required output. A point is bad if there
+     * is no value at a guess, if the Jacobian is singular, or if it has not converged after InvNiter
+     * iterations. It converges when the squared length of its step is no more than InvTol squared times the
+     * squared length of its position, and the position is then restricted in the same way.
      */
-    private void iterInverse(double[] pu, double[] pv, int npoint, double[] px, double[] py) {
+    private void iterInverse(double[] pu, double[] pv, int npoint, double[] px, double[] py, double bad) {
+        VSpline splines = splines();
         boolean outunit = getOutUnit();
-        double[] dwork = new double[4 * MAX_K];
-        int[] iw = new int[2];
-        boolean[] flags = new boolean[npoint];
-        int nconv = 0;
-        for (int ipoint = 0; ipoint < npoint; ipoint++) {
-            double u = pu[ipoint];
-            double v = pv[ipoint];
-            if (!isBad(u) && !isBad(v)) {
-                double a = db2val(outunit ? u : AST__BAD, u, v, 0, 0, cu, dwork, iw);
-                px[ipoint] = a != AST__BAD ? 2 * u - a : u;
-                a = db2val(outunit ? v : AST__BAD, u, v, 0, 0, cv, dwork, iw);
-                py[ipoint] = a != AST__BAD ? 2 * v - a : v;
-                if (isBad(px[ipoint]) || isBad(py[ipoint])) {
-                    px[ipoint] = AST__BAD;
-                    py[ipoint] = AST__BAD;
-                    flags[ipoint] = true;
-                    nconv++;
-                }
-            } else {
-                px[ipoint] = AST__BAD;
-                py[ipoint] = AST__BAD;
-                flags[ipoint] = true;
-                nconv++;
-            }
-        }
-
         int maxiter = getInvNiter();
         double maxerr = getInvTol();
         maxerr *= maxerr;
-
-        // The region covered by the knots, reduced by a tiny amount to avoid edge cases.
         double xlo = tx[0];
         double xhi = tx[nx + kx - 1];
         double a = 1.0E-16 * (xhi - xlo);
@@ -824,99 +774,67 @@ public class SplineMap extends Mapping {
         ylo += a;
         yhi -= a;
 
-        double[] wu = new double[npoint];
-        double[] wv = new double[npoint];
+        double[] f = new double[6];
         double[] mat = new double[4];
         double[] vec = new double[2];
-        for (int iter = 0; iter < maxiter && nconv < npoint; iter++) {
-            for (int ipoint = 0; ipoint < npoint; ipoint++) {
-                if (px[ipoint] != AST__BAD) {
-                    if (px[ipoint] < xlo) {
-                        px[ipoint] = xlo;
-                    } else if (px[ipoint] > xhi) {
-                        px[ipoint] = xhi;
-                    }
-                }
-                if (py[ipoint] != AST__BAD) {
-                    if (py[ipoint] < ylo) {
-                        py[ipoint] = ylo;
-                    } else if (py[ipoint] > yhi) {
-                        py[ipoint] = yhi;
-                    }
-                }
+        for (int point = 0; point < npoint; point++) {
+            double u = pu[point];
+            double v = pv[point];
+            px[point] = bad;
+            py[point] = bad;
+            if (isBad(u) || isBad(v)) {
+                continue;
             }
-
-            // The outputs of the current guesses, then their offsets from the required outputs.
-            forwardInto(px, py, npoint, wu, wv);
-            offsets(pu, wu, npoint);
-            offsets(pv, wv, npoint);
-
-            for (int ipoint = 0; ipoint < npoint; ipoint++) {
-                if (flags[ipoint]) {
-                    continue;
-                }
-                double x = px[ipoint];
-                double y = py[ipoint];
-                mat[0] = db2val(outunit ? 1.0 : AST__BAD, x, y, 1, 0, cu, dwork, iw);
-                mat[1] = db2val(outunit ? 0.0 : AST__BAD, x, y, 0, 1, cu, dwork, iw);
-                mat[2] = db2val(outunit ? 0.0 : AST__BAD, x, y, 1, 0, cv, dwork, iw);
-                mat[3] = db2val(outunit ? 1.0 : AST__BAD, x, y, 0, 1, cv, dwork, iw);
-                vec[0] = wu[ipoint];
-                vec[1] = wv[ipoint];
-                boolean sing;
-                if (vec[0] != AST__BAD
-                        && vec[1] != AST__BAD
-                        && mat[0] != AST__BAD
-                        && mat[1] != AST__BAD
-                        && mat[2] != AST__BAD
-                        && mat[3] != AST__BAD) {
-                    sing = !MtrSolve.mtrSolveVec(2, mat, vec);
+            splines.eval(u, v, outunit, false, f);
+            double x = 2.0 * u - (f[0] == AST__BAD ? u : f[0]);
+            double y = 2.0 * v - (f[1] == AST__BAD ? v : f[1]);
+            boolean left = true;
+            for (int iter = 0; iter < maxiter && left; iter++) {
+                x = restrict(x, xlo, xhi);
+                y = restrict(y, ylo, yhi);
+                splines.eval(x, y, outunit, true, f);
+                System.arraycopy(f, 2, mat, 0, 4);
+                vec[0] = u - f[0];
+                vec[1] = v - f[1];
+                if (anyBad(f) || !MtrSolve.mtrSolveVec(2, mat, vec)) {
+                    left = false;
                 } else {
-                    sing = true;
-                }
-                if (sing) {
-                    px[ipoint] = AST__BAD;
-                    py[ipoint] = AST__BAD;
-                    flags[ipoint] = true;
-                    nconv++;
-                } else {
-                    px[ipoint] += vec[0];
-                    py[ipoint] += vec[1];
-                    double xlensq = px[ipoint] * px[ipoint] + py[ipoint] * py[ipoint];
-                    double vlensq = vec[0] * vec[0] + vec[1] * vec[1];
-                    if (vlensq <= maxerr * xlensq) {
-                        flags[ipoint] = true;
-                        nconv++;
+                    x += vec[0];
+                    y += vec[1];
+                    // If the wanted value is far too large, both sides of the second test can overflow.
+                    double step = vec[0] * vec[0] + vec[1] * vec[1];
+                    if (step <= Double.MAX_VALUE && step <= maxerr * (x * x + y * y)) {
+                        px[point] = restrict(x, xlo, xhi);
+                        py[point] = restrict(y, ylo, yhi);
+                        left = false;
                     }
-                }
-            }
-        }
-
-        if (nconv < npoint) {
-            for (int ipoint = 0; ipoint < npoint; ipoint++) {
-                if (!flags[ipoint]) {
-                    px[ipoint] = AST__BAD;
-                    py[ipoint] = AST__BAD;
                 }
             }
         }
     }
 
-    /** Replaces each {@code w[i]} by {@code target[i] - w[i]}, bad where either is {@link #AST__BAD}. */
-    private static void offsets(double[] target, double[] w, int npoint) {
-        for (int ipoint = 0; ipoint < npoint; ipoint++) {
-            if (target[ipoint] != AST__BAD && w[ipoint] != AST__BAD) {
-                w[ipoint] = target[ipoint] - w[ipoint];
-            } else {
-                w[ipoint] = AST__BAD;
+    /** Whether any of the values is {@link #AST__BAD}. */
+    private static boolean anyBad(double[] f) {
+        for (double value : f) {
+            if (value == AST__BAD) {
+                return true;
             }
         }
+        return false;
+    }
+
+    /** C's {@code Restrict}: the value nearest to a given one in a range, or NaN if it is NaN. */
+    private static double restrict(double value, double lo, double hi) {
+        if (value < lo) {
+            return lo;
+        }
+        return value > hi ? hi : value;
     }
 
     /**
      * splinemap.c {@code Rate}: the derivative of the spline giving output {@code ax1} with respect
-     * to input {@code ax2}, or, outside the knots, bad or (with OutUnit set) that of a unit
-     * Mapping. The splines give the derivatives of the forward transformation only, so the rate of
+     * to input {@code ax2}, or, outside the area that the splines cover, bad or (with OutUnit set) that of a
+     * unit Mapping. The splines give the derivatives of the forward transformation only, so the rate of
      * an inverted SplineMap, that of its inverse transformation, is found numerically, by the
      * Mapping class's method.
      */
@@ -928,269 +846,8 @@ public class SplineMap extends Mapping {
         if (isBad(at[0]) || isBad(at[1])) {
             return AST__BAD;
         }
-        double[] coef = ax1 == 0 ? cu : cv;
-        int xder = ax2 == 0 ? 1 : 0;
-        int yder = ax2 == 0 ? 0 : 1;
-        double def;
-        if (getOutUnit()) {
-            def = ax1 == ax2 ? 1.0 : 0.0;
-        } else {
-            def = AST__BAD;
-        }
-        return db2val(def, at[0], at[1], xder, yder, coef, new double[4 * MAX_K], new int[2]);
-    }
-
-    // ------------------------------------------------------------------
-    // B-spline evaluation: CMLIB's DB2VAL, DBVALU and DINTRV, as C has them
-    // ------------------------------------------------------------------
-
-    /**
-     * C's {@code Db2val} (splinemap.c, from CMLIB's {@code DB2VAL}): the value at {@code (xval,
-     * yval)} of the spline of the
-     * SplineMap's knots and orders with coefficients {@code bcoef}, or its {@code idx}-th partial
-     * derivative with respect to x and {@code idy}-th with respect to y.
-     *
-     * <p>The spline is defined only over the range its knots cover, from {@code tx[kx - 1]} to
-     * {@code tx[nx]} and from {@code ty[ky - 1]} to {@code ty[ny]}, the whole box of the knots
-     * when the first and last {@code kx} and {@code ky} knots are equal; elsewhere, and for a NaN,
-     * the result is {@code def}. On the upper limit in y, found among the knots up to {@code
-     * ty[ny]}, the knot interval is the last one of non-zero width, and the result is bad if there
-     * is none; a column of coefficients whose value along x is bad (a bad coefficient, or a range
-     * covered along x of zero width) makes the result bad.
-     *
-     * @param work at least {@code 4 * MAX_K} elements of work space (C's {@code work}, of which C
-     *     uses {@code 3*max(kx,ky) + ky})
-     * @param iw two elements of work space for {@link #dintrv}
-     */
-    private double db2val(
-            double def, double xval, double yval, int idx, int idy, double[] bcoef, double[] work, int[] iw) {
-        if (!(xval >= tx[kx - 1] && xval <= tx[nx] && yval >= ty[ky - 1] && yval <= ty[ny])) {
-            return def;
-        }
-        // Only the knots up to the upper limit of the range covered are searched, so that a
-        // position on that limit is flagged by mflag whatever the multiplicity of the last knots.
-        iw[0] = 0;
-        int lefty = dintrv(ty, 0, ny + 1, yval, iw);
-        int mflag = iw[1];
-        if (mflag != 0) {
-            if (yval > ty[lefty]) {
-                return AST__BAD;
-            }
-            // Step back to the last knot interval of non-zero width.
-            do {
-                if (lefty == ky - 1) {
-                    return AST__BAD;
-                }
-                lefty--;
-            } while (yval == ty[lefty]);
-        }
-        int iwork = ky;
-        int kcol = lefty - ky;
-        for (int k = 0; k < ky; k++) {
-            kcol++;
-            work[k] = dbvalu(tx, 0, bcoef, nx * kcol, nx, kx, idx, xval, 0, work, iwork, iw);
-            if (work[k] == AST__BAD) {
-                return AST__BAD;
-            }
-        }
-        kcol = lefty - ky + 1;
-        return dbvalu(ty, kcol, work, 0, ky, ky, idy, yval, 0, work, iwork, iw);
-    }
-
-    /**
-     * C's {@code Dbvalu} (splinemap.c, from CMLIB's {@code DBVALU}): the value at {@code x} of the
-     * B-spline of order {@code k} with knots {@code t[toff]} to {@code t[toff + n + k - 1]} and
-     * coefficients {@code a[aoff]} to {@code a[aoff + n - 1]}, or its {@code ideriv}-th
-     * derivative. The spline is defined from {@code t[toff + k - 1]} to {@code t[toff + n]}, and
-     * the result is bad elsewhere; on the upper limit the knot interval is the last one of
-     * non-zero width (C's change to CMLIB), and the result is bad if there is none, when the range
-     * covered has zero width, as CMLIB's {@code DBVALU} gives it. A derivative of order {@code k}
-     * or more is zero.
-     *
-     * <p>{@code x} must not be NaN: {@link #db2val} gives the default value for a NaN before calling
-     * this.
-     *
-     * @param inbv the knot interval at which to start the search (C's {@code inbv}), 0 the first
-     *     time
-     * @param work {@code 3*k} elements of work space from {@code woff}
-     * @param iw two elements of work space for {@link #dintrv}
-     * @throws AstException with status {@code AST__INTER} if {@code k} is less than 1, {@code n}
-     *     is less than {@code k} or {@code ideriv} is negative
-     */
-    static double dbvalu(
-            double[] t,
-            int toff,
-            double[] a,
-            int aoff,
-            int n,
-            int k,
-            int ideriv,
-            double x,
-            int inbv,
-            double[] work,
-            int woff,
-            int[] iw) {
-        if (k < 1 || n < k || ideriv < 0) {
-            throw Ast.err(
-                    AstException.AST__INTER,
-                    "SplineMap: Dbvalu called with inappropriate arguments (internal AST programming error).");
-        }
-        // A spline of order k is a piecewise polynomial of degree k-1, so any derivative of order k
-        // or higher is zero within each piece.
-        if (ideriv >= k) {
-            return 0.0;
-        }
-        if (x < t[toff + k - 1]) {
-            return AST__BAD;
-        }
-        int kmider = k - ideriv;
-        int km1 = k - 1;
-        iw[0] = inbv;
-        int i = dintrv(t, toff, n + 1, x, iw);
-        int mflag = iw[1];
-        if (mflag != 0) {
-            if (x > t[toff + i]) {
-                return AST__BAD;
-            }
-            // Step back to the last knot interval of non-zero width; if the first interval is
-            // reached and it too has zero width, the range covered has zero width and there is no
-            // left limiting value.
-            do {
-                if (i == k - 1) {
-                    return AST__BAD;
-                }
-                i--;
-            } while (x == t[toff + i]);
-        }
-
-        // Difference the coefficients ideriv times: work[j] holds aj[j], work[k + j] dp[j] and
-        // work[2k + j] dm[j].
-        int imk = i - k + 1;
-        for (int j = 0; j < k; j++) {
-            work[woff + j] = a[aoff + imk + j];
-        }
-        if (ideriv != 0) {
-            for (int j = 1; j <= ideriv; j++) {
-                int kmj = k - j;
-                double fkmj = kmj;
-                for (int jj = 0; jj < kmj; jj++) {
-                    int ihi = i + jj + 1;
-                    int ihmkmj = ihi - kmj;
-                    work[woff + jj] =
-                            (work[woff + jj + 1] - work[woff + jj]) / (t[toff + ihi] - t[toff + ihmkmj]) * fkmj;
-                }
-            }
-        }
-
-        // The value at x in (t[i], t[i+1]) of the ideriv-th derivative, from its B-spline
-        // coefficients in work[0] to work[k - ideriv - 1].
-        if (ideriv != km1) {
-            int ip1 = i + 1;
-            int kpk = k + k;
-            int j1 = k;
-            int j2 = kpk;
-            for (int j = 1; j <= kmider; j++) {
-                int ipj = i + j;
-                work[woff + j1] = t[toff + ipj] - x;
-                int ip1mj = ip1 - j;
-                work[woff + j2] = x - t[toff + ip1mj];
-                j1++;
-                j2++;
-            }
-            int iderp1 = ideriv + 1;
-            for (int j = iderp1; j <= km1; j++) {
-                int kmj = k - j;
-                int ilo = kmj - 1;
-                for (int jj = 0; jj < kmj; jj++) {
-                    work[woff + jj] =
-                            (work[woff + jj + 1] * work[woff + kpk + ilo] + work[woff + jj] * work[woff + k + jj])
-                                    / (work[woff + kpk + ilo] + work[woff + k + jj]);
-                    ilo--;
-                }
-            }
-        }
-        return work[woff];
-    }
-
-    /**
-     * C's {@code Dintrv} (splinemap.c, from CMLIB's {@code DINTRV}): the largest index {@code
-     * ileft} in 0 to {@code lxt - 1} such that {@code xt[xoff + ileft] <= x}, among the {@code lxt}
-     * non-decreasing knots from {@code xt[xoff]}. On entry {@code iw[0]} is the index at which to
-     * start the search (C's {@code ilo}, 0 the first time), and on exit it holds the search's
-     * state; {@code iw[1]} is set to -1 (and the result is 0) if {@code x < xt[xoff]}, 1 (and the
-     * result is {@code lxt - 1}) if {@code x >= xt[xoff + lxt - 1]}, and 0 otherwise (C's {@code
-     * mflag}).
-     */
-    static int dintrv(double[] xt, int xoff, int lxt, double x, int[] iw) {
-        int ilo = iw[0];
-        int ihi = ilo + 1;
-        if (ihi >= lxt - 1) {
-            if (x >= xt[xoff + lxt - 1]) {
-                return dintrvResult(iw, ilo, 1, lxt - 1);
-            }
-            if (lxt <= 1) {
-                return dintrvResult(iw, ilo, -1, 0);
-            }
-            ilo = lxt - 2;
-            ihi = lxt - 1;
-        }
-        if (x >= xt[xoff + ihi]) {
-            // Now x >= xt[ilo]: find an upper bound.
-            int istep = 1;
-            while (true) {
-                ilo = ihi;
-                ihi = ilo + istep;
-                if (ihi >= lxt - 1) {
-                    if (x >= xt[xoff + lxt - 1]) {
-                        return dintrvResult(iw, ilo, 1, lxt - 1);
-                    }
-                    ihi = lxt - 1;
-                    break;
-                }
-                if (x < xt[xoff + ihi]) {
-                    break;
-                }
-                istep *= 2;
-            }
-        } else if (x >= xt[xoff + ilo]) {
-            return dintrvResult(iw, ilo, 0, ilo);
-        } else {
-            // Now x < xt[ihi]: find a lower bound.
-            int istep = 1;
-            while (true) {
-                ihi = ilo;
-                ilo = ihi - istep;
-                if (ilo <= 0) {
-                    ilo = 0;
-                    if (x < xt[xoff]) {
-                        return dintrvResult(iw, ilo, -1, 0);
-                    }
-                    break;
-                }
-                if (x >= xt[xoff + ilo]) {
-                    break;
-                }
-                istep *= 2;
-            }
-        }
-        // Now xt[ilo] <= x < xt[ihi]: narrow the interval.
-        while (true) {
-            int middle = (ilo + ihi) / 2;
-            if (middle == ilo) {
-                return dintrvResult(iw, ilo, 0, ilo);
-            }
-            if (x < xt[xoff + middle]) {
-                ihi = middle;
-            } else {
-                ilo = middle;
-            }
-        }
-    }
-
-    /** Stores {@link #dintrv}'s search state and flag in {@code iw}, and returns {@code ileft}. */
-    private static int dintrvResult(int[] iw, int ilo, int mflag, int ileft) {
-        iw[0] = ilo;
-        iw[1] = mflag;
-        return ileft;
+        double[] f = new double[6];
+        splines().eval(at[0], at[1], getOutUnit(), true, f);
+        return f[2 + 2 * ax1 + ax2];
     }
 }

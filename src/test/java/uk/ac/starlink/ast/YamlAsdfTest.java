@@ -24,7 +24,7 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
 class YamlAsdfTest {
 
     /** The number of cases. */
-    private static final int NUMBER_OF_CASES = 386;
+    private static final int NUMBER_OF_CASES = 471;
 
     /** The parts of the document of a case, in order, and what each is if the case does not say. */
     private static final String PARTS = "WNFTGE";
@@ -159,9 +159,12 @@ class YamlAsdfTest {
         return trimmed(sb.append('\n').toString());
     }
 
-    /** Whether {@code got} is {@code want}, but for the rounding of the runtime's elementary functions. */
+    /**
+     * Whether {@code got} is {@code want}, but for the rounding of the runtime's elementary functions
+     * and the sign of a NaN ({@link RegionProbeText#unsignedNan}).
+     */
     private static boolean matches(Case c, String got, String want) {
-        return got.equals(want)
+        return RegionProbeText.unsignedNan(got).equals(RegionProbeText.unsignedNan(want))
                 || (YamlCorpusTest.takesRuntimeMath(c.document())
                         && CValues.nativeStringsWithinLibmRounding(got, want));
     }

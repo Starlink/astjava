@@ -1324,8 +1324,7 @@ public class MatrixMap extends Mapping {
      * element, and any output beyond the number of inputs is zero.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         boolean fwd = effectiveForward(forward);
         int ncoordIn = forward ? getNin() : getNout();
         int ncoordOut = forward ? getNout() : getNin();
@@ -1336,9 +1335,9 @@ public class MatrixMap extends Mapping {
                 badRow[i / ncoordIn] |= isBad(matrix[i]);
             }
             if (npoint >= BLOCKED_MIN) {
-                transformBlocks(matrix, badRow, in, ncoordIn, npoint, out);
+                transformBlocks(matrix, badRow, in, ncoordIn, npoint, out, bad);
             } else {
-                transformPoints(matrix, badRow, in, ncoordIn, npoint, out);
+                transformPoints(matrix, badRow, in, ncoordIn, npoint, out, bad);
             }
             return;
         }
@@ -1348,22 +1347,28 @@ public class MatrixMap extends Mapping {
             double[] o = out[j];
             if (form == UNIT) {
                 for (int p = 0; p < npoint; p++) {
-                    o[p] = nanToBad(a[p]);
+                    o[p] = orBad(a[p], bad);
                 }
                 continue;
             }
             double diag = matrix[j];
             if (isBad(diag)) {
-                Arrays.fill(o, 0, npoint, AST__BAD);
+                Arrays.fill(o, 0, npoint, bad);
                 continue;
             }
-            for (int p = 0; p < npoint; p++) {
-                double v = a[p];
-                o[p] = goodResult(v, diag * v);
-            }
+            scale(diag, a, npoint, o, bad);
         }
         for (int j = naxes; j < ncoordOut; j++) {
             Arrays.fill(out[j], 0, npoint, 0.0);
+        }
+    }
+
+    /** Applies the diagonal element {@code diag} to one axis. */
+    // The JIT compiler compiles this loop better in a method of its own.
+    private static void scale(double diag, double[] a, int npoint, double[] o, double bad) {
+        for (int p = 0; p < npoint; p++) {
+            double v = a[p];
+            o[p] = goodResult(v, diag * v, bad);
         }
     }
 
@@ -1372,11 +1377,11 @@ public class MatrixMap extends Mapping {
      * one at a time. {@code badRow} says which rows have a bad element.
      */
     private static void transformPoints(
-            double[] matrix, boolean[] badRow, double[][] in, int ncoordIn, int npoint, double[][] out) {
+            double[] matrix, boolean[] badRow, double[][] in, int ncoordIn, int npoint, double[][] out, double bad) {
         for (int row = 0; row < badRow.length; row++) {
             double[] o = out[row];
             if (badRow[row]) {
-                Arrays.fill(o, 0, npoint, AST__BAD);
+                Arrays.fill(o, 0, npoint, bad);
                 continue;
             }
             int base = row * ncoordIn;
@@ -1388,11 +1393,11 @@ public class MatrixMap extends Mapping {
                     if (!isBad(v)) {
                         sum += c * v;
                     } else if (c != 0.0) {
-                        sum = AST__BAD;
+                        sum = Double.NaN;
                         break;
                     }
                 }
-                o[p] = nanToBad(sum);
+                o[p] = nanToBad(sum, bad);
             }
         }
     }
@@ -1408,7 +1413,7 @@ public class MatrixMap extends Mapping {
      * element is zero, a bad value adds nothing.
      */
     private static void transformBlocks(
-            double[] matrix, boolean[] badRow, double[][] in, int ncoordIn, int npoint, double[][] out) {
+            double[] matrix, boolean[] badRow, double[][] in, int ncoordIn, int npoint, double[][] out, double bad) {
         int[] nbad = new int[ncoordIn];
         for (int lo = 0; lo < npoint; lo += BLOCK) {
             int len = Math.min(BLOCK, npoint - lo);
@@ -1423,7 +1428,7 @@ public class MatrixMap extends Mapping {
                     allBad |= nbad[k] == len && matrix[base + k] != 0.0;
                 }
                 if (allBad) {
-                    Arrays.fill(o, lo, lo + len, AST__BAD);
+                    Arrays.fill(o, lo, lo + len, bad);
                     continue;
                 }
                 Arrays.fill(o, lo, lo + len, 0.0);
@@ -1436,11 +1441,11 @@ public class MatrixMap extends Mapping {
                     }
                 }
                 for (int p = lo; p < lo + len; p++) {
-                    o[p] = nanToBad(o[p]);
+                    o[p] = nanToBad(o[p], bad);
                 }
                 for (int k = 0; k < ncoordIn; k++) {
                     if (nbad[k] > 0 && matrix[base + k] != 0.0) {
-                        copyBad(in[k], o, lo, len);
+                        copyBad(in[k], o, lo, len, bad);
                     }
                 }
             }
@@ -1459,11 +1464,11 @@ public class MatrixMap extends Mapping {
     }
 
     /** Makes bad each of {@code len} elements of {@code to} from {@code start} that is bad in {@code from}. */
-    private static void copyBad(double[] from, double[] to, int start, int len) {
+    private static void copyBad(double[] from, double[] to, int start, int len, double bad) {
         for (int p = start; p < start + len; p++) {
             // A store for every element, so that the time does not depend on the pattern of bad values.
-            double v = from[p] == AST__BAD ? AST__BAD : to[p];
-            to[p] = Double.isNaN(from[p]) ? AST__BAD : v;
+            double v = from[p] == AST__BAD ? bad : to[p];
+            to[p] = Double.isNaN(from[p]) ? bad : v;
         }
     }
 
@@ -1478,71 +1483,6 @@ public class MatrixMap extends Mapping {
     private static void addZeroProduct(double[] sum, double c, double[] a, int start, int len) {
         for (int p = start; p < start + len; p++) {
             sum[p] += isBad(a[p]) ? 0.0 : c * a[p];
-        }
-    }
-
-    /**
-     * NaN protocol: the arithmetic of {@link #transformInto} without per-point checks. A NaN input
-     * propagates through a non-zero element and is left out of a sum by a zero one, as a bad input
-     * is, where an infinite one makes the sum NaN; a bad element makes its output NaN. The checks of the base class are still made, so an
-     * undefined direction is an error even with no points.
-     */
-    @Override
-    void transformIntoNan(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
-        boolean fwd = effectiveForward(forward);
-        int ncoordIn = forward ? getNin() : getNout();
-        int ncoordOut = forward ? getNout() : getNin();
-        double[] matrix = fwd ? fMatrix : iMatrix;
-        if (form == FULL) {
-            for (int row = 0; row < ncoordOut; row++) {
-                double[] sum = out[row];
-                int base = row * ncoordIn;
-                boolean badRow = false;
-                for (int k = 0; k < ncoordIn; k++) {
-                    badRow |= matrix[base + k] == AST__BAD;
-                }
-                if (badRow) {
-                    Arrays.fill(sum, 0, npoint, Double.NaN);
-                    continue;
-                }
-                Arrays.fill(sum, 0, npoint, 0.0);
-                for (int k = 0; k < ncoordIn; k++) {
-                    double c = matrix[base + k];
-                    double[] a = in[k];
-                    if (c == 0.0) {
-                        for (int p = 0; p < npoint; p++) {
-                            double v = a[p];
-                            sum[p] += Double.isNaN(v) ? 0.0 : c * v;
-                        }
-                        continue;
-                    }
-                    for (int p = 0; p < npoint; p++) {
-                        sum[p] += c * a[p];
-                    }
-                }
-            }
-            return;
-        }
-        int naxes = Math.min(ncoordIn, ncoordOut);
-        for (int j = 0; j < naxes; j++) {
-            double[] a = in[j];
-            double[] o = out[j];
-            if (form == UNIT) {
-                System.arraycopy(a, 0, o, 0, npoint);
-                continue;
-            }
-            double diag = matrix[j];
-            if (diag == AST__BAD) {
-                Arrays.fill(o, 0, npoint, Double.NaN);
-                continue;
-            }
-            for (int p = 0; p < npoint; p++) {
-                o[p] = diag * a[p];
-            }
-        }
-        for (int j = naxes; j < ncoordOut; j++) {
-            Arrays.fill(out[j], 0, npoint, 0.0);
         }
     }
 }

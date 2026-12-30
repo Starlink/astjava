@@ -167,39 +167,6 @@ final class FitsWcsCelestial {
     }
 
     /**
-     * The system code of {@code ctype} if it names a celestial axis: {@code "EQU"} or {@code
-     * "AZL"} for one of {@code whole}, alone or followed by dashes to four characters, or the
-     * first one or two characters before {@code tail1} or {@code tail2}, alone or followed by a
-     * dash; otherwise null.
-     */
-    private static String isAxis(String ctype, String[] whole, String tail1, String tail2) {
-        for (String w : whole) {
-            StringBuilder prefix = new StringBuilder(w);
-            while (prefix.length() < 4) {
-                prefix.append('-');
-            }
-            if (ctype.equals(w) || ctype.startsWith(prefix.toString())) {
-                return "RA".equals(w) || "DEC".equals(w) ? "EQU" : "AZL";
-            }
-        }
-        if (tailMatches(ctype, 1, tail1)) {
-            return ctype.substring(0, 1);
-        } else if (tailMatches(ctype, 2, tail2)) {
-            return ctype.substring(0, 2);
-        }
-        return null;
-    }
-
-    /** Whether {@code ctype} from {@code from} is {@code tail}, alone or followed by a dash. */
-    private static boolean tailMatches(String ctype, int from, String tail) {
-        if (ctype.length() < from) {
-            return false;
-        }
-        String rest = ctype.substring(from);
-        return rest.equals(tail) || rest.startsWith(tail + "-");
-    }
-
-    /**
      * The projection a celestial CTYPE names, from its last four characters when it is longer
      * than four, and otherwise none ({@code AST__WCSBAD}) when the axis description has {@code
      * -TAB} axes ({@code hasTab}), or else CAR, made linear: C's {@code WcsCelestial}
@@ -246,8 +213,11 @@ final class FitsWcsCelestial {
                 continue;
             }
             String ctype = raw.substring(0, FitsCard.chrLen(raw));
-            String system = isAxis(ctype, new String[] {"RA", "AZ"}, "LON", "LN");
-            if (system != null) {
+            FitsCelestialUnits.Axis axis = FitsCelestialUnits.celestialAxis(ctype);
+            if (axis == null) {
+                continue;
+            }
+            if (axis.kind == FitsCelestialUnits.Kind.LONGITUDE) {
                 if (lon != null) {
                     throw bdfts("FITS keywords '" + keyName("CTYPE", i + 1, s) + "' (='" + ctype + "') and '"
                             + keyName("CTYPE", lon.axis + 1, s) + "' (='" + lon.ctype
@@ -255,10 +225,8 @@ final class FitsWcsCelestial {
                 }
                 int prj = projectionOf(i, ctype, s, hasTab);
                 forcedCarLin |= prj == WcsMap.AST__CAR && ctype.length() <= 4;
-                lon = new FoundAxis(i, system, prj, ctype);
-            }
-            system = isAxis(ctype, new String[] {"DEC", "EL"}, "LAT", "LT");
-            if (system != null) {
+                lon = new FoundAxis(i, axis.system, prj, ctype);
+            } else {
                 if (lat != null) {
                     throw bdfts("FITS keywords '" + keyName("CTYPE", i + 1, s) + "' (='" + ctype + "') and '"
                             + keyName("CTYPE", lat.axis + 1, s) + "' (='" + lat.ctype
@@ -266,7 +234,7 @@ final class FitsWcsCelestial {
                 }
                 int prj = projectionOf(i, ctype, s, hasTab);
                 forcedCarLin |= prj == WcsMap.AST__CAR && ctype.length() <= 4;
-                lat = new FoundAxis(i, system, prj, ctype);
+                lat = new FoundAxis(i, axis.system, prj, ctype);
             }
         }
         if (lon != null && lat != null) {
@@ -371,6 +339,9 @@ final class FitsWcsCelestial {
         } else {
             WcsMap wcsmap = new WcsMap(naxes, latprj, axlon + 1, axlat + 1);
             setProjectionParameters(store, wcsmap, axlon, axlat, warnings);
+
+            // Any coordinates of the fiducial point that are ignored are removed.
+            FitsFiducial.check(wcsmap, s, warnings);
             wcsmap.invert();
             map3 = wcsNative(store, wcsmap, -1, -1, warnings, "astRead", "FitsChan");
             map2 = wcsmap;

@@ -292,10 +292,10 @@ class AttrStringsOracleTest {
 
     /**
      * Rust {@code units_that_are_not_ascii_do_not_panic}: text that is not ASCII, where a unit is
-     * read, gives an error or a value, never any other exception. Rust also requires a Unit of
-     * {@code é} to be accepted: C reads such a Unit through {@code isalpha} of a {@code char} that
-     * is negative, which is undefined, so here, where the unit parser refuses the character, an
-     * error is allowed too.
+     * read, gives an error or a value, never any other exception. A Unit of {@code é} is accepted
+     * unless there is a Label that is set, which is changed to suit the new Unit and so reads it.
+     * C reads such a Unit through {@code isalpha} of a {@code char} that is negative, which is
+     * undefined.
      */
     @Test
     void unitsThatAreNotAsciiGiveAnErrorOrAValue() {
@@ -330,9 +330,12 @@ class AttrStringsOracleTest {
             "10**\u00e9"
         };
         for (Frame frame : new Frame[] {spec, dsb, time}) {
-            frame.set("Label(1)=\u00e9");
-            assertTrue(doneOrAstError(() -> frame.set("Unit(1)=\u00e9")));
+            frame.set("Unit(1)=\u00e9");
+            assertEquals("\u00e9", frame.getC("Unit(1)"));
             frame.clear("Unit(1)");
+            frame.set("Label(1)=\u00e9");
+            AstException e = assertThrows(AstException.class, () -> frame.set("Unit(1)=\u00e9"));
+            assertEquals("Illegal character '\u00e9' found.", e.getMsgText().split("\n", 2)[0]);
             for (String unit : units) {
                 for (Runnable r : new Runnable[] {
                     () -> frame.set("Unit(1)=" + unit),
@@ -385,6 +388,31 @@ class AttrStringsOracleTest {
             double out = fs.tran1(1, new double[] {1.5}, true)[0];
             assertEquals(15000.0, out, 1.0e-8, angstrom);
         }
+    }
+
+    /**
+     * A dump keeps the integer an attribute was given, also one with no meaning of its own, as {@code
+     * PolyTan=5}. The text is what C's {@code astToString} gives. Rust's {@code
+     * integer_settings_are_the_typed_values} and {@code typed_values_are_the_integers_of_c} are about its
+     * enums; {@link #fitsChanNamesMatchTheCLibrary} compares the integers with C's.
+     */
+    @Test
+    void aDumpKeepsTheIntegerOfASetting() {
+        FitsChan fc = new FitsChan();
+        fc.set("PolyTan=5,ForceTab=4,ReportLevel=7,SipOK=6,IgnoreBadAlt=3");
+        String text = ChannelText.toCString(fc);
+        String want = "Begin FitsChan\nRpLev = 7\nIsA Channel\nCard = 0\nFrcTab = 4\nIgBdAl = 3\n"
+                + "PolyTan = 5\nSipOK = 6\nEnd FitsChan\n";
+        assertEquals(want, text.replaceAll("(?m)^ +", ""));
+        AstObject back = ChannelText.read(text);
+        String[][] values = {
+            {"PolyTan", "5"}, {"ForceTab", "4"}, {"SipOK", "6"}, {"IgnoreBadAlt", "3"}, {"ReportLevel", "7"}
+        };
+        for (String[] value : values) {
+            assertEquals(value[1], back.getC(value[0]), value[0]);
+            assertTrue(back.test(value[0]), value[0]);
+        }
+        assertFalse(back.test("SipReplace"));
     }
 
     /** The excluded dumps still differ from C's. */

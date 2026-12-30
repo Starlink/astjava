@@ -67,8 +67,11 @@ These were found by `FuzzDriverTest`, and minimised by hand, but for the PolyMap
 | `open/fitschan_read_write/write-of-99-axes-after-a-velocity-card` | The same, with a `CTYPE3` card before `WCSAXES` | `docs/c-library-bugs.md` |
 | `open/fitschan_read_write/write-of-nine-axes-with-sip` | A header of three axes with a SIP distortion given `WCSAXES = 9`, whose write takes minutes in C | `docs/c-library-bugs.md` |
 | `open/fitschan_read_write/write-of-nine-axes-with-sip-and-an-undefined-crval` | Another such header, with a frequency axis and a `CRVAL1` that cannot be read | `docs/c-library-bugs.md` |
+| `open/fitschan_read_write/write-of-an-image-with-sip-given-nine-axes` | A header of two axes with a SIP distortion given `WCSAXES = 9` | `docs/c-library-bugs.md` |
+| `open/fitschan_read_write/write-of-99-axes-with-sip` | A header of two axes with a SIP distortion given `WCSAXES = 99` | `docs/c-library-bugs.md` |
+| `open/fitschan_read_write/write-of-99-axes-from-nine-cards` | A header of 99 WCS axes with a spectral axis, in nine cards | `docs/c-library-bugs.md` |
 
-The last five are kept as the driver made them, not minimised; it skips them, as it skips every input of `open/`, when a run makes them again.
+The last eight are kept as the driver made them, not minimised; it skips them, as it skips every input of `open/`, when a run makes them again.
 
 Six inputs the Rust port keeps among its open findings are regressions here.
 `polymap-niterinverse-of-two-billion` is one because its inverse is bad at the first step.

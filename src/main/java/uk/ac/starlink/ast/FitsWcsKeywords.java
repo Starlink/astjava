@@ -97,13 +97,13 @@ final class FitsWcsKeywords {
      * description, which reads keywords without a letter, or {@code 'A'} to {@code 'Z'} for an
      * alternate one, which reads keywords ending in that letter. Keywords the header does not give
      * are null. The store has the description's WCSAXES axes, or {@code npix}, the number of pixel
-     * axes, as C's {@code GetWcsAxes} takes the number of WCS axes.
+     * axes, as C's {@code GetWcsAxes} takes the number of WCS axes. If WCSAXES is not from 1 to 999
+     * ({@code AST__BDFTS}), or there are more WCS axes than the 99 that C's FitsStore holds
+     * ({@code AST__INTER}), the store has the pixel axes and holds the error, which C reports as it
+     * makes the Frame of the description.
      *
      * <p>The keywords describing the WCS are recorded as consumed, as C's {@code WcsFcRead} marks
      * them; the observation details (the date, DUT1, DTAI and OBSGEO) are not.
-     *
-     * @throws AstException with status {@code AST__BDFTS} if WCSAXES is not from 1 to 999, or
-     *     {@code AST__INTER} if there are more WCS axes than the 99 C's FitsStore holds
      */
     static FitsStore extractWcsKeywords(FitsCardList cards, char s, int npix) {
         return extractWcsKeywords(cards, s, npix, DEFAULT_FITS_ROUNDING);
@@ -118,27 +118,34 @@ final class FitsWcsKeywords {
         // largest number of axes FITS allows (the test also refuses NaN), and rounded with round().
         Double wcsaxesValue = cards.getStoredFloat(keyFor("WCSAXES", 0, s));
         Integer wcsaxes = null;
+        AstException axesError = null;
         if (wcsaxesValue != null) {
             double v = wcsaxesValue;
             if (!(v >= 1.0 && v <= MXWCSAXES)) {
-                throw Ast.err(
+                axesError = Ast.err(
                         AstException.AST__BDFTS,
                         "astRead(FitsChan): The FITS keyword WCSAXES" + s + " has an invalid value ("
                                 + CFormat.format("%g", v) + ") - it should be an integer between 1 and " + MXWCSAXES
                                 + ".");
+            } else {
+                wcsaxes = (int) CMath.roundHalfAway(v);
             }
-            wcsaxes = (int) CMath.roundHalfAway(v);
         }
         int naxis = wcsaxes != null ? wcsaxes : npix;
         // C's FitsStore holds the keywords of intermediate axes 0 to 98 only: GetItem, GetItemC,
         // SetItem and SetItemC raise AST__INTER for any other axis (fitschan.c:13354-13357,
         // 13869-13872, 27993-27996), and the read asks for every axis up to the number of WCS axes.
-        if (naxis > MAX_WCS_AXES) {
-            throw Ast.err(
+        if (naxis > MAX_WCS_AXES && axesError == null) {
+            axesError = Ast.err(
                     AstException.AST__INTER,
                     "GetItemC(fitschan): AST internal error; intermediate axis index " + MAX_WCS_AXES + " is invalid.");
         }
+        if (axesError != null) {
+            naxis = Math.min(npix, MAX_WCS_AXES);
+            wcsaxes = null;
+        }
         FitsStore store = new FitsStore(naxis);
+        store.axesError = axesError;
         store.wcsaxes = wcsaxes;
         if (wcsaxes != null) {
             cards.recordConsumed(keyFor("WCSAXES", 0, s));
@@ -149,8 +156,6 @@ final class FitsWcsKeywords {
             store.crpix[i] = lookupWithFallback(cards, "CRPIX", axisNum, s, FitsCardList::getStoredFloatMarked);
             store.crval[i] = lookupWithFallback(cards, "CRVAL", axisNum, s, FitsCardList::getStoredFloatMarked);
             store.cdelt[i] = lookupWithFallback(cards, "CDELT", axisNum, s, FitsCardList::getStoredFloatMarked);
-            // NAXISn describes the array, not the WCS, and is never consumed.
-            store.dims[i] = cards.getFloat("NAXIS" + axisNum);
             store.ctype[i] = FitsCardList.stripWcsStoreString(
                     lookupWithFallback(cards, "CTYPE", axisNum, s, (c, k) -> c.getStoredStringMarked(k, fitsrnd)));
             // The comment of the CTYPE card (fitschan.c:36845-36860).
@@ -184,13 +189,9 @@ final class FitsWcsKeywords {
 
         // DUT1 and DTAI have only primary branches in WcsFcRead (fitschan.c:37025-37046), and the
         // Frame of an alternate description takes the values stored for its own letter
-        // (fitschan.c:38360-38365), so it has none. C reads DTAI only when TELESCOP names JCMT or
-        // UKIRT, since other telescopes may use DTAI for other purposes; TELESCOP is read without
-        // being consumed. Neither card is consumed.
+        // (fitschan.c:38360-38365), so it has none. Neither card is consumed.
         if (s == ' ') {
-            String telescop = cards.getString("TELESCOP");
-            boolean jcmtOrUkirt = telescop != null && (telescop.startsWith("JCMT") || telescop.startsWith("UKIRT"));
-            store.dtai = jcmtOrUkirt ? cards.getStoredFloat("DTAI") : null;
+            store.dtai = FitsWcsMark.readsDtai(cards) ? cards.getStoredFloat("DTAI") : null;
             store.dut1 = cards.getStoredFloat("DUT1");
         }
 
@@ -242,6 +243,15 @@ final class FitsWcsKeywords {
             this.primary = primary;
             this.altLetters = altLetters;
             this.alts = alts;
+        }
+
+        /** Axis description {@code s}, a space for the primary one, or null if no Frame is made for it. */
+        FitsStore description(char s) {
+            if (s == ' ') {
+                return primary;
+            }
+            int k = altLetters.indexOf(s);
+            return k >= 0 ? alts.get(k) : null;
         }
     }
 

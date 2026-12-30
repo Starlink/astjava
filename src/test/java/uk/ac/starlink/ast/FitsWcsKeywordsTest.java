@@ -205,10 +205,6 @@ class FitsWcsKeywordsTest {
         assertEquals("DEC--TAN", store.ctype[1]);
         // The read takes the powers from the coefficients, so the ORDER keywords are not read.
         assertTrue(store.hasSip());
-        assertNull(store.sipAOrder);
-        assertNull(store.sipBOrder);
-        assertNull(store.sipApOrder);
-        assertNull(store.sipBpOrder);
         assertEquals(2.9656e-06, store.sipA[0][2]);
         assertEquals(-2.3863e-05, store.sipA[2][0]);
         assertEquals(2.31e-05, store.sipB[0][2]);

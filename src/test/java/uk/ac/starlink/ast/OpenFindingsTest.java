@@ -108,14 +108,14 @@ class OpenFindingsTest {
     }
 
     /**
-     * Headers of ten WCS axes, and of nine with a SIP distortion, whose write takes about eight
+     * Headers of ten WCS axes, and of nine and 99 with a SIP distortion, whose write takes about eight
      * times as long for each axis; headers of 99 WCS axes with a spectral axis, whose
      * write matches every part of the WCS axes; and one whose read translates a CD matrix of 300 by
      * 300 elements.
      */
     @TestFactory
     List<DynamicTest> fitschanReadWrite() throws IOException {
-        return check(FuzzEntry.Target.FITSCHAN_READ_WRITE, 7);
+        return check(FuzzEntry.Target.FITSCHAN_READ_WRITE, 10);
     }
 
     /**

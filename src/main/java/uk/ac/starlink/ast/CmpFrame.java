@@ -292,7 +292,7 @@ public class CmpFrame extends Frame {
      * the two components, between PermMaps that put the coordinates into internal order and back.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         Mapping map = CmpMap.transientCmpMap(frame1, frame2, false);
         int naxes = getNaxes();
         boolean permuted = false;
@@ -313,7 +313,7 @@ public class CmpFrame extends Frame {
             pinv.invert();
             map = CmpMap.transientCmpMap(map2, pinv, true);
         }
-        map.transformInto(in, npoint, forward, out);
+        map.transformWith(in, npoint, forward, out, bad);
     }
 
     /**

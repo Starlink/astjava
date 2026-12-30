@@ -8,18 +8,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static uk.ac.starlink.ast.MappingTestData.point;
 import static uk.ac.starlink.ast.MappingTestData.transformRows;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
  * The tests of Rust {@code tests/test_sphmap.rs}: SphMap's transformations both ways, bad
  * values, attributes, inversion, merging and native round trips. Rust's {@code try_merge} of two
  * SphMaps is the simplification of their series CmpMap, which sphmap.c {@code MapMerge} merges.
+ * The changes of sign between two SphMaps are those of C's {@code testsphmap.c}.
  */
 class SphMapTest {
 
     private static final double TOL = 1.0e-10;
     private static final double BAD = AstObject.AST__BAD;
     private static final double HALF_PI = Math.PI / 2;
+    private static final double DTOR = Math.PI / 180;
 
     private static void assertClose(double a, double b) {
         assertTrue(Math.abs(a - b) < TOL, "expected " + a + " ~= " + b);
@@ -220,6 +225,81 @@ class SphMapTest {
         assertFalse(simplifiedSeries(s1, s2) instanceof UnitMap);
     }
 
+    private static SphMap unitSphMap(double polarDegrees) {
+        SphMap m = new SphMap();
+        m.setUnitRadius(true);
+        m.setPolarLong(polarDegrees * DTOR);
+        return m;
+    }
+
+    /** The smallest difference between two angles that are equivalent if they differ by whole turns. */
+    private static double angdiff(double a, double b) {
+        return Math.abs(Math.IEEEremainder(a - b, 2.0 * Math.PI));
+    }
+
+    /**
+     * testsphmap.c {@code test_signs}: one combination, with the signs of the diagonal elements of
+     * the matrix and the PolarLong values in degrees. Each failure is added to {@code failures}.
+     */
+    private static void checkSigns(double[] signs, double polar1, double polar2, List<String> failures) {
+        SphMap sphmap1 = unitSphMap(polar1);
+        sphmap1.invert();
+        MatrixMap matmap = new MatrixMap(3, 3, signs);
+        CmpMap map = new CmpMap(new CmpMap(sphmap1, matmap, true), unitSphMap(polar2), true);
+        Mapping smap = map.simplify();
+
+        // A change of sign of both X and Y adds 180 degrees to the longitude, a change of Y negates
+        // it, and a change of X does both.
+        double polar = signs[0] * signs[1] * polar1;
+        if (signs[0] < 0.0) {
+            polar += 180.0;
+        }
+        boolean expect = angdiff(polar * DTOR, polar2 * DTOR) < 1.0e-10;
+        String cls = smap.getC("Class");
+        boolean simple = Arrays.asList("UnitMap", "ShiftMap", "WinMap", "ZoomMap", "MatrixMap")
+                .contains(cls);
+        String test = "signs " + Arrays.toString(signs) + ", PolarLong " + polar1 + " and " + polar2;
+        if (simple != expect) {
+            failures.add(test + ": simplified to a " + cls);
+        }
+
+        // The results must be the same, other than by a whole number of turns.
+        double[] lon = {0.0, 20.0, -130.0, 95.0, 179.0};
+        double[] lat = {0.0, 35.0, -70.0, 89.0, -12.0};
+        for (int i = 0; i < lon.length; i++) {
+            double[] at = {lon[i] * DTOR, lat[i] * DTOR};
+            double[] want = point(transformRows(map, true, at), 0);
+            double[] got = point(transformRows(smap, true, at), 0);
+            if (!(angdiff(want[0], got[0]) <= 1.0e-12 && Math.abs(want[1] - got[1]) <= 1.0e-12)) {
+                failures.add(test + ": (" + lon[i] + "," + lat[i] + ") is changed to " + Arrays.toString(got)
+                        + " rather than " + Arrays.toString(want) + " by simplification");
+            }
+        }
+    }
+
+    /**
+     * testsphmap.c: an inverted SphMap, a MatrixMap that changes the signs of some of the Cartesian
+     * axes, and another SphMap are together a change of longitude and latitude that a ShiftMap or
+     * WinMap can describe. They differ only at the poles, for which the second SphMap gives its
+     * PolarLong value. So they are simplified if the change takes the PolarLong value of the first
+     * SphMap to that of the second, give or take a whole number of turns, and only then.
+     */
+    @Test
+    void aChangeOfSignBetweenSphMapsIsSimplifiedWhenPolarLongAllows() {
+        double[] polar = {0.0, 90.0, 180.0, 270.0, -90.0, -180.0, 30.0, 210.0, -150.0};
+        List<String> failures = new ArrayList<>();
+        for (int signs = 1; signs < 8; signs++) {
+            double[] diag = {(signs & 1) != 0 ? -1.0 : 1.0, (signs & 2) != 0 ? -1.0 : 1.0, (signs & 4) != 0 ? -1.0 : 1.0
+            };
+            for (double polar1 : polar) {
+                for (double polar2 : polar) {
+                    checkSigns(diag, polar1, polar2, failures);
+                }
+            }
+        }
+        assertTrue(failures.isEmpty(), failures.size() + " checks failed:\n" + String.join("\n", failures));
+    }
+
     @Test
     void serialiseDefault() {
         String s = ChannelText.dump(new SphMap());
@@ -303,12 +383,13 @@ class SphMapTest {
         }
     }
 
+    /** A y of negative zero is on the other side of the meridian at 180 degrees from one of zero. */
     @Test
-    void minusXMeridianWithNegativeZeroYGivesPlusPi() {
+    void minusXMeridianWithNegativeZeroYGivesMinusPi() {
         double[][] rows = points(7, 3);
         rows[3] = new double[] {-1.0, -0.0, 0.0};
         double[][] out = transformRows(new SphMap(), true, rows);
-        assertEquals(Double.doubleToRawLongBits(Math.PI), Double.doubleToRawLongBits(out[0][3]));
+        assertEquals(Double.doubleToRawLongBits(-Math.PI), Double.doubleToRawLongBits(out[0][3]));
         assertEquals(Double.doubleToRawLongBits(0.0), Double.doubleToRawLongBits(out[1][3]));
     }
 

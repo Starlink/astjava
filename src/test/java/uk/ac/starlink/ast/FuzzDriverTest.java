@@ -265,10 +265,10 @@ class FuzzDriverTest {
      */
     @Test
     void corpusHoldsTheFixturesAndRegressionInputs() {
-        assertEquals(419, fixtures(FuzzEntry.Target.NATIVE_READ).size());
-        assertEquals(345, fixtures(FuzzEntry.Target.FITSCHAN_READ_WRITE).size());
-        assertEquals(419 + 10, corpus(FuzzEntry.Target.NATIVE_READ).size());
-        assertEquals(345 + 25, corpus(FuzzEntry.Target.FITSCHAN_READ_WRITE).size());
+        assertEquals(438, fixtures(FuzzEntry.Target.NATIVE_READ).size());
+        assertEquals(379, fixtures(FuzzEntry.Target.FITSCHAN_READ_WRITE).size());
+        assertEquals(438 + 10, corpus(FuzzEntry.Target.NATIVE_READ).size());
+        assertEquals(379 + 25, corpus(FuzzEntry.Target.FITSCHAN_READ_WRITE).size());
     }
 
     /** An input is made again from its seed alone, whatever run it is part of. */

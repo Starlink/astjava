@@ -126,8 +126,7 @@ public class PcdMap extends Mapping {
      * infinite ones give, is bad.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         double c = getDiscoValue();
         double cen0 = getPcdCenValue(0);
         double cen1 = getPcdCenValue(1);
@@ -141,11 +140,11 @@ public class PcdMap extends Mapping {
                     double dx = x[p] - cen0;
                     double dy = y[p] - cen1;
                     double f = 1.0 + c * (dx * dx + dy * dy);
-                    xo[p] = nanToBad(dx * f + cen0);
-                    yo[p] = nanToBad(dy * f + cen1);
+                    xo[p] = nanToBad(dx * f + cen0, bad);
+                    yo[p] = nanToBad(dy * f + cen1, bad);
                 } else {
-                    xo[p] = AST__BAD;
-                    yo[p] = AST__BAD;
+                    xo[p] = bad;
+                    yo[p] = bad;
                 }
             }
         } else {
@@ -154,11 +153,11 @@ public class PcdMap extends Mapping {
                     double dxp = x[p] - cen0;
                     double dyp = y[p] - cen1;
                     double f = unpcdFactor(c * (dxp * dxp + dyp * dyp));
-                    xo[p] = nanToBad(dxp * f + cen0);
-                    yo[p] = nanToBad(dyp * f + cen1);
+                    xo[p] = nanToBad(dxp * f + cen0, bad);
+                    yo[p] = nanToBad(dyp * f + cen1, bad);
                 } else {
-                    xo[p] = AST__BAD;
-                    yo[p] = AST__BAD;
+                    xo[p] = bad;
+                    yo[p] = bad;
                 }
             }
         }
@@ -173,38 +172,6 @@ public class PcdMap extends Mapping {
         double a = (2.0 * cr2 + 1.0) / (3.0 * cr2 + 1.0);
         double cr2a2 = cr2 * a * a;
         return (2.0 * cr2a2 * a + 1.0) / (3.0 * cr2a2 + 1.0);
-    }
-
-    /**
-     * NaN protocol: {@link #transformInto} without the per-point checks of bad input, through
-     * whose arithmetic NaN propagates to both outputs.
-     */
-    @Override
-    void transformIntoNan(double[][] in, int npoint, boolean forward, double[][] out) {
-        double c = getDiscoValue();
-        double cen0 = getPcdCenValue(0);
-        double cen1 = getPcdCenValue(1);
-        double[] x = in[0];
-        double[] y = in[1];
-        double[] xo = out[0];
-        double[] yo = out[1];
-        if (effectiveForward(forward)) {
-            for (int p = 0; p < npoint; p++) {
-                double dx = x[p] - cen0;
-                double dy = y[p] - cen1;
-                double f = 1.0 + c * (dx * dx + dy * dy);
-                xo[p] = dx * f + cen0;
-                yo[p] = dy * f + cen1;
-            }
-        } else {
-            for (int p = 0; p < npoint; p++) {
-                double dxp = x[p] - cen0;
-                double dyp = y[p] - cen1;
-                double f = unpcdFactor(c * (dxp * dxp + dyp * dyp));
-                xo[p] = dxp * f + cen0;
-                yo[p] = dyp * f + cen1;
-            }
-        }
     }
 
     // ------------------------------------------------------------------

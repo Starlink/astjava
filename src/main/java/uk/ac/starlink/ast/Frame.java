@@ -568,24 +568,14 @@ public class Frame extends Mapping {
      * does, a NaN becoming {@link #AST__BAD}.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         for (int c = 0; c < in.length; c++) {
             double[] a = in[c];
             double[] o = out[c];
             for (int p = 0; p < npoint; p++) {
                 double v = a[p];
-                o[p] = Double.isNaN(v) ? AST__BAD : v;
+                o[p] = orBad(v, bad);
             }
-        }
-    }
-
-    /** The NaN protocol carries bad values as NaN, so this is a plain copy. */
-    @Override
-    void transformIntoNan(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
-        for (int c = 0; c < in.length; c++) {
-            System.arraycopy(in[c], 0, out[c], 0, npoint);
         }
     }
 

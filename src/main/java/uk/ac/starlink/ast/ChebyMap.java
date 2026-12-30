@@ -66,21 +66,6 @@ public class ChebyMap extends PolyMap {
     private static final double DBL_EPSILON = Math.ulp(1.0);
 
     /**
-     * C's {@code SINGULAR_SLOPE} (chebymap.c): a Jacobian row whose entries, scaled by the box
-     * half-widths, sum to no more than this fraction of the sum of the absolute values of the
-     * non-constant coefficients of its output ({@link #outputScale}) is singular. The output cannot
-     * vary by more than twice that sum anywhere in the box, so such a row is what rounding leaves of
-     * an exact zero, as at the midpoint of a series with no odd terms, and inverting it would place
-     * a position far outside the box. The affine seed and the Newton iteration both use it.
-     */
-    // C: #define SINGULAR_SLOPE 1.0e-10 (chebymap.c).
-    private static final double SINGULAR_SLOPE = 1.0e-10;
-
-    /** At most 32 trials in IterSteps, the full correction and then successive halvings. */
-    // C: backtrack < 32 (chebymap.c IterSteps).
-    private static final int MAX_BACKTRACK = 32;
-
-    /**
      * The scale of each input of the ChebyMap as created onto [-1, 1] (C's {@code scale_f}); null
      * when the forward transformation has no bounding box.
      */
@@ -510,30 +495,27 @@ public class ChebyMap extends PolyMap {
      * polynomial, PolyMap's.
      */
     @Override
-    boolean polyPowers(double[][] work, int[] maxPows, double[] input, boolean forward) {
-        double[] scales = forward ? scaleF : scaleI;
-        double[] offsets = forward ? offsetF : offsetI;
+    boolean polyPowers(double[] work, Terms t, double[] input) {
+        double[] scales = t.isForward() ? scaleF : scaleI;
+        double[] offsets = t.isForward() ? offsetF : offsetI;
         if (scales == null) {
-            return super.polyPowers(work, maxPows, input, forward);
+            return super.polyPowers(work, t, input);
         }
         boolean allGood = true;
-        for (int coord = 0; coord < work.length; coord++) {
-            double[] pwork = work[coord];
-            pwork[0] = 1.0;
-            int mp = maxPows[coord];
+        for (int coord = 0; coord < input.length; coord++) {
+            int first = t.place(coord);
+            int mp = t.maxPower(coord);
             double x = input[coord];
             boolean inside = false;
             if (x != AST__BAD) {
-                x = clampRoundOff(x * scales[coord] + offsets[coord], offsets[coord]);
+                x = clampRoundOff(VPoly.scale1(x, scales[coord], offsets[coord]), offsets[coord]);
                 inside = Math.abs(x) <= 1.0;
             }
             if (inside) {
-                pwork[1] = x;
-                for (int ip = 2; ip <= mp; ip++) {
-                    pwork[ip] = 2.0 * x * pwork[ip - 1] - pwork[ip - 2];
-                }
+                work[first + 1] = x;
+                VPoly.cheby1(mp, work, first);
             } else {
-                Arrays.fill(pwork, 1, mp + 1, AST__BAD);
+                Arrays.fill(work, first + 1, first + mp + 1, AST__BAD);
                 allGood &= mp == 0;
             }
         }
@@ -545,59 +527,63 @@ public class ChebyMap extends PolyMap {
      * that is bad or outside the box on an axis whose polynomials are used is flagged.
      */
     @Override
-    int polyPowersBlock(
-            double[][][] rows, int[] maxPows, double[][] in, int start, int len, boolean forward, boolean[] redo) {
-        double[] scales = forward ? scaleF : scaleI;
-        double[] offsets = forward ? offsetF : offsetI;
+    int polyPowersBlock(double[][] rows, Terms t, double[][] in, int start, int len, boolean[] redo) {
+        double[] scales = t.isForward() ? scaleF : scaleI;
+        double[] offsets = t.isForward() ? offsetF : offsetI;
         if (scales == null) {
-            return super.polyPowersBlock(rows, maxPows, in, start, len, forward, redo);
+            return super.polyPowersBlock(rows, t, in, start, len, redo);
         }
         int nredo = 0;
-        for (int coord = 0; coord < rows.length; coord++) {
-            int mp = maxPows[coord];
+        for (int coord = 0; coord < t.nvar(); coord++) {
+            int mp = t.maxPower(coord);
             if (mp == 0) {
                 continue;
             }
-            double[] x = in[coord];
-            double scale = scales[coord];
-            double offset = offsets[coord];
-            double[] norm = rows[coord][1];
-            for (int k = 0; k < len; k++) {
-                norm[k] = x[start + k] * scale + offset;
+            double[] norm = rows[t.place(coord) + 1];
+            System.arraycopy(in[coord], start, norm, 0, len);
+            VPoly.scale(len, scales[coord], offsets[coord], norm);
+            // Few blocks have a position outside the range, and seeing only whether there is one is
+            // much quicker than finding which. A bad position is outside too, unless the box is so wide
+            // that the bad value is within it.
+            boolean badInside = Math.abs(VPoly.scale1(AST__BAD, scales[coord], offsets[coord])) <= 1.0;
+            if (badInside || anyOutside(len, norm)) {
+                nredo += flagOutside(len, in[coord], start, offsets[coord], norm, redo);
             }
-            for (int k = 0; k < len; k++) {
-                boolean good = x[start + k] != AST__BAD;
-                if (good && Math.abs(norm[k]) <= 1.0) {
-                    continue;
-                }
-                norm[k] = clampRoundOff(norm[k], offset);
-                if (good && Math.abs(norm[k]) <= 1.0) {
-                    continue;
-                }
+            VPoly.cheby(len, mp, rows, t.place(coord));
+        }
+        return nredo;
+    }
+
+    /** Whether any normalised position is outside [-1, 1], as a NaN is. */
+    private static boolean anyOutside(int len, double[] norm) {
+        int count = 0;
+        for (int k = 0; k < len; k++) {
+            count += Math.abs(norm[k]) <= 1.0 ? 0 : 1;
+        }
+        return count > 0;
+    }
+
+    /**
+     * Puts the normalised positions that only rounding has moved outside [-1, 1] back at its ends, and
+     * flags in {@code redo} those that are bad or further out, whose values become zero.
+     *
+     * @return the number flagged that were not before
+     */
+    private static int flagOutside(int len, double[] x, int start, double offset, double[] norm, boolean[] redo) {
+        int nredo = 0;
+        for (int k = 0; k < len; k++) {
+            double v = clampRoundOff(norm[k], offset);
+            if (x[start + k] != AST__BAD && Math.abs(v) <= 1.0) {
+                norm[k] = v;
+            } else {
                 norm[k] = 0.0;
                 if (!redo[k]) {
                     redo[k] = true;
                     nredo++;
                 }
             }
-            if (mp >= 2) {
-                double[] row = rows[coord][2];
-                for (int k = 0; k < len; k++) {
-                    row[k] = 2.0 * norm[k] * norm[k] - 1.0;
-                }
-            }
-            for (int ip = 3; ip <= mp; ip++) {
-                nextOrder(rows[coord][ip], norm, rows[coord][ip - 1], rows[coord][ip - 2], len);
-            }
         }
         return nredo;
-    }
-
-    /** The recurrence of {@link #polyPowers} for {@code len} points. */
-    private static void nextOrder(double[] row, double[] x, double[] last, double[] lastButOne, int len) {
-        for (int k = 0; k < len; k++) {
-            row[k] = 2.0 * x[k] * last[k] - lastButOne[k];
-        }
     }
 
     /**
@@ -808,17 +794,17 @@ public class ChebyMap extends PolyMap {
     // ------------------------------------------------------------------
 
     /** C's {@code astISGOOD}: neither bad nor infinite nor NaN. */
-    private static boolean isGood(double x) {
+    static boolean isGood(double x) {
         return x != AST__BAD && Double.isFinite(x);
     }
 
     /** C's {@code astMAX}, which gives the second value when the comparison fails. */
-    private static double cMax(double a, double b) {
+    static double cMax(double a, double b) {
         return a > b ? a : b;
     }
 
     /** C's {@code astMIN}, which gives the second value when the comparison fails. */
-    private static double cMin(double a, double b) {
+    static double cMin(double a, double b) {
         return a < b ? a : b;
     }
 
@@ -875,95 +861,66 @@ public class ChebyMap extends PolyMap {
         return result;
     }
 
-    /**
-     * A term of a derivative in {@link #getJacobian}: C's {@code ChebyDerivTerm}. It keeps the
-     * orders of the term differentiated except on the axis differentiated, where it has {@code
-     * degree}.
-     */
+    /** A term of a derivative in {@link #getJacobian}, with its order on each input: C's {@code ChebyDerivTerm}. */
     private static final class DerivTerm {
         final int[] powers;
-        final int axis;
-        final int degree;
-        final int output;
         final double coeff;
 
-        DerivTerm(int[] powers, int axis, int degree, int output, double coeff) {
+        DerivTerm(int[] powers, double coeff) {
             this.powers = powers;
-            this.axis = axis;
-            this.degree = degree;
-            this.output = output;
             this.coeff = coeff;
-        }
-
-        /** The order on input {@code i}. */
-        int order(int i) {
-            return i == axis ? degree : powers[i];
         }
     }
 
     /**
-     * C's {@code CompareDerivTerms} (chebymap.c): orders terms by output and then lexicographically
-     * by their orders; terms that can be combined into one coefficient compare equal.
+     * C's {@code CompareDerivTerms} (chebymap.c) for the terms of one output: orders them
+     * lexicographically by their orders; terms that can be combined into one coefficient compare equal.
      */
     private static int compareDerivTerms(DerivTerm ta, DerivTerm tb) {
-        if (ta.output != tb.output) {
-            return ta.output < tb.output ? -1 : 1;
-        }
         for (int i = 0; i < ta.powers.length; i++) {
-            int pa = ta.order(i);
-            int pb = tb.order(i);
-            if (pa != pb) {
-                return pa < pb ? -1 : 1;
+            if (ta.powers[i] != tb.powers[i]) {
+                return ta.powers[i] < tb.powers[i] ? -1 : 1;
             }
         }
         return 0;
     }
 
     /**
-     * C's {@code GetJacobian} (chebymap.c, since {@code ea0b04f1} and {@code 1118dc8f}): one
-     * ChebyMap for each original input whose forward transformation gives the derivatives of all
-     * original outputs with respect to it, whatever the Invert attribute. The derivative of T_n is
-     * the first-kind series of orders n-1, n-3, ... with coefficients 2n, except that the
-     * coefficient of order zero is n, each also multiplied by the input's scale onto [-1, 1]; orders
-     * on the other inputs are unchanged, and terms with equal outputs and orders are combined. Each
-     * ChebyMap has the forward normalisation of this one, set directly rather than rebuilt from a
-     * box, and IterInverse zero; a column with no terms is a single zero coefficient, so that it is
-     * defined. An ordinary polynomial forward transformation has PolyMap's Jacobian. The array is
-     * made on the first call and kept until the coefficients are replaced.
+     * C's {@code GetJacobian} (chebymap.c, since {@code d518d89d}): the original forward transformation
+     * and its derivatives, in the order of {@link PolyMap#getJacobian}, whatever the Invert attribute. The
+     * derivative of T_n is the first-kind series of orders n-1, n-3, ... with coefficients 2n, except that
+     * the coefficient of order zero is n, each also multiplied by the input's scale onto [-1, 1]; orders on
+     * the other inputs are unchanged, and terms with equal outputs and orders are combined. The inputs are
+     * normalised as those of the forward transformation. An ordinary polynomial forward transformation has
+     * PolyMap's Jacobian.
      *
      * <p>C sorts the terms with {@code qsort}, which need not keep the order of terms that compare
      * equal, and so the order in which three or more of them are summed; the sort here is stable,
      * as in the Rust port.
      *
-     * @return one ChebyMap for each original input, or null if there is no forward transformation
+     * @return the polynomials, made on the first call and kept until the coefficients are replaced
      */
     @Override
-    PolyMap[] getJacobian() {
+    Terms getJacobian() {
         if (scaleF == null) {
             return super.getJacobian();
         }
-        PolyMap[] cached = cachedJacobian();
+        Terms cached = cachedJacobian();
         if (cached != null) {
             return cached;
         }
         int nin = createdNin();
         int nout = createdNout();
         int[] ncoeff = forwardCounts();
-        if (ncoeff == null) {
-            return null;
-        }
         double[][] coeffF = forwardCoeffs();
         int[][][] powerF = forwardPowers();
-        PolyMap[] jac = new PolyMap[nin];
-        // C: the canonical box [-1, 1], whose normalisation is replaced by this ChebyMap's below
-        // (chebymap.c GetJacobian, since 1118dc8f).
-        double[] lbnd = new double[nin];
-        double[] ubnd = new double[nin];
-        Arrays.fill(lbnd, -1.0);
-        Arrays.fill(ubnd, 1.0);
+        int npoly = nout * (1 + nin);
+        double[][] cof = Arrays.copyOf(coeffF, npoly);
+        int[][][] pow = Arrays.copyOf(powerF, npoly);
+        int[] nco = Arrays.copyOf(ncoeff, npoly);
         for (int axis = 0; axis < nin; axis++) {
-            List<DerivTerm> terms = new ArrayList<>();
             for (int out = 0; out < nout; out++) {
+                List<DerivTerm> terms = new ArrayList<>();
                 for (int ico = 0; ico < ncoeff[out]; ico++) {
                     int n = powerF[out][ico][axis];
                     for (int degree = n - 1; degree >= 0; degree -= 2) {
@@ -971,40 +928,41 @@ public class ChebyMap extends PolyMap {
                         if (c != AST__BAD) {
                             c *= scaleF[axis] * n * (degree != 0 ? 2.0 : 1.0);
                         }
-                        terms.add(new DerivTerm(powerF[out][ico], axis, degree, out + 1, c));
+                        int[] powers = powerF[out][ico].clone();
+                        powers[axis] = degree;
+                        terms.add(new DerivTerm(powers, c));
                     }
                 }
-            }
-            terms.sort(ChebyMap::compareDerivTerms);
-            double[] coeffs = new double[Math.max(terms.size(), 1) * (nin + 2)];
-            int nco = 0;
-            int pc = 0;
-            for (int it = 0; it < terms.size(); it++) {
-                DerivTerm term = terms.get(it);
-                if (it > 0 && compareDerivTerms(term, terms.get(it - 1)) == 0) {
-                    coeffs[pc] = coeffs[pc] == AST__BAD || term.coeff == AST__BAD ? AST__BAD : coeffs[pc] + term.coeff;
-                } else {
-                    pc = nco++ * (nin + 2);
-                    coeffs[pc] = term.coeff;
-                    coeffs[pc + 1] = term.output;
-                    for (int i = 0; i < nin; i++) {
-                        coeffs[pc + i + 2] = term.order(i);
+                terms.sort(ChebyMap::compareDerivTerms);
+                double[] sums = new double[terms.size()];
+                int[][] orders = new int[terms.size()][];
+                int count = 0;
+                for (DerivTerm term : terms) {
+                    if (count > 0 && Arrays.equals(orders[count - 1], term.powers)) {
+                        double c = sums[count - 1];
+                        sums[count - 1] = c == AST__BAD || term.coeff == AST__BAD ? AST__BAD : c + term.coeff;
+                    } else {
+                        // As in the constructor, a zero coefficient is not kept.
+                        count = nonZero(sums, count);
+                        sums[count] = term.coeff;
+                        orders[count++] = term.powers;
                     }
                 }
+                count = nonZero(sums, count);
+                int ip = nout + out * nin + axis;
+                nco[ip] = count;
+                cof[ip] = Arrays.copyOf(sums, count);
+                pow[ip] = Arrays.copyOf(orders, count);
             }
-            // C: no terms means a defined zero column, not an undefined transformation.
-            if (nco == 0) {
-                nco = 1;
-                coeffs[1] = 1.0;
-            }
-            ChebyMap deriv = new ChebyMap(nin, nout, nco, coeffs, 0, null, lbnd, ubnd, null, null);
-            deriv.setIterInverse(false);
-            deriv.scaleF = scaleF.clone();
-            deriv.offsetF = offsetF.clone();
-            jac[axis] = deriv;
         }
+        Terms jac = new Terms(true, nco, cof, pow, nin);
         cacheJacobian(jac);
         return jac;
+    }
+
+    /** The number of coefficients left when the last of {@code count} is dropped if it is zero. */
+    private static int nonZero(double[] coeffs, int count) {
+        return count > 0 && coeffs[count - 1] == 0.0 ? count - 1 : count;
     }
 
     /**
@@ -1013,7 +971,7 @@ public class ChebyMap extends PolyMap {
      * the Invert attribute. It is first the affine approximation of the whole forward transformation
      * at the centre of the box, from its value and its Jacobian there; if that cannot give a finite
      * seed, or has a row whose slope is negligible against {@link #outputScale} ({@link
-     * #SINGULAR_SLOPE}), the constant and linear Chebyshev terms with their normalisation are tried;
+     * ChebyMapInverse#SINGULAR_SLOPE}), the constant and linear Chebyshev terms with their normalisation are tried;
      * if neither is usable, a PermMap whose inverse gives the centre of the box. The affine Mapping
      * is {@code ShiftMap(-centre)}, the MatrixMap and {@code ShiftMap(value)} in series, the shifts
      * kept apart so that a large {@code J.centre} is not subtracted from the value when the box is
@@ -1040,7 +998,6 @@ public class ChebyMap extends PolyMap {
         }
         double[][] coeffF = forwardCoeffs();
         int[][][] powerF = forwardPowers();
-        PolyMap[] jac = getJacobian();
         double[] center = new double[nin];
         for (int i = 0; i < nin; i++) {
             center[i] = -offsetF[i] / scaleF[i];
@@ -1049,18 +1006,15 @@ public class ChebyMap extends PolyMap {
         for (int i = 0; i < nin; i++) {
             centerPt[i] = new double[] {center[i]};
         }
-        double[][] pt = new double[nin][1];
-        transformInto(centerPt, 1, !getInvert(), pt);
+        double[][] both = new double[nin * (1 + nin)][1];
+        polyTransform(getJacobian(), centerPt, 1, both, AST__BAD);
         double[] value = new double[nin];
         for (int i = 0; i < nin; i++) {
-            value[i] = pt[i][0];
+            value[i] = both[i][0];
         }
         double[] matrix = new double[nin * nin];
-        for (int j = 0; j < nin; j++) {
-            jac[j].transformInto(centerPt, 1, true, pt);
-            for (int i = 0; i < nin; i++) {
-                matrix[i * nin + j] = pt[i][0];
-            }
+        for (int i = 0; i < matrix.length; i++) {
+            matrix[i] = both[nin + i][0];
         }
 
         Mapping mm = null;
@@ -1109,7 +1063,7 @@ public class ChebyMap extends PolyMap {
                 // The row gives the change in output i for a move of one half-width along each
                 // input; one negligible against the bound on the variation of that output
                 // describes an output this approximation cannot invert.
-                if (rownorm <= SINGULAR_SLOPE * outputScale(i, nin)) {
+                if (rownorm <= ChebyMapInverse.SINGULAR_SLOPE * outputScale(i, nin)) {
                     valid = false;
                 }
             }
@@ -1122,6 +1076,7 @@ public class ChebyMap extends PolyMap {
                     for (int i = 0; i < nin; i++) {
                         valuePt[i] = new double[] {value[i]};
                     }
+                    double[][] pt = new double[nin][1];
                     m.transformInto(valuePt, 1, false, pt);
                     for (int i = 0; i < nin; i++) {
                         if (pt[i][0] == AST__BAD || !Double.isFinite(pt[i][0])) {
@@ -1161,8 +1116,8 @@ public class ChebyMap extends PolyMap {
      * result} (original inputs), by Newton's method confined to the forward bounding box, whatever
      * the Invert attribute. The seeds are the inverse transformation of {@link #linearGuess},
      * clipped into the box. Each correction is measured in half-widths of the box, each residual is
-     * divided by its Jacobian row's norm in those units, and {@link #iterSteps} halves a correction
-     * until it reduces the residual. A position has converged when the correction and the scaled
+     * divided by its Jacobian row's norm in those units, and a correction is halved until it reduces the
+     * residual. A position has converged when the correction and the scaled
      * residual are both within TolInverse, and then the correction is applied, clipped into the box,
      * so the position is accurate to about the square of TolInverse; an exactly zero residual
      * converges at once. After NiterInverse updates the final candidate is checked once more.
@@ -1171,20 +1126,22 @@ public class ChebyMap extends PolyMap {
      * upward unless that would leave the box, before it is declared unsolved: a series with no odd
      * terms has zero slope at the centre of the box, where {@link #linearGuess} then seeds every
      * target, and its targets have solutions in symmetric pairs, of which the upward move selects
-     * the upper. Singularity is judged against {@link #outputScale} ({@link #SINGULAR_SLOPE}) as well
+     * the upper. Singularity is judged against {@link #outputScale} ({@link
+     * ChebyMapInverse#SINGULAR_SLOPE}) as well
      * as by the equation solver, since rounding can leave the centre a slope of order 1e-17 on a
      * box that is not symmetric about zero.
      *
      * <p>A position still unsolved, one whose target has a bad or non-finite coordinate, and one
      * whose Jacobian stays singular are bad, without an error. An ordinary polynomial forward
      * transformation has PolyMap's unbounded algorithm; a Chebyshev series whose box holds no
-     * position the forward evaluator accepts gives bad positions everywhere.
+     * position the forward evaluator accepts gives bad positions everywhere. The arrays of targets and
+     * results can be the same, as in {@link PolyMap#iterInverse}.
      *
      * @throws AstException with status {@code AST__INTER} if the numbers of inputs and outputs
      *     differ
      */
     @Override
-    void iterInverse(double[][] target, int npoint, double[][] result) {
+    void iterInverse(double[][] target, int npoint, double[][] result, double bad) {
         int ncoord = getNin();
         if (ncoord != getNout()) {
             throw Ast.err(
@@ -1194,366 +1151,25 @@ public class ChebyMap extends PolyMap {
                             + "Programming error).");
         }
         if (scaleF == null) {
-            super.iterInverse(target, npoint, result);
+            super.iterInverse(target, npoint, result, bad);
             return;
         }
         double[][] res = result.length == ncoord ? result : Arrays.copyOf(result, ncoord);
         double[][] domain = getIterDomain();
         if (domain == null) {
             for (int icoord = 0; icoord < ncoord; icoord++) {
-                Arrays.fill(res[icoord], 0, npoint, AST__BAD);
+                Arrays.fill(res[icoord], 0, npoint, bad);
             }
             return;
         }
-        double[] lbnd = domain[0];
-        double[] ubnd = domain[1];
-        Terms poly = withDerivatives();
-        double[] width = new double[ncoord];
-        double[] scale = new double[ncoord];
         double[] outscale = new double[ncoord];
         for (int irow = 0; irow < ncoord; irow++) {
             outscale[irow] = outputScale(irow, ncoord);
         }
-        // The forward values, and then the derivatives, row by row of the Jacobian.
-        double[][] work = new double[ncoord + ncoord * ncoord][npoint];
-        boolean[] flags = new boolean[npoint];
-        boolean[] nudged = new boolean[npoint];
-        double[] mat = new double[ncoord * ncoord];
-        double[] vec = new double[ncoord];
-        BatchSteps batch = new BatchSteps(npoint, ncoord);
-
-        linearGuess().transformInto(target, npoint, false, res);
-        int maxiter = getNiterInverse();
-        double tol = getTolInverse();
-        int[] nconv = {0};
-        // The positions whose forward value and derivatives at the top of the next iteration cannot
-        // be taken from the trial of the last.
-        int stale = 0;
-
-        // The iteration controls are validated by their setters, so only the box is checked here;
-        // every seed is then clipped into it. A position with a bad or non-finite target, or an
-        // unusable box, is resolved at once as bad.
-        boolean boxValid = true;
-        for (int icoord = 0; icoord < ncoord; icoord++) {
-            width[icoord] = 0.5 * ubnd[icoord] - 0.5 * lbnd[icoord];
-            if (!Double.isFinite(lbnd[icoord])
-                    || !Double.isFinite(ubnd[icoord])
-                    || !Double.isFinite(width[icoord])
-                    || width[icoord] <= 0.0) {
-                boxValid = false;
-            }
-        }
-        for (int ipoint = 0; ipoint < npoint; ipoint++) {
-            boolean good = boxValid;
-            for (int icoord = 0; icoord < ncoord; icoord++) {
-                if (!isGood(target[icoord][ipoint])) {
-                    good = false;
-                }
-                double xx = res[icoord][ipoint];
-                if (!isGood(xx)) {
-                    xx = 0.5 * lbnd[icoord] + 0.5 * ubnd[icoord];
-                }
-                res[icoord][ipoint] = cMax(lbnd[icoord], cMin(ubnd[icoord], xx));
-            }
-            if (!good) {
-                markUnsolved(res, ncoord, ipoint, flags, nconv);
-            }
-        }
-
-        // Newton iterations until every position is resolved or NiterInverse updates have been
-        // made; the final pass only checks the last candidate.
-        for (int iter = 0; iter <= maxiter && nconv[0] < npoint; iter++) {
-            // The forward values and derivatives at the current positions. Every position still
-            // iterating was either just stepped, for which iterSteps recorded them, or nudged,
-            // which needs the whole batch evaluated again, as does the first iteration.
-            if (iter == 0 || stale > 0) {
-                polyTransform(poly, res, npoint, work, AST__BAD, AST__BAD);
-                stale = 0;
-            }
-            // The offsets from the forward values to the targets.
-            for (int icoord = 0; icoord < ncoord; icoord++) {
-                double[] pa = target[icoord];
-                double[] pb = work[icoord];
-                for (int ipoint = 0; ipoint < npoint; ipoint++) {
-                    if (pa[ipoint] != AST__BAD && pb[ipoint] != AST__BAD) {
-                        pb[ipoint] = pa[ipoint] - pb[ipoint];
-                    } else {
-                        pb[ipoint] = AST__BAD;
-                    }
-                }
-            }
-
-            // Solve Dy = J.Dx for each position not yet resolved.
-            for (int ipoint = 0; ipoint < npoint; ipoint++) {
-                if (flags[ipoint]) {
-                    continue;
-                }
-                for (int irow = 0; irow < ncoord; irow++) {
-                    for (int icol = 0; icol < ncoord; icol++) {
-                        mat[irow * ncoord + icol] = work[ncoord + irow * ncoord + icol][ipoint];
-                    }
-                    vec[irow] = work[irow][ipoint];
-                }
-
-                // The residual is checked before the Jacobian: an exact solution is usable even at
-                // a singular point. Bad values never reach the equation solver.
-                boolean sing = false;
-                double norm = 0.0;
-                boolean valid = true;
-                boolean exact = true;
-                for (int irow = 0; irow < ncoord; irow++) {
-                    if (!isGood(vec[irow])) {
-                        valid = false;
-                    }
-                    if (vec[irow] != 0.0) {
-                        exact = false;
-                    }
-                }
-                if (valid && exact) {
-                    flags[ipoint] = true;
-                    nconv[0]++;
-                    continue;
-                }
-
-                // Solve for steps in half-widths, each equation divided by its Jacobian row's norm
-                // so that the singularity and residual tests do not depend on the units. A row
-                // negligible against the bound on its output is singular whatever the solver
-                // would make of it: normalised it would give a step far outside the box.
-                for (int irow = 0; irow < ncoord; irow++) {
-                    scale[irow] = 0.0;
-                    for (int icol = 0; icol < ncoord; icol++) {
-                        int k = irow * ncoord + icol;
-                        if (!isGood(mat[k])) {
-                            valid = false;
-                        }
-                        mat[k] *= width[icol];
-                        scale[irow] += Math.abs(mat[k]);
-                    }
-                    if (!Double.isFinite(scale[irow])) {
-                        valid = false;
-                    }
-                    if (scale[irow] <= SINGULAR_SLOPE * outscale[irow]) {
-                        sing = true;
-                    }
-                    if (scale[irow] > 0.0) {
-                        for (int icol = 0; icol < ncoord; icol++) {
-                            mat[irow * ncoord + icol] /= scale[irow];
-                        }
-                        vec[irow] /= scale[irow];
-                    }
-                    if (!Double.isFinite(vec[irow])) {
-                        valid = false;
-                    }
-                    norm = cMax(norm, Math.abs(vec[irow]));
-                }
-                if (!valid) {
-                    sing = true;
-                }
-                if (!sing) {
-                    sing = !MtrSolve.mtrSolveVec(ncoord, mat, vec);
-                }
-
-                if (sing) {
-                    // Move once off the stationary point, upward unless that leaves the box, and
-                    // evaluate the forward transformation there next time; this needs an update
-                    // still to come. Comparing the room on each side instead would be a tie at the
-                    // exact centre broken only by rounding, which a fused multiply-add can flip.
-                    if (!nudged[ipoint] && iter < maxiter) {
-                        nudged[ipoint] = true;
-                        stale++;
-                        for (int icoord = 0; icoord < ncoord; icoord++) {
-                            double xx = res[icoord][ipoint];
-                            // C: a quarter of the half-width (chebymap.c IterInverse, since
-                            // 90e3ecd2 and 1fe98185).
-                            if (xx + 0.25 * width[icoord] <= ubnd[icoord]) {
-                                xx += 0.25 * width[icoord];
-                            } else {
-                                xx -= 0.25 * width[icoord];
-                            }
-                            res[icoord][ipoint] = xx;
-                        }
-                    } else {
-                        markUnsolved(res, ncoord, ipoint, flags, nconv);
-                    }
-                } else {
-                    // Converged, out of updates, or in need of a step?
-                    boolean finite = true;
-                    double stepnorm = 0.0;
-                    for (int icoord = 0; icoord < ncoord; icoord++) {
-                        if (!Double.isFinite(vec[icoord])) {
-                            finite = false;
-                        }
-                        stepnorm = cMax(stepnorm, Math.abs(vec[icoord]));
-                    }
-                    if (finite && stepnorm <= tol && norm <= tol) {
-                        // Apply the converged correction (since 44342e17).
-                        for (int icoord = 0; icoord < ncoord; icoord++) {
-                            double xx = res[icoord][ipoint] + vec[icoord] * width[icoord];
-                            res[icoord][ipoint] = cMax(lbnd[icoord], cMin(ubnd[icoord], xx));
-                        }
-                        flags[ipoint] = true;
-                        nconv[0]++;
-                    } else if (!finite || iter == maxiter) {
-                        markUnsolved(res, ncoord, ipoint, flags, nconv);
-                    } else {
-                        // Defer the backtracking, so that all the positions looking for a step
-                        // share one evaluation of the forward transformation at each trial size.
-                        for (int icoord = 0; icoord < ncoord; icoord++) {
-                            batch.steps[ipoint * ncoord + icoord] = vec[icoord];
-                            batch.scales[ipoint * ncoord + icoord] = scale[icoord];
-                        }
-                        batch.norms[ipoint] = norm;
-                        batch.stepping[ipoint] = true;
-                    }
-                }
-            }
-
-            iterSteps(batch, poly, res, target, work, lbnd, ubnd, width, flags, nconv);
-        }
-    }
-
-    /**
-     * The deferred Newton updates of one iteration of {@link #iterInverse}: for each position, its
-     * correction in half-widths ({@code steps}) and its residual scales ({@code scales}), both
-     * indexed as {@code [point * ncoord + axis]}, the largest scaled residual at its current
-     * position ({@code norms}), and whether it is to be stepped ({@code stepping}).
-     */
-    private static final class BatchSteps {
-        final double[] steps;
-        final double[] scales;
-        final double[] norms;
-        final boolean[] stepping;
-
-        BatchSteps(int npoint, int ncoord) {
-            steps = new double[npoint * ncoord];
-            scales = new double[npoint * ncoord];
-            norms = new double[npoint];
-            stepping = new boolean[npoint];
-        }
-    }
-
-    /**
-     * C's {@code MarkUnsolved} (chebymap.c): makes every coordinate of position {@code ipoint} bad
-     * and records it as resolved.
-     */
-    private static void markUnsolved(double[][] inputs, int ncoord, int ipoint, boolean[] flags, int[] nconv) {
-        for (int i = 0; i < ncoord; i++) {
-            inputs[i][ipoint] = AST__BAD;
-        }
-        flags[ipoint] = true;
-        nconv[0]++;
-    }
-
-    /**
-     * C's {@code IterSteps} (chebymap.c, since {@code 4e1e7f06}): one bounded Newton update of each
-     * position {@code batch} marks as stepping. The full correction is tried first and then
-     * successive halvings, at most 32 trials, each trial position projected into the box; a trial is
-     * accepted when its forward values and scaled residuals are finite (a zero scale requiring a
-     * zero residual) and its largest scaled residual is below the position's norm. An accepted trial
-     * replaces the position, and its forward value and derivatives are stored in {@code work}, laid
-     * out as {@link #withDerivatives} gives them, so that they need not be evaluated again. A
-     * position whose trial is the position it holds cannot be improved by a smaller correction; it
-     * is unsolved, as is one with no acceptable trial. All the positions still searching at a trial
-     * size are evaluated in one call of the forward transformation; every stepping flag is clear on
-     * return.
-     */
-    private void iterSteps(
-            BatchSteps batch,
-            Terms poly,
-            double[][] inputs,
-            double[][] outputs,
-            double[][] work,
-            double[] lbnd,
-            double[] ubnd,
-            double[] width,
-            boolean[] flags,
-            int[] nconv) {
-        int ncoord = inputs.length;
-        int npoint = flags.length;
-        boolean[] stepping = batch.stepping;
-        int nsearch = 0;
-        for (int ipoint = 0; ipoint < npoint; ipoint++) {
-            if (stepping[ipoint]) {
-                nsearch++;
-            }
-        }
-        if (nsearch == 0) {
-            return;
-        }
-        int[] index = new int[nsearch];
-        // The trial positions, and their forward values and derivatives, sized for the largest batch.
-        double[][] x = new double[ncoord][nsearch];
-        double[][] y = new double[work.length][nsearch];
-
-        double alpha = 1.0;
-        for (int backtrack = 0; backtrack < MAX_BACKTRACK && nsearch > 0; backtrack++, alpha *= 0.5) {
-            int ntrial = 0;
-            for (int ipoint = 0; ipoint < npoint; ipoint++) {
-                if (!stepping[ipoint]) {
-                    continue;
-                }
-                boolean changed = false;
-                for (int i = 0; i < ncoord; i++) {
-                    double value = inputs[i][ipoint] + alpha * batch.steps[ipoint * ncoord + i] * width[i];
-                    value = cMax(lbnd[i], cMin(ubnd[i], value));
-                    x[i][ntrial] = value;
-                    if (value != inputs[i][ipoint]) {
-                        changed = true;
-                    }
-                }
-                if (changed) {
-                    index[ntrial++] = ipoint;
-                } else {
-                    markUnsolved(inputs, ncoord, ipoint, flags, nconv);
-                    stepping[ipoint] = false;
-                    nsearch--;
-                }
-            }
-            if (ntrial > 0) {
-                polyTransform(poly, x, ntrial, y, AST__BAD, AST__BAD);
-            }
-            // Accept each trial that reduces the scaled residual.
-            for (int jpoint = 0; jpoint < ntrial; jpoint++) {
-                int ipoint = index[jpoint];
-                boolean valid = true;
-                double newnorm = 0.0;
-                for (int i = 0; i < ncoord; i++) {
-                    double value = y[i][jpoint];
-                    if (!isGood(value)) {
-                        valid = false;
-                        break;
-                    }
-                    double s = batch.scales[ipoint * ncoord + i];
-                    double residual = Math.abs(outputs[i][ipoint] - value);
-                    if (s > 0.0) {
-                        residual /= s;
-                    }
-                    if (!Double.isFinite(residual) || (s == 0.0 && residual != 0.0)) {
-                        valid = false;
-                        break;
-                    }
-                    newnorm = cMax(newnorm, residual);
-                }
-                if (valid && newnorm < batch.norms[ipoint]) {
-                    for (int i = 0; i < ncoord; i++) {
-                        inputs[i][ipoint] = x[i][jpoint];
-                    }
-                    for (int i = 0; i < work.length; i++) {
-                        work[i][ipoint] = y[i][jpoint];
-                    }
-                    stepping[ipoint] = false;
-                    nsearch--;
-                }
-            }
-        }
-
-        // A position that exhausted the trials has no acceptable step.
-        for (int ipoint = 0; ipoint < npoint; ipoint++) {
-            if (stepping[ipoint]) {
-                markUnsolved(inputs, ncoord, ipoint, flags, nconv);
-                stepping[ipoint] = false;
-            }
-        }
+        Evaluator poly = new Evaluator(this, getJacobian(), npoint);
+        new ChebyMapInverse(poly, domain[0], domain[1], outscale, getNiterInverse(), getTolInverse())
+                .invert(linearGuess(), target, npoint, res, bad);
+        poly.close();
     }
 
     // ------------------------------------------------------------------

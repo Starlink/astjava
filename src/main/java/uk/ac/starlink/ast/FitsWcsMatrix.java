@@ -24,6 +24,12 @@ final class FitsWcsMatrix {
     /** The method C's errors and warnings name. */
     private static final String METHOD = "astRead(FitsChan)";
 
+    /** The margin on each side of the area in which the inverse of a SIP distortion is fitted, over the size of the image. */
+    private static final double SIP_MARGIN = 0.1;
+
+    /** The smallest image dimension for which the inverse of a SIP distortion is fitted. */
+    private static final double SIP_MIN_DIM = 100.0;
+
     /** The {@code zpx} warning text (fitschan.c:42139-42143). */
     private static final String ZPX_WARNING = "This FITS header includes, or was derived from, a ZPX projection which"
             + " requires unsupported IRAF-specific corrections. The WCS information may therefore be incorrect.";
@@ -74,36 +80,52 @@ final class FitsWcsMatrix {
     }
 
     /**
-     * C's {@code DistortMaps} notes the image dimensions NAXIS1 to NAXIS{@code naxes} with {@code
-     * astGetFitsF} (fitschan.c:9017-9021), which reports a card whose value does not convert to a
-     * floating value; an absent card gives no error. The extraction has stored the values; this
-     * makes the read fail where C's does. The current card is left as it was.
+     * The dimensions of the first two pixel axes, which C's {@code WcsIntWorld} notes, {@code
+     * AST__BAD} where they are not known. If the header is that of a compressed image, the NAXISi
+     * values describe the table that holds it and the ZNAXISi values the image. All of the cards
+     * from NAXIS1 to NAXIS{@code naxes} are read. The current card is left as it was.
      *
-     * @throws AstException with status {@code AST__FTCNV} for a NAXIS card whose value does not
-     *     convert
+     * @throws AstException with status {@code AST__FTCNV} for a card whose value does not convert
      */
-    private static void checkImageDimensions(FitsCardList cards, int naxes) {
+    private static double[] imageDimensions(FitsCardList cards, int naxes) {
+        double[] dim = {AstObject.AST__BAD, AstObject.AST__BAD};
         int icard = cards.getCard();
         try {
-            for (int i = 1; i <= naxes; i++) {
-                String key = "NAXIS" + i;
-                if (cards.searchCard(key, "astGetFitsF")) {
-                    FitsCard c = cards.current();
-                    try {
-                        if (FitsCardValue.cnvType(c.value, FitsCardValue.Want.FLOAT, 10, c.cName()) == null) {
-                            throw Ast.err(
-                                    AstException.AST__FTCNV,
-                                    "astGetFitsF(FitsChan): Cannot convert FITS keyword '" + c.cName() + "' to "
-                                            + FitsCardValue.Want.FLOAT.cName() + ".");
-                        }
-                    } catch (AstException e) {
-                        throw Ast.withContext(
-                                e, "astGetFitsF(FitsChan): Cannot get value for FITS keyword '" + key + "'.");
-                    }
+            for (int i = 0; i < 2 && i < naxes; i++) {
+                dim[i] = getFitsF(cards, "ZNAXIS" + (i + 1));
+            }
+            for (int i = 0; i < naxes; i++) {
+                double val = getFitsF(cards, "NAXIS" + (i + 1));
+                if (i < 2 && dim[i] == AstObject.AST__BAD) {
+                    dim[i] = val;
                 }
             }
         } finally {
             cards.setCard(icard);
+        }
+        return dim;
+    }
+
+    /**
+     * The floating value of the card with keyword {@code key}, found and converted as C's {@code
+     * astGetFitsF} does, which makes it the current card; {@code AST__BAD} if there is none.
+     */
+    private static double getFitsF(FitsCardList cards, String key) {
+        if (!cards.searchCard(key, "astGetFitsF")) {
+            return AstObject.AST__BAD;
+        }
+        FitsCard c = cards.current();
+        try {
+            FitsCardValue.Got got = FitsCardValue.cnvType(c.value, FitsCardValue.Want.FLOAT, 10, c.cName());
+            if (got == null) {
+                throw Ast.err(
+                        AstException.AST__FTCNV,
+                        "astGetFitsF(FitsChan): Cannot convert FITS keyword '" + c.cName() + "' to "
+                                + FitsCardValue.Want.FLOAT.cName() + ".");
+            }
+            return got.d;
+        } catch (AstException e) {
+            throw Ast.withContext(e, "astGetFitsF(FitsChan): Cannot get value for FITS keyword '" + key + "'.");
         }
     }
 
@@ -123,11 +145,11 @@ final class FitsWcsMatrix {
     private static Mapping[] distortMaps(
             FitsStore store, FitsCardList cards, int naxes, FitsWarnings warnings, List<int[]> cursors) {
         Mapping[] ret = new Mapping[4];
-        checkImageDimensions(cards, naxes);
+        double[] dim = imageDimensions(cards, naxes);
 
         // Spitzer distortion is applied to the translated pixel coordinates.
         if (store.hasSip()) {
-            ret[1] = buildSipMapping(store);
+            ret[1] = buildSipMapping(store, dim);
         }
 
         // "-SIP" on an axis beyond the first two is not supported; C warns once and removes it.
@@ -363,45 +385,71 @@ final class FitsWcsMatrix {
      * the distortion is a UnitMap over every axis. Otherwise it is a PolyMap of the first two axes,
      * in parallel with a UnitMap of any others, as C's {@code AddUnitMaps} makes it.
      *
-     * <p>With SipReplace set (the default) the inverse transformation SIP headers supply, often
-     * inaccurate, or the missing transformation, is replaced by a polynomial fitted to samples of
-     * the other one over three times the image size ({@code -dim} to {@code 2 dim}, or -1000 to
-     * 2000 when NAXIS is unknown), C's {@code astPolyTran( pmap, ncoeff_f == 0, 0.0001, 0.01, 7,
-     * lbnd, ubnd )}. If the fit fails to reach 0.01 pixel the PolyMap uses its iterative inverse,
-     * with NiterInverse 6 and TolInverse 1.0E-8.
+     * <p>The inverse that a SIP header supplies is often inaccurate, so is ignored unless SipReplace is zero. If
+     * there is then no polynomial for the inverse, it is found by iteration, which is accurate everywhere but
+     * slower than a polynomial. So, with SipReplace positive, a polynomial that is fitted to the forward
+     * transformation is used instead if there is one that is good enough. It is fitted over the area of the image,
+     * and a margin of a tenth of its size on each side so that positions just outside the image are accurate too.
+     * There is no fit for an image with a dimension that is not known or is less than 100 pixels: the fit would
+     * take longer than finding the inverse of every pixel by iteration, and a very small value is often not the
+     * true size of the image (for instance, if the header has been separated from its data).
+     *
+     * <p>If the header has only the inverse transformation, it is the forward transformation of an inverted
+     * PolyMap, so that the other one is found by iteration, unless SipReplace is zero, when the other one is
+     * undefined.
+     *
+     * @param dim the dimensions of the first two pixel axes, {@code AST__BAD} where they are not known
      */
-    private static Mapping buildSipMapping(FitsStore store) {
+    private static Mapping buildSipMapping(FitsStore store, double[] dim) {
         int naxes = store.naxis;
         List<double[]> forward = buildSipTerms(store.sipA, store.sipB);
         List<double[]> inverse = buildSipTerms(store.sipAp, store.sipBp);
         if (forward.isEmpty() && inverse.isEmpty()) {
             return new UnitMap(naxes);
         }
-        PolyMap pmap = new PolyMap(2, 2, forward.size(), flatten(forward), inverse.size(), flatten(inverse));
-        if (store.sipReplace) {
-            double[] dim = {dimOf(store, 0), dimOf(store, 1)};
-            double[] lbnd = {
-                dim[0] != AstObject.AST__BAD ? -dim[0] : -1000.0, dim[1] != AstObject.AST__BAD ? -dim[1] : -1000.0
-            };
-            double[] ubnd = {
-                dim[0] != AstObject.AST__BAD ? 2 * dim[0] : 2000.0, dim[1] != AstObject.AST__BAD ? 2 * dim[1] : 2000.0
-            };
-            PolyMap fitted = pmap.polyTran(forward.isEmpty(), 0.0001, 0.01, 7, lbnd, ubnd);
+        double[] forwardCoeffs = flatten(forward);
+        double[] inverseCoeffs = flatten(inverse);
+        int ncoeffI = inverse.size();
+        PolyMap pmap;
+        if (!forward.isEmpty()) {
+            if (store.sipReplace != 0) {
+                ncoeffI = 0;
+            }
+            pmap = new PolyMap(2, 2, forward.size(), forwardCoeffs, ncoeffI, inverseCoeffs);
+        } else if (store.sipReplace != 0) {
+            pmap = new PolyMap(2, 2, ncoeffI, inverseCoeffs, 0, null);
+            pmap.invert();
+            ncoeffI = 0;
+        } else {
+            pmap = new PolyMap(2, 2, 0, null, ncoeffI, inverseCoeffs);
+        }
+        if (ncoeffI == 0) {
+            PolyMap fitted = null;
+            if (!forward.isEmpty()
+                    && store.sipReplace > 0
+                    && dim[0] != AstObject.AST__BAD
+                    && dim[0] >= SIP_MIN_DIM
+                    && dim[1] != AstObject.AST__BAD
+                    && dim[1] >= SIP_MIN_DIM) {
+                double[] lbnd = new double[2];
+                double[] ubnd = new double[2];
+                for (int iin = 0; iin < 2; iin++) {
+                    // The inputs of the PolyMap are offsets from the reference pixel.
+                    double crpix = store.crpix[iin] == null ? 0.0 : store.crpix[iin];
+                    lbnd[iin] = 0.5 - SIP_MARGIN * dim[iin] - crpix;
+                    ubnd[iin] = 0.5 + (1.0 + SIP_MARGIN) * dim[iin] - crpix;
+                }
+                fitted = FitsSipInverse.sipInverse(pmap, lbnd, ubnd);
+            }
             if (fitted != null) {
                 pmap = fitted;
             } else {
                 pmap.setIterInverse(true);
                 pmap.setNiterInverse(6);
-                pmap.setTolInverse(1.0e-8);
+                pmap.setTolInverse(1.0E-8);
             }
         }
         return addUnitMaps(pmap, naxes);
-    }
-
-    /** The NAXIS value of axis {@code i}, or {@code AST__BAD} if unknown, C's {@code dim[ i ]}. */
-    private static double dimOf(FitsStore store, int i) {
-        Double d = i < store.dims.length ? store.dims[i] : null;
-        return d != null ? d : AstObject.AST__BAD;
     }
 
     /**
@@ -460,8 +508,9 @@ final class FitsWcsMatrix {
      * <p>For each axis the powers swept run to the largest indices present ({@code GetMaxI} and
      * {@code GetMaxJM}); an absent coefficient is zero. The polynomial gives a correction to the
      * coordinate, whereas the Mapping is a direct transformation, so the term of the axis itself is
-     * increased by one. Terms whose coefficient is zero are left out, and when the tables hold no
-     * value at all the transformation is undefined and no terms are returned.
+     * increased by one, and the powers swept always reach it, even if no coefficient has such a
+     * power. Terms whose coefficient is zero are left out, and when the tables hold no value at all
+     * the transformation is undefined and no terms are returned.
      */
     private static List<double[]> buildSipTerms(double[][] table0, double[][] table1) {
         List<double[]> terms = new ArrayList<>();
@@ -469,11 +518,11 @@ final class FitsWcsMatrix {
         double[][][] tables = {table0, table1};
         for (int iax = 0; iax < 2; iax++) {
             double[][] table = tables[iax];
-            int pmax = sipMaxI(table);
-            int qmax = sipMaxJm(table);
+            int pmax = Math.max(sipMaxI(table), 1 - iax);
+            int qmax = Math.max(sipMaxJm(table), iax);
             for (int p = 0; p <= pmax; p++) {
                 for (int q = 0; q <= qmax; q++) {
-                    double cof = q < table[p].length ? table[p][q] : AstObject.AST__BAD;
+                    double cof = p < table.length && q < table[p].length ? table[p][q] : AstObject.AST__BAD;
                     if (cof == AstObject.AST__BAD) {
                         cof = 0.0;
                     } else {

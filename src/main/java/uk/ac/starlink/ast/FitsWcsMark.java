@@ -31,7 +31,7 @@ final class FitsWcsMark {
         STRING
     }
 
-    /** A keyword template whose cards {@code WcsFcRead} consumes. */
+    /** A keyword template whose cards {@code WcsFcRead} reads. */
     private static final class Template {
         /** The template, in the syntax of C's {@code Match} (see {@link FitsMatch}). */
         final String pattern;
@@ -45,34 +45,41 @@ final class FitsWcsMark {
          */
         final boolean undef;
 
-        Template(String pattern, Want want, boolean undef) {
+        /** Whether the cards are consumed: C's {@code mark}. */
+        final boolean mark;
+
+        Template(String pattern, Want want, boolean undef, boolean mark) {
             this.pattern = pattern;
             this.want = want;
             this.undef = undef;
+            this.mark = mark;
         }
     }
 
     private static Template f(String pattern) {
-        return new Template(pattern, Want.FLOAT, false);
+        return new Template(pattern, Want.FLOAT, false, true);
     }
 
     private static Template s(String pattern) {
-        return new Template(pattern, Want.STRING, false);
+        return new Template(pattern, Want.STRING, false, true);
     }
 
     private static Template fUndef(String pattern) {
-        return new Template(pattern, Want.FLOAT, true);
+        return new Template(pattern, Want.FLOAT, true, true);
+    }
+
+    /** A template whose cards are read and stay in the header. */
+    private static Template kept(String pattern, Want want) {
+        return new Template(pattern, want, false, false);
     }
 
     /**
-     * Every template whose branch in C's {@code WcsFcRead} leaves {@code mark} at 1, in source order
-     * (fitschan.c:36800-37352).
+     * The template of every branch of C's {@code WcsFcRead}, in source order (fitschan.c:36800-37352).
      *
-     * <p>The branches that clear {@code mark} are left out: DUT1, MJD-OBS, MJD-AVG, OBSGEO-X,
-     * OBSGEO-Y, OBSGEO-Z, TIMESYS and DTAI give observation details that do not depend on the
-     * Mapping from pixel to world coordinates, so C reads them but leaves them in the header (DTAI
-     * is read only when TELESCOP names JCMT or UKIRT, and is never marked). None of those names
-     * matches a template below, so leaving them out keeps C's if/else-if precedence.
+     * <p>DUT1, MJD-OBS, MJD-AVG, OBSGEO-X, OBSGEO-Y, OBSGEO-Z, TIMESYS and DTAI give observation
+     * details that do not depend on the Mapping from pixel to world coordinates, so C reads them,
+     * and refuses one that has no value, but leaves them in the header. DTAI is read only in a
+     * header for which {@link #readsDtai} is true.
      *
      * <p>CD{@code i_j}, RADECSYS, CROTA{@code i}, PROJP{@code m}, EPOCH, LONGPOLE and DATE-OBS have
      * no {@code WcsFcRead} branch: they reach the store through the translations of {@code
@@ -107,6 +114,9 @@ final class FitsWcsMark {
             f("LONPOLE%1c"),
             f("WCSAXES"),
             f("WCSAXES%1c"),
+            kept("DUT1", Want.FLOAT),
+            kept("DTAI", Want.FLOAT),
+            kept("MJD-OBS", Want.FLOAT),
             s("WCSNAME"),
             s("WCSNAME%1c"),
             s("SPECSYS"),
@@ -130,6 +140,11 @@ final class FitsWcsMark {
             s("SREFIS%1c"),
             f("AXREF%d"),
             f("AXREF%d%1c"),
+            kept("MJD-AVG", Want.FLOAT),
+            kept("OBSGEO-X", Want.FLOAT),
+            kept("OBSGEO-Y", Want.FLOAT),
+            kept("OBSGEO-Z", Want.FLOAT),
+            kept("TIMESYS", Want.STRING),
             f("A_%d_%d"),
             f("A_%d_%d%1c"),
             f("B_%d_%d"),
@@ -167,7 +182,17 @@ final class FitsWcsMark {
 
     /** Whether {@code keyword} is one {@code WcsFcRead} reads and marks. */
     static boolean isWcsKeyword(String keyword) {
-        return templateFor(keyword) != null;
+        Template tmpl = templateFor(keyword);
+        return tmpl != null && tmpl.mark;
+    }
+
+    /**
+     * Whether C reads the DTAI card of a header: only when TELESCOP names JCMT or UKIRT, since other
+     * telescopes may use DTAI for other purposes.
+     */
+    static boolean readsDtai(FitsCardList cards) {
+        String telescop = cards.getString("TELESCOP");
+        return telescop != null && (telescop.startsWith("JCMT") || telescop.startsWith("UKIRT"));
     }
 
     /**
@@ -239,6 +264,7 @@ final class FitsWcsMark {
      * @throws AstException with status {@code AST__INTER}, C's internal error
      */
     static void checkStoreIndices(FitsCardList cards) {
+        boolean dtai = readsDtai(cards);
         for (FitsCard card : cards.cards()) {
             if (card.isConsumed()) {
                 continue;
@@ -252,7 +278,7 @@ final class FitsWcsMark {
                     break;
                 }
             }
-            if (tmpl == null) {
+            if (tmpl == null || (!dtai && "DTAI".equals(tmpl.pattern))) {
                 continue;
             }
             long[] ijm = storeIndices(tmpl.pattern, fields);
@@ -416,7 +442,7 @@ final class FitsWcsMark {
     /**
      * Flags every card whose keyword names a FITS-WCS item as provisionally consumed, so that a
      * successful read leaves it out of output: the marking of C's {@code WcsFcRead}
-     * (fitschan.c:37354-37392).
+     * (fitschan.c:37354-37392). The observation details are checked in the same way and not marked.
      *
      * <p>Cards already consumed are skipped, as C's {@code astClearCard} and {@code MoveCard} skip
      * cards marked as used. Retained cards are visited but not marked, as in C's {@code MarkCard}.
@@ -431,20 +457,21 @@ final class FitsWcsMark {
     static SweepResult markWcsCards(FitsCardList cards, List<String> translated, FitsWarnings policy) {
         List<Object[]> warnings = new ArrayList<>();
         List<FitsCard> list = cards.cards();
+        boolean dtai = readsDtai(cards);
         for (int index = 0; index < list.size(); index++) {
             FitsCard card = list.get(index);
             if (card.flags.consumption == FitsCard.Consumption.USED) {
                 continue;
             }
             Template tmpl = templateFor(card.keyword);
-            if (tmpl == null) {
+            if (tmpl == null || (!dtai && "DTAI".equals(tmpl.pattern))) {
                 continue;
             }
             Convert conv = convert(card.value, tmpl.want, tmpl.undef);
             // MODERN-JAVA(21): switch expression over Convert
             switch (conv) {
                 case OK:
-                    if (!card.flags.retained) {
+                    if (tmpl.mark && !card.flags.retained) {
                         card.flags.consumption = FitsCard.Consumption.PROVISIONAL;
                     }
                     break;

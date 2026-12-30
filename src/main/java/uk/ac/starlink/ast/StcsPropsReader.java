@@ -615,9 +615,9 @@ final class StcsPropsReader {
                 nunit++;
                 word = words.next();
             }
-            // At the end of a redshift sub-phrase there is no word, which C looks at.
+            // The text can end here in a redshift sub-phrase, the last of a description.
             if (nunit == 0) {
-                throw bad("Unsupported units (" + shown() + ") for the " + phraseLabel()
+                throw bad("Unsupported units (" + (word == null ? "" : word) + ") for the " + phraseLabel()
                         + " sub-phrase within an STC-S description: ");
             }
             if (nunit != 1 && nunit != naxes) {

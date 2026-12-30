@@ -187,39 +187,20 @@ public class ShiftMap extends Mapping {
     }
 
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         double sign = effectiveForward(forward) ? 1.0 : -1.0;
         for (int c = 0; c < in.length; c++) {
             double[] a = in[c];
             double[] o = out[c];
             if (shift[c] == AST__BAD) {
                 // A bad shift makes its axis bad (shiftmap.c Transform).
-                Arrays.fill(o, 0, npoint, AST__BAD);
+                Arrays.fill(o, 0, npoint, bad);
                 continue;
             }
             double d = sign * shift[c];
             for (int p = 0; p < npoint; p++) {
                 double v = a[p];
-                o[p] = goodResult(v, v + d);
-            }
-        }
-    }
-
-    /** NaN protocol: a plain addition, through which NaN propagates; a bad shift gives NaN. */
-    @Override
-    void transformIntoNan(double[][] in, int npoint, boolean forward, double[][] out) {
-        double sign = effectiveForward(forward) ? 1.0 : -1.0;
-        for (int c = 0; c < in.length; c++) {
-            double[] a = in[c];
-            double[] o = out[c];
-            if (shift[c] == AST__BAD) {
-                Arrays.fill(o, 0, npoint, Double.NaN);
-                continue;
-            }
-            double d = sign * shift[c];
-            for (int p = 0; p < npoint; p++) {
-                o[p] = a[p] + d;
+                o[p] = goodResult(v, v + d, bad);
             }
         }
     }

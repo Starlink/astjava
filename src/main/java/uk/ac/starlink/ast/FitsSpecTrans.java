@@ -1019,6 +1019,21 @@ final class FitsSpecTrans {
         }
 
         /**
+         * C's {@code CardFactor}: the factor that converts the CRVAL and CDELT values of celestial
+         * axis {@code i}, from 0, into degrees, as its CUNIT gives it. It is 1 if there is no CUNIT
+         * card, its unit does not apply to the axis, or it is not a unit of angle.
+         */
+        private double cardFactor(int i, char s) {
+            String ctype = getString2(key("CTYPE", i + 1, s));
+            if (ctype == null || !FitsCelestialUnits.unitApplies(ctype)) {
+                return 1.0;
+            }
+            String cunit = getString2(key("CUNIT", i + 1, s));
+            double factor = cunit == null ? 1.0 : FitsCelestialUnits.celestialFactor(cunit);
+            return factor == AstObject.AST__BAD ? 1.0 : factor;
+        }
+
+        /**
          * The conversions that produce PCi_j keywords, made only if there are none
          * (fitschan.c:31718-31906): the legacy CDjjjiii matrix of the primary description, for
          * FITS-IRAF only, then CDj_i, and then the 6-digit PCjjjiii or CROTAi.
@@ -1116,7 +1131,7 @@ final class FitsSpecTrans {
                 double sinrota = Math.sin(crota * AST__DD2R);
                 double cdeltj = getFloat2(key("CDELT", axlat + 1, ' '), true);
                 double cdelti = getFloat2(key("CDELT", axlon + 1, ' '), true);
-                double lambda = cdeltj / cdelti;
+                double lambda = (cdeltj * cardFactor(axlat, ' ')) / (cdelti * cardFactor(axlon, ' '));
                 for (int i = 0; i < naxis; i++) {
                     double dval = (i == axlat || i == axlon) ? cosrota : 1.0;
                     setFloat(key2("PC", i + 1, i + 1, ' '), dval, "");
@@ -1361,6 +1376,7 @@ final class FitsSpecTrans {
         private void ncpGlsAtf(char s) {
             if (ustrEq(prj, "-NCP")) {
                 double dval = getFloat2(key("CRVAL", axlat + 1, s), true);
+                dval *= cardFactor(axlat, s);
                 double sinval = Math.sin(dval * AST__DD2R);
                 if (sinval != 0.0) {
                     double cot = Math.cos(dval * AST__DD2R) / sinval;
@@ -1406,15 +1422,18 @@ final class FitsSpecTrans {
             if (crval == null || crval == 0.0) {
                 return;
             }
+            crval *= cardFactor(axlat, s);
             replaceFloat(key2("PV", axlon + 1, 2, s), crval);
             replaceFloat(key2("PV", axlon + 1, 1, s), 0.0);
             replaceFloat(key2("PV", axlon + 1, 0, s), 1.0);
 
-            // If the reference point is at the north pole, the default value of LONPOLE (zero) would
-            // rotate the graticule through 180 degrees. FitsNativePole uses the same tolerance to see if
-            // the reference point is at a pole.
+            // If the reference point is at a pole, the default value of LONPOLE (zero) would rotate the
+            // graticule through 180 degrees. FitsNativePole uses the same tolerances to see if the
+            // reference point is at a pole.
+            double refval = crval * AST__DD2R;
             String lonpole = versioned("LONPOLE", s);
-            if (MappingHelpers.astEqual(Math.sin(crval * AST__DD2R), 1.0) && getFloat2(lonpole, false) == null) {
+            if ((FitsFiducial.atNativePole(refval) == 1 || FitsFiducial.atPole(refval, refval))
+                    && getFloat2(lonpole, false) == null) {
                 replaceFloat(lonpole, 180.0);
             }
         }
@@ -1580,11 +1599,15 @@ final class FitsSpecTrans {
             // no CDELT has the default of 1.0, except that the longitude axis must have one.
             double[] mat = new double[naxis * naxis];
             for (int i = 0; i < naxis; i++) {
-                Double cdelt = getFloat2(key("CDELT", i + 1, ' '), i == axlon);
+                Double cdeltCard = getFloat2(key("CDELT", i + 1, ' '), i == axlon);
+                double cdelt = cdeltCard == null ? 1.0 : cdeltCard;
+                if (i == axlon || i == axlat) {
+                    cdelt *= cardFactor(i, ' ');
+                }
                 for (int j = 0; j < naxis; j++) {
                     Double pc = getFloat2(key2("PC", i + 1, j + 1, ' '), false);
                     double element = pc == null ? (i == j ? 1.0 : 0.0) : pc;
-                    mat[i * naxis + j] = element * (cdelt == null ? 1.0 : cdelt);
+                    mat[i * naxis + j] = element * cdelt;
                 }
             }
 
@@ -1711,9 +1734,9 @@ final class FitsSpecTrans {
         }
 
         /**
-         * The first AIPS spectral CTYPE becomes its FITS-WCS paper III equivalent, setting SPECSYS,
-         * and the first CTYPE of exactly {@code "LAMBDA  "} becomes WAVE (fitschan.c:32548-32575).
-         * C sets SPECSYS, not the keyword of the axis description, for every description.
+         * The first AIPS spectral CTYPE becomes its FITS-WCS paper III equivalent, setting SPECSYS if the header
+         * has no value for it, or a CTYPE of exactly {@code "LAMBDA  "} that is found first becomes WAVE. VELREF is
+         * read if it could affect the axis; it has no form for an alternate axis description.
          */
         private void aipsSpectral(char s) {
             FitsCardList.KeyFields kf = src.keyFields(versioned("CTYPE%d", s), 1);
@@ -1726,10 +1749,23 @@ final class FitsSpecTrans {
                 if (cval == null) {
                     continue;
                 }
-                String[] aips = FitsGuessEncoding.isAipsSpectral(cval);
+                int velref = -1;
+                if (s == ' ' && FitsGuessEncoding.isAipsSpectral(cval, 1) != null) {
+                    FitsCardValue.Got got = getValue2("VELREF", FitsCardValue.Want.INT, false);
+                    if (got != null) {
+                        velref = (int) got.i;
+                    }
+                }
+                String[] aips = FitsGuessEncoding.isAipsSpectral(cval, velref);
                 if (aips != null) {
                     replaceString(keyname, aips[0]);
-                    setString("SPECSYS", aips[1], "");
+                    String specsys = versioned("SPECSYS", s);
+                    if (aips[1] != null) {
+                        String given = getString2(specsys);
+                        if (given == null || FitsCard.chrLen(given) == 0) {
+                            setString(specsys, aips[1], "");
+                        }
+                    }
                     return;
                 } else if ("LAMBDA  ".equals(cval)) {
                     replaceString(keyname, "WAVE");

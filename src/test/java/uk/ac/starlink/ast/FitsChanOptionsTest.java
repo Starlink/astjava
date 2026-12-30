@@ -88,7 +88,7 @@ class FitsChanOptionsTest {
             "#   SipRpl = 1 \t# Replace SIP inverse coefficients?",
             "#   FitsTol = 0.10000000000000001 \t# [pixel] Max allowed departure from linearity",
             "#   Iwc = 0 \t# Do not include an IWC Frame",
-            "#   Warn = \"BadKeyName BadKeyValue Tnx Zpx BadPV BadCel BadMat BadCTYPE\" \t# Warnings to be reported",
+            "#   Warn = \"BadKeyName BadKeyValue Tnx Zpx BadPV BadCel BadMat BadCTYPE BadUnit\" \t# Warnings to be reported",
             " End FitsChan",
         };
         String text = ChannelText.dump(with("UseDefs=0"));

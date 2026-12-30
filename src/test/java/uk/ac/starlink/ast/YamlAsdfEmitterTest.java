@@ -459,6 +459,7 @@ class YamlAsdfEmitterTest {
                 String.join(
                         "\n",
                         "#ASDF 1.0.0",
+                        "#ASDF_STANDARD 1.5.0",
                         "%YAML 1.1",
                         "%TAG ! tag:stsci.edu:asdf/",
                         "--- !core/asdf-1.1.0",

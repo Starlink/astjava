@@ -16,8 +16,10 @@ import static uk.ac.starlink.ast.RegionProbeText.mask;
 import static uk.ac.starlink.ast.RegionProbeText.overlap;
 import static uk.ac.starlink.ast.RegionProbeText.points;
 import static uk.ac.starlink.ast.RegionProbeText.tran;
+import static uk.ac.starlink.ast.RegionProbeText.tranValues;
 import static uk.ac.starlink.ast.RegionProbeText.unc;
 
+import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -443,6 +445,20 @@ class IntervalTest {
         r = interval2(0.0, 0.0, 1.0, 1.0);
         r.negate();
         check("interval_negated_bounded", bounded(r) + bounds(r));
+    }
+
+    /**
+     * A negated Interval with no limit on an axis keeps a point if a value passes the limits of its
+     * axis before any value is bad. A NaN is bad, on the first axis and on the last.
+     */
+    @Test
+    void aBadOrNanValueOfANegatedIntervalIsBadAsInC() {
+        Interval r = interval2(0.0, 0.0, 1.0, BAD);
+        r.negate();
+        double[] bad = {BAD, -1.0, 5.0, BAD, 0.5, -1.0, 0.5, BAD, 0.5, 1.0};
+        double[] nan = Arrays.stream(bad).map(v -> v == BAD ? Double.NaN : v).toArray();
+        check("interval_half_negated_values", tranValues(r, bad));
+        check("interval_half_negated_values", tranValues(r, nan));
     }
 
     @Test

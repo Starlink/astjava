@@ -358,8 +358,7 @@ public class WinMap extends Mapping {
      * inverse direction, gives bad values, as does a bad input.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         if (shifts.length == 0) {
             throw noWindow();
         }
@@ -382,41 +381,12 @@ public class WinMap extends Mapping {
                 def = false;
             }
             if (!def) {
-                Arrays.fill(o, 0, npoint, AST__BAD);
+                Arrays.fill(o, 0, npoint, bad);
                 continue;
             }
             for (int p = 0; p < npoint; p++) {
                 double v = a[p];
-                o[p] = goodResult(v, aa + bb * v);
-            }
-        }
-    }
-
-    /**
-     * NaN protocol: the arithmetic of {@link #transformInto}, through which NaN propagates; an
-     * axis with no transformation gives NaN.
-     */
-    @Override
-    void transformIntoNan(double[][] in, int npoint, boolean forward, double[][] out) {
-        if (shifts.length == 0) {
-            throw noWindow();
-        }
-        boolean fwd = effectiveForward(forward);
-        for (int c = 0; c < in.length; c++) {
-            double[] a = in[c];
-            double[] o = out[c];
-            double aa = shifts[c];
-            double bb = scales[c];
-            if (aa == AST__BAD || bb == AST__BAD || (!fwd && bb == 0.0)) {
-                Arrays.fill(o, 0, npoint, Double.NaN);
-                continue;
-            }
-            if (!fwd) {
-                bb = 1.0 / bb;
-                aa = -aa * bb;
-            }
-            for (int p = 0; p < npoint; p++) {
-                o[p] = aa + bb * a[p];
+                o[p] = goodResult(v, aa + bb * v, bad);
             }
         }
     }

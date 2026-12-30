@@ -32,14 +32,8 @@ final class FitsStore {
     /** CDELTi: the pixel scale of each axis. */
     Double[] cdelt;
 
-    /**
-     * NAXISi: the image dimension of each axis, when known; the {@code dim} array C passes through
-     * {@code WcsMapFrm} and {@code SIPMapping} for the sampling bounds of {@code astPolyTran}.
-     */
-    Double[] dims;
-
-    /** The SipReplace attribute of the reading FitsChan (C default 1). */
-    boolean sipReplace = true;
+    /** The SipReplace attribute of the reading FitsChan: 1 (the default), 0 or -1. */
+    int sipReplace = 1;
 
     /**
      * The CarLin attribute of the reading FitsChan (C default 0): read {@code -CAR} projections as
@@ -119,29 +113,23 @@ final class FitsStore {
     Integer wcsaxes;
 
     /**
+     * The error to report when the Frame of this axis description is made, because WCSAXES gives a
+     * number of axes that cannot be used, or null.
+     */
+    AstException axesError;
+
+    /**
      * Whether both of the first two CTYPE values carried a {@code -SIP} distortion code. C tests
      * the CTYPE values in {@code DistortMaps} (fitschan.c:8919-8942) before truncating them; this
      * keeps the answer for the later step, which sees only the truncated values.
      */
     boolean sip;
 
-    /** A_ORDER (write side only; a read takes the powers from the coefficients, as C does). */
-    Integer sipAOrder;
-
-    /** B_ORDER (write side only). */
-    Integer sipBOrder;
-
     /** SIP A coefficients, indexed [i][j]; an absent element holds {@code AST__BAD}. */
     double[][] sipA = new double[0][];
 
     /** SIP B coefficients, indexed [i][j]. */
     double[][] sipB = new double[0][];
-
-    /** AP_ORDER (write side only). */
-    Integer sipApOrder;
-
-    /** BP_ORDER (write side only). */
-    Integer sipBpOrder;
 
     /** SIP AP coefficients (inverse), indexed [i][j]. */
     double[][] sipAp = new double[0][];
@@ -198,7 +186,6 @@ final class FitsStore {
         crpix = new Double[naxis];
         crval = new Double[naxis];
         cdelt = new Double[naxis];
-        dims = new Double[naxis];
         pc = new Double[naxis][naxis];
         cd = new Double[naxis][naxis];
         ctype = new String[naxis];
@@ -224,7 +211,6 @@ final class FitsStore {
         crpix = Arrays.copyOf(crpix, n);
         crval = Arrays.copyOf(crval, n);
         cdelt = Arrays.copyOf(cdelt, n);
-        dims = Arrays.copyOf(dims, n);
         pc = grow(pc, n, n);
         cd = grow(cd, n, n);
         ctype = Arrays.copyOf(ctype, n);
@@ -258,7 +244,6 @@ final class FitsStore {
         c.crpix = crpix.clone();
         c.crval = crval.clone();
         c.cdelt = cdelt.clone();
-        c.dims = dims.clone();
         c.sipReplace = sipReplace;
         c.carLin = carLin;
         c.pc = copyOf(pc);
@@ -281,13 +266,10 @@ final class FitsStore {
         c.restwav = restwav;
         c.velosys = velosys;
         c.wcsaxes = wcsaxes;
+        c.axesError = axesError;
         c.sip = sip;
-        c.sipAOrder = sipAOrder;
-        c.sipBOrder = sipBOrder;
         c.sipA = copyOf(sipA);
         c.sipB = copyOf(sipB);
-        c.sipApOrder = sipApOrder;
-        c.sipBpOrder = sipBpOrder;
         c.sipAp = copyOf(sipAp);
         c.sipBp = copyOf(sipBp);
         c.skyrefis = skyrefis;
@@ -486,7 +468,7 @@ final class FitsStore {
             if (ct == null) {
                 continue;
             }
-            if (isSpectral(ct) != null || FitsGuessEncoding.isAipsSpectral(ct) != null) {
+            if (isSpectral(ct) != null || FitsGuessEncoding.isAipsSpectral(ct, -1) != null) {
                 axspec = i;
             } else if (ct.length() > 4 && ct.charAt(4) == '-') {
                 if (ct.startsWith("RA--")
@@ -548,13 +530,15 @@ final class FitsStore {
         }
 
         // The native coordinates of the fiducial point, in degrees. This is the reference point of the
-        // projection, (0,0), unless projection parameter 0 for the longitude axis is non-zero.
-        double phi0 = 0.0;
-        double theta0 = 0.0;
+        // projection, (0,0), unless projection parameters 1 and 2 for the longitude axis have other values.
+        double phi0 = pvItem(axlon, 1) != null ? pvItem(axlon, 1) : 0.0;
+        double theta0 = pvItem(axlon, 2) != null ? pvItem(axlon, 2) : 0.0;
+
+        // The fiducial point of a GLS projection is at the pixel given by CRPIX. This needs projection
+        // parameter 0, unless it is the reference point.
         Double pv0 = pvItem(axlon, 0);
-        if (pv0 != null && pv0 != 0.0) {
-            phi0 = pvItem(axlon, 1) != null ? pvItem(axlon, 1) : 0.0;
-            theta0 = pvItem(axlon, 2) != null ? pvItem(axlon, 2) : 0.0;
+        if ((pv0 == null || pv0 == 0.0) && !FitsCelestialAxes.zeroAng(theta0 * DD2R)) {
+            return false;
         }
         if (!FitsCelestialAxes.zeroAng(phi0 * DD2R) || !equalAng(theta0 * DD2R, lat * DD2R)) {
             return false;
@@ -570,10 +554,10 @@ final class FitsStore {
         // If the fiducial point is at a pole, LONPOLE gives the direction of the meridian on which longitude
         // is zero in the native system, so only one value gives a graticule that is not rotated. The
         // tolerance is the one FitsNativePole.wcsNatPole uses to see if the fiducial point is at a pole.
-        double sinTheta0 = Math.sin(theta0 * DD2R);
-        if (MappingHelpers.astEqual(sinTheta0, 1.0)) {
+        int nativePole = FitsFiducial.atNativePole(theta0 * DD2R);
+        if (nativePole == 1 || FitsFiducial.atPole(theta0 * DD2R, lat * DD2R)) {
             return FitsCelestialAxes.zeroAng(Pal.drange(pole - Math.PI));
-        } else if (MappingHelpers.astEqual(sinTheta0, -1.0)) {
+        } else if (nativePole == -1) {
             return FitsCelestialAxes.zeroAng(Pal.drange(pole));
         }
 
@@ -583,7 +567,7 @@ final class FitsStore {
     }
 
     /**
-     * C's {@code IsShifted}: whether projection parameters 0, 1 and 2 of the longitude axis move the
+     * C's {@code IsShifted}: whether projection parameters 1 and 2 of the longitude axis move the
      * fiducial point, whose celestial coordinates the CRVAL keywords give, away from the reference point of
      * the projection (see FITS-WCS paper II section 2.5). If so, an encoding that has no projection
      * parameters for the longitude axis cannot describe the projection.
@@ -592,9 +576,10 @@ final class FitsStore {
      * @param axlat the zero-based latitude axis
      */
     boolean isShifted(int axlon, int axlat) {
-        // Parameters 1 and 2 have no effect if parameter 0 is zero.
-        Double pv0 = pvItem(axlon, 0);
-        if (pv0 == null || pv0 == 0.0) {
+        // Nothing is shifted if neither parameter is present.
+        Double phi0 = pvItem(axlon, 1);
+        Double theta0 = pvItem(axlon, 2);
+        if (phi0 == null && theta0 == null) {
             return false;
         }
 
@@ -615,22 +600,8 @@ final class FitsStore {
         }
 
         // The reference point of a zenithal projection is a native pole, which has no definite longitude.
-        Double phi0 = pvItem(axlon, 1);
-        Double theta0 = pvItem(axlon, 2);
         return (phi0 != null && !map.isZenithal() && !equalAng(phi0 * DD2R, map.natLon()))
                 || (theta0 != null && !equalAng(theta0 * DD2R, map.natLat()));
-    }
-
-    /**
-     * C's {@code !strncmp( cval, target, astChrLen( cval ) )}: whether {@code cval}, without its
-     * trailing blanks, is the start of {@code target}.
-     */
-    static boolean namesStartOf(String cval, String target) {
-        int n = cval.length();
-        while (n > 0 && cval.charAt(n - 1) == ' ') {
-            n--;
-        }
-        return n <= target.length() && target.regionMatches(0, cval, 0, n);
     }
 
     /**

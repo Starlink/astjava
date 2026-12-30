@@ -1133,10 +1133,12 @@ class GridGeomCTest {
     /**
      * Check B must see a polyline that is not drawn: with the longest polyline removed from the
      * record, a line has an uncovered run or a gap multiple has no line ({@code GRIDGEOM_DROP}).
+     * It is not seen if another polyline covers the same curve, as one does for {@code hpx}, whose
+     * longest polyline is the equator.
      */
     @Test
     void droppingTheLongestPolylineIsSeen() {
-        for (String name : new String[] {"car3", "hpx", "tsc", "zpx"}) {
+        for (String name : new String[] {"car3", "hpx-oblique-fk5", "tsc", "zpx"}) {
             Outcome outcome = checkRow(row(name), true, null);
             assertTrue(
                     outcome.ngap + outcome.nmissing > 0,

@@ -330,7 +330,7 @@ class FitsWcsSpectralTest {
     void radioVelocitySampledInApparentVelocity() {
         FrameSet fs = FitsHeaders.readFrameSet(oneAxis("CTYPE1  = 'VRAD-V2F'", "CRVAL1  = 1.0E5", "RESTFRQ = 1.42E9"));
         assertCurrent(fs, "SpecFrame", "SPECTRUM", "Radio velocity, rest frequency = 1.42 GHz");
-        assertForward(fs, new double[] {99999.99999999505}, new double[] {6531061.606396163});
+        assertForward(fs, new double[] {99999.99999999505}, new double[] {6531061.606291685});
     }
 
     /** ZOPT's default unit is blank, and C sets that blank Unit. */

@@ -377,12 +377,24 @@ final class YamlAsdfCompound {
      * The polynomial {@code km}: a PolyMap, or a ChebyMap if {@code ortho}, of one output and an input for
      * each axis of its coefficients, after a WinMap where its {@code domain} and {@code window} need one.
      *
+     * <p>The basis of an orthogonal polynomial, its {@code polynomial_type}, must be {@code chebyshev} or
+     * absent, since AST has no Mapping for {@code legendre} and {@code hermite}.
+     *
      * <p>The coefficients are a quantity, whose unit is ignored, an ndarray or a sequence of sequences. The
      * row of a coefficient is the power of the first input and its column that of the second.
      */
     // C: yamlchan.c ReadPoly. An orthogonal polynomial with a window other than [-1,1] loses its domain,
     // since C makes the WinMap from the corners it has just set to [-1,1].
     private static Mapping readPoly(YamlAsdfReader reader, KeyMap km, boolean ortho) {
+        if (ortho) {
+            String basis = YamlAsdfGet.get0C(km, "polynomial_type", true, "chebyshev");
+            if (!FitsCard.equalsIgnoreAsciiCase(basis, "chebyshev")) {
+                throw error(
+                        AstException.AST__BYAML,
+                        "The '" + basis + "' polynomial_type of an ASDF ortho_polynomial is not supported by AST "
+                                + "(only 'chebyshev' is).");
+            }
+        }
         KeyMap held = YamlAsdfGet.get0A(km, "coefficients", false, null);
         YamlAsdfValues.NdArray array;
         if (YamlAsdfClass.isA(held, "quantity")) {

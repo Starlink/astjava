@@ -11,10 +11,9 @@ final class NoInverseMap extends Mapping {
     }
 
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         for (int p = 0; p < npoint; p++) {
-            out[0][p] = isBad(in[0][p]) ? AST__BAD : 2.0 * in[0][p];
+            out[0][p] = isBad(in[0][p]) ? bad : 2.0 * in[0][p];
         }
     }
 }

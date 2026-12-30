@@ -1,6 +1,6 @@
 # Differences between the C library and the Rust port
 
-The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `b8c42f7b`, the commit the Rust port pins at `715f1e21`).
+The Java port takes its code from the Rust port (`reference/starlink-ast-rs`) and its behaviour from the C library (`reference/starlink-ast`, pinned at `77e916f2`, version 9.7.0, the commit the Rust port pins at `508f0f87`).
 Porting class by class, with the C source as the final reference, turns up places where the Rust port does not behave as C does.
 This document records each one, so that the Rust port can be brought into line with C, and so that the Java and Rust ports stay in agreement.
 
@@ -528,10 +528,10 @@ The entries are grouped by area, in the order the Java classes were ported.
 
 ### PolyMap with all-zero coefficients
 
-- C: the per-output coefficient arrays exist, so the transformation is defined and the IterInverse default follows from it.
-  **C quirk**: since `c0603536` the iterative inverse of a PolyMap whose forward coefficients are all zero writes through a null pointer in `GetJacobian` (`docs/c-library-bugs.md`, "The Jacobian of a PolyMap whose forward transformation has no terms is written through a null pointer"); before, it reported `AST__TRNND`.
+- C: the per-output coefficient arrays exist, so the transformation is defined and the IterInverse default follows from it; the iterative inverse of such a PolyMap gives bad positions, as for any singular Jacobian.
+  Between `c0603536` and `d518d89d` it wrote through a null pointer in `GetJacobian`, and before that it reported `AST__TRNND`.
 - Rust: treats all-zero coefficients as undefined.
-- Java: as C, except that the iterative inverse of such a PolyMap gives bad positions, the result `c0603536` intends for a singular Jacobian (`PolyMapTest.aForwardTransformationWithNoTermsHasABadInverse`).
+- Java: as C (`PolyMapTest.aForwardTransformationWithNoTermsHasABadInverse`).
 
 ### An iterative inverse for a PolyMap with no forward coefficients
 
@@ -567,7 +567,7 @@ The entries are grouped by area, in the order the Java classes were ported.
 - C: `astTransform` replaces values that are not finite in its result with AST__BAD only when the environment variable `AST_REPLACE_NAN` is set (`mapping.c:24815`, `pointset.c:1896`); by default a NaN or an infinity a polynomial makes, including one inside `IterInverse`, is kept.
 - C: since `e256cf92` `IterInverse` makes a position bad on every axis if its target, or an element of the Jacobian there, is bad on any; before, the bad value ran through the arithmetic as a number.
 - Rust: as C since `0f7be038` for a bad value, but `mappings/polymap.rs` writes a NaN output of a polynomial as bad, and replaces each NaN in each set of values inside the iterative inverse with bad (`substitute_nan_to_bad_in_place`), so an infinite target is bad on every axis, where C gives NaN on every axis.
-- Java: a NaN output is bad, as in Rust, but the iterative inverse carries a NaN on through its arithmetic as C does and makes it bad in the result, so an infinite target is bad on every axis (`PolyMap.iterInverse`; `OverflowStepsCTest`, `PolyMapTest.polymapBulkNrInverseBadValues`, `MatrixInvTest`, and the C values of `poly_iter_inverse.json`).
+- Java: a NaN output is bad, as in Rust, but the iterative inverse carries a NaN on through its arithmetic as C does and makes it bad in the result, so an infinite target is bad on every axis (`PolyMapInverse`; `OverflowStepsCTest`, `PolyMapTest.polymapBulkNrInverseBadValues`, `MatrixInvTest`, and the C values of `poly_iter_inverse.json`).
 
 ### PolyMap `StoreArrays` caches
 
@@ -608,8 +608,9 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### SpecMap values that are not finite
 
 - C: each conversion that can make a value that is not finite tests for it and writes AST__BAD; ENTOFR, FRTOEN, WNTOFR, FRTOWN, BTTOVL and VLTOBT do not, so an overflow gives an infinity (`specmap.c` `SystemChange`).
-- Rust: also replaces every value that is not finite with AST__BAD after the last conversion.
-- Java: as C, except that a NaN is bad ("Infinite input coordinates").
+  Since `0b2dbab2` the rate of the spectral axis is AST__BAD where it is not finite or the output is AST__BAD (`Rate`), but those six conversions have the same rate at any input, a NaN included.
+- Rust: also replaces every value that is not finite with AST__BAD after the last conversion; the rate at a NaN is bad.
+- Java: as C, except that a NaN is bad ("Infinite input coordinates"), and so is the rate there.
 
 ### SpecMap load errors
 
@@ -688,15 +689,9 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### Maths library errors in a MathMap
 
 - C: traps the errors of `exp`, `cosh`, `sinh`, `tan`, `pow` and `ldexp` (in `<<` and `>>`) through `errno`, giving a bad value for an overflow and for an argument outside the domain (a negative number to a fractional power); `csch` and `sech` are then 0.
-  The macOS maths library sets no `errno`, so C built there gives the infinity or NaN instead, and a later operator acts on it: `!x**2` at 1e300 is 0 there (probe case `evaluate`).
-- Rust: gives a bad value for any of these results that is not finite.
-- Java: as C with a library that sets `errno` (glibc): a result that is not finite from finite arguments is bad.
-
-### A NaN made inside a MathMap expression
-
-- C: passes a NaN that an expression makes (such as `1e999-1e999`, whose constant overflows to infinity) to the output.
-- Rust: replaces a NaN output by AST__BAD.
-- Java: as Rust (`MathMapTest.everySymbolGivesCsValue`); an intermediate function passes its NaN on to the functions that use it, as in C.
+  The macOS maths library sets no `errno`, so C built there gives the infinity instead, and a later operator acts on it: `!x**2` at 1e300 is 0 there (probe case `evaluate`).
+- Rust: gives a bad value for a result that is not finite from finite arguments, as C with a library that sets `errno` (glibc).
+- Java: as Rust.
 
 ### The second value of a Gaussian pair
 
@@ -797,7 +792,7 @@ The entries are grouped by area, in the order the Java classes were ported.
 - C: at `3d3f255f` `Transform` (`ratemap.c`) went on after the parent method had reported AST__TRNND for the direction a RateMap does not define, which a SwitchMap asks of its routes without checking: an inverted RateMap read the first axis of an output PointSet that had not been made and crashed, and one not inverted replaced AST__TRNND with AST__INTER.
   Since `0f11fe09` it does nothing more after the parent method fails, so the caller sees AST__TRNND (`testcorruptinput.c` `test_mappings`).
 - Rust: as C.
-- Java: as C (`Mapping.validateTransformInto` refuses the direction before `RateMap.transformInto` does any work; `MappingCorruptInputTest.aRateMapRouteReportsTheTransformationItDoesNotDefine`, `RateMapTest`).
+- Java: as C (`Mapping.validateTransformInto` refuses the direction before `RateMap.kernel` does any work; `MappingCorruptInputTest.aRateMapRouteReportsTheTransformationItDoesNotDefine`, `RateMapTest`).
 
 ### Comparing two ZoomMaps
 
@@ -968,7 +963,7 @@ The entries are grouped by area, in the order the Java classes were ported.
 - C: at `3d3f255f` `platepix` (`dssmap.c`) gave a sky position 90 degrees or more from the plate centre the pixel position of the point on the opposite side of the sky, both directions of `Transform` gave values that were not finite for a position the plate solution cannot evaluate (an enormous pixel position, a pixel size of zero), `MapMerge` converted new pixel offsets to an `int` before checking that they fit, and `astLoadDssMap` took any plate centre and pixel offsets.
   Since `cba0743a` such positions are bad, a WinMap whose shift would give pixel offsets of `INT_MAX - 1` or more in magnitude does not merge, and the loader refuses a plate centre or pixel offsets too large for the integer DSS FITS keywords with AST__LDERR, "astLoad(DssMap): The plate centre or pixel offsets read for a DssMap are too large to be stored in the DSS FITS keywords." (`testdssmap.c`; probe `src/test/resources/probes/dssmap_probe.c`, whose far-side cases are now bad).
 - Rust: as C (`d092b226`; quirks entry "RESOLVED (upstream cba0743a): DssMap's inverse gives a far-side sky position a pixel position").
-- Java: as C (`DssMap.platepix`, `DssMap.transformInto`, `DssMap.mergeWinMap` and the loader; `DssMapCTest`, `DssMapTest`, `HardeningOracleTest` cases `testdssmap#6` to `#9`).
+- Java: as C (`DssMap.platepix`, `DssMap.kernel`, `DssMap.mergeWinMap` and the loader; `DssMapCTest`, `DssMapTest`, `HardeningOracleTest` cases `testdssmap#6` to `#9`).
 
 ### A DssMap merge leaves the WinMap's Invert attribute changed
 
@@ -1031,7 +1026,7 @@ The entries are grouped by area, in the order the Java classes were ported.
   On AArch64 the conversion saturates, so (3e9, 5e9), in the north-polar gore 3 of an XPHN XphMap, had two equal indices and transformed to (4999999998, -2999999989).
   Since `7f917006` the indices are held in doubles, and since `65c31510` a position outside the grid, or not finite, is in no used cell, so every such position is bad (`testxphmap.c` `check_far_positions`).
 - Rust: as C (`4f27f0a8`), testing for a NaN input before it looks for a cell.
-- Java: as C and Rust (`XphMap.transformInto`; `XphMapCTest.farPositionsGiveBadValues`, `XphMapTest.aPositionFarFromTheGridIsBad`).
+- Java: as C and Rust (`XphMap.kernel`; `XphMapCTest.farPositionsGiveBadValues`, `XphMapTest.aPositionFarFromTheGridIsBad`).
 
 ### The cells of an XphMap grid that hold a position
 
@@ -1086,17 +1081,21 @@ The entries are grouped by area, in the order the Java classes were ported.
 - C: since `cda4a848` and the commits after it up to `8f08a9bd`, `IterInverse` (`chebymap.c`) solves by Newton's method confined to the forward bounding box, seeded by `LinearGuess` (the affine approximation at the centre of the box, then the linear Chebyshev terms) and clipped into the box, with a Jacobian built from Chebyshev derivatives (`GetJacobian`), batch backtracking of up to 32 halvings (`IterSteps`), one nudge of a quarter of the half-width off a singular point, and NiterInverse defaulting to 10; a position it cannot solve is bad, without an error.
   `GetJacobian` sorts the derivative terms with `qsort`, which need not keep the order of terms that compare equal, so the order in which three or more of them are summed can depend on the C library's `qsort`.
 - Rust: as C since `4e8c1829`, with a stable sort.
-- Java: as C, with a stable sort as Rust (`ChebyMap.iterInverse`, `ChebyMap.getJacobian`, `ChebyMap.linearGuess`; `ChebyInverseCTest`, the `ChebyMapTest` checks 700 to 803).
+- Java: as C, with a stable sort as Rust (`ChebyMapInverse`, `ChebyMap.getJacobian`, `ChebyMap.linearGuess`; `ChebyInverseCTest`, the `ChebyMapTest` checks 700 to 803).
   A NaN target or one produced by the forward transformation is bad, as with `AST_REPLACE_NAN` set (see "Values that are not finite in a PolyMap").
 
 ### The derivatives in an iterative inverse
 
-- C: `IterInverse` (`polymap.c`, `chebymap.c`) transforms the positions with the polynomial and then with one Mapping of derivatives for each input, forming the same powers each time.
-  In a ChebyMap, the derivatives are found at every position again after each step.
-- Rust: since `ff574c97`, the polynomial and its derivatives are one polynomial with `n + n*n` outputs, so the powers are formed once, and a ChebyMap keeps the derivatives of each trial position it accepts.
-  Rust proposes this for C in `docs/issues/polynomial-speedups-for-c.md`.
-- Java: as Rust (`PolyMap.withDerivatives`; the tests `theDerivativesAreThoseOfTheJacobian` and `theIterativeInverseKeepsItsBits` of `PolyMapBlockTest` and `ChebyMapBlockTest`).
-  Only the speed differs: the results are the same bits as with C's order of work.
+- C: since `d518d89d` `GetJacobian` (`polymap.c`, `chebymap.c`) gives one Mapping of `n + n*n` outputs, the polynomial and its derivatives, so `IterInverse` forms the powers once for both, and a ChebyMap keeps the derivatives of each trial position it accepts.
+  **C bug**: a Mapping cannot have so many outputs from 256 axes on, so the iterative inverse of such a PolyMap or ChebyMap is an error (`docs/c-library-bugs.md`, "A PolyMap of more than 255 axes has no iterative inverse").
+- Rust: evaluates them together since `ff574c97`.
+- Java: as C, but the derivatives are terms of polynomials and not a Mapping, so there is no such limit (`PolyMap.getJacobian`, `PolyMapInverse`, `ChebyMapInverse`; `PolyMapBlockTest.inverseOfManyAxes`).
+
+### An iterative inverse whose output arrays are its input arrays
+
+- C: since `023106ef` `IterInverse` (`polymap.c`, `chebymap.c`) copies the targets if the output arrays overlap the input arrays.
+  Before, the first estimates replaced them, so the positions were wrong for a PolyMap and bad for a ChebyMap, without an error.
+- Java: each block of positions copies its targets before it writes any result, so the output arrays may be the input arrays, in both directions (`PolyMapBlockTest.inverseInPlace`, `PolyMapBlockTest.inPlace`); Java's arrays cannot overlap in part.
 
 ### A ChebyMap compared with a PolyMap
 
@@ -1129,24 +1128,27 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### A SplineMap position the spline does not cover
 
 - C: a spline of order k with n coefficients covers knots k to n + 1 (counting from one), which is the whole range of the knots only when the first k and the last k knots are equal.
-  Since `fd90f3b1` and `0b427150`, `Db2val` (`splinemap.c`) tests that range, in a form a NaN fails, so a position within the knots but outside the range covered, and a NaN, gives the default value (bad, or with OutUnit set the input), and the result is bad when a column's value along X is bad.
-  Before, it tested only the range of the knots, combining bad values arithmetically outside the range covered along X, and reading beyond its arrays along Y and for a NaN.
-- C: when the range covered along X has zero width (knots k to n + 1 equal), `Dbvalu` (`splinemap.c`), since `9a598e55`, stops when it reaches the first knot interval and gives AST__BAD, as CMLIB's `DBVALU` does, so for order 2 with knots 0, 1, 1, 2 and order 1 with knots 1, 1 the transformation at x = 1 is bad, and so are the rates other than those of the order-1 spline with respect to x, which are zero without evaluating it (probe case `tran_zero_width_x`); before, it evaluated the first interval, of zero width, dividing 0 by 0.
-- Rust: as C since `2473e407`.
-- Java: as C (`SplineMap.db2val` and `SplineMap.dbvalu`; probe cases `tran_open_knots_x`, `tran_zero_width_x`, `open_knots_x` and `open_knots_y`; `SplineMapEdgeCTest`); a NaN input to `transform` or `rate` is bad, as for every Mapping.
+  `EvalBlock` (`splinemap.c`) tests that range, in a form a NaN fails, so a position within the knots but outside the range covered, and a NaN, gives the default value (bad, or with OutUnit set the input).
+  Before `fd90f3b1` and `0b427150` it tested only the range of the knots, combining bad values arithmetically outside the range covered along X, and reading beyond its arrays along Y and for a NaN.
+- C: when the range covered along either axis has zero width (knots k to n + 1 equal), no knot interval has a width and the splines have no value anywhere: the transformation and every rate are bad, whatever the order (probe case `tran_zero_width_x`, for order 2 with knots 0, 1, 1, 2 and order 1 with knots 1, 1).
+  Before `e810f6af` the rates of an order-1 spline with respect to its own axis were zero there.
+- Rust: as C since `7e541c6f`.
+- Java: as C (`VSpline.eval`; probe cases `tran_open_knots_x`, `tran_zero_width_x`, `open_knots_x` and `open_knots_y`; `SplineMapEdgeCTest`, `VSplineTest.axisWithNoWidth`); a NaN input to `transform` or `rate` is bad on both axes even with OutUnit set, as a NaN is for every Mapping.
 
-### A SplineMap on the upper limit of a single knot interval along Y
+### A SplineMap on the upper limit of a single knot interval
 
-- C: since `9a598e55`, `Db2val` (`splinemap.c`) searches only the knots up to the upper limit of the range covered along Y and steps back from that limit to the last knot interval of non-zero width, giving bad only when none remains, so a spline with a single interval along Y, such as the linear one over [0, 1] with knots 0, 0, 1, 1, gives its value along y = 1 (probe cases `tran_linear_edges` and `order1`); before, it gave bad there.
-- Rust: as C since `2473e407`.
-- Java: as C (`SplineMap.db2val`; `SplineMapEdgeCTest`).
+- C: at the upper limit of the range covered along an axis, `astVsplineInterval` (`vspline.c`) takes the last knot interval of non-zero width, so a spline with a single interval, such as the linear one over [0, 1] with knots 0, 0, 1, 1, gives its value at 1 (probe cases `tran_linear_edges` and `order1`).
+  Before `9a598e55` it gave bad there along Y.
+- Rust: as C.
+- Java: as C (`VSpline.interval`; `SplineMapEdgeCTest`).
 
-### The iterative inverse of a SplineMap depends on the other points
+### The iterative inverse of a SplineMap
 
-- **C quirk**: `IterInverse` (`splinemap.c`) moves every guess into the domain of the knots at the start of each iteration, those already converged included, and stops when every point has converged.
-  A point whose first guess is outside the domain and counts as converged at once, as an infinite target's does, is therefore moved only if another point in the same call still iterates, so it has a different inverse alone than among others.
-- Rust: as C (`iter_inverse` in `mappings/splinemap.rs`).
-- Java: as C (`InfinityOracleTest.splineInverseDependsOnTheOtherPointsAsInC`).
+- C: since `e90adc70`, `InverseBlock` (`splinemap.c`) does the iterations of each point as if it were alone, so the inverse of a point does not depend on the others in the call.
+  Before, `IterInverse` moved every guess into the domain of the knots at the start of each iteration, those already converged included, so a point that converged outside the domain had a different inverse alone than among others.
+- C: since `da258698`, a value whose square overflows has no position, since both sides of the test for convergence are then infinite; before, its inverse was a position on the edge of the area covered.
+- Rust: as C since `7e541c6f`.
+- Java: as C (`SplineMap.iterInverse`; `InfinityOracleTest.splineInverseOfAnInfiniteTargetIsBadAsInC`, `SplineMapBlockTest`).
 
 ### SplineMaps compared without their attributes
 
@@ -1161,12 +1163,26 @@ The entries are grouped by area, in the order the Java classes were ported.
 - Rust: compares the SplineMaps in the list's orientations without changing them.
 - Java: the simplified Mapping is C's, but Java sets back both SplineMaps' Invert attributes as they were, set or unset, whether or not they cancel, so a SplineMap the caller holds is unchanged (`SplineMapProbeTest.simplifyingAnInvertedCmpMapLeavesTheSplineMapsAsTheyWere` and `simplifyingLeavesNoInvertAttributeSet`).
 
-### Multiply-adds contracted in a SplineMap's arithmetic
+### The trigonometry of a SphMap
 
-- C: built with a compiler that contracts a multiply and an add into a fused multiply-add, as Apple clang does by default when it optimises, `splinemap.c` gives values a few units in the last place away from the unfused ones: `Dbvalu`'s step `work[jj+1]*dm + work[jj]*dp`, and `IterInverse`'s first guess `2*u - a` and convergence test `x*x + y*y` are fused (probe `src/test/resources/probes/splinemap_probe.c`, built against both a default and a `-ffp-contract=off` library; the rows that differ are listed in `src/test/resources/deferred/oracle-rows.txt`).
-  The Rust repository's `spline_inverse_oracle`, `src/test/resources/oracle/spline_inverse.json` here, holds the unfused values.
-- Rust: never contracts.
-- Java: never contracts, so it gives the unfused values.
+- C: since `e9d308a2` a SphMap finds sines, cosines and arctangents with the kernels of `vmath.c`, which are within one unit in the last place and give the same bits on every platform; angles beyond 1e6 radians and vectors whose components or their ratios are near the limits of a double still go to the platform's libm.
+  WcsMap, SlaMap and the rest of the library use libm.
+- Rust: uses its own form of the kernels in SphMap, and also in the projections of WcsMap and the FK4 and FK5 conversions of SlaMap.
+- Java: as C, so SphMap uses `internal/vmath/VMath.java` and the other classes `Math`; where C's SphMap calls libm, Java calls `Math`, and the two can differ in the last bit.
+
+### The sign of a zero in a SphMap's longitude
+
+- C: since `e9d308a2` the longitude of a vector is `atan2(y, x)` with the signs of zeros counted, so (-1, -0, 0) has longitude -pi and (1, -0, -0) longitude -0; before, a negative zero counted as positive in the first and gave pi.
+- Rust: counts a negative zero as positive, so gives pi and 0.
+- Java: as C (`SphMapTest.minusXMeridianWithNegativeZeroYGivesMinusPi`, `SphMapBlockTest`).
+
+### Fused multiply-adds in a SphMap and a SplineMap
+
+- C: `vmath.c`, which `sphmap.c` uses, and `vspline.c`, which `splinemap.c` uses, call `fma` by name on a processor that has the instruction, whatever the compiler's options, and otherwise use a separate multiply and add, so the results of the two classes differ between processors by a few units in the last place.
+  The fixtures in `ast_tester/fixtures/vmath` hold the values of both kinds.
+- Rust: as C.
+- Java: Java 8 has no fused multiply-add, so Java gives the values of a processor without one, bit for bit (`VMathTest`, `VSplineTest`).
+  `oracle/spline_inverse.json` and `oracle/plot_grid.json` come from C built for such a processor (`build-ast-nofma` of `tools/probes.sh`), and `src/test/resources/deferred/oracle-rows.txt` lists the rows of the SplineMap probe in which that build and the default one differ.
 
 ## Units
 
@@ -1179,8 +1195,6 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 - Numbers: C reads them with `sscanf`; Rust has its own reader.
 - pi and e: C keeps them as their own node types; Rust turns them into plain constants.
 - Complicating the tree: C does it at every level of formatting; Rust does it once.
-- Equal cleaned strings: Rust returns a UnitMap at once; C has no such shortcut.
-- Unparsable units: C's `astUnitMapper` raises AST__BADUN with a message; Rust returns `None`.
 
 One departure Java follows: C's `MakeTree` recurses with no limit, so a units string nested deeply enough overflows the stack, where Rust refuses one nested more than `MAX_UNIT_NESTING` (100) deep, counting each parenthesis, function and operator that splits it, with AST__BADUN, "The units string is nested more than 100 deep." (`7d6c843a`).
 A port-only limit: C has none.
@@ -1613,6 +1627,13 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: as C for an infinity since `0769c947` (`test_interval.rs`); a NaN is bad.
 - Java: as Rust: an infinite value is kept (`RegionInfinitePointTest.anInfiniteValueOfAnIntervalOrPointListIsAValueAsInC`), and a NaN limit is a missing one and a NaN coordinate of a PointList is `AST__BAD`, which C's code then handles as it handles `AST__BAD`.
 
+### A point with a bad value tested against a negated Interval with a limit missing
+
+- C: interval.c `Transform` looks at the axes in turn, and a negated Interval that is not a Box keeps a point as soon as a value fails the limits of its axis, so a point is kept, bad value and all, if the bad value is on a later axis than that, and is bad if it is on an earlier one.
+  A NaN is a number that fails no limit, so the next axis is looked at, and a point kept for that keeps its NaN: of the negated Interval 0 to 1 by y >= 0, (`AST__BAD`, -1) is bad and (NaN, -1) is kept.
+- Rust: a point with a bad value or a NaN is outside (`RegionGeometry::reg_base_mask`), so (5, `AST__BAD`), which C keeps, is bad on both axes.
+- Java: as C for a bad value, and a NaN is one, as in every Mapping (`Interval.regBaseMask`); `IntervalTest.aBadOrNanValueOfANegatedIntervalIsBadAsInC` takes its values from `src/test/resources/probes/region_null_interval_pointlist_probe.c`.
+
 ### A point with a bad value tested against a PointList
 
 - C: pointlist.c `Transform` passes the points through the PointList's uncertainty, negated and centred on each of its points in turn, and then looks at the first axis alone of the result: a point whose first value is bad is kept as given by a PointList that is not negated (so that `astPointInRegion`, which looks at the first good value, finds (bad, 2) inside the PointList (1, 2), (3, 4)), and one whose first value is good and outside every uncertainty is kept, bad values and all, by a negated PointList. **C quirk.**
@@ -2006,11 +2027,12 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: takes the size without overflow.
 - Java: as Rust, and as the build with the default flags (`FitsFormat.encodeFloatIn`; `FitsChanTest.fitsDigitsOfAnySizeWritesTheCard`).
 
-### IgnoreBadAlt and SipOK are stored as booleans
+### The integers of IgnoreBadAlt and SipOK
 
 - C: `astMAKE_SET` stores the integer given for IgnoreBadAlt and SipOK (`fitschan.c:43022`, `fitschan.c:43241`), so after `astSetI( fc, "SipOK", 5 )` the attribute is 5, and a dump writes 5.
-- Rust: `fitschan/mod.rs` holds both as `Option<bool>`, so the value becomes 1.
-- Java: as C.
+- Rust: as C since `7417a857`; before, `fitschan/mod.rs` held both as `Option<bool>`, so the value became 1.
+- Java: as C, and the same for ForceTab, PolyTan and ReportLevel (`AttrStringsOracleTest`, `ChannelDumpOracleTest`).
+  SipReplace has three values: a negative integer is stored as -1, and any other that is not zero as 1 (`FitsChanCInlineTest.sipReplaceKeepsTheSignOfItsValue`).
 
 ### A NATIVE read parses the whole Object before loading it
 
@@ -2066,8 +2088,9 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 - C: since `df9c0243`, `GetWcsAxes` refuses a WCSAXES that is not from 1 to 999, the largest number of axes FITS allows, with AST__BDFTS "The FITS keyword WCSAXES<s> has an invalid value (<%g>) - it should be an integer between 1 and 999.", in the primary description or an alternate one; and the FitsStore holds the keywords of intermediate axes 0 to 98 only, so `GetItem`, `GetItemC`, `SetItem` and `SetItemC` raise AST__INTER for any other axis (`fitschan.c` `GetItem`, `SetItem`), and a header with from 100 to 999 WCS axes fails with "intermediate axis index 99 is invalid".
   Before, any WCSAXES was used: 1000 failed as 100 does, and 2147483647 first built a Frame of that many axes until memory ran out.
+  The error is that of the axis description, raised as its Frame is made, so that IgnoreBadAlt leaves out an alternate description with such a WCSAXES.
 - Rust: as C (`wcsaxes_out_of_range_is_refused_as_c_refuses_it`).
-- Java: as C (`FitsWcsKeywords.extractWcsKeywords`; `FitsChanTest.wcsaxesOutOfRangeIsRefusedAsCRefusesIt`, `FitsCorruptInputTest.anInvalidAlternateWcsaxesFailsTheRead`, with the messages of `src/test/resources/probes/fitschan_read_fail_probe.c`).
+- Java: as C (`FitsWcsKeywords.extractWcsKeywords`; `FitsChanTest.wcsaxesOutOfRangeIsRefusedAsCRefusesIt`, `FitsCorruptInputTest.anUnusableWcsaxesIsAnErrorOfItsDescription`, `FitsCorruptInputTest.anInvalidAlternateWcsaxesFailsTheRead`, with the messages of `src/test/resources/probes/fitschan_read_fail_probe.c`).
 
 ### SpecTrans translations of FITS-PC keywords for every encoding
 
@@ -2080,8 +2103,8 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: `SpecTrans` writes the RADESYS, LONPOLE, PVi_m (from PROJPm), CRVALis, CRPIXis, CTYPEis and CUNITis it translates into its own FitsChan, whose values `WcsToStore` reads after those of the header, so they replace any the header has: with both RADECSYS and RADESYS the RADECSYS value is used (C probe).
   Each of these cards, and each CDELTis from CmELTi, is given the comment of the current card of the header, `CardComm( this )`, which at the start of a read is the first card, not the comment of the card translated.
   The alternate letter of the CmVALi, CmPIXi, CmYPEi, CmNITi and CmELTi of each `m` is `A` for the lowest `m` the header has for that keyword and the next letter for each `m` after it, so `C2VAL1` alone becomes `CRVAL1A` (`fitschan.c:31656-31675`, `fitschan.c:31948-32098`). **C quirk** (the comment and the letter).
-- Rust: `rename_keyword` in `fitschan/spec_trans.rs` keeps a RADESYS, CRVALis or other keyword the header already has, and moves the comment of the card it renames; `translate_cnxxx` gives `m` the letter `A + m - 1`.
-- Java: as C.
+- Rust: as C since `998c931b`, but for the comment: `rename_keyword` in `fitschan/spec_trans.rs` moves that of the card it renames; before, it kept a RADESYS, CRVALis or other keyword the header already had, and `translate_cnxxx` gave `m` the letter `A + m - 1`.
+- Java: as C (`FitsSpecTransTest.theNamesOfFitsPcReplaceTheStandardOnes`, `aFitsPcDescriptionNeedsTheScaleOfEveryAxis`).
 
 ### SpecTrans PC matrix translations
 
@@ -2125,6 +2148,12 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: `fitschan/wcs_keywords.rs` reads `DUT1<s>` and `DTAI<s>`, and gives every description the primary SSYSSRC, ZSOURCE and IMAGFREQ.
 - Java: as C.
 
+### Observation keywords with no value
+
+- C: `WcsFcRead` reads DUT1, MJD-OBS, MJD-AVG, OBSGEO-X, OBSGEO-Y, OBSGEO-Z and TIMESYS, and DTAI if TELESCOP names JCMT or UKIRT, as it reads the keywords that describe the axes, though it leaves them in the header: one with no value ends the read with AST__FUNDEF, "The FITS keyword 'MJD-OBS' has an undefined value.", and a value that is not a number gives a `BadVal` warning.
+- Rust: `fitschan/wcs_mark.rs` leaves them out of the keywords that it checks, so the read succeeds with no warning.
+- Java: as C (`FitsWcsMark`; `FitsCorruptInputTest.observationDetailsAreCheckedAsCChecksThem`).
+
 ### The CRPIX shift of a FITS-WCS read
 
 - C: `WcsShift` makes a WinMap from corners, mapping 0 and 1 to `-crpix` and `1-crpix` (`fitschan.c:39532-39539`), so its scale is computed, not given.
@@ -2139,9 +2168,10 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### Tolerance of `WcsNatPole`
 
-- C: `TOL1` is `10.0*DBL_EPSILON` (`fitschan.c:1948`), as `WcsNatPole` uses it (`fitschan.c:41095`).
-- Rust: `fitschan/fset_to_store/sky_pole.rs` uses `1.0e-13`.
-- Java: as C.
+- C: `TOL1` is `10.0*DBL_EPSILON` (`fitschan.c` `WcsNatPole`).
+  Since `339cf822` it finds the angle between the two poles from the difference of two cosines and not from an inverse cosine, which lost half of the digits if the fiducial point was close to a native pole.
+- Rust: as C since `998c931b`; before, `fitschan/fset_to_store/sky_pole.rs` used `1.0e-13`.
+- Java: as C (`FitsNativePole.wcsNatPole`).
 
 ### LONPOLE and LATPOLE from projection parameters 3 and 4
 
@@ -2151,8 +2181,9 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### A fiducial point moved by `PVi_0`
 
-- C: `WcsCelestial` adds a ShiftMap for the projection-plane coordinates of the fiducial point (`GetFiducialPPC`) when `PVi_0` of the longitude axis is not zero and the projection is not TPN (`fitschan.c:36491-36520`).
-- Rust: as C since `800db148`; before, `fitschan/wcs_celestial.rs` had no such shift.
+- C: `WcsCelestial` adds a ShiftMap for the projection-plane coordinates of the fiducial point (`GetFiducialPPC`) when `PVi_0` of the longitude axis is not zero and the projection is not TPN (`fitschan.c` `WcsCelestial`).
+  Since `5d56175d` `PVi_1` and `PVi_2` give the position of the fiducial point whether or not `PVi_0` is set, as in WCSLIB, and the default LONPOLE includes `PVi_1`, as the FITS Standard says; before, they had no effect without `PVi_0`.
+- Rust: as C since `998c931b`; before `800db148`, `fitschan/wcs_celestial.rs` had no such shift.
 - Java: as C (`FitsFiducialOracleTest`).
 
 ### The native to celestial rotation of a FITS-WCS read
@@ -2239,6 +2270,7 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 ### What `SIPIntWorld` stores
 
 - C: `SIPIntWorld` stores the SIP coefficients only, by power, each table first filled with bad values up to the largest powers used, which for an iterative inverse is the single element (0, 0); `WcsFromStore` finds each order when it writes the cards (`fitschan.c` `SIPIntWorld`, `WcsFromStore`).
+  Since `00d59af9` the constant and linear terms go into CRPIX and the matrix whether or not the PolyMap has coefficients for its inverse, so they are not among those stored.
 - Rust: `fitschan/fset_to_store/sip_int_world.rs` also stores the A, B, AP and BP orders, zero for an empty table, and stores no AP or BP table for an iterative inverse.
 - Java: as C.
 
@@ -2299,11 +2331,8 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: `SkyPole` works out LONPOLE and LATPOLE from the Mappings unless the projection is zenithal and its fiducial point is the native pole, when it keeps the values the WcsMap holds (`fitschan.c` `SkyPole`, since `6d7ba3b5`).
   It passes a bad native longitude of the celestial pole to `WcsNatPole`, which replaces it with its default, and stores LONPOLE and LATPOLE, bad (unset) when they take their defaults, replacing earlier values, and copies them, bad or not, to parameters 3 and 4 of the longitude axis.
   Since `941b08e9` and `3ad6a14e` it finds LONPOLE from the celestial equator if the fiducial point is a native pole near a celestial pole, and uses the default if the celestial and native poles coincide.
-- **C quirk**: if the poles coincide, the native longitude of the fiducial point is not zero, and its native and celestial latitudes are equal, the LONPOLE written depends on the last bit of the celestial latitude, which C finds by transforming the fiducial point.
-  An SFL image with its fiducial point at native longitude 20 is written with LONPOLE 200 if that latitude is 30 or 40, and 20 if it is 10, 20, 50 or 60.
-  Either value describes the same image.
 - Rust: `fitschan/fset_to_store/sky_pole.rs` stores nothing when the pole's native coordinates are not finite or its Mapping cannot be inverted, and stores or copies only values that are set, leaving earlier ones; otherwise as C.
-- Java: as C (`FitsSkyPole.skyPole`), but the functions of `java.lang.Math` give another last bit than C's for some latitudes, so an image of the last kind at latitude 50 is written with LONPOLE 200 (`FitsFiducialOracleTest`).
+- Java: as C (`FitsSkyPole.skyPole`; `FitsFiducialOracleTest`).
 
 ### The WcsMap `SplitMap2` makes for a projection found in parallel
 
@@ -2403,10 +2432,25 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: `write_store_to_cards` in `fitschan/wcs_write/mod.rs` compares WCSNAME with CTYPE1 with `eq_ignore_ascii_case`.
 - Java: as C (`FitsCardList.similar`; `FitsWriteCTest.aDomainThatIsNearlyTheAxisSymbol`, `aDomainThatIsTheAxisSymbol`).
 
+### The inverse of a SIP distortion
+
+- C: since `b76d37ac` a read replaces the inverse that a header supplies, unless SipReplace is zero, by a polynomial fitted by `astPolyTran` over the image and a margin of a tenth of its size, but only if its error at each of 441 positions is no more than 0.01 pixels; otherwise the inverse is found by iteration.
+  It is found by iteration also if SipReplace is -1, if the header has no NAXISi (or ZNAXISi) keywords, or if the image is smaller than 100 pixels on either axis (`fitschan.c` `SIPMapping`, `SIPInverse`).
+- Rust: as C since `998c931b` (`fitschan/sip_inverse.rs`).
+- Java: as C (`FitsSipInverse`; `FitsSipTest`).
+
+### The units of celestial axes
+
+- C: since `48df6054` CUNITi applies to CRVALi, CDELTi and CDi_j of a celestial axis, with or without a projection; a unit that is not one of angle is taken as degrees with a `BadUnit` warning, and a blank one as degrees with no warning (`fitschan.c` `CelestialUnits`, `CardFactor`).
+  The coordinates in the table of a `-TAB` axis are in degrees whatever CUNITi says, with no warning. **C quirk**, open upstream as `docs/issues/2026-12-29-cunit-ignored-for-tab-axes.md`.
+- Rust: as C since `998c931b` (`fitschan/celestial_units.rs`).
+- Java: as C (`FitsCelestialUnits`; `FitsCelestialUnitsTest`).
+
 ### Where FITS-WCS writes the SIP coefficients and their orders
 
-- C: `WcsFromStore` writes each version's SIP coefficients at the end of its loop over versions, after which `FindWcs` puts the current card after the last card describing WCS, which the SIP cards are not, so the next version's cards go in front of them; the coefficient keywords carry the version letter but `A_ORDER`, `B_ORDER`, `AP_ORDER` and `BP_ORDER` do not, and each order is the largest sum of powers of the coefficients written (`fitschan.c` `WcsFromStore`). **C quirk** (the order keywords).
-- Rust: `encode_wcs` writes the primary description's SIP block after the loop over planes, from the orders `fset_to_store` stores.
+- C: `WcsFromStore` writes each version's SIP coefficients at the end of its loop over versions, after which `FindWcs` puts the current card after the last card describing WCS, which the SIP cards are not, so the next version's cards go in front of them; the coefficient keywords carry the version letter but `A_ORDER`, `B_ORDER`, `AP_ORDER` and `BP_ORDER` do not (`fitschan.c` `WcsFromStore`). **C quirk** (the order keywords).
+  Since `5203c67d` both orders of a pair are written if either axis has coefficients, each is at least 2, and each is large enough for every version.
+- Rust: since `0a828f15` writes the coefficients of each version and the same orders as C; before, `encode_wcs` wrote those of the primary description only.
 - Java: as C.
 
 ### IMAGFREQ, QV parameters and CNAME in `WcsFromStore`
@@ -2441,9 +2485,11 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
   Writing CRPIX, CRVAL and CTYPE stops at a missing value or a `-TAB` axis, but CDELT, CUNIT, CROTA (or the CD matrix), EPOCH, LATPOLE, LONPOLE, DATE-OBS, MJD-OBS, PROJPm and RESTFREQ are still written before the function returns 0, leaving the cards for `Write` to remove.
   `AIPSFromStore` writes CROTA whenever there is a pair of rotation axes, zero included; `AIPSPPFromStore` writes it only when it is not zero, and a CD matrix when the two estimates of CROTA disagree.
   `AIPSPPFromStore` writes any LONPOLE and LATPOLE stored, 180 degrees included.
-  RESTFREQ is written only with a spectral axis; a spectral axis needs a SPECSYS of LSRK, LSRD, BARYCENT or GEOCENTR (not TOPOCENT) and units of Hz or m/s or a multiple of them.
+  RESTFREQ is written only with a spectral axis; a spectral axis needs a SPECSYS of LSRK, LSRD, BARYCENT or GEOCENTR and units of Hz or m/s or a multiple of them.
+  That a TOPOCENT axis is not written, though one is read, is open upstream as `docs/issues/2026-12-29-aips-topocentric-axis-not-written.md`. **C quirk**.
+  Since `acb9ac3c` VELREF gives the standard of rest and the definition of velocity of an axis whose CTYPE does not, when these encodings are read, and is written with them (`fitschan.c` `IsAIPSSpectral`, `AIPSSpectral`).
   DATE-OBS is formatted from MJD-OBS, and MJD-OBS is written only over a card the header already has (`fitschan.c` `AIPSFromStore`, `AIPSPPFromStore`).
-- Rust: `aips_store_ok` and `write_to_cards`/`write_to_cards_pp` in `fitschan/enc_aips.rs` check every value before writing; `write_to_cards_pp` leaves out a LONPOLE of 180 degrees; `write_to_cards` writes RESTFREQ without a spectral axis and CROTA only with two or more axes; `translate_aips_spectral_write` writes TOPOCENT as `-OBS`; DATE-OBS comes from the store's date string.
+- Rust: `aips_store_ok` and `write_to_cards`/`write_to_cards_pp` in `fitschan/enc_aips.rs` check every value before writing; `write_to_cards_pp` leaves out a LONPOLE of 180 degrees; `write_to_cards` writes RESTFREQ without a spectral axis and CROTA only with two or more axes; since `998c931b` `aips_spectral` writes the same four standards of rest as C, where before a TOPOCENT axis was written as `-OBS`; DATE-OBS comes from the store's date string.
 - Java: as C (`FitsEncAips`).
 
 ### `PROJPm` written by `AIPSPPFromStore` are not read back
@@ -2774,10 +2820,10 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### Grid lines along the edge between two faces of a projection
 
-- C: a grid line along the edge between two faces of a cube or HEALPix projection (`cobe`, `tsc`, `hpxsky-gal`) is drawn on one face or the other according to a last bit of the projection's trigonometry, which are the platform libm's; no test or probe has pinned which function and argument differ, so the cause is an unidentified last-bit difference.
-- Rust: uses the platform libm, so draws what C draws on that platform; its grid test leaves out the two label ties off Linux.
-- Java: uses `Math`, whose last bits differ from the libm's at some arguments, so the call logs of those three grids differ from C's (`GridCTest.LOG_TIES`, with `theExcludedLogsStillDiffer`); the sorted `<text>` lines of `cobe` match C's references, and those of `hpxsky-gal` match the references drawn on Linux, which is where its capture on macOS differs.
-  The geometry of every grid line still passes `GridGeomCTest`, which checks each segment against the Mapping.
+- C: a grid line along the edge between two faces of a cube or HEALPix projection (`cobe`, `tsc`, `hpxsky-gal`) is drawn on one face or the other, and breaks at one point or another, according to the last bits of the SphMap and the projection.
+  One grid line of `tsc` ends at x = 0.659 with fused multiply-adds and at 0.657 without; `oracle/plot_grid.json` holds the log without.
+- Rust: as C; its grid test leaves out the log of `tsc` on a processor without fused multiply-adds.
+- Java: gives the logs that C gives without fused multiply-adds, those of `hpxsky-gal` excepted, where which of several meridians is labelled is a tie that C itself breaks differently on macOS and Linux; Java's labels match the references, which were drawn on Linux (`GridCTest.LABEL_TIES`, with `theExcludedLogsStillDiffer`).
 
 ### What a grid does not do
 
@@ -3256,7 +3302,7 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 
 ### The warnings given before a nested Object is read
 
-- C: `astRead_` (`channel.c` 6884) discards the warnings at the start of every read, that of a nested Object included, so in any Channel an item not recognised before a nested Object in the text is not warned of.
+- C: `astRead_` (`channel.c` 6891) discards the warnings at the start of every read, that of a nested Object included, so in any Channel an item not recognised before a nested Object in the text is not warned of.
 - Rust: keeps the warnings of the whole read.
 - Java: as Rust.
 
@@ -3274,7 +3320,7 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 
 ### A key repeated with a sequence
 
-- **C quirk**: a second entry of the same key whose value is a sequence is refused with `AST__INTER`, "The container for the nested YAML sequence named '<key>' should be a KeyMap but has type <n> (internal AST programming error).", though the fault is the document's (`yamlchan.c` 13153).
+- **C quirk**: a second entry of the same key whose value is a sequence is refused with `AST__INTER`, "The container for the nested YAML sequence named '<key>' should be a KeyMap but has type <n> (internal AST programming error).", though the fault is the document's (`yamlchan.c` 13200).
 - Rust: as C.
 - Java: as C (`YamlTree.storeSequence`; `YamlMutationTest`).
 
@@ -3295,6 +3341,12 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - C: sets the name with `astFrameSet( frame, "ID=%s", name )`, so what follows a newline in it is another attribute setting.
 - Rust: refuses such a name if what follows is a setting, `AST__INTER`.
 - Java: as C (`YamlAsdfFrames.readWcs`; `YamlAsdfTest`, `name-newline`).
+
+### A time of more than 199 characters
+
+- C: **C bug**: cuts a time to which it adds the prefix of its format short, so text after the 199th character, the prefix counted, that makes the time wrong is not seen (see [`c-library-bugs.md`](c-library-bugs.md#a-yamlchan-cuts-a-time-of-more-than-199-characters-short)).
+- Rust: by its source (`get_time` in `asdf/values.rs`), reads the whole of the value.
+- Java: as Rust (`YamlAsdfValues.getTime`).
 
 ### Messages after the first error of an ASDF read
 
@@ -3351,12 +3403,6 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 - Rust: the NaN point is not on the boundary, and the others are judged as they would be without it.
 - Java: as Rust.
 
-### The generator named in the FITS header of a Moc
-
-- C: `astGetMocHeader` gives `MOCTOOL` the name and version of the build, `ast 9.6.0` at the pin.
-- Rust: as C.
-- Java: `ast 9.5.0`, the version of AST that `reportVersions` gives.
-
 ### A pixel mask over a cube whose first axis is not a sky axis
 
 - C: **C bug**: fails with `AST__MBBNF` (see [`c-library-bugs.md`](c-library-bugs.md)).
@@ -3412,12 +3458,6 @@ C bugs among them that upstream may fix are in `docs/c-library-bugs.md`, with re
 
 - C: takes the mean of a value and one it has not set for an axis with only one value of a range. **C bug**, in [`c-library-bugs.md`](c-library-bugs.md#a-stcschan-averages-a-range-of-error-values-with-a-value-it-has-not-set).
 - Rust: such an axis keeps the value it has.
-- Java: as Rust.
-
-### Descriptions that crash C
-
-- C: may crash on a redshift that ends with `unit`, a unit or its type, on the flavours `SPHER3` and `UNITSPHER`, and on a `Position` without its values. **C bug**, in [`c-library-bugs.md`](c-library-bugs.md#a-stcschan-crashes-on-a-redshift-that-ends-with-unit-or-with-its-type) and the entries after it.
-- Rust: gives an error for a unit that is not there, where it shows the word as `(null)`, for the flavours and for the `Position`, and reads the redshift that ends with a unit or its type.
 - Java: as Rust.
 
 ### The Error of a StartTime or StopTime

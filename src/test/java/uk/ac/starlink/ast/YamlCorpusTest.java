@@ -147,7 +147,7 @@ class YamlCorpusTest {
     @Test
     void rowsReadAsTheirExpectations() {
         List<Row> rows = corpus().stream().filter(r -> !r.isError()).collect(Collectors.toList());
-        assertEquals(99, rows.size());
+        assertEquals(101, rows.size());
         assertReadAsCReads(rows);
     }
 

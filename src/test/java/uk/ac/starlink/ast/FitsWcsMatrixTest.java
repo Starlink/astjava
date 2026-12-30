@@ -159,9 +159,9 @@ class FitsWcsMatrixTest {
     }
 
     /**
-     * With SipReplace set, C's SIPMapping replaces the missing inverse by a polynomial fitted to the
-     * forward transformation to within 0.01 pixel (fitschan.c:29849-29870), so the inverse undoes
-     * the forward transformation to that accuracy.
+     * With SipReplace positive, C's {@code SIPMapping} makes the inverse a polynomial that is fitted to the
+     * forward transformation over the image and is within 0.01 pixels of it, so the inverse undoes the
+     * forward transformation to that accuracy.
      */
     @Test
     void sipInverseIsFittedToTheForwardTransformation() {
@@ -169,9 +169,10 @@ class FitsWcsMatrixTest {
         store.sip = true;
         store.sipA = new double[][] {{BAD, BAD, 2.0e-6}, {BAD}, {1.0e-5}};
         store.sipB = new double[][] {{BAD, BAD, 3.0e-6}};
-        store.dims[0] = 100.0;
-        store.dims[1] = 200.0;
-        Mapping m = pixelToIwc(store);
+        FitsCardList cards = new FitsCardList();
+        cards.put(FitsCard.parse("NAXIS1  = 100"), false);
+        cards.put(FitsCard.parse("NAXIS2  = 200"), false);
+        Mapping m = FitsWcsMatrix.buildPixelToIwc(store, cards, new FitsWarnings(), new ArrayList<>());
         double[] fwd = point(m, 50.0, 120.0);
         double[][] back = m.tran2(1, new double[] {fwd[0]}, new double[] {fwd[1]}, false);
         assertEquals(50.0, back[0][0], 0.01);
