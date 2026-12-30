@@ -198,9 +198,8 @@ class SplineMapCApiTest {
     /**
      * The forward transformation, and the iterative inverse of its results, bit for bit against C's
      * ({@code oracle/spline_inverse.json}, from the Rust repository's {@code
-     * spline_inverse_probe.c}). That probe's values are those of a C library that does not contract
-     * a multiply and an add into a fused multiply-add: built with the compiler's default flags,
-     * which contract them, C gives different last bits in 8 of the 40 values.
+     * spline_inverse_probe.c}). Those are the values that C gives on a processor without a fused
+     * multiply-add; the last bits of many differ where it has one.
      */
     @Test
     void forwardAndInverseMatchTheCLibraryBitForBit() {

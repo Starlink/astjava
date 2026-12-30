@@ -277,16 +277,12 @@ class SplineMapTest {
         }
     }
 
-    /**
-     * A derivative of the spline's order or higher is zero, not bad (splinemap.c {@code Dbvalu}):
-     * an order-1 spline is constant on each piece.
-     */
+    /** The derivative of an order-1 spline, which is constant on each piece, is zero, not bad. */
     @Test
-    void dbvaluHighOrderDerivativeIsZero() {
-        double[] t = {0.0, 1.0};
-        double[] a = {1.5};
-        double[] work = new double[3];
-        assertEquals(1.5, SplineMap.dbvalu(t, 0, a, 0, 1, 1, 0, 0.5, 0, work, 0, new int[2]));
-        assertEquals(0.0, SplineMap.dbvalu(t, 0, a, 0, 1, 1, 1, 0.5, 0, work, 0, new int[2]));
+    void order1DerivativeIsZero() {
+        SplineMap m = new SplineMap(1, 1, 1, 1, d(0.0, 1.0), d(0.0, 1.0), d(1.5), d(2.5));
+        assertEquals(1.5, tran(m, d(0.5), d(0.5), true)[0][0]);
+        assertEquals(0.0, m.rate(d(0.5, 0.5), 1, 1));
+        assertEquals(0.0, m.rate(d(0.5, 0.5), 2, 2));
     }
 }
