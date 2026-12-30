@@ -532,13 +532,15 @@ final class FitsStore {
         }
 
         // The native coordinates of the fiducial point, in degrees. This is the reference point of the
-        // projection, (0,0), unless projection parameter 0 for the longitude axis is non-zero.
-        double phi0 = 0.0;
-        double theta0 = 0.0;
+        // projection, (0,0), unless projection parameters 1 and 2 for the longitude axis have other values.
+        double phi0 = pvItem(axlon, 1) != null ? pvItem(axlon, 1) : 0.0;
+        double theta0 = pvItem(axlon, 2) != null ? pvItem(axlon, 2) : 0.0;
+
+        // The fiducial point of a GLS projection is at the pixel given by CRPIX. This needs projection
+        // parameter 0, unless it is the reference point.
         Double pv0 = pvItem(axlon, 0);
-        if (pv0 != null && pv0 != 0.0) {
-            phi0 = pvItem(axlon, 1) != null ? pvItem(axlon, 1) : 0.0;
-            theta0 = pvItem(axlon, 2) != null ? pvItem(axlon, 2) : 0.0;
+        if ((pv0 == null || pv0 == 0.0) && !FitsCelestialAxes.zeroAng(theta0 * DD2R)) {
+            return false;
         }
         if (!FitsCelestialAxes.zeroAng(phi0 * DD2R) || !equalAng(theta0 * DD2R, lat * DD2R)) {
             return false;
@@ -554,10 +556,10 @@ final class FitsStore {
         // If the fiducial point is at a pole, LONPOLE gives the direction of the meridian on which longitude
         // is zero in the native system, so only one value gives a graticule that is not rotated. The
         // tolerance is the one FitsNativePole.wcsNatPole uses to see if the fiducial point is at a pole.
-        double sinTheta0 = Math.sin(theta0 * DD2R);
-        if (MappingHelpers.astEqual(sinTheta0, 1.0)) {
+        int nativePole = FitsFiducial.atNativePole(theta0 * DD2R);
+        if (nativePole == 1 || FitsFiducial.atPole(theta0 * DD2R, lat * DD2R)) {
             return FitsCelestialAxes.zeroAng(Pal.drange(pole - Math.PI));
-        } else if (MappingHelpers.astEqual(sinTheta0, -1.0)) {
+        } else if (nativePole == -1) {
             return FitsCelestialAxes.zeroAng(Pal.drange(pole));
         }
 
@@ -567,7 +569,7 @@ final class FitsStore {
     }
 
     /**
-     * C's {@code IsShifted}: whether projection parameters 0, 1 and 2 of the longitude axis move the
+     * C's {@code IsShifted}: whether projection parameters 1 and 2 of the longitude axis move the
      * fiducial point, whose celestial coordinates the CRVAL keywords give, away from the reference point of
      * the projection (see FITS-WCS paper II section 2.5). If so, an encoding that has no projection
      * parameters for the longitude axis cannot describe the projection.
@@ -576,9 +578,10 @@ final class FitsStore {
      * @param axlat the zero-based latitude axis
      */
     boolean isShifted(int axlon, int axlat) {
-        // Parameters 1 and 2 have no effect if parameter 0 is zero.
-        Double pv0 = pvItem(axlon, 0);
-        if (pv0 == null || pv0 == 0.0) {
+        // Nothing is shifted if neither parameter is present.
+        Double phi0 = pvItem(axlon, 1);
+        Double theta0 = pvItem(axlon, 2);
+        if (phi0 == null && theta0 == null) {
             return false;
         }
 
@@ -599,8 +602,6 @@ final class FitsStore {
         }
 
         // The reference point of a zenithal projection is a native pole, which has no definite longitude.
-        Double phi0 = pvItem(axlon, 1);
-        Double theta0 = pvItem(axlon, 2);
         return (phi0 != null && !map.isZenithal() && !equalAng(phi0 * DD2R, map.natLon()))
                 || (theta0 != null && !equalAng(theta0 * DD2R, map.natLat()));
     }

@@ -1,7 +1,10 @@
 package uk.ac.starlink.ast;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +18,7 @@ class FitsFiducialTest {
     /** C's {@code AST__DD2R}. */
     private static final double DD2R = 0.017453292519943295;
 
-    /** Without parameter 0 on the longitude axis, the reference point of the projection is used. */
+    /** Without parameters on the longitude axis, the reference point of the projection is used. */
     @Test
     void nscDefaultTanIsZeroZero() {
         WcsMap wm = new WcsMap(2, WcsMap.AST__TAN, 1, 2);
@@ -27,7 +30,7 @@ class FitsFiducialTest {
         assertEquals(Math.PI / 2, nsc[1]);
     }
 
-    /** A non-zero parameter 0 makes parameters 1 and 2, in degrees, the fiducial point. */
+    /** Parameters 1 and 2 of the longitude axis, in degrees, are the fiducial point. */
     @Test
     void nscPvOverridesNativeWhenPv0Set() {
         WcsMap wm = new WcsMap(2, WcsMap.AST__TAN, 1, 2);
@@ -35,9 +38,51 @@ class FitsFiducialTest {
         wm.setPV(0, 1, 30.0);
         wm.setPV(0, 2, 60.0);
         double[] nsc = FitsFiducial.getFiducialNsc(wm);
-        // fitschan.c:12949-12950: AST__DD2R times the parameter.
+        // C's GetFiducialNSC: AST__DD2R times the parameter.
         assertEquals(DD2R * 30.0, nsc[0]);
         assertEquals(DD2R * 60.0, nsc[1]);
+
+        // Parameter 0 does not affect the native coordinates of the fiducial point.
+        wm.clearPV(0, 0);
+        assertArrayEquals(nsc, FitsFiducial.getFiducialNsc(wm));
+    }
+
+    /**
+     * A native latitude of zero without parameter 0, in a projection whose reference point is the native north
+     * pole, does not describe the fiducial point.
+     */
+    @Test
+    void nscIgnoresALatitudeOfZeroWithoutParameter0() {
+        WcsMap wm = new WcsMap(2, WcsMap.AST__TAN, 1, 2);
+        wm.setPV(0, 1, 30.0);
+        wm.setPV(0, 2, 0.0);
+        assertArrayEquals(new double[] {wm.natLon(), wm.natLat()}, FitsFiducial.getFiducialNsc(wm));
+        wm.setPV(0, 0, 1.0);
+        assertArrayEquals(new double[] {DD2R * 30.0, 0.0}, FitsFiducial.getFiducialNsc(wm));
+
+        // The reference point of SFL is on the native equator.
+        WcsMap sfl = new WcsMap(2, WcsMap.AST__SFL, 1, 2);
+        sfl.setPV(0, 1, 30.0);
+        sfl.setPV(0, 2, 0.0);
+        assertArrayEquals(new double[] {DD2R * 30.0, 0.0}, FitsFiducial.getFiducialNsc(sfl));
+    }
+
+    /**
+     * Only a rounding error from a native pole, as C's {@code TOL2} allows, is a fiducial point at the pole. One
+     * at the native south pole is also at a celestial pole if its celestial latitude is.
+     */
+    @Test
+    void onlyARoundingErrorIsAllowedInAFiducialPointAtAPole() {
+        assertEquals(1, FitsFiducial.atNativePole(DD2R * 90.0));
+        assertEquals(1, FitsFiducial.atNativePole(DD2R * 90.0 - 0.9E-10));
+        assertEquals(0, FitsFiducial.atNativePole(DD2R * 90.0 - 1.1E-10));
+        assertEquals(-1, FitsFiducial.atNativePole(DD2R * -90.0));
+        assertEquals(0, FitsFiducial.atNativePole(DD2R * -89.9999));
+        assertEquals(0, FitsFiducial.atNativePole(0.0));
+        assertTrue(FitsFiducial.atPole(DD2R * -90.0, DD2R * -90.0));
+        assertTrue(FitsFiducial.atPole(DD2R * -90.0, DD2R * 90.0));
+        assertFalse(FitsFiducial.atPole(DD2R * -90.0, DD2R * 89.9999));
+        assertFalse(FitsFiducial.atPole(DD2R * 90.0, DD2R * 90.0));
     }
 
     /** TPN holds polynomial terms in its parameters, so its reference point is always used. */

@@ -1427,11 +1427,13 @@ final class FitsSpecTrans {
             replaceFloat(key2("PV", axlon + 1, 1, s), 0.0);
             replaceFloat(key2("PV", axlon + 1, 0, s), 1.0);
 
-            // If the reference point is at the north pole, the default value of LONPOLE (zero) would
-            // rotate the graticule through 180 degrees. FitsNativePole uses the same tolerance to see if
-            // the reference point is at a pole.
+            // If the reference point is at a pole, the default value of LONPOLE (zero) would rotate the
+            // graticule through 180 degrees. FitsNativePole uses the same tolerances to see if the
+            // reference point is at a pole.
+            double refval = crval * AST__DD2R;
             String lonpole = versioned("LONPOLE", s);
-            if (MappingHelpers.astEqual(Math.sin(crval * AST__DD2R), 1.0) && getFloat2(lonpole, false) == null) {
+            if ((FitsFiducial.atNativePole(refval) == 1 || FitsFiducial.atPole(refval, refval))
+                    && getFloat2(lonpole, false) == null) {
                 replaceFloat(lonpole, 180.0);
             }
         }
