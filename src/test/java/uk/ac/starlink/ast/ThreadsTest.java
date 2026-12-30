@@ -82,6 +82,8 @@ class ThreadsTest {
         Process p = new ProcessBuilder(
                         Paths.get(System.getProperty("java.home"), "bin", "java")
                                 .toString(),
+                        // On macOS a thread of AWT, which a Plot starts, can keep the program from ending.
+                        "-Djava.awt.headless=true",
                         "-cp",
                         System.getProperty("java.class.path"),
                         ThreadsStartChild.class.getName(),

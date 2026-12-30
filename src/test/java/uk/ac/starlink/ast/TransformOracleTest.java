@@ -95,8 +95,9 @@ class TransformOracleTest {
      * referenceRtripGapsAreExactlyTheRecordedSet} checks this against the oracle files alone.
      *
      * <p>tnx-cheb holds no ChebyMap: C turns the TNX Chebyshev distortion into the polynomial of a
-     * TPN WcsMap, and C's own recorded sky to pixel values, though finite, recover the recorded pixel
-     * in no row (both relpaths name the same object). tsc row 10 is a 360-degree alias: the image
+     * TPN WcsMap. The distortion folds the image, so that several pixels can have the same sky
+     * position, and C's own recorded sky to pixel values recover the recorded pixel in three rows
+     * alone (both relpaths name the same object). tsc row 10 is a 360-degree alias: the image
      * is wider than the quad-cube period. The six quad-cube sweep headers under {@code plot/proj/}
      * are the same alias three times over: 800 pixels at 0.45 degrees a pixel span 360 degrees,
      * wider than the quad-cube's canonical plane, so for the pixels in the duplicated part (rows
@@ -108,13 +109,15 @@ class TransformOracleTest {
     private static final Map<String, List<Integer>> RTRIP_REFERENCE_GAPS_LICENSED = rtripGaps();
 
     private static Map<String, List<Integer>> rtripGaps() {
-        List<Integer> all = new ArrayList<>();
+        List<Integer> tnx = new ArrayList<>();
         for (int i = 0; i < 24; i++) {
-            all.add(i);
+            if (i != 1 && i != 10 && i != 14) {
+                tnx.add(i);
+            }
         }
         Map<String, List<Integer>> m = new TreeMap<>();
-        m.put("wcsconv/inputs/tnx-cheb.head", all);
-        m.put("wcsconv/framesets/tnx-cheb-head.ast", all);
+        m.put("wcsconv/inputs/tnx-cheb.head", tnx);
+        m.put("wcsconv/framesets/tnx-cheb-head.ast", tnx);
         m.put("wcsconv/inputs/tsc.head", Collections.singletonList(10));
         m.put("wcsconv/framesets/tsc-head.ast", Collections.singletonList(10));
         for (String h : Arrays.asList("csc", "csc-oblique", "qsc", "qsc-oblique", "tsc", "tsc-oblique")) {
@@ -1684,7 +1687,7 @@ class TransformOracleTest {
         for (String oracle : ORACLES) {
             total += parseOracle(oracle).size();
         }
-        assertEquals(2582, total);
+        assertEquals(2648, total);
     }
 
     // ------------------------------------------------------------------
@@ -1844,8 +1847,8 @@ class TransformOracleTest {
         // The CSC sweep headers span 360 degrees in x, wider than the quad-cube's plane, and CSC's
         // single-precision polynomials put the inverse of a duplicated pixel 3e-4 degrees from the
         // sky position, so their round trips are off. tnx-cheb: FitsChan converts the TNX Chebyshev
-        // distortion to the ordinary polynomial of a TPN WcsMap, whose inverse returns finite
-        // coordinates but does not round-trip; the header and its dump are both listed, since an
+        // distortion to the ordinary polynomial of a TPN WcsMap, and several pixels of that image can
+        // have the same sky position; the header and its dump are both listed, since an
         // override is keyed on the relpath.
         assertEquals(
                 Arrays.asList(
@@ -1857,11 +1860,16 @@ class TransformOracleTest {
 
         // neg_unitnormmap_inv_fwd_diffcentre's inverse at the all-zero sample (row 2) is BAD or a
         // direction made of rounding noise, depending on whether a multiply and an add are fused,
-        // so only that row is skipped; so is inverse row 19 of each CSC sweep header, which moves by
-        // 2.4e-5 pixels with the same contraction.
+        // so only that row is skipped; so are inverse row 19 of each CSC sweep header, which moves by
+        // 2.4e-5 pixels with the same contraction, and inverse row 11 of csc-pole and its dump.
         String unm = "simplify/neg_unitnormmap_inv_fwd_diffcentre.map";
         assertEquals(
-                Arrays.asList(unm, "plot/proj/csc.head", "plot/proj/csc-oblique.head"),
+                Arrays.asList(
+                        unm,
+                        "plot/proj/csc.head",
+                        "plot/proj/csc-oblique.head",
+                        "wcsconv/inputs/csc-pole.head",
+                        "wcsconv/framesets/csc-pole-head.ast"),
                 new ArrayList<>(o.goldenRules.keySet()));
         assertTrue(!o.goldenOff(unm, false) && !o.goldenOff(unm, true));
         assertEquals(0b100L, o.goldenSkipRows(unm, false));
@@ -1869,6 +1877,11 @@ class TransformOracleTest {
         for (String csc : Arrays.asList("plot/proj/csc.head", "plot/proj/csc-oblique.head")) {
             assertTrue(!o.goldenOff(csc, false) && !o.goldenOff(csc, true));
             assertEquals(1L << 19, o.goldenSkipRows(csc, false));
+            assertEquals(0L, o.goldenSkipRows(csc, true));
+        }
+        for (String csc : Arrays.asList("wcsconv/inputs/csc-pole.head", "wcsconv/framesets/csc-pole-head.ast")) {
+            assertTrue(!o.goldenOff(csc, false) && !o.goldenOff(csc, true));
+            assertEquals(1L << 11, o.goldenSkipRows(csc, false));
             assertEquals(0L, o.goldenSkipRows(csc, true));
         }
 
@@ -2391,7 +2404,7 @@ class TransformOracleTest {
     @Test
     void runsFramesetsOracleWithoutPanicking() {
         assertEquals(
-                402,
+                436,
                 runOracle("framesets", committedOverrides(), committedOracleRows())
                         .size());
     }
@@ -2415,7 +2428,7 @@ class TransformOracleTest {
     @Test
     void headSectionsMatchOracle() {
         List<String> problems =
-                gate(Collections.singletonList("headers"), TransformOracleTest::isHeadSection, 454, 224, 0);
+                gate(Collections.singletonList("headers"), TransformOracleTest::isHeadSection, 486, 240, 0);
         assertTrue(problems.isEmpty(), "head gate:\n" + String.join("\n", problems));
     }
 
@@ -2430,13 +2443,13 @@ class TransformOracleTest {
         List<String> problems = gate(
                 Arrays.asList("simplify_fixtures", "framesets"),
                 TransformOracleTest::isSimplifySection,
-                1992,
+                2026,
                 RTRIP_SIMPLIFY,
                 324);
         assertTrue(problems.isEmpty(), "simplify gate:\n" + String.join("\n", problems));
     }
 
-    private static final int RTRIP_SIMPLIFY = 199;
+    private static final int RTRIP_SIMPLIFY = 216;
 
     @Test
     void everyOracleSectionIsGated() {
@@ -2451,7 +2464,7 @@ class TransformOracleTest {
             }
         }
         assertTrue(ungated.isEmpty(), "sections no gate covers: " + ungated);
-        assertEquals(2582, total);
+        assertEquals(2648, total);
     }
 
     /**

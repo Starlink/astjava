@@ -44,11 +44,10 @@ public class AstObject implements Cloneable {
     public static final int AST__TUNULL = -99999;
 
     /**
-     * The version of AST that this library follows: major, minor and release. It is the last AST
-     * release, 9.5-0, whose behaviour the library follows; the C library at the pinned commit is a
-     * 9.6.0 development version.
+     * The version of AST whose behaviour this library follows: major, minor and release. It is that
+     * of the C library at the pinned commit.
      */
-    private static final int[] AST_VERSION = {9, 5, 0};
+    private static final int[] AST_VERSION = {9, 7, 0};
 
     /** The version of jniast whose API this library matches: major, minor and release. */
     private static final int[] JNIAST_VERSION = {5, 1, 0};

@@ -26,8 +26,8 @@ class OracleFileTest {
 
     @Test
     void sectionCounts() {
-        assertEquals(454, load("headers.oracle").size());
-        assertEquals(402, load("framesets.oracle").size());
+        assertEquals(486, load("headers.oracle").size());
+        assertEquals(436, load("framesets.oracle").size());
         assertEquals(1726, load("simplify_fixtures.oracle").size());
     }
 
@@ -104,7 +104,7 @@ class OracleFileTest {
                 }
             }
         }
-        assertEquals(227 + 176 + 4, withAxes);
+        assertEquals(243 + 193 + 4, withAxes);
     }
 
     @Test

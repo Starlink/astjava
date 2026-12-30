@@ -14,10 +14,14 @@
 #             -DBUILD_TESTING=OFF
 #             (the compiler's default flags, which contract a*b+c into a
 #             fused multiply-add on AArch64)
-#         cmake -S DIR/src -B DIR/build-ast-nofma -DCMAKE_BUILD_TYPE=Release
-#             -DBUILD_TESTING=OFF -DCMAKE_C_FLAGS=-ffp-contract=off
-#             (the only build that does not contract, and so the one
-#             whose arithmetic Java's matches)
+#         cmake -S DIR/src-nofma -B DIR/build-ast-nofma
+#             -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+#             -DCMAKE_C_FLAGS=-ffp-contract=off
+#             (the only build with no fused multiply-add, and so the one
+#             whose arithmetic Java's matches: src-nofma is a copy of the
+#             source in which VMATH_HAS_FMA of vmath_build.h is 0, as it is
+#             for a processor without the instruction, so that vmath.c and
+#             vspline.c do not ask for one)
 #         cmake -S DIR/src -B DIR/build-ast-san -DCMAKE_BUILD_TYPE=Debug
 #             -DBUILD_TESTING=OFF -DAST_ENABLE_SANITIZERS=ON
 #             (AddressSanitizer and UndefinedBehaviorSanitizer, for
@@ -125,16 +129,27 @@ build() {
     [ ! -e "$dir/src" ] || die "$dir/src exists; use an empty directory"
     mkdir "$dir/src"
     git -C "$root/reference/starlink-ast" archive --format=tar "$full" | tar -x -C "$dir/src"
+    cp -R "$dir/src" "$dir/src-nofma"
+    if [ -f "$dir/src/src/vmath_build.h" ]; then
+        sed 's/^#define VMATH_HAS_FMA 1$/#define VMATH_HAS_FMA 0/' "$dir/src/src/vmath_build.h" \
+            > "$dir/src-nofma/src/vmath_build.h"
+        ! cmp -s "$dir/src/src/vmath_build.h" "$dir/src-nofma/src/vmath_build.h" ||
+            die "vmath_build.h no longer defines VMATH_HAS_FMA as expected"
+    fi
     for b in $BUILDS; do
+        source=$dir/src
         case $b in
             build-ast) set -- ;;
             build-ast-o3) set -- -DCMAKE_BUILD_TYPE=Release ;;
-            build-ast-nofma) set -- -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-ffp-contract=off ;;
+            build-ast-nofma)
+                source=$dir/src-nofma
+                set -- -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-ffp-contract=off
+                ;;
             build-ast-san) set -- -DCMAKE_BUILD_TYPE=Debug -DAST_ENABLE_SANITIZERS=ON ;;
             *) die "unknown build $b" ;;
         esac
         echo "probes.sh: configuring $b" >&2
-        cmake -S "$dir/src" -B "$dir/$b" -DBUILD_TESTING=OFF "$@" > "$dir/$b.configure.log" 2>&1 ||
+        cmake -S "$source" -B "$dir/$b" -DBUILD_TESTING=OFF "$@" > "$dir/$b.configure.log" 2>&1 ||
             die "configuring $b failed; see $dir/$b.configure.log"
         echo "probes.sh: building $b" >&2
         cmake --build "$dir/$b" -j "${JOBS:-8}" > "$dir/$b.build.log" 2>&1 ||

@@ -49,7 +49,7 @@ class AstObjectTest {
     @Test
     void threadedAndVersions() {
         assertTrue(AstObject.isThreaded());
-        assertTrue(AstObject.reportVersions().startsWith("AST V9.5-0; "), AstObject.reportVersions());
+        assertTrue(AstObject.reportVersions().startsWith("AST V9.7-0; "), AstObject.reportVersions());
     }
 
     @Test

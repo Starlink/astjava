@@ -225,7 +225,7 @@ class YamlMutationTest {
         for (String dir : new String[] {"step_shape", "reader_branches", "c_written"}) {
             files.addAll(files(YamlNativeOracleTest.dir().resolveSibling("yamlchan_read_oracle/" + dir), ".asdf"));
         }
-        assertEquals(339, files.size());
+        assertEquals(341, files.size());
         assertTrue(readAll(files) > 10_000);
     }
 }
