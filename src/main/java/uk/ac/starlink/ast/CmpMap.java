@@ -755,17 +755,17 @@ public class CmpMap extends Mapping {
             int npoint,
             double[][] out,
             double bad) {
-        int nmid = dir1 ? first.getNout() : first.getNin();
+        Scratch scratch = Scratch.own();
+        double[][] mid = scratch.take(dir1 ? first.getNout() : first.getNin(), Math.min(npoint, SERIES_BATCH));
         if (npoint <= SERIES_BATCH) {
-            double[][] mid = new double[nmid][npoint];
             first.transformWith(in, npoint, dir1, mid, bad);
             second.transformWith(mid, npoint, dir2, out, bad);
+            scratch.give(mid);
             return;
         }
         int nout = dir2 ? second.getNout() : second.getNin();
-        double[][] inBatch = new double[in.length][SERIES_BATCH];
-        double[][] mid = new double[nmid][SERIES_BATCH];
-        double[][] outBatch = new double[nout][SERIES_BATCH];
+        double[][] inBatch = scratch.take(in.length, SERIES_BATCH);
+        double[][] outBatch = scratch.take(nout, SERIES_BATCH);
         for (int start = 0; start < npoint; start += SERIES_BATCH) {
             int np = Math.min(SERIES_BATCH, npoint - start);
             for (int c = 0; c < in.length; c++) {
@@ -777,5 +777,8 @@ public class CmpMap extends Mapping {
                 System.arraycopy(outBatch[c], 0, out[c], start, np);
             }
         }
+        scratch.give(outBatch);
+        scratch.give(inBatch);
+        scratch.give(mid);
     }
 }
