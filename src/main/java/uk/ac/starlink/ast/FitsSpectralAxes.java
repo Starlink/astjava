@@ -223,7 +223,7 @@ final class FitsSpectralAxes {
 
                         // The X value at the reference value, and the rate dS/dX there.
                         double xval = tmap5.tran1(1, new double[] {crval}, false)[0];
-                        double dsbydx = tmap5.rate(new double[] {xval}, 1, 1);
+                        double dsbydx = FitsWcsSpectral.chainRate(tmap5, xval);
 
                         // From S to X, less the X reference value, scaled so that S changes at
                         // unit rate with the intermediate world coordinate.
