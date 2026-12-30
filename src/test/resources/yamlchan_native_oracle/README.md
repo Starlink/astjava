@@ -1,6 +1,7 @@
 # YamlChan NATIVE oracle
 
-The files of this directory are copied unchanged from the Rust port, `crates/starlink-ast/tests/yamlchan_native_oracle` at commit `5b504981`, where they were captured from the C library; paths and tools named below are those of the Rust port.
+The files of this directory are copied unchanged from the Rust port, `crates/starlink-ast/tests/yamlchan_native_oracle` at commit `508f0f87`, where they were captured from the C library; paths and tools named below are those of the Rust port.
+The Rust port's `recapture_yamlchan_native_oracle.sh --check` finds no difference between them and what C 9.7.0 gives, built with no fused multiply-adds.
 
 What the C library writes through a YamlChan in the NATIVE encoding for each `write` case of `cases.txt`, and what it reads back; and what it reads from each hand-written NATIVE document of a `doc` case.
 

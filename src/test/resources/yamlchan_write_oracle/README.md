@@ -1,6 +1,7 @@
 # YamlChan write oracle
 
-All the files of this directory but this one are copied unchanged from the Rust port, `crates/starlink-ast/tests/yamlchan_write_oracle` at commit `a9052bf4`, where they were captured from the C library; the tools named are only in the Rust port.
+All the files of this directory but this one are copied unchanged from the Rust port, `crates/starlink-ast/tests/yamlchan_write_oracle` at commit `508f0f87`, where they were captured from the C library; the tools named are only in the Rust port.
+The Rust port's `recapture_yamlchan_write_oracle.sh --check` finds no difference between them and what C 9.7.0 gives, built with no fused multiply-adds.
 The inputs under `../fixtures/` are the same files as those under `ast_tester/fixtures` in the C library, and the tests read them there.
 
 What the C library writes as ASDF through a YamlChan for each case of `cases.txt`, and what it reads back from what it wrote.
