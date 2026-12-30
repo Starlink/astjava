@@ -316,19 +316,104 @@ class StcsChanReadTest {
     }
 
     // ------------------------------------------------------------------
-    // Where C reads memory it has not set, or crashes
+    // Incomplete and malformed text: C's test4, whose messages are given here in full
     // ------------------------------------------------------------------
 
+    private static MemoryStcsChan all(String text) {
+        return StcsCorpusTest.reader(text, true, true, true);
+    }
+
+    /** The redshift sub-phrase is the last one, so the text may end after {@code unit}. */
     @Test
-    void whatCrashesCIsReadOrRefused() throws IOException {
-        AstObject unit = new MemoryStcsChan("Circle ICRS 1 2 3 Redshift VELOCITY OPTICAL 200 unit m").read();
-        assertEquals("Prism", unit.getC("Class"));
-        for (String end : new String[] {"", " fred"}) {
-            MemoryStcsChan chan = new MemoryStcsChan("Circle ICRS 10 20 1 Position" + end);
-            AstException e = assertThrows(AstException.class, chan::read);
-            assertEquals(AstException.AST__BADIN, e.getStatus());
-            assertTrue(e.getMsgText().contains("space Position, but found '" + end.trim() + "'"), e.getMessage());
+    void aRedshiftUnitAtTheEndOfTheTextIsAnError() throws IOException {
+        for (String text : new String[] {"RedshiftInterval 1 2 unit", "Redshift TOPOCENTER 0.5 unit"}) {
+            assertStatus(
+                    AstException.AST__BADIN,
+                    "Unsupported units () for the redshift sub-phrase within an STC-S description: '" + text + "'.",
+                    all(text));
         }
+        assertNotNull(all("Redshift TOPOCENTER REDSHIFT OPTICAL 0.5 unit Hz").read());
+        AstObject valid =
+                all("Circle ICRS 1 2 3 Redshift VELOCITY OPTICAL 200 unit m").read();
+        KeyMap props = (KeyMap) ((KeyMap) valid).mapGet0A("PROPS");
+        assertEquals("m", ((KeyMap) props.mapGet0A("REDSHIFT_PROPS")).mapGet0C("UNIT"));
+    }
+
+    /** The text may end after the type too, and then there is no Doppler definition. */
+    @Test
+    void aRedshiftTypeMayEndTheText() throws IOException {
+        String[][] texts = {
+            {"Redshift VELOCITY", "VELOCITY"},
+            {"Redshift TOPOCENTER REDSHIFT", "REDSHIFT"},
+            {"RedshiftInterval VELOCITY", "VELOCITY"}
+        };
+        for (String[] text : texts) {
+            assertNotNull(all(text[0]).read(), text[0]);
+            KeyMap props =
+                    (KeyMap) StcsCorpusTest.reader(text[0], false, false, true).read();
+            KeyMap redshift = (KeyMap) props.mapGet0A("REDSHIFT_PROPS");
+            assertEquals(text[1], redshift.mapGet0C("TYPE"), text[0]);
+            assertFalse(redshift.mapHasKey("DOPPLERDEF"), text[0]);
+        }
+    }
+
+    @Test
+    void anUnsupportedFlavourIsAnError() {
+        String[][] texts = {
+            {"Circle ICRS SPHER3 10 20 30 1", "SPHER3"},
+            {"Circle ICRS UNITSPHER 10 20 1", "UNITSPHER"},
+            {"AllSky SPHER3", "SPHER3"}
+        };
+        for (String[] text : texts) {
+            assertStatus(
+                    AstException.AST__BADIN,
+                    "Unsupported space 'Flavor' (" + text[1] + ") found in STC-S description.",
+                    all(text[0]));
+        }
+    }
+
+    /** A property followed by something that is not a value, with and without an earlier sub-phrase. */
+    @Test
+    void aPropertyWithNoValueIsAnError() {
+        String within = " for the space sub-phrase within an STC-S description: ";
+        String[][] props = {
+            {"unit", "Unsupported units (%s)" + within},
+            {"Error", "Expected a numerical error value but found 'Error %s'" + within},
+            {"Resolution", "Expected a numerical resolution value but found 'Resolution %s'" + within},
+            {"Size", "Expected a numerical size value but found 'Size %s'" + within},
+            {"PixSize", "Expected a numerical pixel size but found 'PixSize %s'" + within},
+            {"Position", "Expected another axis value for a space Position, but found '%s' in an STC-S description: "}
+        };
+        String longWord = String.join("", Collections.nCopies(60, "x"));
+        for (String start : new String[] {"", "Time TT 1996-01-01T00:00:00 unit s "}) {
+            for (String[] prop : props) {
+                String text = start + "Circle ICRS 10 20 1 " + prop[0];
+                assertStatus(AstException.AST__BADIN, prop[1].replace("%s", ""), all(text));
+                assertStatus(AstException.AST__BADIN, prop[1].replace("%s", "fred"), all(text + " fred"));
+                assertStatus(
+                        AstException.AST__BGWRD,
+                        "Word is too long (60 characters): " + longWord.substring(0, 50) + "...",
+                        all(text + " " + longWord));
+            }
+        }
+    }
+
+    /** A message quotes up to 50 characters of the text, here a little shorter and longer than that. */
+    @Test
+    void aMessageQuotesUpToFiftyCharacters() {
+        String start = "TimeInterval TT GEOCENTER 1996-01-01T00:00:00 ";
+        for (int n = 1; n < 10; n++) {
+            String text = start + String.join("", Collections.nCopies(n, "x"));
+            AstException e = assertThrows(AstException.class, all(text)::read);
+            assertEquals(AstException.AST__BADIN, e.getStatus(), text);
+            String quoted = n < 4 ? "'" + text + "'" : "'" + start + "xxxx...'";
+            assertTrue(e.getMsgText().contains(quoted), e.getMessage());
+        }
+    }
+
+    /** With Strict set a warning is an error, here that of a space sub-phrase that names no frame. */
+    @Test
+    void aSpaceFrameThatIsNotGivenIsAnErrorWhenStrict() {
         MemoryStcsChan strict = new MemoryStcsChan("Circle CART2 1 2 3");
         strict.setStrict(true);
         AstException e = assertThrows(AstException.class, strict::read);
@@ -336,27 +421,9 @@ class StcsChanReadTest {
         assertTrue(e.getMsgText().contains("Space frame defaulting to 'UNKNOWNFrame'"), e.getMessage());
     }
 
-    /** C crashes on some runs after it has reported this error. */
-    @Test
-    void anUnsupportedFlavourIsAnError() {
-        for (String text : new String[] {"Circle ICRS SPHER3 10 20 30 1", "Circle ICRS UNITSPHER 10 20 1"}) {
-            String flavour = text.split(" ", -1)[2];
-            assertStatus(
-                    AstException.AST__BADIN,
-                    "Unsupported space 'Flavor' (" + flavour + ") found in STC-S description.",
-                    StcsCorpusTest.reader(text, true, true, true));
-        }
-    }
-
-    /** C crashes on the word that is not there after the type. */
-    @Test
-    void aRedshiftTypeMayEndTheText() throws IOException {
-        KeyMap props = (KeyMap)
-                StcsCorpusTest.reader("Redshift VELOCITY", false, false, true).read();
-        KeyMap redshift = (KeyMap) props.mapGet0A("REDSHIFT_PROPS");
-        assertEquals("VELOCITY", redshift.mapGet0C("TYPE"));
-        assertFalse(redshift.mapHasKey("DOPPLERDEF"));
-    }
+    // ------------------------------------------------------------------
+    // Where C reads memory it has not set
+    // ------------------------------------------------------------------
 
     /** C takes the mean of the second axis's value and one it has not set. */
     @Test

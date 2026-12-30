@@ -115,9 +115,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [A Moc keeps the grid of points inside it that it had before its cells changed](#a-moc-keeps-the-grid-of-points-inside-it-that-it-had-before-its-cells-changed)
 - [The Moc of a Region that covers the whole sky is empty](#the-moc-of-a-region-that-covers-the-whole-sky-is-empty)
 - [A StcsChan averages a range of Error values with a value it has not set](#a-stcschan-averages-a-range-of-error-values-with-a-value-it-has-not-set)
-- [A StcsChan crashes on a redshift that ends with `unit` or with its type](#a-stcschan-crashes-on-a-redshift-that-ends-with-unit-or-with-its-type)
-- [A StcsChan crashes on the flavours it does not support](#a-stcschan-crashes-on-the-flavours-it-does-not-support)
-- [A StcsChan crashes on a Position without its values](#a-stcschan-crashes-on-a-position-without-its-values)
 - [A StcsChan loses the Error of a StartTime or StopTime](#a-stcschan-loses-the-error-of-a-starttime-or-stoptime)
 - [A StcsChan writes a time without its TimeOrigin](#a-stcschan-writes-a-time-without-its-timeorigin)
 - [A StcsChan counts as written what it refuses to write](#a-stcschan-counts-as-written-what-it-refuses-to-write)
@@ -1355,33 +1352,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Effect: the uncertainty of the Region on that axis depends on what the stack held.
 - Java: an axis with one value keeps it, as in Rust (`StcsChanReadTest.anAxisWithoutAnUpperErrorKeepsItsLowerOne`).
 - Reproducer: `stcschan_read error-range`: the uncertainty has a height of about 0.2 degrees, the mean of 0.2 and a value near zero, which should be 0.4.
-
-### A StcsChan crashes on a redshift that ends with `unit` or with its type
-
-- C: at `b8c42f7b`, `GetNextWord` gives a null pointer at the end of the text once a redshift sub-phrase, the last a description may have, has begun.
-  `ReadProps` compares the word after `unit`, and the one after each unit it knows, with those units (`stcschan.c:4544`), and the word after a type with `OPTICAL` (`stcschan.c:4459`), without testing it.
-- Effect: a description that ends with the unit of its redshift crashes the program, as `Circle ICRS 1 2 3 Redshift VELOCITY OPTICAL 200 unit m` does.
-  So do `RedshiftInterval 1 2 unit` and `Redshift VELOCITY`, neither of which is complete STC-S.
-- Java: reads a description that ends with a unit (`StcsChanReadTest.whatCrashesCIsReadOrRefused`).
-  As Rust, it reports a unit that is not there as one that is not supported, and reads a redshift with only a type as one with no Doppler definition and no value (`StcsPropsTest.aRedshiftUnitAtTheEndOfTheTextIsAnError`, `StcsChanReadTest.aRedshiftTypeMayEndTheText`).
-- Reproducer: `stcschan_read unit-valid`, `stcschan_read unit-end` and `stcschan_read type-end`: a read through a null pointer in `ReadProps`.
-
-### A StcsChan crashes on the flavours it does not support
-
-- C: at `b8c42f7b`, `Read` reports an error for the flavours `SPHER3` and `UNITSPHER` and goes on, as it does after any other error that it finds in a space sub-phrase before it sets the units.
-  `astChrSplit` then returns a null pointer without setting the number of words, because there has been an error, and a loop frees that many words, the number being whatever the stack held (`stcschan.c:3051`).
-- Effect: a read of `Circle ICRS UNITSPHER 10 20 1` may crash the program after its error has been reported.
-  With Strict set, so that a warning is an error, so may a read of `Circle CART2 1 2 3`, whose Frame is not given.
-- Java: gives the error (`StcsChanReadTest.anUnsupportedFlavourIsAnError` and `StcsChanReadTest.whatCrashesCIsReadOrRefused`), as Rust does.
-- Reproducer: `stcschan_read spher3`, `stcschan_read unitspher` and `stcschan_read strict-flavour`: a read through a null pointer in `Read`.
-
-### A StcsChan crashes on a Position without its values
-
-- C: at `b8c42f7b`, `ReadProps` reports an error for a word after `Position` that is not a number, and goes on to remove a space from the end of the text of the values (`stcschan.c:4437`).
-  `astAppendString` adds nothing after an error, so there may be no such text.
-- Effect: `Circle ICRS 10 20 1 Position` and `Circle ICRS 10 20 1 Position fred` crash the program after their error has been reported.
-- Java: gives the error (`StcsChanReadTest.whatCrashesCIsReadOrRefused`), as Rust does.
-- Reproducer: `stcschan_read position-end` and `stcschan_read position-word`: a write through a null pointer in `ReadProps`.
 
 ### A StcsChan loses the Error of a StartTime or StopTime
 
