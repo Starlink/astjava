@@ -180,6 +180,9 @@ bounded 0
 tran 1 1 0 0 0
 bounded 0
 bounds 1 -1.7976931348623157e+308 1.7976931348623157e+308 1.7976931348623157e+308
+== interval_half_negated_values
+values -1.7976931348623157e+308 -1.7976931348623157e+308 5 -1.7976931348623157e+308 0.5 -1 -1.7976931348623157e+308 -1.7976931348623157e+308 -1.7976931348623157e+308 -1.7976931348623157e+308
+pir 0 1 1 0 0
 == interval_negated_bounded
 bounded 1
 bounds 0 0 1 1
@@ -319,12 +322,12 @@ closed 0 0
 == pointlist_listsize
 listsize 2 0
 == pointlist_set_listsize
-!! AST: Error in routine pointlists at line 587 in file src/test/resources/probes/region_null_interval_pointlist_probe.c.
+!! AST: Error in routine pointlists at line 593 in file src/test/resources/probes/region_null_interval_pointlist_probe.c.
 !  astSet: The setting "listsize=3" is invalid for a PointList.
 !  This is a read-only attribute.
 status 233933578
 == pointlist_clear_listsize
-!! AST: Error in routine pointlists at line 590 in file src/test/resources/probes/region_null_interval_pointlist_probe.c.
+!! AST: Error in routine pointlists at line 596 in file src/test/resources/probes/region_null_interval_pointlist_probe.c.
 !  astClear: Invalid attempt to clear the "listsize" value for a PointList.
 !  This is a read-only attribute.
 status 233933578
