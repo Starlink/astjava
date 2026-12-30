@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.CValues;
 import uk.ac.starlink.ast.testsupport.Deferred;
@@ -39,12 +41,21 @@ import uk.ac.starlink.ast.testsupport.FreshThread;
  * </ul>
  *
  * <p>Either output is compared with C's as the Rust test compares it (numbers to 4 ULP, or to
- * {@code astEQUAL} for an {@code astequal} row). Before that the input is read as C reads it: a
+ * {@code astEQUAL} for an {@code astequal} row, or within libm rounding for a row of {@link
+ * #RUNTIME_MATH}). Before that the input is read as C reads it: a
  * read that stops at an out-of-scope class or encoding gives that reason ({@code needs <Class>} or
  * {@code encoding <name>}), and a read that fails otherwise fails the test, since C reads every
  * input.
  */
 class WcsconvTest {
+
+    /**
+     * The rows with numbers that depend on the runtime's elementary functions, which are compared within {@link
+     * CValues#withinLibmRounding}. In fiducial-defpole180 java.lang.Math (and StrictMath) gives one of the arc tangents
+     * from which {@code WcsNatPole} finds the latitude of the native pole as 0x1.38c35418a5bf6p0, where C's libm gives
+     * 0x1.38c35418a5bf7p0, which changes elements of the rotation by up to 6 ULP.
+     */
+    private static final Set<String> RUNTIME_MATH = Collections.singleton("fiducial-defpole180_native");
 
     /** One row of the manifest. */
     private static final class Row {
@@ -189,6 +200,9 @@ class WcsconvTest {
     }
 
     private static boolean equivalent(Row row, String got, String want) {
+        if (RUNTIME_MATH.contains(row.name)) {
+            return CValues.nativeStringsWithinLibmRounding(got, want);
+        }
         return row.astEqual ? CValues.nativeStringsAstEqual(got, want) : CValues.nativeStringsEquivalent(got, want, 4);
     }
 

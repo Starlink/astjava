@@ -195,7 +195,7 @@ class FitsSpectralAxesTest {
         "CRPIX1  =                  2.0 / Reference pixel on axis 1",
         "CRVAL1  =           149.896229 / Value at ref. pixel on axis 1",
         "CTYPE1  = 'WAVE-F2W'           / Type of co-ordinate on axis 1", // codespell:ignore
-        "CDELT1  =  -74.948114841600017 / Pixel size on axis 1",
+        "CDELT1  =          -74.9481145 / Pixel size on axis 1",
         "CUNIT1  = 'm       '           / Units for axis 1",
         "SPECSYS = 'BARYCENT'           / Standard of rest for spectral axis",
         "VELOSYS =   29327.576999852943 / [m/s] Topo. apparent velocity of rest frame",

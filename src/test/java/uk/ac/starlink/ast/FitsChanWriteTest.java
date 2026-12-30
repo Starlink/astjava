@@ -278,13 +278,9 @@ class FitsChanWriteTest {
      * {@link #cRoundTripsTheProbeHeadersAsListed}; tnx-offaxis and tpv-offaxis, whose CD matrix turns the axes
      * through 90 degrees, so that C's write gives declination to pixel axis 1 and the cards read back give the two
      * outputs swapped; scp, at a point 1.3E-6 radians
-     * from the pole, where longitude changes fast; the offset SkyFrames, whose offset
+     * from the pole, where longitude changes fast; and the offset SkyFrames, whose offset
      * coordinates C describes without a projection, with the absolute coordinates as an alternate
-     * description; and vopt-f2w, vopt-geo, vrad-v2f and vrad-wav, whose velocity axes, sampled
-     * linearly in frequency or wavelength, C writes with the {@code -X2P} algorithm, the reference
-     * at pixel 1 and a CDELT from the numerical rate of the conversion there, so that the cards
-     * read back give velocities up to 1e-3 m/s from those of the header, the same values as C's
-     * read of C's cards: C probe {@code roundtrip_probe} of Task 8), or C's read of the cards written fails (skyref, whose
+     * description), or C's read of the cards written fails (skyref, whose
      * alternate description, CTYPE1A {@code RA} and CTYPE2A {@code Dec}, C's read rejects as a longitude axis without a
      * latitude axis).
      */
@@ -320,11 +316,7 @@ class FitsChanWriteTest {
                 "wcsconv/inputs/offset-sref.head",
                 "wcsconv/inputs/scp.head",
                 "wcsconv/inputs/tnx-offaxis.head",
-                "wcsconv/inputs/tpv-offaxis.head",
-                "wcsconv/inputs/vopt-f2w.head",
-                "wcsconv/inputs/vopt-geo.head",
-                "wcsconv/inputs/vrad-v2f.head",
-                "wcsconv/inputs/vrad-wav.head")) {
+                "wcsconv/inputs/tpv-offaxis.head")) {
             m.put(h, DIFFERS);
         }
         m.put("wcsconv/inputs/skyref.head", READ_FAILS);
