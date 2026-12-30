@@ -1002,7 +1002,13 @@ class PlotDrawTest {
         assertNoFailures(failures);
     }
 
-    /** The Native dump of a Plot after drawing is C's: drawing and clipping change nothing else. */
+    /**
+     * The Native dump of a Plot after drawing is C's: drawing and clipping change nothing else. The
+     * numbers of aitoff_clip are compared within {@link CValues#withinLibmRounding}: java.lang.Math
+     * (and StrictMath) gives the arc tangent from which {@code WcsNatPole} of fitschan.c finds the
+     * latitude of its native pole as 0x1.ea67836b84fcbp0, where C's libm gives 0x1.ea67836b84fcap0,
+     * which changes the last digits of its rotation.
+     */
     @Test
     void dumpsAfterDrawingMatchTheCLibrary() {
         for (JsonNode d : METHODS.get("DUMPS")) {
@@ -1017,7 +1023,11 @@ class PlotDrawTest {
             Plot plot = methodPlot(c);
             plot.setGrf(new LogGrf(new StringWriter()));
             runOps(plot, c.get("ops"));
-            assertEquals(d.get(1).textValue(), ChannelText.dump(plot), name);
+            String want = d.get(1).textValue();
+            String got = ChannelText.dump(plot);
+            if (!"aitoff_clip".equals(name) || !CValues.nativeStringsWithinLibmRounding(got, want)) {
+                assertEquals(want, got, name);
+            }
         }
     }
 
