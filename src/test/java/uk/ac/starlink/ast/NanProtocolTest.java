@@ -1,11 +1,15 @@
 package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static uk.ac.starlink.ast.MappingTestData.fromRows;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -260,6 +264,56 @@ class NanProtocolTest {
         for (int i = 0; i < 2; i++) {
             for (int axis = 0; axis < 2; axis++) {
                 assertEquals(regular[axis][i], viaNan[axis][i], "point " + i + " axis " + axis);
+            }
+        }
+    }
+
+    /**
+     * A MathMap of several outputs and an intermediate result, whose expressions pass a bad value
+     * on, test for one, replace one and make one, one of them from finite values by arithmetic,
+     * gives the same bits on both paths, and never a NaN.
+     */
+    @Test
+    void aMathMapGivesTheSameBitsOnBothEntries() {
+        MathMap map = new MathMap(
+                2,
+                4,
+                new String[] {
+                    "t = x - x*y", "a = t + 1", "b = qif(isbad(t), y, x/y)", "c = max(x, y, t)", "d = -<max> + 0*x"
+                },
+                new String[] {"x = a/b", "y = min(c, d) || a"});
+        double[] values = {
+            -1.5, 2.0, Double.MAX_VALUE, 0.0, BAD, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY
+        };
+        for (boolean forward : new boolean[] {true, false}) {
+            double[] base = forward ? new double[] {0.5, 3.0} : new double[] {0.5, 3.0, -2.0, 1.0};
+            List<double[]> rows = new ArrayList<>();
+            rows.add(base);
+            for (int a = 0; a < base.length; a++) {
+                for (int b = 0; b < base.length; b++) {
+                    for (double v : values) {
+                        for (double w : values) {
+                            double[] row = base.clone();
+                            row[a] = v;
+                            row[b] = w;
+                            rows.add(row);
+                        }
+                    }
+                }
+            }
+            int npoint = rows.size();
+            double[][] pts = fromRows(rows.toArray(new double[0][]));
+            double[][] plain = map.transform(pts, npoint, forward);
+            double[][] viaNan = map.transformNanProtocol(pts, npoint, forward);
+            for (int i = 0; i < npoint; i++) {
+                String at = Arrays.toString(rows.get(i));
+                for (int axis = 0; axis < plain.length; axis++) {
+                    assertFalse(Double.isNaN(plain[axis][i]), at);
+                    assertEquals(
+                            Double.doubleToRawLongBits(plain[axis][i]),
+                            Double.doubleToRawLongBits(viaNan[axis][i]),
+                            at + ": " + plain[axis][i] + ", " + viaNan[axis][i]);
+                }
             }
         }
     }
