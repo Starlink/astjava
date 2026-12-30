@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import static uk.ac.starlink.ast.MappingTestData.fromRows;
 import static uk.ac.starlink.ast.MappingTestData.point;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import uk.ac.starlink.ast.testsupport.Fixtures;
+import uk.ac.starlink.ast.testsupport.ProbeData;
 
 /**
  * Translation of Rust {@code tests/test_nan_protocol.rs}: the NaN protocol ({@link
@@ -936,6 +938,26 @@ class NanProtocolTest {
             plot.setClipOp(clipOp);
             assertBothEntriesAgree(plot, rows, "clipped Plot ClipOp=" + clipOp);
         }
+    }
+
+    /** A Plot3D, which transforms as its FrameSet does, where a Plot normalises and clips. */
+    @Test
+    void aPlot3dGivesTheSameBitsOnBothEntriesAsItsFrameset() {
+        double[][] rows = {{0.0, 0.0, 0.0}, {0.1, Double.NaN, 0.3}, {0.1, BAD, 0.3}};
+        for (JsonNode c : ProbeData.load("plot3d_construct").get("CONSTRUCT_CASES")) {
+            if ("cube".equals(c.get("id").asText())) {
+                Plot3D plot = Plot3DCases.build(c);
+                assertBothEntriesAgree(plot, rows, "Plot3D");
+                double[][] in = fromRows(rows);
+                double[][] got = new double[3][rows.length];
+                double[][] want = new double[3][rows.length];
+                plot.transformIntoNan(in, rows.length, true, got);
+                new FrameSet(plot).transformIntoNan(in, rows.length, true, want);
+                assertTrue(Arrays.deepEquals(want, got), "Plot3D and its FrameSet");
+                return;
+            }
+        }
+        throw new AssertionError("no cube case");
     }
 
     /**

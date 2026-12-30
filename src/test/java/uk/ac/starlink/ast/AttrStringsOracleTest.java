@@ -390,6 +390,31 @@ class AttrStringsOracleTest {
         }
     }
 
+    /**
+     * A dump keeps the integer an attribute was given, also one with no meaning of its own, as {@code
+     * PolyTan=5}. The text is what C's {@code astToString} gives. Rust's {@code
+     * integer_settings_are_the_typed_values} and {@code typed_values_are_the_integers_of_c} are about its
+     * enums; {@link #fitsChanNamesMatchTheCLibrary} compares the integers with C's.
+     */
+    @Test
+    void aDumpKeepsTheIntegerOfASetting() {
+        FitsChan fc = new FitsChan();
+        fc.set("PolyTan=5,ForceTab=4,ReportLevel=7,SipOK=6,IgnoreBadAlt=3");
+        String text = ChannelText.toCString(fc);
+        String want = "Begin FitsChan\nRpLev = 7\nIsA Channel\nCard = 0\nFrcTab = 4\nIgBdAl = 3\n"
+                + "PolyTan = 5\nSipOK = 6\nEnd FitsChan\n";
+        assertEquals(want, text.replaceAll("(?m)^ +", ""));
+        AstObject back = ChannelText.read(text);
+        String[][] values = {
+            {"PolyTan", "5"}, {"ForceTab", "4"}, {"SipOK", "6"}, {"IgnoreBadAlt", "3"}, {"ReportLevel", "7"}
+        };
+        for (String[] value : values) {
+            assertEquals(value[1], back.getC(value[0]), value[0]);
+            assertTrue(back.test(value[0]), value[0]);
+        }
+        assertFalse(back.test("SipReplace"));
+    }
+
     /** The excluded dumps still differ from C's. */
     @Test
     void excludedDumpsStillDiffer() {

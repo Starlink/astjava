@@ -372,8 +372,8 @@ class InfinityOracleTest {
 
     /**
      * Every Mapping of the simplification corpus takes infinite coordinates without giving a NaN,
-     * gives the same through the NaN protocol, inside its compound Mappings too, and gives each
-     * point the same alone as among the others.
+     * gives the same through the NaN protocol, inside its compound Mappings too, where it writes NaN
+     * and never AST__BAD, and gives each point the same alone as among the others.
      */
     @Test
     void infiniteInputsKeepTheOutputContractForEveryClass() throws IOException {
@@ -414,6 +414,20 @@ class InfinityOracleTest {
         if (!Arrays.deepEquals(direct, nan)) {
             failures.add(
                     what + ": transform " + Arrays.deepToString(direct) + ", NaN protocol " + Arrays.deepToString(nan));
+        }
+        // A Mapping given what this one writes on the NaN path would take an AST__BAD for a number,
+        // which transformNanProtocol does not show.
+        double[][] nanIn = Arrays.stream(in)
+                .map(axis -> Arrays.stream(axis)
+                        .map(v -> v == AstObject.AST__BAD ? Double.NaN : v)
+                        .toArray())
+                .toArray(double[][]::new);
+        double[][] raw = new double[direct.length][npoint];
+        map.transformIntoNan(nanIn, npoint, forward, raw);
+        for (double[] axis : raw) {
+            if (Arrays.stream(axis).anyMatch(v -> v == AstObject.AST__BAD)) {
+                failures.add(what + ": AST__BAD on the NaN path: " + Arrays.toString(axis));
+            }
         }
         for (int p = 0; p < npoint; p++) {
             double[][] one = new double[in.length][];
