@@ -608,8 +608,9 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### SpecMap values that are not finite
 
 - C: each conversion that can make a value that is not finite tests for it and writes AST__BAD; ENTOFR, FRTOEN, WNTOFR, FRTOWN, BTTOVL and VLTOBT do not, so an overflow gives an infinity (`specmap.c` `SystemChange`).
-- Rust: also replaces every value that is not finite with AST__BAD after the last conversion.
-- Java: as C, except that a NaN is bad ("Infinite input coordinates").
+  Since `0b2dbab2` the rate of the spectral axis is AST__BAD where it is not finite or the output is AST__BAD (`Rate`), but those six conversions have the same rate at any input, a NaN included.
+- Rust: also replaces every value that is not finite with AST__BAD after the last conversion; the rate at a NaN is bad.
+- Java: as C, except that a NaN is bad ("Infinite input coordinates"), and so is the rate there.
 
 ### SpecMap load errors
 
