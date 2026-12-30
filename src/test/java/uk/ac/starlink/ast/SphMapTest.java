@@ -383,12 +383,13 @@ class SphMapTest {
         }
     }
 
+    /** A y of negative zero is on the other side of the meridian at 180 degrees from one of zero. */
     @Test
-    void minusXMeridianWithNegativeZeroYGivesPlusPi() {
+    void minusXMeridianWithNegativeZeroYGivesMinusPi() {
         double[][] rows = points(7, 3);
         rows[3] = new double[] {-1.0, -0.0, 0.0};
         double[][] out = transformRows(new SphMap(), true, rows);
-        assertEquals(Double.doubleToRawLongBits(Math.PI), Double.doubleToRawLongBits(out[0][3]));
+        assertEquals(Double.doubleToRawLongBits(-Math.PI), Double.doubleToRawLongBits(out[0][3]));
         assertEquals(Double.doubleToRawLongBits(0.0), Double.doubleToRawLongBits(out[1][3]));
     }
 
