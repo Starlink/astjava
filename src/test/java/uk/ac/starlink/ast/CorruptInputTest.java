@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -23,8 +24,9 @@ import uk.ac.starlink.ast.testsupport.Fixtures;
 
 /**
  * Corrupt dumps must give the C library's error: a translation of C {@code
- * ast_tester/testcorruptinput.c}'s {@code test_frames} and {@code test_split}, and of the tests of
- * Rust {@code tests/test_corruptinput.rs} that read native dumps or split Mappings.
+ * ast_tester/testcorruptinput.c}'s {@code test_frames}, {@code test_long_lines} and {@code
+ * test_split}, and of the tests of Rust {@code tests/test_corruptinput.rs} that read native dumps
+ * or split Mappings.
  *
  * <p>Divergences from the C and the Rust:
  *
@@ -665,6 +667,21 @@ class CorruptInputTest {
                 AstException.AST__BADIN,
                 "astRead(Channel): The value \"xmllen = 6!\" cannot be read as an integer.",
                 "Error while reading a XmlChan from a Channel.");
+    }
+
+    /** C's {@code test_long_lines}: an error quotes up to 50 characters of a line it cannot interpret. */
+    @Test
+    void longLines() {
+        String fifty = String.join("", Collections.nCopies(50, "?"));
+        for (int len = 45; len <= 60; len++) {
+            String line = String.join("", Collections.nCopies(len, "?"));
+            assertC(
+                    readError("Begin Frame\n" + line + "\nEnd Frame\n"),
+                    AstException.AST__BADIN,
+                    "astRead(Channel): Cannot interpret the input data: \"" + (len <= 50 ? line : fifty + "...")
+                            + "\".",
+                    "Error while reading a Frame from a Channel.");
+        }
     }
 
     /** C removes the quotes of each quoted string in a value, wherever in it they are. */
