@@ -143,6 +143,9 @@ final class FitsWcsRead {
     private static FrameSet decodeWcsStores(
             FitsChan fc, FitsCardList trans, boolean defB1950, List<int[]> cursors, FitsWarnings warnings) {
         FitsWcsKeywords.WcsStores stores = FitsWcsKeywords.extractWcsKeywordsWithAlts(trans, fc.getFitsRounding());
+        // The sweep of the cards leaves C at end-of-file, where the warnings of this step go.
+        cursors.add(new int[] {warnings.size(), -1});
+        FitsCelestialUnits.toDegrees(trans, stores, fc.getFitsRounding(), warnings);
         boolean sipReplace = fc.getSipReplace();
         boolean carLin = fc.getCarLin();
         if (stores.primary != null) {

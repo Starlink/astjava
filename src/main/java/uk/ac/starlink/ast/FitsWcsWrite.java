@@ -213,6 +213,8 @@ final class FitsWcsWrite {
             String cunit = at(st.cunit, i);
             if (cunit != null) {
                 setString(cards, axisKey("CUNIT", i + 1, s), cunit, "Units for axis " + (i + 1), rnd);
+            } else {
+                FitsCelestialUnits.degreeUnits(cards, st, i, axisKey("CUNIT", i + 1, s), rnd);
             }
         }
 
