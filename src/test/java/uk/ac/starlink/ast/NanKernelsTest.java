@@ -11,6 +11,7 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Collections;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
@@ -107,15 +108,10 @@ class NanKernelsTest {
                 Mapping.class.getDeclaredMethod("kernel", withBad).getModifiers()));
     }
 
-    /**
-     * A kernel writes the bad value it is given and does not ask which it is. The conversions of a
-     * SpecMap leave no NaN, so it has a pass over its outputs only for points whose bad value is NaN.
-     */
+    /** A kernel writes the bad value it is given and does not ask which it is. */
     @Test
-    void onlyTheListedKernelsAskWhichBadValueTheyWrite() throws IOException {
-        Map<String, Integer> listed = new TreeMap<>();
-        listed.put("SpecMap.java", 1);
-        assertEquals(listed, count(ASKS, true));
+    void noKernelAsksWhichBadValueItWrites() throws IOException {
+        assertEquals(Collections.emptyMap(), count(ASKS, true));
     }
 
     /**

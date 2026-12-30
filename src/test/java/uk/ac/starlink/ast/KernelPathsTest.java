@@ -28,7 +28,7 @@ class KernelPathsTest {
 
     private static final int[] SIZES = {1, 5, 90};
 
-    private static final double[] SCALES = {1.0, 700.0, 1.0E4};
+    private static final double[] SCALES = {1.0, 700.0, 1.0E4, 1.0E9};
 
     /** The classes that no fixture holds, or that only a test can make. */
     private static List<Mapping> others() {
@@ -46,8 +46,27 @@ class KernelPathsTest {
         maps.add(new LutMap(new double[] {1.0, BAD, 4.0, 5.0, 5.5}, 0.0, 1.0));
         maps.add(new PermMap(2, new int[] {-1, -2}, 2, new int[] {1, -2}, new double[] {BAD, Double.NaN}));
         maps.add(new NoInverseMap());
+        maps.addAll(specMaps());
         maps.addAll(regions());
         maps.addAll(plots());
+        return maps;
+    }
+
+    /** SpecMaps that do each conversion, with one axis and, for a change of rest frame, with three. */
+    private static List<Mapping> specMaps() {
+        List<Mapping> maps = new ArrayList<>();
+        for (SpecMap.Cvt cvt : SpecMap.Cvt.values()) {
+            double[] args = new double[cvt.nargs];
+            Arrays.fill(args, 0.7);
+            for (int nin = 1; nin <= (cvt.isFrameChange() ? 3 : 1); nin += 2) {
+                SpecMap map = new SpecMap(nin, 0);
+                map.specAdd(cvt.name(), args);
+                maps.add(map);
+            }
+        }
+        SpecMap badRest = new SpecMap(1, 0);
+        badRest.specAdd("FRTOVL", new double[] {BAD});
+        maps.add(badRest);
         return maps;
     }
 

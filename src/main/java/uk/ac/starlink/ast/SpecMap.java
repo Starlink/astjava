@@ -653,7 +653,7 @@ public class SpecMap extends Mapping {
 
     /**
      * Applies the conversions as C's {@code Transform} (specmap.c) does: the output starts as a
-     * copy of the input, a NaN becoming {@link #AST__BAD}, and each conversion
+     * copy of the input, a bad value becoming {@code bad}, and each conversion
      * in turn (the inverse of each in reverse order for the inverse transformation) updates the
      * spectral values in place. A 3-dimensional SpecMap copies its second and third axes, which
      * give each point's source position for the changes of rest frame.
@@ -662,28 +662,22 @@ public class SpecMap extends Mapping {
     void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         boolean fwd = effectiveForward(forward);
         boolean map3d = in.length == 3;
-        double[] spec = copyAxis(in[0], npoint, out[0]);
-        double[] alpha = map3d ? copyAxis(in[1], npoint, out[1]) : null;
-        double[] beta = map3d ? copyAxis(in[2], npoint, out[2]) : null;
+        double[] spec = copyAxis(in[0], npoint, out[0], bad);
+        double[] alpha = map3d ? copyAxis(in[1], npoint, out[1], bad) : null;
+        double[] beta = map3d ? copyAxis(in[2], npoint, out[2], bad) : null;
         int ncvt = steps.size();
         for (int k = 0; k < ncvt; k++) {
             Step s = steps.get(fwd ? k : ncvt - 1 - k);
-            if (!frameChange(s, npoint, alpha, beta, spec, fwd)) {
-                systemChange(s.cvt, npoint, spec, s.args, fwd);
-            }
-        }
-        // The conversions work with AST__BAD, and leave no NaN.
-        if (bad != AST__BAD) {
-            for (int c = 0; c < in.length; c++) {
-                orBad(out[c], npoint, bad);
+            if (!frameChange(s, npoint, alpha, beta, spec, fwd, bad)) {
+                systemChange(s.cvt, npoint, spec, s.args, fwd, bad);
             }
         }
     }
 
-    /** Copies the first {@code npoint} values of {@code src} to {@code dst}, each bad value as {@link #AST__BAD}. */
-    private static double[] copyAxis(double[] src, int npoint, double[] dst) {
+    /** Copies the first {@code npoint} values of {@code src} to {@code dst}, each bad value as {@code bad}. */
+    private static double[] copyAxis(double[] src, int npoint, double[] dst, double bad) {
         for (int i = 0; i < npoint; i++) {
-            dst[i] = isBad(src[i]) ? AST__BAD : src[i];
+            dst[i] = orBad(src[i], bad);
         }
         return dst;
     }
@@ -692,8 +686,11 @@ public class SpecMap extends Mapping {
      * C's {@code SystemChange}: changes the {@code np} spectral values in {@code values} between two
      * spectral systems with conversion {@code cvt}, or its inverse if {@code forward} is false,
      * which is applied as the forward direction of the inverse conversion.
+     *
+     * <p>The bad values among {@code values} are {@code bad}. If that is NaN the tests against it are always
+     * true, and the arithmetic gives NaN for a NaN.
      */
-    private static void systemChange(Cvt cvt, int np, double[] values, double[] args, boolean forward) {
+    private static void systemChange(Cvt cvt, int np, double[] values, double[] args, boolean forward, double bad) {
         Cvt c = forward ? cvt : cvt.inverse();
         // MODERN-JAVA(14): switch with arrow labels
         switch (c) {
@@ -702,14 +699,14 @@ public class SpecMap extends Mapping {
                     double temp = args[0] * args[0];
                     for (int i = 0; i < np; i++) {
                         double v = values[i];
-                        if (v != AST__BAD) {
+                        if (v != bad) {
                             double f2 = v * v;
                             double d = temp + f2;
-                            values[i] = d > 0.0 ? finite(AST__C * ((temp - f2) / d)) : AST__BAD;
+                            values[i] = d > 0.0 ? finite(AST__C * ((temp - f2) / d), bad) : bad;
                         }
                     }
                 } else {
-                    setBad(values, np);
+                    setBad(values, np, bad);
                 }
                 break;
             case VLTOFR:
@@ -717,30 +714,30 @@ public class SpecMap extends Mapping {
                     double temp = args[0];
                     for (int i = 0; i < np; i++) {
                         double v = values[i];
-                        if (v != AST__BAD) {
+                        if (v != bad) {
                             double d = AST__C + v;
                             if (d != 0.0) {
                                 d = (AST__C - v) / d;
-                                values[i] = d >= 0.0 ? finite(temp * Math.sqrt(d)) : AST__BAD;
+                                values[i] = d >= 0.0 ? finite(temp * Math.sqrt(d), bad) : bad;
                             } else {
-                                values[i] = AST__BAD;
+                                values[i] = bad;
                             }
                         }
                     }
                 } else {
-                    setBad(values, np);
+                    setBad(values, np, bad);
                 }
                 break;
             case ENTOFR:
                 for (int i = 0; i < np; i++) {
-                    if (values[i] != AST__BAD) {
+                    if (values[i] != bad) {
                         values[i] /= AST__H;
                     }
                 }
                 break;
             case FRTOEN:
                 for (int i = 0; i < np; i++) {
-                    if (values[i] != AST__BAD) {
+                    if (values[i] != bad) {
                         values[i] *= AST__H;
                     }
                 }
@@ -748,7 +745,7 @@ public class SpecMap extends Mapping {
             case WNTOFR:
             case BTTOVL:
                 for (int i = 0; i < np; i++) {
-                    if (values[i] != AST__BAD) {
+                    if (values[i] != bad) {
                         values[i] *= AST__C;
                     }
                 }
@@ -756,7 +753,7 @@ public class SpecMap extends Mapping {
             case FRTOWN:
             case VLTOBT:
                 for (int i = 0; i < np; i++) {
-                    if (values[i] != AST__BAD) {
+                    if (values[i] != bad) {
                         values[i] /= AST__C;
                     }
                 }
@@ -765,19 +762,19 @@ public class SpecMap extends Mapping {
             case FRTOWV:
                 for (int i = 0; i < np; i++) {
                     double v = values[i];
-                    values[i] = v != AST__BAD && v != 0.0 ? finite(AST__C / v) : AST__BAD;
+                    values[i] = v != bad && v != 0.0 ? finite(AST__C / v, bad) : bad;
                 }
                 break;
             case AWTOFR:
                 for (int i = 0; i < np; i++) {
                     double v = values[i];
-                    values[i] = v != AST__BAD && v != 0.0 ? finite(AST__C / (v * refrac(v))) : AST__BAD;
+                    values[i] = v != bad && v != 0.0 ? finite(AST__C / (v * refrac(v)), bad) : bad;
                 }
                 break;
             case FRTOAW:
                 for (int i = 0; i < np; i++) {
                     double v = values[i];
-                    if (v != AST__BAD && v != 0.0) {
+                    if (v != bad && v != 0.0) {
                         // The vacuum wavelength. Refrac needs the wavelength in air, which is first
                         // taken to be the vacuum wavelength; each estimate of the air wavelength
                         // gives a better refractive index for the next.
@@ -786,36 +783,36 @@ public class SpecMap extends Mapping {
                         for (int iter = 0; iter < 3; iter++) {
                             w = temp / refrac(w);
                             if (!Double.isFinite(w)) {
-                                w = AST__BAD;
+                                w = bad;
                                 break;
                             }
                         }
                         values[i] = w;
                     } else {
-                        values[i] = AST__BAD;
+                        values[i] = bad;
                     }
                 }
                 break;
             case VRTOVL:
                 for (int i = 0; i < np; i++) {
                     double v = values[i];
-                    if (v != AST__BAD) {
+                    if (v != bad) {
                         double temp = 1.0 - v / AST__C;
                         temp *= temp;
-                        values[i] = finite(AST__C * (1.0 - temp) / (1.0 + temp));
+                        values[i] = finite(AST__C * (1.0 - temp) / (1.0 + temp), bad);
                     }
                 }
                 break;
             case VLTOVR:
                 for (int i = 0; i < np; i++) {
                     double v = values[i];
-                    if (v != AST__BAD) {
+                    if (v != bad) {
                         double temp = AST__C + v;
                         if (temp != 0.0) {
                             temp = (AST__C - v) / temp;
-                            values[i] = temp >= 0.0 ? finite(AST__C * (1.0 - Math.sqrt(temp))) : AST__BAD;
+                            values[i] = temp >= 0.0 ? finite(AST__C * (1.0 - Math.sqrt(temp)), bad) : bad;
                         } else {
-                            values[i] = AST__BAD;
+                            values[i] = bad;
                         }
                     }
                 }
@@ -823,23 +820,23 @@ public class SpecMap extends Mapping {
             case VOTOVL:
                 for (int i = 0; i < np; i++) {
                     double v = values[i];
-                    if (v != AST__BAD) {
+                    if (v != bad) {
                         double temp = 1.0 + v / AST__C;
                         temp *= temp;
-                        values[i] = finite(AST__C * (temp - 1.0) / (temp + 1.0));
+                        values[i] = finite(AST__C * (temp - 1.0) / (temp + 1.0), bad);
                     }
                 }
                 break;
             case VLTOVO:
                 for (int i = 0; i < np; i++) {
                     double v = values[i];
-                    if (v != AST__BAD) {
+                    if (v != bad) {
                         double temp = AST__C - v;
                         if (temp != 0.0) {
                             temp = (AST__C + v) / temp;
-                            values[i] = temp >= 0.0 ? finite(AST__C * (Math.sqrt(temp) - 1.0)) : AST__BAD;
+                            values[i] = temp >= 0.0 ? finite(AST__C * (Math.sqrt(temp) - 1.0), bad) : bad;
                         } else {
-                            values[i] = AST__BAD;
+                            values[i] = bad;
                         }
                     }
                 }
@@ -847,23 +844,23 @@ public class SpecMap extends Mapping {
             case ZOTOVL:
                 for (int i = 0; i < np; i++) {
                     double v = values[i];
-                    if (v != AST__BAD) {
+                    if (v != bad) {
                         double temp = 1.0 + v;
                         temp *= temp;
-                        values[i] = finite(AST__C * (temp - 1.0) / (temp + 1.0));
+                        values[i] = finite(AST__C * (temp - 1.0) / (temp + 1.0), bad);
                     }
                 }
                 break;
             case VLTOZO:
                 for (int i = 0; i < np; i++) {
                     double v = values[i];
-                    if (v != AST__BAD) {
+                    if (v != bad) {
                         double temp = AST__C - v;
                         if (temp != 0.0) {
                             temp = (AST__C + v) / temp;
-                            values[i] = temp >= 0.0 ? finite(Math.sqrt(temp) - 1.0) : AST__BAD;
+                            values[i] = temp >= 0.0 ? finite(Math.sqrt(temp) - 1.0, bad) : bad;
                         } else {
-                            values[i] = AST__BAD;
+                            values[i] = bad;
                         }
                     }
                 }
@@ -967,15 +964,20 @@ public class SpecMap extends Mapping {
         }
     }
 
-    /** {@code v}, or {@link #AST__BAD} if it is not finite (C's {@code astISFINITE} check). */
+    /** {@code v}, or {@link #AST__BAD} if it is not finite. */
     private static double finite(double v) {
-        return Double.isFinite(v) ? v : AST__BAD;
+        return finite(v, AST__BAD);
     }
 
-    /** Sets the first {@code np} values to {@link #AST__BAD}. */
-    private static void setBad(double[] values, int np) {
+    /** {@code v}, or {@code bad} if it is not finite (C's {@code astISFINITE} check). */
+    private static double finite(double v, double bad) {
+        return Double.isFinite(v) ? v : bad;
+    }
+
+    /** Sets the first {@code np} values to {@code bad}. */
+    private static void setBad(double[] values, int np, double bad) {
         for (int i = 0; i < np; i++) {
-            values[i] = AST__BAD;
+            values[i] = bad;
         }
     }
 
@@ -1015,11 +1017,13 @@ public class SpecMap extends Mapping {
      * position in the conversion's arguments, and the frequency correction factor is worked out
      * once and kept in the conversion's last argument slot; an unphysical velocity leaves it bad and
      * makes every frequency bad. Otherwise each frequency is observed at its own position in {@code
-     * ra} and {@code dec}, and the inverse negates the velocity correction.
+     * ra} and {@code dec}, and the inverse negates the velocity correction. The bad values are {@code
+     * bad}, as for {@link #systemChange}.
      *
      * @return false, changing nothing, if {@code s} is not a change of rest frame
      */
-    private static boolean frameChange(Step s, int np, double[] ra, double[] dec, double[] freq, boolean forward) {
+    private static boolean frameChange(
+            Step s, int np, double[] ra, double[] dec, double[] freq, boolean forward, double bad) {
         if (!s.cvt.isFrameChange()) {
             return false;
         }
@@ -1087,26 +1091,26 @@ public class SpecMap extends Mapping {
             if (fcorr != AST__BAD && fcorr != 0.0) {
                 double factor = forward ? fcorr : 1.0 / fcorr;
                 for (int i = 0; i < np; i++) {
-                    if (freq[i] != AST__BAD) {
+                    if (freq[i] != bad) {
                         freq[i] *= factor;
                     }
                 }
             } else {
-                setBad(freq, np);
+                setBad(freq, np, bad);
             }
         } else {
             if (!forward) {
                 sign = -sign;
             }
             for (int i = 0; i < np; i++) {
-                if (ra[i] == AST__BAD || dec[i] == AST__BAD || freq[i] == AST__BAD) {
-                    freq[i] = AST__BAD;
+                if (isBad(ra[i]) || isBad(dec[i]) || isBad(freq[i])) {
+                    freq[i] = bad;
                 } else {
                     double v = sign * velocity(s.cvt, ra[i], dec[i], def);
                     if (v < AST__C && v > -AST__C) {
                         freq[i] *= Math.sqrt((AST__C - v) / (AST__C + v));
                     } else {
-                        freq[i] = AST__BAD;
+                        freq[i] = bad;
                     }
                 }
             }
@@ -1262,11 +1266,11 @@ public class SpecMap extends Mapping {
             // A change of rest frame multiplies the frequency by a factor, so the rate is the value
             // to which a frequency of one is converted.
             factor[0] = 1.0;
-            if (frameChange(s, 1, ra, dec, factor, forward)) {
+            if (frameChange(s, 1, ra, dec, factor, forward, AST__BAD)) {
                 value[0] = factor[0] != AST__BAD ? value[0] * factor[0] : AST__BAD;
             } else {
                 factor[0] = systemRate(s.cvt, value[0], s.args, forward);
-                systemChange(s.cvt, 1, value, s.args, forward);
+                systemChange(s.cvt, 1, value, s.args, forward, AST__BAD);
             }
             if (factor[0] == AST__BAD) {
                 return AST__BAD;
