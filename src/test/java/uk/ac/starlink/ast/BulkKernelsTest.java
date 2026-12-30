@@ -410,9 +410,10 @@ class BulkKernelsTest {
     }
 
     /**
-     * Transforms two points with {@code map} into one more output coordinate than it gives, each
-     * holding one point more than given, directly and through the NaN protocol, and checks that
-     * the surplus is untouched; gives the number of the two calls that ran.
+     * Transforms two points with {@code map} through both entries into outputs one point and one axis
+     * larger than it needs, and checks that the surplus keeps the value it was filled with: a number,
+     * and {@link AstObject#AST__BAD}, which a conversion to NaN would change. Gives the number of calls
+     * that ran.
      */
     private static int surplusKept(Mapping map, boolean forward) {
         int nin = forward ? map.getNin() : map.getNout();
@@ -422,26 +423,28 @@ class BulkKernelsTest {
             inp[j] = new double[] {0.5 + j, 2.0};
         }
         int ok = 0;
-        for (boolean nan : new boolean[] {false, true}) {
-            double[][] out = new double[nout + 1][3];
-            for (double[] axis : out) {
-                Arrays.fill(axis, 7.0);
-            }
-            try {
-                if (nan) {
-                    map.transformIntoNan(inp, 2, forward, out);
-                } else {
-                    map.transformInto(inp, 2, forward, out);
+        for (double fill : new double[] {7.0, BAD}) {
+            for (boolean nan : new boolean[] {false, true}) {
+                double[][] out = new double[nout + 1][3];
+                for (double[] axis : out) {
+                    Arrays.fill(axis, fill);
                 }
-            } catch (AstException e) {
-                continue;
-            }
-            ok++;
-            for (int k = 0; k < nout; k++) {
-                assertEquals(7.0, out[k][2], "nan=" + nan + ": surplus point written");
-            }
-            for (double v : out[nout]) {
-                assertEquals(7.0, v, "nan=" + nan + ": surplus axis written");
+                try {
+                    if (nan) {
+                        map.transformIntoNan(inp, 2, forward, out);
+                    } else {
+                        map.transformInto(inp, 2, forward, out);
+                    }
+                } catch (AstException e) {
+                    continue;
+                }
+                ok++;
+                for (int k = 0; k < nout; k++) {
+                    assertEquals(fill, out[k][2], "nan=" + nan + ": surplus point written");
+                }
+                for (double v : out[nout]) {
+                    assertEquals(fill, v, "nan=" + nan + ": surplus axis written");
+                }
             }
         }
         return ok;
@@ -450,8 +453,17 @@ class BulkKernelsTest {
     @Test
     void transformsThatFillEveryOutputLeaveSurplusAxesAlone() {
         // A bad centre makes every UnitNormMap output bad.
-        assertEquals(2, surplusKept(new UnitNormMap(2, new double[] {BAD, 0.0}), true));
+        assertEquals(4, surplusKept(new UnitNormMap(2, new double[] {BAD, 0.0}), true));
         // A NullRegion's transformation is all bad.
-        assertEquals(2, surplusKept(new NullRegion(new Frame(2), null), true));
+        assertEquals(4, surplusKept(new NullRegion(new Frame(2), null), true));
+    }
+
+    /** The forward transformation has an intermediate value, {@code r}, and more than one output. */
+    @Test
+    void aMathmapLeavesSurplusOutputsAlone() {
+        MathMap map = new MathMap(
+                2, 2, new String[] {"r = x + y", "p = r * x", "q = p - y"}, new String[] {"x = p", "y = q"});
+        assertEquals(4, surplusKept(map, true));
+        assertEquals(4, surplusKept(map, false));
     }
 }
