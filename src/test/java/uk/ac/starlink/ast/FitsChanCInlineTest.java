@@ -130,7 +130,7 @@ class FitsChanCInlineTest {
      */
     @Test
     void aDumpKeepsSipReplaceAndLongIntegers() {
-        for (int sipReplace : new int[] {0, -1}) {
+        for (int sipReplace : new int[] {0, -1, 1}) {
             FitsChan fc = new FitsChan();
             fc.set("SipReplace=" + sipReplace);
             fc.setFitsK("BIGINT", 123456789012L, null, false);

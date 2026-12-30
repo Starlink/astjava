@@ -1,5 +1,6 @@
 package uk.ac.starlink.ast;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -516,6 +517,19 @@ class SpecFrameTest {
         spec.setRefPos(fk4, Math.toRadians(180.0), Math.toRadians(45.0));
         assertClose(3.152747005821885, spec.refRaValue(), 1.0e-12, "RefRA");
         assertClose(0.7805403873335395, spec.refDecValue(), 1.0e-12, "RefDec");
+    }
+
+    /**
+     * The position a SkyFrame of the same system gives is stored as it is, not normalised, so it reads back as C's
+     * {@code astGetRefPos} gives it.
+     */
+    @Test
+    void setRefPosStoresTheValuesTheConversionGives() {
+        SkyFrame fk5 = new SkyFrame();
+        fk5.set("System=FK5");
+        SpecFrame spec = frame("FREQ");
+        spec.setRefPos(fk5, -1.6, 7.0);
+        assertArrayEquals(new double[] {-1.6, 7.0}, spec.getRefPos(null));
     }
 
     /**
