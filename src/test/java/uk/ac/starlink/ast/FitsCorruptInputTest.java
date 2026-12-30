@@ -734,4 +734,84 @@ class FitsCorruptInputTest {
         };
         assertEquals(ProbeOutput.errorCase(probe, "wcsaxesA"), probeText(" ", cards));
     }
+
+    /**
+     * The probe's text for the read of a TAN header with the cards {@code more} added: the messages
+     * and status of a failure, or the class and number of Frames read, and the cards left.
+     */
+    private static String probeCards(int ignoreBadAlt, String... more) {
+        FitsChan fc = new FitsChan();
+        fc.setWarnings("BadVal BadUnit BadAlt");
+        fc.setI("IgnoreBadAlt", ignoreBadAlt);
+        for (String card : with(SKY, more)) {
+            fc.putFits(card, false);
+        }
+        fc.clear("Card");
+        StringBuilder sb = new StringBuilder();
+        try {
+            AstObject obj = fc.read();
+            sb.append(obj == null ? "read none\n" : "read " + obj.astClass() + " " + obj.getI("Nframe") + "\n");
+        } catch (AstException e) {
+            for (String m : HardeningOracleTest.messages(e)) {
+                sb.append("!  ").append(m).append('\n');
+            }
+            sb.append("status ").append(e.getStatus()).append('\n');
+        }
+        fc.clear("Card");
+        for (String card = fc.findFits("%f", true); card != null; card = fc.findFits("%f", true)) {
+            sb.append("card ").append(ProbeOutput.trimLines(card)).append('\n');
+        }
+        return sb.toString();
+    }
+
+    /**
+     * A WCSAXES that cannot be used is an error of its axis description, which IgnoreBadAlt leaves
+     * out if it is an alternate one, and the warnings about the units of all the descriptions come
+     * first.
+     */
+    @Test
+    void anUnusableWcsaxesIsAnErrorOfItsDescription() {
+        Map<String, String> probe = ProbeOutput.load("fitschan_read_fail_probe");
+        for (String value : new String[] {"1000", "200"}) {
+            String[] alternate = {
+                "WCSAXESA= " + value,
+                "CUNIT1A = 'Jy'",
+                "CTYPE1A = 'RA---TAN'",
+                "CTYPE2A = 'DEC--TAN'",
+                "CRVAL1A =                181.0",
+                "CRVAL2A =                 45.0",
+                "CRPIX1A =                256.5",
+                "CRPIX2A =                256.5",
+                "CDELT1A =              -0.0003",
+                "CDELT2A =               0.0003"
+            };
+            String name = "wcsaxesA " + value;
+            assertEquals(ProbeOutput.errorCase(probe, name), probeCards(0, alternate), name);
+            String ignored = name + " ignored";
+            assertEquals(ProbeOutput.errorCase(probe, ignored), probeCards(1, alternate), ignored);
+            String units = "wcsaxes " + value + " units";
+            assertEquals(
+                    ProbeOutput.errorCase(probe, units), probeCards(0, "WCSAXES = " + value, "CUNIT1  = 'Jy'"), units);
+        }
+    }
+
+    /** A detail of the observation must have a value, and one that does not convert gives a warning. */
+    @Test
+    void observationDetailsAreCheckedAsCChecksThem() {
+        Map<String, String> probe = ProbeOutput.load("fitschan_read_fail_probe");
+        int n = 0;
+        for (String name : probe.keySet()) {
+            if (!name.startsWith("observation ")) {
+                continue;
+            }
+            String card = name.substring("observation ".length());
+            int dtai = card.indexOf(" DTAI");
+            String[] cards = dtai < 0
+                    ? new String[] {card}
+                    : new String[] {"TELESCOP= '" + card.substring(0, dtai) + "'", card.substring(dtai + 1)};
+            assertEquals(ProbeOutput.errorCase(probe, name), probeCards(0, cards), name);
+            n++;
+        }
+        assertEquals(21, n);
+    }
 }
