@@ -2006,11 +2006,12 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: takes the size without overflow.
 - Java: as Rust, and as the build with the default flags (`FitsFormat.encodeFloatIn`; `FitsChanTest.fitsDigitsOfAnySizeWritesTheCard`).
 
-### IgnoreBadAlt and SipOK are stored as booleans
+### The integers of IgnoreBadAlt and SipOK
 
 - C: `astMAKE_SET` stores the integer given for IgnoreBadAlt and SipOK (`fitschan.c:43022`, `fitschan.c:43241`), so after `astSetI( fc, "SipOK", 5 )` the attribute is 5, and a dump writes 5.
-- Rust: `fitschan/mod.rs` holds both as `Option<bool>`, so the value becomes 1.
-- Java: as C.
+- Rust: as C since `7417a857`; before, `fitschan/mod.rs` held both as `Option<bool>`, so the value became 1.
+- Java: as C, and the same for ForceTab, PolyTan and ReportLevel (`AttrStringsOracleTest`, `ChannelDumpOracleTest`).
+  SipReplace has three values: a negative integer is stored as -1, and any other that is not zero as 1 (`FitsChanCInlineTest.sipReplaceKeepsTheSignOfItsValue`).
 
 ### A NATIVE read parses the whole Object before loading it
 
@@ -2080,8 +2081,8 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: `SpecTrans` writes the RADESYS, LONPOLE, PVi_m (from PROJPm), CRVALis, CRPIXis, CTYPEis and CUNITis it translates into its own FitsChan, whose values `WcsToStore` reads after those of the header, so they replace any the header has: with both RADECSYS and RADESYS the RADECSYS value is used (C probe).
   Each of these cards, and each CDELTis from CmELTi, is given the comment of the current card of the header, `CardComm( this )`, which at the start of a read is the first card, not the comment of the card translated.
   The alternate letter of the CmVALi, CmPIXi, CmYPEi, CmNITi and CmELTi of each `m` is `A` for the lowest `m` the header has for that keyword and the next letter for each `m` after it, so `C2VAL1` alone becomes `CRVAL1A` (`fitschan.c:31656-31675`, `fitschan.c:31948-32098`). **C quirk** (the comment and the letter).
-- Rust: `rename_keyword` in `fitschan/spec_trans.rs` keeps a RADESYS, CRVALis or other keyword the header already has, and moves the comment of the card it renames; `translate_cnxxx` gives `m` the letter `A + m - 1`.
-- Java: as C.
+- Rust: as C since `998c931b`, but for the comment: `rename_keyword` in `fitschan/spec_trans.rs` moves that of the card it renames; before, it kept a RADESYS, CRVALis or other keyword the header already had, and `translate_cnxxx` gave `m` the letter `A + m - 1`.
+- Java: as C (`FitsSpecTransTest.theNamesOfFitsPcReplaceTheStandardOnes`, `aFitsPcDescriptionNeedsTheScaleOfEveryAxis`).
 
 ### SpecTrans PC matrix translations
 
@@ -2139,9 +2140,10 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### Tolerance of `WcsNatPole`
 
-- C: `TOL1` is `10.0*DBL_EPSILON` (`fitschan.c:1948`), as `WcsNatPole` uses it (`fitschan.c:41095`).
-- Rust: `fitschan/fset_to_store/sky_pole.rs` uses `1.0e-13`.
-- Java: as C.
+- C: `TOL1` is `10.0*DBL_EPSILON` (`fitschan.c` `WcsNatPole`).
+  Since `339cf822` it finds the angle between the two poles from the difference of two cosines and not from an inverse cosine, which lost half of the digits if the fiducial point was close to a native pole.
+- Rust: as C since `998c931b`; before, `fitschan/fset_to_store/sky_pole.rs` used `1.0e-13`.
+- Java: as C (`FitsNativePole.wcsNatPole`).
 
 ### LONPOLE and LATPOLE from projection parameters 3 and 4
 
@@ -2151,8 +2153,9 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 
 ### A fiducial point moved by `PVi_0`
 
-- C: `WcsCelestial` adds a ShiftMap for the projection-plane coordinates of the fiducial point (`GetFiducialPPC`) when `PVi_0` of the longitude axis is not zero and the projection is not TPN (`fitschan.c:36491-36520`).
-- Rust: as C since `800db148`; before, `fitschan/wcs_celestial.rs` had no such shift.
+- C: `WcsCelestial` adds a ShiftMap for the projection-plane coordinates of the fiducial point (`GetFiducialPPC`) when `PVi_0` of the longitude axis is not zero and the projection is not TPN (`fitschan.c` `WcsCelestial`).
+  Since `5d56175d` `PVi_1` and `PVi_2` give the position of the fiducial point whether or not `PVi_0` is set, as in WCSLIB, and the default LONPOLE includes `PVi_1`, as the FITS Standard says; before, they had no effect without `PVi_0`.
+- Rust: as C since `998c931b`; before `800db148`, `fitschan/wcs_celestial.rs` had no such shift.
 - Java: as C (`FitsFiducialOracleTest`).
 
 ### The native to celestial rotation of a FITS-WCS read
@@ -2239,6 +2242,7 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 ### What `SIPIntWorld` stores
 
 - C: `SIPIntWorld` stores the SIP coefficients only, by power, each table first filled with bad values up to the largest powers used, which for an iterative inverse is the single element (0, 0); `WcsFromStore` finds each order when it writes the cards (`fitschan.c` `SIPIntWorld`, `WcsFromStore`).
+  Since `00d59af9` the constant and linear terms go into CRPIX and the matrix whether or not the PolyMap has coefficients for its inverse, so they are not among those stored.
 - Rust: `fitschan/fset_to_store/sip_int_world.rs` also stores the A, B, AP and BP orders, zero for an empty table, and stores no AP or BP table for an iterative inverse.
 - Java: as C.
 
@@ -2299,11 +2303,8 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - C: `SkyPole` works out LONPOLE and LATPOLE from the Mappings unless the projection is zenithal and its fiducial point is the native pole, when it keeps the values the WcsMap holds (`fitschan.c` `SkyPole`, since `6d7ba3b5`).
   It passes a bad native longitude of the celestial pole to `WcsNatPole`, which replaces it with its default, and stores LONPOLE and LATPOLE, bad (unset) when they take their defaults, replacing earlier values, and copies them, bad or not, to parameters 3 and 4 of the longitude axis.
   Since `941b08e9` and `3ad6a14e` it finds LONPOLE from the celestial equator if the fiducial point is a native pole near a celestial pole, and uses the default if the celestial and native poles coincide.
-- **C quirk**: if the poles coincide, the native longitude of the fiducial point is not zero, and its native and celestial latitudes are equal, the LONPOLE written depends on the last bit of the celestial latitude, which C finds by transforming the fiducial point.
-  An SFL image with its fiducial point at native longitude 20 is written with LONPOLE 200 if that latitude is 30 or 40, and 20 if it is 10, 20, 50 or 60.
-  Either value describes the same image.
 - Rust: `fitschan/fset_to_store/sky_pole.rs` stores nothing when the pole's native coordinates are not finite or its Mapping cannot be inverted, and stores or copies only values that are set, leaving earlier ones; otherwise as C.
-- Java: as C (`FitsSkyPole.skyPole`), but the functions of `java.lang.Math` give another last bit than C's for some latitudes, so an image of the last kind at latitude 50 is written with LONPOLE 200 (`FitsFiducialOracleTest`).
+- Java: as C (`FitsSkyPole.skyPole`; `FitsFiducialOracleTest`).
 
 ### The WcsMap `SplitMap2` makes for a projection found in parallel
 
@@ -2403,10 +2404,25 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: `write_store_to_cards` in `fitschan/wcs_write/mod.rs` compares WCSNAME with CTYPE1 with `eq_ignore_ascii_case`.
 - Java: as C (`FitsCardList.similar`; `FitsWriteCTest.aDomainThatIsNearlyTheAxisSymbol`, `aDomainThatIsTheAxisSymbol`).
 
+### The inverse of a SIP distortion
+
+- C: since `b76d37ac` a read replaces the inverse that a header supplies, unless SipReplace is zero, by a polynomial fitted by `astPolyTran` over the image and a margin of a tenth of its size, but only if its error at each of 441 positions is no more than 0.01 pixels; otherwise the inverse is found by iteration.
+  It is found by iteration also if SipReplace is -1, if the header has no NAXISi (or ZNAXISi) keywords, or if the image is smaller than 100 pixels on either axis (`fitschan.c` `SIPMapping`, `SIPInverse`).
+- Rust: as C since `998c931b` (`fitschan/sip_inverse.rs`).
+- Java: as C (`FitsSipInverse`; `FitsSipTest`).
+
+### The units of celestial axes
+
+- C: since `48df6054` CUNITi applies to CRVALi, CDELTi and CDi_j of a celestial axis with a projection; a unit that is not one of angle is taken as degrees with a `BadUnit` warning, and a blank one as degrees with no warning (`fitschan.c` `CelestialUnits`, `CardFactor`).
+  The coordinates in the table of a `-TAB` axis are in degrees whatever CUNITi says, with no warning. **C quirk**, open upstream as `docs/issues/2026-12-29-cunit-ignored-for-tab-axes.md`.
+- Rust: as C since `998c931b` (`fitschan/celestial_units.rs`).
+- Java: as C (`FitsCelestialUnits`; `FitsCelestialUnitsTest`).
+
 ### Where FITS-WCS writes the SIP coefficients and their orders
 
-- C: `WcsFromStore` writes each version's SIP coefficients at the end of its loop over versions, after which `FindWcs` puts the current card after the last card describing WCS, which the SIP cards are not, so the next version's cards go in front of them; the coefficient keywords carry the version letter but `A_ORDER`, `B_ORDER`, `AP_ORDER` and `BP_ORDER` do not, and each order is the largest sum of powers of the coefficients written (`fitschan.c` `WcsFromStore`). **C quirk** (the order keywords).
-- Rust: `encode_wcs` writes the primary description's SIP block after the loop over planes, from the orders `fset_to_store` stores.
+- C: `WcsFromStore` writes each version's SIP coefficients at the end of its loop over versions, after which `FindWcs` puts the current card after the last card describing WCS, which the SIP cards are not, so the next version's cards go in front of them; the coefficient keywords carry the version letter but `A_ORDER`, `B_ORDER`, `AP_ORDER` and `BP_ORDER` do not (`fitschan.c` `WcsFromStore`). **C quirk** (the order keywords).
+  Since `5203c67d` both orders of a pair are written if either axis has coefficients, each is at least 2, and each is large enough for every version.
+- Rust: since `0a828f15` writes the coefficients of each version and the same orders as C; before, `encode_wcs` wrote those of the primary description only.
 - Java: as C.
 
 ### IMAGFREQ, QV parameters and CNAME in `WcsFromStore`
@@ -2441,9 +2457,11 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
   Writing CRPIX, CRVAL and CTYPE stops at a missing value or a `-TAB` axis, but CDELT, CUNIT, CROTA (or the CD matrix), EPOCH, LATPOLE, LONPOLE, DATE-OBS, MJD-OBS, PROJPm and RESTFREQ are still written before the function returns 0, leaving the cards for `Write` to remove.
   `AIPSFromStore` writes CROTA whenever there is a pair of rotation axes, zero included; `AIPSPPFromStore` writes it only when it is not zero, and a CD matrix when the two estimates of CROTA disagree.
   `AIPSPPFromStore` writes any LONPOLE and LATPOLE stored, 180 degrees included.
-  RESTFREQ is written only with a spectral axis; a spectral axis needs a SPECSYS of LSRK, LSRD, BARYCENT or GEOCENTR (not TOPOCENT) and units of Hz or m/s or a multiple of them.
+  RESTFREQ is written only with a spectral axis; a spectral axis needs a SPECSYS of LSRK, LSRD, BARYCENT or GEOCENTR and units of Hz or m/s or a multiple of them.
+  That a TOPOCENT axis is not written, though one is read, is open upstream as `docs/issues/2026-12-29-aips-topocentric-axis-not-written.md`. **C quirk**.
+  Since `acb9ac3c` VELREF gives the standard of rest and the definition of velocity of an axis whose CTYPE does not, when these encodings are read, and is written with them (`fitschan.c` `IsAIPSSpectral`, `AIPSSpectral`).
   DATE-OBS is formatted from MJD-OBS, and MJD-OBS is written only over a card the header already has (`fitschan.c` `AIPSFromStore`, `AIPSPPFromStore`).
-- Rust: `aips_store_ok` and `write_to_cards`/`write_to_cards_pp` in `fitschan/enc_aips.rs` check every value before writing; `write_to_cards_pp` leaves out a LONPOLE of 180 degrees; `write_to_cards` writes RESTFREQ without a spectral axis and CROTA only with two or more axes; `translate_aips_spectral_write` writes TOPOCENT as `-OBS`; DATE-OBS comes from the store's date string.
+- Rust: `aips_store_ok` and `write_to_cards`/`write_to_cards_pp` in `fitschan/enc_aips.rs` check every value before writing; `write_to_cards_pp` leaves out a LONPOLE of 180 degrees; `write_to_cards` writes RESTFREQ without a spectral axis and CROTA only with two or more axes; since `998c931b` `aips_spectral` writes the same four standards of rest as C, where before a TOPOCENT axis was written as `-OBS`; DATE-OBS comes from the store's date string.
 - Java: as C (`FitsEncAips`).
 
 ### `PROJPm` written by `AIPSPPFromStore` are not read back
