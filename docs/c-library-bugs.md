@@ -8,7 +8,7 @@ Bugs that PR #104 fixes are not listed.
 
 Each entry gives the C location, what happens, the consequence for a caller, what Java does, and a reproducer in [`c-library-bugs/`](c-library-bugs/), whose [`README.md`](c-library-bugs/README.md) says how to build and run them.
 Where the Rust port's `docs/issues/c-library-quirks.md` already records the same bug, the entry says so.
-To add an entry, give the same five things, with line numbers at the pin and at the newest upstream commit checked.
+To add an entry, give the same five things, with line numbers at the pin and at the newest upstream commit checked, which is the one that the line numbers were last looked up at.
 When an upstream commit in the pin fixes a bug, its entry says so and names the commit, and keeps its text while Java still behaves as the C before the fix; the entry is removed when Java follows the fixed C, and the commit that removes it names the fixing commit.
 
 ## Contents
@@ -894,7 +894,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### STC-X `AstronTimeReader` takes an `<MJDTime>` or `<JDTime>` in the unit of the `<Time>` that holds it
 
-- C location: `xmlchan.c` `AstronTimeReader` (2054), at `25a8d20c`, the same at `b8c42f7b` (2053), the newest upstream commit checked.
+- C location: `xmlchan.c` `AstronTimeReader` (2054), at `25a8d20c`, the same at `77e916f2` (2057), the newest upstream commit checked.
 - What happens: the value of an `<MJDTime>` or `<JDTime>` is a number of days, and `AstronTimeReader` gives it to the TimeFrame with the public `astSetD( cfrm, "TimeOrigin", val )`, which takes it in the TimeFrame's current Unit; `TimeReader` has already given the TimeFrame the `unit` of the `<Time>`, so with `unit="s"` the days are taken as seconds.
   An `<ISOTime>` is not affected, as `astUnformat` gives its value in the current Unit.
 - Consequence: the time read is wrong, with no error or warning: MJD 53005 in a `<Time unit="s">` gives an Epoch of 1858.8788, and JD 2453005.5 one of -4712.0288, where both are 2003.9986.
@@ -906,7 +906,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### STC-X `PolygonReader` reads a Polygon across longitude zero as the rest of the band
 
-- C location: `xmlchan.c` `PolygonReader` (6369-6395), at `25a8d20c`, the same at `b8c42f7b` (from 6368), the newest upstream commit checked.
+- C location: `xmlchan.c` `PolygonReader` (6369-6395), at `25a8d20c`, the same at `77e916f2` (from 6372), the newest upstream commit checked.
 - What happens: a `<Polygon>` of four vertices whose edges follow constant longitude and constant latitude is made as a Box between the least and the greatest value on each axis, with no allowance for a longitude that passes 360 degrees.
 - Consequence: a Polygon across longitude zero is read as the rest of its band of latitude, with no error or warning: one with vertices (359,0), (1,0), (1,2) and (359,2) degrees does not hold (0,1) and holds (180,1).
   The same Polygon with -1 for 359 is read correctly.
@@ -917,7 +917,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### STC-X `AstroCoordsReader` crashes on a name that is not on the first axis
 
-- C location: `xmlchan.c` `AstroCoordsReader` (1624-1630), at `25a8d20c`, the same at `b8c42f7b` (from 1623), the newest upstream commit checked.
+- C location: `xmlchan.c` `AstroCoordsReader` (1624-1630), at `25a8d20c`, the same at `77e916f2` (from 1627), the newest upstream commit checked.
 - What happens: the loop that looks for the first axis with a name frees the name of each axis it passes, and then gives the whole array to `astMapPut1C`, so the names of the axes before the first named one are null pointers.
 - Consequence: an `<AstroCoords>` with a named `<Time>` or `<Spectral>` and no name on the first axis, such as one with no `<Position2D>` in a system that has a SpaceFrame, crashes (SEGV in `strlen`, called from `MapPut1C`).
   The fix: free the names in a loop of their own after the first loop.
@@ -927,7 +927,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 
 ### SkyAxis `AxisIn` never returns for an infinite angle
 
-- C location: `skyaxis.c` `AxisIn` (1005), at `b8c42f7b`, the newest upstream commit checked.
+- C location: `skyaxis.c` `AxisIn` (1009), at `77e916f2`, the newest upstream commit checked.
 - What happens: the function subtracts or adds whole turns until the angle is within the interval; an infinite angle, or a finite one too large for a turn to change it (about 1e17 and more), is the same after each step, so the loop never ends.
 - Consequence: transforming a position with such a longitude or latitude through a Box or an Interval in a SkyFrame hangs the caller.
   The fix: test the angle with `astISFINITE` first, and reduce it with `fmod`.
@@ -1200,8 +1200,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Consequence: `astWrite` returns 0 for a header that `astRead` has read, depending on CRVAL1: for 9 of the 25 values that the reproducer tries, and for 8 with a build without multiply-add contraction.
   Before `339cf822` ("Handle a fiducial point that is close to a native pole") the angle came from an inverse cosine of a value that rounds to 1, and fewer values failed.
   The fix: leave out of the test of linearity the pixels that a change of the pole within its rounding error takes to another face.
-- Java: as C (`FitsNativePole.wcsNatPole`, `FitsMakeIntWorld`), but the elementary functions of java.lang.Math round differently, and 16 of the 25 values fail, the eight of C among them.
-  C's `testfitsaxes` has this image with CRVAL1 = 120, which C writes and Java does not, so `FitsAxesTest.everyProjectionIsWrittenBack` checks its header only if one is written.
+- Java: as C (`FitsNativePole.wcsNatPole`, `FitsMakeIntWorld`); the eight values that fail are those of a build of C without contraction.
 - Rust: not in its quirks file; not tried.
 - Reproducer: `cube_native_pole_equator`, with `TSC`, `CSC` or `QSC`.
 
