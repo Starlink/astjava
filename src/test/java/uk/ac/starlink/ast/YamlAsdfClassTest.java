@@ -67,7 +67,7 @@ class YamlAsdfClassTest {
                     test(authority + above, cls),
                     true,
                     "ASDF class (" + above + ") unsupported minor version number " + (t.minor + 1)
-                            + " (should be at least " + t.minor + ").");
+                            + " (should be at most " + t.minor + ").");
         }
     }
 
@@ -81,7 +81,7 @@ class YamlAsdfClassTest {
         assertRefused(
                 test(wcs + "-1.9.0", "wcs"),
                 true,
-                "ASDF class (gwcs/wcs-1.9.0) unsupported minor version number 9 (should be at least 4).");
+                "ASDF class (gwcs/wcs-1.9.0) unsupported minor version number 9 (should be at most 4).");
         assertRefused(
                 test(wcs + "-1.x", "wcs"), true, "ASDF class (gwcs/wcs-1.x) has unexpected version number format.");
         assertRefused(test(wcs, "wcs"), false, "ASDF class (gwcs/wcs) has no version number.");

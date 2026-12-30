@@ -9,6 +9,8 @@
 
 #define NDARRAY "!core/ndarray-1.0.0 {data: "
 #define TIME "!time/time-1.1.0 "
+#define SPACES50 "                                                  "
+#define SPACES SPACES50 SPACES50 SPACES50 SPACES50
 #define SKY( units, frame, attr ) "!<tag:stsci.edu:gwcs/celestial_frame-1.2.0> " \
    "{axis_physical_types: [pos.eq.ra, pos.eq.dec], unit: [" units "], " \
    "reference_frame: !<tag:astropy.org:astropy/coordinates/frames/" frame "> " \
@@ -24,22 +26,18 @@ static const struct {
 } cases[] = {
    { "arcsec", IDENTITY, SKY( "arcsec, arcsec", "icrs-1.1.0", "" ), NULL },
    { "rad", IDENTITY, SKY( "rad, deg", "icrs-1.1.0", "" ), NULL },
-   { "time-number", IDENTITY,
-     SKY( "deg, deg", "fk5-1.0.0", "equinox: " TIME "{value: 2010.5, format: jyear, scale: tt}" ),
+   { "time-long", IDENTITY,
+     SKY( "deg, deg", "fk5-1.0.0", "equinox: " TIME "{value: '2010.5" SPACES "BC', format: jyear, scale: tt}" ),
      "Equinox" },
    { "time-no-scale", IDENTITY,
      SKY( "deg, deg", "fk5-1.0.0", "equinox: " TIME "{value: '2010-01-01', format: iso}" ),
      "Equinox" },
-   { "minor-version", "!transform/identity-1.9.0 {n_dims: 2}", PLAIN, NULL },
    { "wrong-length", IDENTITY,
      "!<tag:stsci.edu:gwcs/frame-1.2.0> {name: out, axes_names: [a, b, c], unit: [m, s]}", NULL },
    { "rotate3d", "!transform/rotate3d-1.3.0 {phi: 0.0, theta: 90.0, psi: 180.0}", PLAIN, NULL },
    { "ortho-window",
      "!transform/ortho_polynomial-1.0.0 {polynomial_type: chebyshev, coefficients: " NDARRAY
-     "[0.0, 1.0]}, domain: [0.0, 10.0], window: [0.0, 1.0]}", PLAIN, NULL },
-   { "ortho-legendre",
-     "!transform/ortho_polynomial-1.0.0 {polynomial_type: legendre, coefficients: " NDARRAY
-     "[0.0, 0.0, 1.0]}, domain: [-1.0, 1.0]}", PLAIN, NULL }
+     "[0.0, 1.0]}, domain: [0.0, 10.0], window: [0.0, 1.0]}", PLAIN, NULL }
 };
 
 static char doc[ 16 ][ 1024 ];

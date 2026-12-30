@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static uk.ac.starlink.ast.YamlAsdfClassTest.sub;
 import static uk.ac.starlink.ast.YamlAsdfClassTest.tree;
 
+import java.util.Collections;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
@@ -149,11 +150,31 @@ class YamlAsdfValuesTest {
     }
 
     @Test
-    void aNumericFormatReadsTheValueAsAnMjd() {
-        for (String format : new String[] {"byear", "jyear", "jd", "mjd"}) {
-            assertEquals(
-                    51544.5, time(TIME_TAG + "{value: '51544.5', format: " + format + ", scale: tdb}"), 1e-9, format);
+    void aFormatGivesTheValueThePrefixItLacks() {
+        String[][] cases = {
+            {"jyear", "2000.0", "J2000.0"},
+            {"jyear_str", "2000.0", "j2000.0"},
+            {"byear", "1950.0", "B1950.0"},
+            {"byear_str", "1950.0", "b1950.0"},
+            {"jd", "2451545.0", "JD 2451545.0"},
+            {"mjd", "51544.5", "MJD 51544.5"}
+        };
+        for (String[] c : cases) {
+            double mjd = c[0].startsWith("b") ? 33281.923 : 51544.5;
+            for (int i = 1; i < c.length; i++) {
+                String text = "{value: '" + c[i] + "', format: " + c[0] + ", scale: tdb}";
+                assertEquals(mjd, time(TIME_TAG + text), 0.001, text);
+            }
         }
+    }
+
+    /** C reads this as 2010.5, since it looks at no more than 199 characters. */
+    @Test
+    void aLongTimeIsReadWhole() {
+        String value = "2010.5" + String.join("", Collections.nCopies(200, " ")) + "BC";
+        assertByaml(
+                "The format of the Time object 't' ('J" + value + "') is not supported by AST.",
+                () -> time(TIME_TAG + "{value: '" + value + "', format: jyear, scale: tt}"));
     }
 
     @Test

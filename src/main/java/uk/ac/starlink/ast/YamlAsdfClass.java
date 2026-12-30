@@ -189,7 +189,7 @@ final class YamlAsdfClass {
         add(tests, "asdf/time/time", 1, 4);
         add(tests, "astropy/coordinates/earthlocation", 1, 2);
         add(tests, "asdf/unit/quantity", 1, 3);
-        add(tests, "asdf/core/ndarray", 1, 1);
+        add(tests, "asdf/core/ndarray", 1, 2);
         return Collections.unmodifiableMap(tests);
     }
 
@@ -399,7 +399,7 @@ final class YamlAsdfClass {
      * Tests the class {@code found} against {@code t}, refusing a minor version {@code above} or else
      * below that of {@code t}.
      */
-    // C: the test that both MAKE_TEST macros make. The message says "at least" in either.
+    // C: the test that both MAKE_TEST macros make.
     private static Result versionTest(KnownClass t, String found, boolean above) {
         int p = found.indexOf('-');
         if (p < 0) {
@@ -428,7 +428,8 @@ final class YamlAsdfClass {
             return refused(
                     true,
                     found,
-                    "unsupported minor version number " + version[1] + " (should be at least " + t.minor + ").");
+                    "unsupported minor version number " + version[1] + " (should be at " + (above ? "most " : "least ")
+                            + t.minor + ").");
         }
         return YES;
     }

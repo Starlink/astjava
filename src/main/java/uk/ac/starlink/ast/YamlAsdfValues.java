@@ -297,18 +297,41 @@ final class YamlAsdfValues {
     }
 
     /**
+     * What a TimeFrame needs before a time of the ASDF format {@code format}, in either case and with or
+     * without the space, to read it as one.
+     *
+     * @throws AstException with status {@code AST__BYAML} if the format is not supported
+     */
+    private static String timePrefix(String format) {
+        switch (format) {
+            case "iso":
+                return "";
+            case "byear":
+            case "byear_str":
+                return "B";
+            case "jyear":
+            case "jyear_str":
+                return "J";
+            case "jd":
+                return "JD ";
+            case "mjd":
+                return "MJD ";
+            default:
+                throw byaml("Supplied ASDF Time uses unsupported format '" + format + "'.");
+        }
+    }
+
+    /**
      * The time held as the property {@code name} of {@code km}, as a TDB MJD: a string, or an ASDF time
      * with a value, an optional format and a time scale. The value is read as a TimeFrame reads a time,
-     * for an observer at the position {@code frm} has.
-     *
-     * <p>A format of {@code byear}, {@code jyear} or {@code jd} does not change how a number is read: it
-     * is read as an MJD.
+     * for an observer at the position {@code frm} has, after the prefix that a TimeFrame needs for the
+     * format if the value does not have it.
      */
-    // C: yamlchan.c GetTime. C decides whether to put "B", "J", "JD " or "MJD " before the value by
-    // testing the format, not the value, for those letters. Only "byear" and "jyear" begin with their
-    // own, and "jd" and "mjd" with theirs, so nothing is ever put there.
+    // C: yamlchan.c GetTime. C makes a value with its prefix in a buffer of 200 characters, which cuts a
+    // longer one short; it is read whole here.
     static double getTime(KeyMap km, String name, Frame frm) {
         String value;
+        String prefix = "";
         String scale = "UTC";
         int type = km.mapType(name);
         if (type == KeyMap.AST__STRINGTYPE) {
@@ -326,15 +349,14 @@ final class YamlAsdfValues {
             value = skipSpace(YamlAsdfGet.get0C(time, "value", false, null));
             String format = skipSpace(YamlAsdfGet.get0C(time, "format", true, "iso"));
             scale = skipSpace(YamlAsdfGet.get0C(time, "scale", false, null));
-            if (!"iso".equals(format)
-                    && !"byear".equals(format)
-                    && !"jyear".equals(format)
-                    && !"jd".equals(format)
-                    && !"mjd".equals(format)) {
-                throw byaml("Supplied ASDF Time uses unsupported format '" + format + "'.");
-            }
+            prefix = timePrefix(format);
         } else {
             throw byaml("The format of the Time object '" + name + "' is not supported by AST.");
+        }
+
+        String letters = prefix.trim();
+        if (!value.regionMatches(true, 0, letters, 0, letters.length())) {
+            value = prefix + value;
         }
 
         TimeFrame tfrm = new TimeFrame();

@@ -126,6 +126,35 @@ class YamlChanProgramTest {
         assertEquals(2010.0, sky.getD("Equinox"), 0.01);
     }
 
+    /** The equinox is 2000.0 in the format {@code jyear}. */
+    @Test
+    void jyearEquinox() throws IOException {
+        assertEquals(2000.0, read(fixture("fk5_jyear_equinox.asdf")).getD("Equinox"), 1.0E-6);
+    }
+
+    /**
+     * The two documents differ only in {@code polynomial_type}: at 0.3 the value is 9.18 for {@code
+     * chebyshev}, and would be 9.635 for {@code legendre}, which is refused.
+     */
+    @Test
+    void orthoPolynomialBasis() throws IOException {
+        Mapping map = read(fixture("ortho_chebyshev.asdf")).getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT);
+        double[][] out = map.tranP(1, 2, new double[][] {{0.3}, {0.0}}, true, 1);
+        assertEquals(9.18, out[0][0], 1.0E-10);
+
+        AstException e = assertThrows(AstException.class, () -> read(fixture("ortho_legendre.asdf")));
+        assertEquals(AstException.AST__BYAML, e.getStatus());
+        assertTrue(e.getMsgText().contains("The 'legendre' polynomial_type"), e.getMsgText());
+    }
+
+    @Test
+    void ndarray12() throws IOException {
+        Mapping map = read(fixture("ndarray_1_2.asdf")).getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT);
+        double[][] out = map.tran2(2, new double[] {1.0, 1.0}, new double[] {1.0, 2.0}, true);
+        assertArrayEquals(new double[] {7.0, 7.0}, out[0], 1.0E-10);
+        assertArrayEquals(new double[] {10.0, 13.0}, out[1], 1.0E-10);
+    }
+
     @Test
     void quantity() throws IOException {
         double[][] out = read(fixture("quantity.asdf")).tran2(1, new double[] {1.0}, new double[] {0.0}, true);

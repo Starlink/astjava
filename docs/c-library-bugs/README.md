@@ -62,13 +62,11 @@ Each program here reproduces one or more entries of [`../c-library-bugs.md`](../
 | `yamlchan_source_text_object` | none | A YamlChan crashes on an Object in an entry called `SOURCE_TEXT` |
 | `yamlchan_asdf_read` | `arcsec` | A YamlChan scales an `arcsec` celestial axis as `arcmin` |
 | `yamlchan_asdf_read` | `rad` | A YamlChan scales a `rad` axis beside a scaled one by an unset value |
-| `yamlchan_asdf_read` | `time-number` | A YamlChan reads a Julian or Besselian epoch or a Julian date given as a number as an MJD |
+| `yamlchan_asdf_read` | `time-long` | A YamlChan cuts a time of more than 199 characters short |
 | `yamlchan_asdf_read` | `time-no-scale` | A YamlChan names a time format wrongly after another error |
-| `yamlchan_asdf_read` | `minor-version` | A YamlChan reports a minor version that is too new as one that is too old |
 | `yamlchan_asdf_read` | `wrong-length` | A YamlChan swaps the two numbers when a property has the wrong length |
 | `yamlchan_asdf_read` | `rotate3d` | A YamlChan refuses a `rotate3d` that does not rotate |
 | `yamlchan_asdf_read` | `ortho-window` | A YamlChan loses the domain of an `ortho_polynomial` that has a window |
-| `yamlchan_asdf_read` | `ortho-legendre` | A YamlChan reads every `ortho_polynomial` as a Chebyshev polynomial |
 | `yamlchan_asdf_write` | `same-mapping` | A YamlChan writes a TranMap of one Mapping twice with its forward transformation inverted |
 | `yamlchan_asdf_write` | `wcs-name` | A YamlChan names every `wcs` with an empty string |
 | `yamlchan_asdf_write` | `proxy` | A YamlChan overwrites the Proxy of what it writes, and takes any Proxy for its own mark |
