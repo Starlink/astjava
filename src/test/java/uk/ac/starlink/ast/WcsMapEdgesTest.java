@@ -355,4 +355,95 @@ class WcsMapEdgesTest {
         checkFwd("csc face 5", csc, "", 200.0, -70.0, -7.628937363624573, -110.13409852981567, tol);
         checkFwd("csc face 2", csc, "", 100.0, 20.0, 100.72489857673645, 21.587959080934525, tol);
     }
+
+    /**
+     * Projects a grid of 5 by 5 positions on the plane, from (x0, y0) to (x1, y1) in degrees, to native
+     * coordinates and back, one at a time and in one call, and checks that each is recovered.
+     */
+    private static void checkPlaneGrid(
+            String label, String pv, double x0, double x1, double y0, double y1, double tol) {
+        WcsMap map = wcsmap(WcsMap.AST__TPN, pv);
+        double[] x = new double[25];
+        double[] y = new double[25];
+        double[] xin = new double[25];
+        double[] yin = new double[25];
+        for (int i = 0; i < 5; i++) {
+            for (int j = 0; j < 5; j++) {
+                int k = 5 * i + j;
+                x[k] = x0 + 0.25 * i * (x1 - x0);
+                y[k] = y0 + 0.25 * j * (y1 - y0);
+                xin[k] = x[k] * DD2R;
+                yin[k] = y[k] * DD2R;
+            }
+        }
+        double[][] nat = map.tran2(25, xin, yin, false);
+        double[][] together = map.tran2(25, nat[0], nat[1], true);
+        for (int k = 0; k < 25; k++) {
+            double[] alone = tran(map, true, nat[0][k], nat[1][k]);
+            checkValue(label, "x", alone[0], x[k], tol);
+            checkValue(label, "y", alone[1], y[k], tol);
+            checkValue(label + ", in one call", "x", together[0][k], x[k], tol);
+            checkValue(label + ", in one call", "y", together[1][k], y[k], tol);
+        }
+    }
+
+    /**
+     * TPN, whose polynomial is inverted by iteration: the polynomial is that of a chip half a degree from the
+     * reference point. The correction is at most 0.04 degrees in the chip, but the individual terms are much
+     * larger, so the linear part of the polynomial does not describe it there and the iteration must not begin
+     * from the solution of the linear part.
+     */
+    @Test
+    void tpnChipFarFromTheReferencePointIsRecovered() {
+        checkPlaneGrid(
+                "tpn chip far from the reference point",
+                "PV1_0=-0.295878504077707,PV1_1=0.866011183676709,"
+                        + "PV1_2=2.26750342356808,PV1_4=0.219348000270931,"
+                        + "PV1_5=0.580325418698329,PV1_6=-6.12064826098557,"
+                        + "PV1_7=-0.400748913633612,PV1_8=0.199777012808791,"
+                        + "PV1_9=-0.91899841611033,PV1_10=5.39787916372972,"
+                        + "PV2_0=0.248275105477227,PV2_1=-0.966265659677964,"
+                        + "PV2_2=-0.0419135875361023,PV2_4=5.40170768186432,"
+                        + "PV2_5=-0.00614867079910255,PV2_6=0.161238624870791,"
+                        + "PV2_7=-4.83609948306927,PV2_8=0.305525497073842,"
+                        + "PV2_9=-0.458337350267591,PV2_10=0.013775093888852",
+                0.003,
+                0.489,
+                0.24,
+                0.5,
+                1.0e-9);
+    }
+
+    /**
+     * TPN with cross terms larger than the linear ones, where the iteration must not begin from the uncorrected
+     * position. The grid includes positions where one or both of the coordinates are zero, which can only be
+     * found to be some rounding error.
+     */
+    @Test
+    void tpnWithLargeCrossTermsIsRecovered() {
+        checkPlaneGrid(
+                "tpn large cross terms",
+                "PV1_1=1,PV1_2=3,PV1_10=0.3,PV2_1=1,PV2_2=-3,PV2_10=0.3",
+                -0.5,
+                0.5,
+                -0.5,
+                0.5,
+                1.0e-9);
+    }
+
+    /**
+     * TPN with the scale of a photographic plate in degrees per millimetre. The grid includes positions where one
+     * or both of the coordinates are zero.
+     */
+    @Test
+    void tpnWithThePlateScaleIsRecovered() {
+        checkPlaneGrid(
+                "tpn plate scale",
+                "PV1_0=0.05,PV1_1=0.0187,PV1_2=1E-5,PV1_7=1E-8," + "PV2_0=-0.02,PV2_1=0.0187,PV2_2=-2E-5,PV2_7=1E-8",
+                -170.0,
+                170.0,
+                -170.0,
+                170.0,
+                1.0e-6);
+    }
 }
