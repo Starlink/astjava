@@ -44,18 +44,21 @@ final class FitsWcsWrite {
 
         cards.positionWriteCursor();
 
+        // The values of A_ORDER, B_ORDER, AP_ORDER and BP_ORDER. The smallest that the SIP convention allows is 2.
+        int[] orders = {2, 2, 2, 2};
+
         // The primary description, then the alternates A to the last with a CRVAL.
         char sup = store.maxCrvalVersion();
         char s = ' ';
         while (s <= sup) {
             boolean ok;
             if (s == ' ') {
-                ok = writeVersion(fc, store.get(s), s, naxis);
+                ok = writeVersion(fc, store.get(s), s, naxis, orders);
             } else {
                 // C clears the error status after an alternate description, which is then not
                 // written, so that the next can be.
                 try {
-                    ok = writeVersion(fc, store.get(s), s, naxis);
+                    ok = writeVersion(fc, store.get(s), s, naxis, orders);
                 } catch (AstException e) {
                     ok = false;
                 }
@@ -83,9 +86,10 @@ final class FitsWcsWrite {
 
     /**
      * The cards of one description, {@code s}, from the body of C's version loop: false, C's
-     * {@code ok = 0; goto next}, if the description is incomplete.
+     * {@code ok = 0; goto next}, if the description is incomplete. {@code orders} carries the orders of
+     * the SIP polynomials from one description to the next (see {@link #writeSip}).
      */
-    private static boolean writeVersion(FitsChan fc, FitsStore st, char s, int naxis) {
+    private static boolean writeVersion(FitsChan fc, FitsStore st, char s, int naxis, int[] orders) {
         // A description without CRPIX1 or CRVAL1 is not written.
         if (st == null || at(st.crpix, 0) == null || at(st.crval, 0) == null) {
             return false;
@@ -338,44 +342,73 @@ final class FitsWcsWrite {
             }
         }
 
-        // The SIP coefficients, forward then inverse, each table followed by its order. The
-        // coefficients carry the version letter but the order keywords do not (C-library quirk,
-        // kept).
-        writeSip(cards, st.sipA, "A_", "A_ORDER", s, "SIP forward distortion coeff", "SIP max order", rnd);
-        writeSip(cards, st.sipB, "B_", "B_ORDER", s, "SIP forward distortion coeff", "SIP max order", rnd);
-        writeSip(cards, st.sipAp, "AP_", "AP_ORDER", s, "SIP inverse distortion coeff", "SIP inverse max order", rnd);
-        writeSip(cards, st.sipBp, "BP_", "BP_ORDER", s, "SIP inverse distortion coeff", "SIP inverse max order", rnd);
+        // The SIP coefficients, forward then inverse.
+        writeSip(
+                cards,
+                new double[][][] {st.sipA, st.sipB},
+                new String[] {"A", "B"},
+                orders,
+                0,
+                s,
+                "SIP forward distortion coeff",
+                "SIP max order",
+                rnd);
+        writeSip(
+                cards,
+                new double[][][] {st.sipAp, st.sipBp},
+                new String[] {"AP", "BP"},
+                orders,
+                2,
+                s,
+                "SIP inverse distortion coeff",
+                "SIP inverse max order",
+                rnd);
         return true;
     }
 
     /**
-     * One table of SIP coefficients: a card {@code <prefix><p>_<q>} for each coefficient set, in
-     * order of the power {@code p} and then {@code q}, and, if the highest {@code p + q} is above
-     * zero, the order keyword with it.
+     * The SIP coefficients of both axes for one direction: for each axis a card {@code
+     * <name>_<p>_<q>} for each coefficient set, in order of the power {@code p} and then {@code q},
+     * and the keyword that gives the order of the polynomial. If either axis has a coefficient the
+     * orders of both are written, since other software may need both; an axis with none needs no
+     * more, as a coefficient that is not in a header is zero.
+     *
+     * <p>The coefficients carry the version letter but the order keywords do not, so the order
+     * written must allow for the polynomials of every description. Elements {@code first} and {@code
+     * first + 1} of {@code orders} hold what the descriptions written so far need, and are raised to
+     * what this one needs.
      */
     private static void writeSip(
             FitsCardList cards,
-            double[][] item,
-            String prefix,
-            String orderKwd,
+            double[][][] tables,
+            String[] names,
+            int[] orders,
+            int first,
             char s,
             String comment,
             String orderComment,
             int rnd) {
-        int order = 0;
-        for (int p = 0; p < item.length; p++) {
-            for (int q = 0; q < item[p].length; q++) {
-                double val = item[p][q];
-                if (val != AstObject.AST__BAD) {
-                    setFloat(cards, matrixKey(prefix, p, q, s), val, comment, rnd);
-                    if (p + q > order) {
-                        order = p + q;
+        int[] nterm = new int[2];
+        for (int i = 0; i < 2; i++) {
+            double[][] item = tables[i];
+            for (int p = 0; p < item.length; p++) {
+                for (int q = 0; q < item[p].length; q++) {
+                    double val = item[p][q];
+                    if (val != AstObject.AST__BAD) {
+                        setFloat(cards, matrixKey(names[i] + "_", p, q, s), val, comment, rnd);
+                        orders[first + i] = Math.max(orders[first + i], p + q);
+                        nterm[i]++;
                     }
                 }
             }
+            if (nterm[i] != 0) {
+                setInt(cards, names[i] + "_ORDER", orders[first + i], orderComment, rnd);
+            }
         }
-        if (order > 0) {
-            setInt(cards, orderKwd, order, orderComment, rnd);
+        for (int i = 0; i < 2; i++) {
+            if (nterm[i] == 0 && nterm[1 - i] != 0) {
+                setInt(cards, names[i] + "_ORDER", orders[first + i], orderComment, rnd);
+            }
         }
     }
 

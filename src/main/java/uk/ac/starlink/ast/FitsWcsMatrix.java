@@ -460,8 +460,9 @@ final class FitsWcsMatrix {
      * <p>For each axis the powers swept run to the largest indices present ({@code GetMaxI} and
      * {@code GetMaxJM}); an absent coefficient is zero. The polynomial gives a correction to the
      * coordinate, whereas the Mapping is a direct transformation, so the term of the axis itself is
-     * increased by one. Terms whose coefficient is zero are left out, and when the tables hold no
-     * value at all the transformation is undefined and no terms are returned.
+     * increased by one, and the powers swept always reach it, even if no coefficient has such a
+     * power. Terms whose coefficient is zero are left out, and when the tables hold no value at all
+     * the transformation is undefined and no terms are returned.
      */
     private static List<double[]> buildSipTerms(double[][] table0, double[][] table1) {
         List<double[]> terms = new ArrayList<>();
@@ -469,11 +470,11 @@ final class FitsWcsMatrix {
         double[][][] tables = {table0, table1};
         for (int iax = 0; iax < 2; iax++) {
             double[][] table = tables[iax];
-            int pmax = sipMaxI(table);
-            int qmax = sipMaxJm(table);
+            int pmax = Math.max(sipMaxI(table), 1 - iax);
+            int qmax = Math.max(sipMaxJm(table), iax);
             for (int p = 0; p <= pmax; p++) {
                 for (int q = 0; q <= qmax; q++) {
-                    double cof = q < table[p].length ? table[p][q] : AstObject.AST__BAD;
+                    double cof = p < table.length && q < table[p].length ? table[p][q] : AstObject.AST__BAD;
                     if (cof == AstObject.AST__BAD) {
                         cof = 0.0;
                     } else {
