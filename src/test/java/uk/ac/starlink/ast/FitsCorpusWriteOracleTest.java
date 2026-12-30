@@ -136,7 +136,7 @@ class FitsCorpusWriteOracleTest {
             }
         }
         assertEquals(new ArrayList<>(plain.keySet()), new ArrayList<>(compared));
-        assertEquals(10272, ncard);
+        assertEquals(10971, ncard);
         assertEquals(0, failed.size(), failed.size() + " of " + ncard + ":\n" + String.join("\n", failed));
     }
 
