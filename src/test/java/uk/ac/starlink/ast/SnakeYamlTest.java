@@ -35,7 +35,7 @@ import uk.ac.starlink.ast.testsupport.Fixtures;
 class SnakeYamlTest {
 
     /** The number of files {@code reemit.txt} lists. */
-    private static final int FILES = 783;
+    private static final int FILES = 785;
 
     /** A resource of the tests as a path. */
     private static Path resource(String name) {

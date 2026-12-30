@@ -10,9 +10,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import uk.ac.starlink.ast.testsupport.Fixtures;
 
 /**
@@ -208,6 +213,25 @@ class YamlChanWriteProgramTest {
     // ------------------------------------------------------------------
     // Files written and read back
     // ------------------------------------------------------------------
+
+    /** The document goes from one file to another, as a program that copies a WCS has it. */
+    @Test
+    void asdfHeader(@TempDir Path dir) throws IOException {
+        Path out = dir.resolve("asdf_header_test.asdf");
+        YamlChan chan = new YamlChan();
+        chan.setSourceFile(YamlChanProgramTest.fixture("imaging_wcs.asdf").toString());
+        chan.setSinkFile(out.toString());
+        assertEquals(1, chan.write(chan.read()));
+        chan.clear("SinkFile");
+        assertEquals(
+                Arrays.asList(
+                        "#ASDF 1.0.0",
+                        "#ASDF_STANDARD 1.5.0",
+                        "%YAML 1.1",
+                        "%TAG ! tag:stsci.edu:asdf/",
+                        "--- !core/asdf-1.1.0"),
+                Files.readAllLines(out, StandardCharsets.UTF_8).subList(0, 5));
+    }
 
     @Test
     void imagingWcsRoundtrip() throws IOException {

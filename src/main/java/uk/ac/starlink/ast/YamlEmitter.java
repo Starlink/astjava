@@ -50,6 +50,16 @@ final class YamlEmitter {
     // C: yamlchan.c ASDF_HEADER.
     private static final String ASDF_HEADER = "#ASDF 1.0.0";
 
+    /**
+     * The version of the ASDF standard that a document declares. Without it a reader has to assume the
+     * oldest version, which does not have the tags written here. The core, time and unit tags all belong to
+     * version 1.5.0, and are not all in later ones; {@code gwcs/fitswcs_imaging-1.0.0} and {@code
+     * gwcs/spherical_cartesian-1.3.0} are defined only from version 1.6.0, so the Python asdf package does
+     * not recognise those two.
+     */
+    // C: yamlchan.c ASDF_STANDARD_HEADER.
+    private static final String ASDF_STANDARD_HEADER = "#ASDF_STANDARD 1.5.0";
+
     /** A scalar that a reader gives the right type whether it is quoted or not. */
     private static final ImplicitTuple ANY_STYLE = new ImplicitTuple(true, true);
 
@@ -166,9 +176,10 @@ final class YamlEmitter {
         startDocument(AST_TAG);
     }
 
-    /** Starts an ASDF document: its header, then YAML 1.1 with {@code !} for the prefix of ASDF's own tags. */
+    /** Starts an ASDF document: its two header lines, then YAML 1.1 with {@code !} for the prefix of ASDF's own tags. */
     void startAsdfDocument() throws IOException {
         writer.sink.write(ASDF_HEADER);
+        writer.sink.write(ASDF_STANDARD_HEADER);
         startDocument(ASDF_TAG);
     }
 
