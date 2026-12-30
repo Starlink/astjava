@@ -909,8 +909,9 @@ public abstract class Mapping extends AstObject {
      * {@code out}, both {@code [ncoord][npoint or more]}, applying the forward transformation if
      * {@code forward} is true and the inverse otherwise. {@code forward} is the direction the caller
      * asks for; each class applies {@link #effectiveForward} to it. Only the first {@code npoint}
-     * points of each output coordinate the transformation produces are written. {@link
-     * #transformWith} has checked the arguments.
+     * points of each output coordinate the transformation produces are written. {@code in} and {@code
+     * out} have no array in common: some classes write one output before they read the last input.
+     * {@link #transformWith} has checked the arguments.
      *
      * <p>A class has this one loop for the two values that can mark a bad coordinate, so that they
      * cannot come to give different results. An input is bad if {@link #isBad} says so, whichever

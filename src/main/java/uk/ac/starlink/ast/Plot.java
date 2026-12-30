@@ -650,7 +650,7 @@ public class Plot extends FrameSet {
             boolean clipit = clipOr;
             for (int i = 0; i < naxes; i++) {
                 double axval = clipPts[i][j];
-                if (axval == AST__BAD) {
+                if (isBad(axval)) {
                     clipit = true;
                     break;
                 }
