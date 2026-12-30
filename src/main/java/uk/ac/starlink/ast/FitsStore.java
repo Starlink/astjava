@@ -32,14 +32,8 @@ final class FitsStore {
     /** CDELTi: the pixel scale of each axis. */
     Double[] cdelt;
 
-    /**
-     * NAXISi: the image dimension of each axis, when known; the {@code dim} array C passes through
-     * {@code WcsMapFrm} and {@code SIPMapping} for the sampling bounds of {@code astPolyTran}.
-     */
-    Double[] dims;
-
-    /** The SipReplace attribute of the reading FitsChan (C default 1). */
-    boolean sipReplace = true;
+    /** The SipReplace attribute of the reading FitsChan: 1 (the default), 0 or -1. */
+    int sipReplace = 1;
 
     /**
      * The CarLin attribute of the reading FitsChan (C default 0): read {@code -CAR} projections as
@@ -186,7 +180,6 @@ final class FitsStore {
         crpix = new Double[naxis];
         crval = new Double[naxis];
         cdelt = new Double[naxis];
-        dims = new Double[naxis];
         pc = new Double[naxis][naxis];
         cd = new Double[naxis][naxis];
         ctype = new String[naxis];
@@ -212,7 +205,6 @@ final class FitsStore {
         crpix = Arrays.copyOf(crpix, n);
         crval = Arrays.copyOf(crval, n);
         cdelt = Arrays.copyOf(cdelt, n);
-        dims = Arrays.copyOf(dims, n);
         pc = grow(pc, n, n);
         cd = grow(cd, n, n);
         ctype = Arrays.copyOf(ctype, n);
@@ -246,7 +238,6 @@ final class FitsStore {
         c.crpix = crpix.clone();
         c.crval = crval.clone();
         c.cdelt = cdelt.clone();
-        c.dims = dims.clone();
         c.sipReplace = sipReplace;
         c.carLin = carLin;
         c.pc = copyOf(pc);

@@ -119,24 +119,23 @@ class FitsChanWcsTest {
 
     @Test
     void sipReadDefaultRefitsInverseViaPolytran() {
-        // With SipReplace at its default, C replaces the inverse by an astPolyTran fit over three
-        // times the image area (fitschan.c:29857-29862), which on this header is good to about
-        // 6.5e-3 pixel.
+        // By default, the inverse of the distortion is a polynomial fitted to the forward transformation
+        // over the image, or is found by iteration if no polynomial is accurate to 0.01 pixels.
         FrameSet fs = FitsHeaders.readFrameSet(wcsChan(fixture("sip.head")));
         double[] xs = {20.0, 128.0, 230.0};
         double[] ys = {40.0, 128.0, 200.0};
         for (int i = 0; i < 3; i++) {
             double[] back = FitsHeaders.tran(fs, FitsHeaders.tran(fs, new double[] {xs[i], ys[i]}, true), false);
             assertTrue(
-                    Math.abs(back[0] - xs[i]) < 0.02 && Math.abs(back[1] - ys[i]) < 0.02,
+                    Math.abs(back[0] - xs[i]) < 0.01 && Math.abs(back[1] - ys[i]) < 0.01,
                     "round trip " + i + ": (" + back[0] + ", " + back[1] + ")");
         }
     }
 
     @Test
     void sipReadSipreplaceOffKeepsSuppliedInverse() {
-        // With SipReplace off, the AP/BP inverse sip.head supplies is used as it is; it is good to
-        // better than a pixel near the reference point.
+        // If SipReplace is zero, the AP and BP coefficients in the header are used as they are. They are good
+        // to better than a pixel near the reference point.
         FitsChan fc = wcsChan(fixture("sip.head"));
         fc.set("SipReplace=0");
         FrameSet fs = FitsHeaders.readFrameSet(fc);

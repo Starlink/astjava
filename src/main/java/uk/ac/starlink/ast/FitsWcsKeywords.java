@@ -149,8 +149,6 @@ final class FitsWcsKeywords {
             store.crpix[i] = lookupWithFallback(cards, "CRPIX", axisNum, s, FitsCardList::getStoredFloatMarked);
             store.crval[i] = lookupWithFallback(cards, "CRVAL", axisNum, s, FitsCardList::getStoredFloatMarked);
             store.cdelt[i] = lookupWithFallback(cards, "CDELT", axisNum, s, FitsCardList::getStoredFloatMarked);
-            // NAXISn describes the array, not the WCS, and is never consumed.
-            store.dims[i] = cards.getFloat("NAXIS" + axisNum);
             store.ctype[i] = FitsCardList.stripWcsStoreString(
                     lookupWithFallback(cards, "CTYPE", axisNum, s, (c, k) -> c.getStoredStringMarked(k, fitsrnd)));
             // The comment of the CTYPE card (fitschan.c:36845-36860).

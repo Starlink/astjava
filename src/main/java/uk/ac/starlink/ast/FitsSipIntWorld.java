@@ -28,11 +28,16 @@ final class FitsSipIntWorld {
      * no rotation; any scaling is moved into the PolyMap. The PolyMap is then analysed into a
      * shift, a SIP polynomial and a linear transformation where it can be, and the Mappings after
      * the polynomial must be linear over the region they are used in, with no shift of origin.
-     * Their linear fit gives the CD values, and the grid position of the origin of intermediate
-     * world coordinates gives CRPIX. The coefficients of each transformation of the polynomial are
+     * Their linear fit gives the CD values, and the grid position of the origin of the inputs of
+     * the polynomial gives CRPIX. The coefficients of each transformation of the polynomial are
      * stored, less one for the unit linear terms, as the A and B (forward) and AP and BP (inverse)
      * coefficients, and {@code -SIP} is written into the CTYPE values of the celestial axes from
      * their ninth character.
+     *
+     * <p>If the PolyMap has no coefficients for a transformation, which it then finds by iteration,
+     * a polynomial is fitted to it over the area of the image. The celestial axes cannot be
+     * described if no fit is found for the forward transformation. The inverse is left out of the
+     * header if its fit is not good at every one of many positions.
      *
      * <p>{@code map} is inverted while it is split, and inverted back.
      *
@@ -161,14 +166,13 @@ final class FitsSipIntWorld {
 
         // The SIP polynomial has no constant or linear terms (beyond a unit copy of each input),
         // so any shift in the PolyMap goes into the lower Mapping and any scaling or rotation into
-        // the upper.
-        Mapping polyStage = polymap;
-        if (ok) {
+        // the upper. The analysis is of the PolyMap before it was inverted, so cannot be used if it has been.
+        if (ok && !polymap.getInvert()) {
             Mapping[] parts = new Mapping[3];
             if (AnalysePoly.analysePoly(polymap, parts)) {
                 mapLower = new CmpMap(mapLower, parts[0], true);
                 mapUpper = new CmpMap(parts[2], mapUpper, true);
-                polyStage = parts[1];
+                polymap = (PolyMap) parts[1];
             }
         }
 
@@ -177,6 +181,8 @@ final class FitsSipIntWorld {
         // lower Mapping and the polynomial. Two positions a pixel from the image centre along each
         // grid axis express the tolerance, in pixels, in the output space of the upper Mapping.
         double utol = 0.0;
+        double[] lbndIn = new double[2];
+        double[] ubndIn = new double[2];
         if (ok) {
             double[] upx = new double[11];
             double[] upy = new double[11];
@@ -194,7 +200,7 @@ final class FitsSipIntWorld {
             upy[10] = 0.5 * ubnd[1] + 1.0;
 
             double[][] uw = mapLower.tran2(11, upx, upy, true);
-            double[][] up = polyStage.tran2(11, uw[0], uw[1], true);
+            double[][] up = polymap.tran2(11, uw[0], uw[1], true);
             upx = up[0];
             upy = up[1];
 
@@ -206,7 +212,15 @@ final class FitsSipIntWorld {
                     ubnd[0] = upx[0];
                     lbnd[1] = upy[0];
                     ubnd[1] = upy[0];
+                    lbndIn[0] = uw[0][0];
+                    ubndIn[0] = uw[0][0];
+                    lbndIn[1] = uw[1][0];
+                    ubndIn[1] = uw[1][0];
                 } else {
+                    lbndIn[0] = Math.min(lbndIn[0], uw[0][isamp]);
+                    ubndIn[0] = Math.max(ubndIn[0], uw[0][isamp]);
+                    lbndIn[1] = Math.min(lbndIn[1], uw[1][isamp]);
+                    ubndIn[1] = Math.max(ubndIn[1], uw[1][isamp]);
                     if (upx[isamp] < lbnd[0]) {
                         lbnd[0] = upx[isamp];
                     }
@@ -292,19 +306,29 @@ final class FitsSipIntWorld {
             ok = false;
         }
 
-        // CRPIX: the grid position of the origin of intermediate world coordinates. The inverse
-        // may not be defined there, when SIP cannot describe the celestial axes.
+        // CRPIX: the grid position of the origin of the inputs of the PolyMap, since the inputs of the polynomials
+        // in a SIP header are offsets from the reference pixel. The inverse of the PolyMap is not used to find the
+        // position at which the intermediate world coordinates are zero, since the two transformations of a PolyMap
+        // may not be exact inverses of each other. If there is no such position, SIP cannot describe the axes.
         if (ok) {
-            double[][] ref = smap.tran2(1, new double[] {0.0}, new double[] {0.0}, false);
+            double[][] ref = mapLower.tran2(1, new double[] {0.0}, new double[] {0.0}, false);
             crpix[0] = ref[0][0];
             crpix[1] = ref[1][0];
             if (crpix[0] == AST__BAD || crpix[1] == AST__BAD) {
                 ok = false;
             }
         }
+
+        // The polynomials for both directions, since some software needs those for the inverse.
+        PolyMap[] poly = new PolyMap[2];
+        if (ok) {
+            poly[1] = withCoeffs(polymap, true, lbnd, ubnd);
+            ok = poly[1] != null;
+        }
         if (!ok) {
             return null;
         }
+        poly[0] = withCoeffs(polymap, false, lbndIn, ubndIn);
 
         // The linear fit to the upper Mapping gives the CD matrix.
         cd[0] = fit[2];
@@ -312,7 +336,7 @@ final class FitsSipIntWorld {
         cd[2] = fit[4];
         cd[3] = fit[5];
 
-        storeCoefficients(polyStage, inaxes, store);
+        storeCoefficients(poly, inaxes, store);
 
         store.ctype[latax] = sipCtype(store.ctype[latax]);
         store.ctype[lonax] = sipCtype(store.ctype[lonax]);
@@ -393,21 +417,38 @@ final class FitsSipIntWorld {
     }
 
     /**
-     * Stores the SIP coefficients of the defined transformations of {@code polymap}, forward (A
-     * and B) then inverse (AP and BP), as C does. A coefficient for celestial output 1 is an A (or
+     * {@code polymap} if it has coefficients for a transformation, otherwise a copy of it with coefficients fitted
+     * to that transformation over the area with the given bounds in the space the transformation gives its results
+     * for; null if there is no fit.
+     */
+    private static PolyMap withCoeffs(PolyMap polymap, boolean forward, double[] lb, double[] ub) {
+        if (polymap.polyCoeffs(forward).length > 0) {
+            return polymap;
+        }
+        if (!(lb[0] < ub[0] && lb[1] < ub[1])) {
+            return null;
+        }
+        return forward ? polymap.polyTran(true, 0.0001, 0.01, 7, lb, ub) : FitsSipInverse.sipInverse(polymap, lb, ub);
+    }
+
+    /**
+     * Stores the SIP coefficients of the forward transformation of {@code poly[1]} (A and B), and
+     * those of the inverse transformation of {@code poly[0]} (AP and BP) unless it is null, as C does. A coefficient for celestial output 1 is an A (or
      * AP) coefficient if the first of {@code inaxes} is the lower, and a B (or BP) coefficient
      * otherwise, the powers {@code i} and {@code j} being those of the first and second input in
      * the first case and exchanged in the second. Every power up to the largest used is first
-     * stored as {@code AST__BAD}; the unit linear terms are reduced by one, and the coefficients
-     * that are then neither zero nor bad stored over them.
+     * stored as {@code AST__BAD}. The SIP distortion is a correction that is added to the input, so
+     * the coefficient of the linear term for the axis being corrected is stored as one less than
+     * that of the PolyMap, which is -1 if the PolyMap has no such term. Coefficients that are then
+     * zero are stored as {@code AST__BAD}.
      */
-    private static void storeCoefficients(Mapping polyStage, int[] inaxes, FitsStore store) {
+    private static void storeCoefficients(PolyMap[] poly, int[] inaxes, FitsStore store) {
         for (int fwd = 1; fwd >= 0; fwd--) {
             boolean forward = fwd == 1;
-            if (!(forward ? polyStage.getTranForward() : polyStage.getTranInverse())) {
+            if (poly[fwd] == null) {
                 continue;
             }
-            double[] coeffs = polyCoeffs(polyStage, forward);
+            double[] coeffs = poly[fwd].polyCoeffs(forward);
             int ncoeff = coeffs.length / 4;
 
             // The largest power used on each input.
@@ -453,6 +494,9 @@ final class FitsSipIntWorld {
                 }
             }
 
+            a = FitsStore.setItem(a, 1, 0, -1.0);
+            b = FitsStore.setItem(b, 0, 1, -1.0);
+
             for (int icoeff = 0; icoeff < ncoeff; icoeff++) {
                 int pc = 4 * icoeff;
                 boolean toA;
@@ -468,15 +512,16 @@ final class FitsSipIntWorld {
                     jm = (int) CMath.roundHalfAway(coeffs[pc + 2]);
                 }
                 double val = coeffs[pc];
-                if ((coeffs[pc + 1] == 1 && i == 1 && jm == 0) || (coeffs[pc + 1] == 2 && i == 0 && jm == 1)) {
+                if (val != AST__BAD && i == (toA ? 1 : 0) && jm == (toA ? 0 : 1)) {
                     val -= 1.0;
                 }
-                if (val != 0.0 && val != AST__BAD) {
-                    if (toA) {
-                        a = FitsStore.setItem(a, i, jm, val);
-                    } else {
-                        b = FitsStore.setItem(b, i, jm, val);
-                    }
+                if (val == 0.0) {
+                    val = AST__BAD;
+                }
+                if (toA) {
+                    a = FitsStore.setItem(a, i, jm, val);
+                } else {
+                    b = FitsStore.setItem(b, i, jm, val);
                 }
             }
 
@@ -488,21 +533,6 @@ final class FitsSipIntWorld {
                 store.sipBp = b;
             }
         }
-    }
-
-    /**
-     * C's {@code astPolyCoeffs} on the middle Mapping, which C takes to be a PolyMap.
-     *
-     * @throws AstException with status {@code AST__OBJIN} if it is not a PolyMap, as C's {@code
-     *     astCheckPolyMap} reports
-     */
-    private static double[] polyCoeffs(Mapping polyStage, boolean forward) {
-        if (polyStage instanceof PolyMap) {
-            return ((PolyMap) polyStage).polyCoeffs(forward);
-        }
-        throw Ast.err(
-                AstException.AST__OBJIN,
-                "Pointer to PolyMap required, but pointer to " + polyStage.astClass() + " given.");
     }
 
     /**

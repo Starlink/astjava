@@ -40,6 +40,16 @@ import java.util.NoSuchElementException;
  * SipReplace, TabOK and Warnings. A FitsChan's Full attribute defaults to -1 and its Skip
  * attribute to 1.
  *
+ * <p>SipReplace says how the inverse of a SIP distortion is found when a header is read. If it is
+ * positive (the default), the inverse is a polynomial fitted to the forward transformation, which
+ * is accurate to 0.01 pixels over the image and a margin around it of a tenth of its size. If no
+ * such polynomial is found, or if the size of the image is not known or is less than 100 pixels on
+ * either axis, the inverse is found by iteration, which is accurate everywhere but slower. If it is
+ * negative, the inverse is always found by iteration. If it is zero, the inverse polynomials in the
+ * header (AP_i_j and BP_i_j) are used as they are, and the inverse is found by iteration if there
+ * are none. A header that has only the inverse polynomials is read with them, and with the forward
+ * transformation found by iteration, or undefined if SipReplace is zero.
+ *
  * <p>Ported from Rust {@code fitschan/mod.rs}, {@code fitschan/source_sink.rs} and {@code
  * fitschan/dump.rs}, with the attribute handling of C's fitschan.c.
  */
@@ -136,7 +146,7 @@ public class FitsChan extends Channel {
     /** The CDMatrix attribute, 0 or 1, or null if unset. */
     private Integer cdMatrix;
 
-    /** The SipReplace attribute, 0 or 1, or null if unset. */
+    /** The SipReplace attribute, 1, 0 or -1, or null if unset. */
     private Integer sipReplace;
 
     /** The CarLin attribute, 0 or 1, or null if unset. */
@@ -320,7 +330,7 @@ public class FitsChan extends Channel {
         }
         v = part.getIntIfSet("SipRpl");
         if (v != null) {
-            sipReplace = v != 0 ? 1 : 0;
+            sipReplace = Long.signum(v);
         }
         Double tol = part.getDoubleIfSet("FitsTol");
         if (tol != null) {
@@ -477,7 +487,7 @@ public class FitsChan extends Channel {
                 true,
                 car ? 1 : 0,
                 car ? "Use simple linear CAR projections" : "Use full FITS-WCS CAR projections");
-        node.writeInt("SipRpl", sipReplace != null, true, getSipReplace() ? 1 : 0, "Replace SIP inverse coefficients?");
+        node.writeInt("SipRpl", sipReplace != null, true, getSipReplace(), "Replace SIP inverse coefficients?");
         node.writeDouble(
                 "FitsTol", fitsTol != null, true, getFitsTol(), "[pixel] Max allowed departure from linearity");
         ival = getPolyTan();
@@ -2293,9 +2303,9 @@ public class FitsChan extends Channel {
         fitsTol = Math.max(v, 0.0);
     }
 
-    /** The SipReplace attribute (default true). */
-    boolean getSipReplace() {
-        return sipReplace == null || sipReplace != 0;
+    /** The SipReplace attribute, 1 (the default), 0 or -1. */
+    int getSipReplace() {
+        return sipReplace == null ? 1 : sipReplace;
     }
 
     /** The PolyTan attribute (default -1). */
@@ -2390,7 +2400,7 @@ public class FitsChan extends Channel {
             case "carlin":
                 return getCarLin() ? "1" : "0";
             case "sipreplace":
-                return getSipReplace() ? "1" : "0";
+                return Integer.toString(getSipReplace());
             case "fitstol":
                 return CFormat.format("%.17g", getFitsTol());
             case "polytan":
@@ -2522,7 +2532,7 @@ public class FitsChan extends Channel {
                 break;
             case "sipreplace":
                 if (ival != null) {
-                    sipReplace = ival != 0 ? 1 : 0;
+                    sipReplace = Integer.signum(ival);
                     return;
                 }
                 break;
