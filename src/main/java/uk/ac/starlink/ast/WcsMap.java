@@ -1065,14 +1065,13 @@ public class WcsMap extends Mapping {
      * bad, when the WcsMap is the identity.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         for (int i = 0; i < in.length; i++) {
             if (proj != WcsProjection.UNKNOWN && (i == axes[0] || i == axes[1])) {
                 System.arraycopy(in[i], 0, out[i], 0, npoint);
             } else {
                 for (int p = 0; p < npoint; p++) {
-                    out[i][p] = nanToBad(in[i][p]);
+                    out[i][p] = orBad(in[i][p], bad);
                 }
             }
         }
@@ -1080,7 +1079,7 @@ public class WcsMap extends Mapping {
             return;
         }
         checkTransformable();
-        project(out[axes[0]], out[axes[1]], npoint, effectiveForward(forward));
+        project(out[axes[0]], out[axes[1]], npoint, effectiveForward(forward), bad);
     }
 
     /**
@@ -1089,7 +1088,7 @@ public class WcsMap extends Mapping {
      * projection cannot project and an inverse solution outside the projection's domain give
      * {@code AST__BAD} in both (wcsmap.c {@code Map}).
      */
-    private void project(double[] lon, double[] lat, int npoint, boolean fwd) {
+    private void project(double[] lon, double[] lat, int npoint, boolean fwd, double bad) {
         // The WcsMap's inputs and outputs are in radians, or in degrees if TPNTan has been reset;
         // wcslib works in degrees. factor scales the WcsMap input into radians.
         double factor = getTPNTan() ? 1.0 : DD2R;
@@ -1110,11 +1109,11 @@ public class WcsMap extends Mapping {
                     },
                     (x, y, o) -> {
                         if (x == AST__BAD && y == AST__BAD) {
-                            o[0] = AST__BAD;
-                            o[1] = AST__BAD;
+                            o[0] = bad;
+                            o[1] = bad;
                         } else {
-                            o[0] = nanToBad(x * toOutput);
-                            o[1] = nanToBad(y * toOutput);
+                            o[0] = nanToBad(x * toOutput, bad);
+                            o[1] = nanToBad(y * toOutput, bad);
                         }
                     });
         } else {
@@ -1133,7 +1132,7 @@ public class WcsMap extends Mapping {
                             o[1] = y * toDegrees;
                         }
                     },
-                    (longitude, latitude, o) -> range.finish(toOutput, longitude, latitude, o));
+                    (longitude, latitude, o) -> range.finish(toOutput, longitude, latitude, o, bad));
         }
         if (!ok) {
             throw unusable();
@@ -1224,10 +1223,10 @@ public class WcsMap extends Mapping {
          * rejected where longitudes are tested; elsewhere it is bad beside its latitude, as C keeps the
          * point. A NaN latitude is always rejected.
          */
-        void finish(double toOutput, double longitude, double latitude, double[] out) {
+        void finish(double toOutput, double longitude, double latitude, double[] out, double bad) {
             if (longitude == AST__BAD && latitude == AST__BAD) {
-                out[0] = AST__BAD;
-                out[1] = AST__BAD;
+                out[0] = bad;
+                out[1] = bad;
                 return;
             }
             double lat = latitude;
@@ -1241,11 +1240,11 @@ public class WcsMap extends Mapping {
                 lon = lo;
             }
             if ((!tested || (lon < hi && lon >= lo)) && abslat <= 90.0) {
-                out[0] = nanToBad(toOutput * lon);
+                out[0] = nanToBad(toOutput * lon, bad);
                 out[1] = toOutput * lat;
             } else {
-                out[0] = AST__BAD;
-                out[1] = AST__BAD;
+                out[0] = bad;
+                out[1] = bad;
             }
         }
     }

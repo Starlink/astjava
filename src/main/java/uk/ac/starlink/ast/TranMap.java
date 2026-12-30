@@ -241,15 +241,8 @@ public class TranMap extends Mapping {
     // ------------------------------------------------------------------
 
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
-        apply(in, npoint, forward, out, false);
-    }
-
-    /** NaN protocol: the component used transforms through its own {@link #transformIntoNan}. */
-    @Override
-    void transformIntoNan(double[][] in, int npoint, boolean forward, double[][] out) {
-        apply(in, npoint, forward, out, true);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
+        apply(in, npoint, forward, out, bad);
     }
 
     /**
@@ -258,7 +251,7 @@ public class TranMap extends Mapping {
      * the second, in its inverse direction, each in the orientation recorded when the TranMap was
      * made, whatever its Invert attribute now is.
      */
-    private void apply(double[][] in, int npoint, boolean forward, double[][] out, boolean nan) {
+    private void apply(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         Mapping cmap;
         boolean dir;
         if (effectiveForward(forward)) {
@@ -268,11 +261,7 @@ public class TranMap extends Mapping {
             cmap = map2;
             dir = invert2 != map2.getInvert();
         }
-        if (nan) {
-            cmap.transformIntoNan(in, npoint, dir, out);
-        } else {
-            cmap.transformInto(in, npoint, dir, out);
-        }
+        cmap.transformWith(in, npoint, dir, out, bad);
     }
 
     /**

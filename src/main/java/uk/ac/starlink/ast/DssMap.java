@@ -373,8 +373,7 @@ public class DssMap extends Mapping {
      * or enormous pixel position or a pixel size of zero, are bad too.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         double[] in0 = in[0];
         double[] in1 = in[1];
         double[] out0 = out[0];
@@ -383,19 +382,19 @@ public class DssMap extends Mapping {
         boolean fwd = effectiveForward(forward);
         for (int p = 0; p < npoint; p++) {
             if (isBad(in0[p]) || isBad(in1[p])) {
-                out0[p] = AST__BAD;
-                out1[p] = AST__BAD;
+                out0[p] = bad;
+                out1[p] = bad;
             } else if (fwd) {
                 platepos(in0[p], in1[p], pos);
                 boolean ok = Double.isFinite(pos[0]) && Double.isFinite(pos[1]);
-                out0[p] = ok ? pos[0] * AST__DD2R : AST__BAD;
-                out1[p] = ok ? pos[1] * AST__DD2R : AST__BAD;
+                out0[p] = ok ? pos[0] * AST__DD2R : bad;
+                out1[p] = ok ? pos[1] * AST__DD2R : bad;
             } else {
                 boolean ok = platepix(AST__DR2D * in0[p], AST__DR2D * in1[p], pos)
                         && Double.isFinite(pos[0])
                         && Double.isFinite(pos[1]);
-                out0[p] = ok ? pos[0] : AST__BAD;
-                out1[p] = ok ? pos[1] : AST__BAD;
+                out0[p] = ok ? pos[0] : bad;
+                out1[p] = ok ? pos[1] : bad;
             }
         }
     }

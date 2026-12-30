@@ -428,28 +428,14 @@ public class ZoomMap extends Mapping {
     }
 
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         double scale = scale(forward);
         for (int c = 0; c < in.length; c++) {
             double[] a = in[c];
             double[] o = out[c];
             for (int p = 0; p < npoint; p++) {
                 double v = a[p];
-                o[p] = goodResult(v, v * scale);
-            }
-        }
-    }
-
-    /** NaN protocol: a plain multiplication, through which NaN propagates. */
-    @Override
-    void transformIntoNan(double[][] in, int npoint, boolean forward, double[][] out) {
-        double scale = scale(forward);
-        for (int c = 0; c < in.length; c++) {
-            double[] a = in[c];
-            double[] o = out[c];
-            for (int p = 0; p < npoint; p++) {
-                o[p] = a[p] * scale;
+                o[p] = goodResult(v, v * scale, bad);
             }
         }
     }

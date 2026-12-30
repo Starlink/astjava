@@ -1,7 +1,6 @@
 package uk.ac.starlink.ast;
 
 import java.io.IOException;
-import java.util.Arrays;
 import java.util.Objects;
 
 /**
@@ -336,13 +335,15 @@ public class IntraMap extends Mapping implements NeedsChannelizing {
     @Override
     // Transformer.tranP is declared to throw any Exception; each one is the function's failure.
     @SuppressWarnings("PMD.AvoidCatchingGenericException")
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         int ncoordIn = forward ? getNin() : getNout();
         int ncoordOut = forward ? getNout() : getNin();
         double[][] jin = new double[ncoordIn][];
         for (int c = 0; c < ncoordIn; c++) {
-            jin[c] = Arrays.copyOf(in[c], npoint);
+            jin[c] = new double[npoint];
+            for (int p = 0; p < npoint; p++) {
+                jin[c][p] = nanToBad(in[c][p]);
+            }
         }
         double[][] result;
         try {
@@ -350,16 +351,16 @@ public class IntraMap extends Mapping implements NeedsChannelizing {
         } catch (Exception e) {
             throw functionError(e);
         }
-        RuntimeException bad = checkResult(result, ncoordOut, npoint);
-        if (bad != null) {
-            throw functionError(bad);
+        RuntimeException failure = checkResult(result, ncoordOut, npoint);
+        if (failure != null) {
+            throw functionError(failure);
         }
         for (int c = 0; c < ncoordOut; c++) {
             double[] values = result[c];
             double[] axis = out[c];
             for (int p = 0; p < npoint; p++) {
                 double v = values[p];
-                axis[p] = Double.isNaN(v) ? AST__BAD : v;
+                axis[p] = orBad(v, bad);
             }
         }
     }
@@ -396,23 +397,6 @@ public class IntraMap extends Mapping implements NeedsChannelizing {
                 "astTransform(" + astClass() + "): Error signalled by \"" + fname + "\" transformation function.");
         err.initCause(cause);
         return err;
-    }
-
-    /**
-     * NaN protocol: the Transformer is given bad input values as {@link #AST__BAD}, as C gives
-     * them, and the bad values it returns become NaN.
-     */
-    @Override
-    void transformIntoNan(double[][] in, int npoint, boolean forward, double[][] out) {
-        double[][] bad = new double[in.length][];
-        for (int c = 0; c < in.length; c++) {
-            bad[c] = new double[npoint];
-            for (int p = 0; p < npoint; p++) {
-                double v = in[c][p];
-                bad[c][p] = Double.isNaN(v) ? AST__BAD : v;
-            }
-        }
-        super.transformIntoNan(bad, npoint, forward, out);
     }
 
     // ------------------------------------------------------------------

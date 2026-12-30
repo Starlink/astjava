@@ -389,8 +389,7 @@ public class SphMap extends Mapping {
      * NaN is bad.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         if (effectiveForward(forward)) {
             double polar = getPolarLong();
             double[] p0 = in[0];
@@ -403,16 +402,16 @@ public class SphMap extends Mapping {
                 double y = p1[i];
                 double z = p2[i];
                 if (isBad(x) || isBad(y) || isBad(z)) {
-                    q0[i] = AST__BAD;
-                    q1[i] = AST__BAD;
+                    q0[i] = bad;
+                    q1[i] = bad;
                 } else if (atPole(x, y, z)) {
                     double lat = poleLatitude(z);
-                    q0[i] = lat == AST__BAD ? AST__BAD : polar;
-                    q1[i] = lat;
+                    q0[i] = lat == AST__BAD ? bad : orBad(polar, bad);
+                    q1[i] = orBad(lat, bad);
                 } else {
                     double[] ab = Pal.dcc2s(new double[] {x, y, z});
-                    q0[i] = nanToBad(ab[0]);
-                    q1[i] = nanToBad(ab[1]);
+                    q0[i] = nanToBad(ab[0], bad);
+                    q1[i] = nanToBad(ab[1], bad);
                 }
             }
         } else {
@@ -423,47 +422,15 @@ public class SphMap extends Mapping {
             double[] p2 = out[2];
             for (int i = 0; i < npoint; i++) {
                 if (isBad(q0[i]) || isBad(q1[i])) {
-                    p0[i] = AST__BAD;
-                    p1[i] = AST__BAD;
-                    p2[i] = AST__BAD;
+                    p0[i] = bad;
+                    p1[i] = bad;
+                    p2[i] = bad;
                 } else {
                     double[] v = Pal.dcs2c(q0[i], q1[i]);
-                    p0[i] = nanToBad(v[0]);
-                    p1[i] = nanToBad(v[1]);
-                    p2[i] = nanToBad(v[2]);
+                    p0[i] = nanToBad(v[0], bad);
+                    p1[i] = nanToBad(v[1], bad);
+                    p2[i] = nanToBad(v[2], bad);
                 }
-            }
-        }
-    }
-
-    /**
-     * NaN protocol: no bad-value tests. The pole test compares with a bound that is NaN when z is,
-     * so a point with a NaN coordinate is never a pole and keeps the NaN results of {@code
-     * palDcc2s}; the inverse is {@code palDcs2c} alone, through which NaN propagates.
-     */
-    @Override
-    void transformIntoNan(double[][] in, int npoint, boolean forward, double[][] out) {
-        if (effectiveForward(forward)) {
-            double polar = getPolarLong();
-            for (int i = 0; i < npoint; i++) {
-                double x = in[0][i];
-                double y = in[1][i];
-                double z = in[2][i];
-                if (atPole(x, y, z)) {
-                    out[0][i] = polar;
-                    out[1][i] = poleLatitude(z);
-                } else {
-                    double[] ab = Pal.dcc2s(new double[] {x, y, z});
-                    out[0][i] = ab[0];
-                    out[1][i] = ab[1];
-                }
-            }
-        } else {
-            for (int i = 0; i < npoint; i++) {
-                double[] v = Pal.dcs2c(in[0][i], in[1][i]);
-                out[0][i] = v[0];
-                out[1][i] = v[1];
-                out[2][i] = v[2];
             }
         }
     }

@@ -213,8 +213,7 @@ public class SelectorMap extends Mapping {
      * direction the SelectorMap does not define, which the checks refuse, writes nothing, as in C.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         if (!effectiveForward(forward)) {
             return;
         }
@@ -225,14 +224,14 @@ public class SelectorMap extends Mapping {
         }
         double[] pout = out[0];
         for (int p = 0; p < npoint; p++) {
-            boolean bad = false;
+            boolean badPoint = false;
             for (int c = 0; c < ncoord; c++) {
                 if (isBad(ps1[c][p])) {
-                    bad = true;
+                    badPoint = true;
                     break;
                 }
             }
-            pout[p] = bad ? -1 : 0;
+            pout[p] = badPoint ? -1 : 0;
         }
         for (int ireg = 1; ireg <= regs.length; ireg++) {
             Region reg = regs[ireg - 1];
@@ -255,7 +254,7 @@ public class SelectorMap extends Mapping {
         }
         for (int p = 0; p < npoint; p++) {
             if (pout[p] == -1) {
-                pout[p] = badval;
+                pout[p] = orBad(badval, bad);
             }
         }
     }

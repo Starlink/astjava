@@ -1516,45 +1516,16 @@ public class PolyMap extends Mapping {
      * above zero of a bad input, making its output bad. A NaN output is bad.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         boolean fwd = effectiveForward(forward);
         if (!fwd && getIterInverse()) {
             iterInverse(in, npoint, out);
-        } else {
-            polyTransform(terms(fwd), in, npoint, out, AST__BAD, AST__BAD);
-        }
-    }
-
-    /**
-     * NaN protocol: the polynomials propagate NaN through their arithmetic, so a NaN input gives a
-     * NaN in each output that uses a power of it; the iterative inverse works in bad values, so its
-     * NaN inputs become bad on the way in and its bad outputs NaN on the way out.
-     */
-    @Override
-    void transformIntoNan(double[][] in, int npoint, boolean forward, double[][] out) {
-        requireDirection(forward);
-        boolean fwd = effectiveForward(forward);
-        if (!fwd && getIterInverse()) {
-            double[][] bad = new double[in.length][];
-            for (int c = 0; c < in.length; c++) {
-                bad[c] = Arrays.copyOf(in[c], npoint);
-                for (int p = 0; p < npoint; p++) {
-                    if (Double.isNaN(bad[c][p])) {
-                        bad[c][p] = AST__BAD;
-                    }
-                }
-            }
-            iterInverse(bad, npoint, out);
+            // The iteration works with AST__BAD, and can leave a NaN.
             for (int c = 0; c < createdNin(); c++) {
-                for (int p = 0; p < npoint; p++) {
-                    if (out[c][p] == AST__BAD) {
-                        out[c][p] = Double.NaN;
-                    }
-                }
+                orBad(out[c], npoint, bad);
             }
         } else {
-            polyTransform(terms(fwd), in, npoint, out, Double.NaN, Double.NaN);
+            polyTransform(terms(fwd), in, npoint, out, bad, bad);
         }
     }
 
@@ -2077,10 +2048,9 @@ public class PolyMap extends Mapping {
      * C's protected virtual {@code astIterInverse} (polymap.c {@code IterInverse}, since {@code
      * d5a3ea22}): the original inverse transformation of {@code npoint} positions in {@code target}
      * (original outputs) into {@code result} (original inputs), by Newton-Raphson iteration of the
-     * original forward transformation, whatever the Invert attribute. {@link #transformInto} calls it
-     * for the original inverse transformation when IterInverse is set, and {@link #transformIntoNan}
-     * does so with its NaN values made bad on the way in and its bad values made NaN on the way out;
-     * a subclass may override it to supply its own algorithm.
+     * original forward transformation, whatever the Invert attribute. {@link #kernel} calls it for the
+     * original inverse transformation when IterInverse is set, and gives its bad values the value in
+     * use; a subclass may override it to supply its own algorithm.
      *
      * <p>{@code target} holds the original outputs, an array of at least {@code npoint} values per
      * output, and is not modified; {@code result} receives the original inputs, at least {@code
@@ -2179,6 +2149,5 @@ public class PolyMap extends Mapping {
                 }
             }
         }
-        nanToBad(res, npoint);
     }
 }

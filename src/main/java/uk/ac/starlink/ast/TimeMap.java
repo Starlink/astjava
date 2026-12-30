@@ -749,8 +749,7 @@ public class TimeMap extends Mapping {
      * inverse transformation) updates every good value in place. A NaN is bad.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         boolean fwd = effectiveForward(forward);
         double[] time = out[0];
         System.arraycopy(in[0], 0, time, 0, npoint);
@@ -765,7 +764,7 @@ public class TimeMap extends Mapping {
         }
         // One pass after the last conversion: each conversion takes the NaNs of the one before to be bad.
         for (int i = 0; i < npoint; i++) {
-            time[i] = nanToBad(time[i]);
+            time[i] = orBad(time[i], bad);
         }
     }
 

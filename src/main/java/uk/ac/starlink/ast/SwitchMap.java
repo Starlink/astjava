@@ -500,8 +500,7 @@ public class SwitchMap extends Mapping {
      * every output.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         int ncin = forward ? getNin() : getNout();
         int ncout = forward ? getNout() : getNin();
         int nroute = routemap.length;
@@ -525,13 +524,13 @@ public class SwitchMap extends Mapping {
             if (totpop < npoint) {
                 for (int j = 0; j < ncout; j++) {
                     for (int p = 0; p < npoint; p++) {
-                        out[j][p] = AST__BAD;
+                        out[j][p] = bad;
                     }
                 }
             }
             for (int iroute = 0; iroute < nroute; iroute++) {
                 if (popmap[iroute] > 0) {
-                    applyRoute(iroute, popmap[iroute], sel, in, npoint, forward, ncin, ncout, out);
+                    applyRoute(iroute, popmap[iroute], sel, in, npoint, forward, ncin, ncout, out, bad);
                 }
             }
         } finally {
@@ -552,7 +551,8 @@ public class SwitchMap extends Mapping {
             boolean forward,
             int ncin,
             int ncout,
-            double[][] out) {
+            double[][] out,
+            double bad) {
         int[] rinv = new int[1];
         Mapping rmap = getRoute(iroute + 1, rinv);
         try {
@@ -571,7 +571,7 @@ public class SwitchMap extends Mapping {
             for (int p = 0; p < npoint; p++) {
                 if (sel[p] != AST__BAD && routeIndex(sel[p]) == iroute) {
                     for (int j = 0; j < ncout; j++) {
-                        out[j][p] = res[j][k];
+                        out[j][p] = orBad(res[j][k], bad);
                     }
                     k++;
                 }

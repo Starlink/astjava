@@ -564,11 +564,14 @@ public class Plot extends FrameSet {
      * Transform} (plot.c), which calls {@code Trans} with normalisation).
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         double[][] result = trans(null, null, in, npoint, forward, true);
         for (int c = 0; c < result.length; c++) {
-            System.arraycopy(result[c], 0, out[c], 0, npoint);
+            double[] from = result[c];
+            double[] to = out[c];
+            for (int p = 0; p < npoint; p++) {
+                to[p] = orBad(from[p], bad);
+            }
         }
     }
 
@@ -585,7 +588,7 @@ public class Plot extends FrameSet {
         double[][] result;
         if (mapping == null) {
             result = new double[forward ? getNout() : getNin()][npoint];
-            super.transformInto(in, npoint, forward, result);
+            super.kernel(in, npoint, forward, result, AST__BAD);
         } else {
             result = mapping.transform(in, npoint, forward);
         }

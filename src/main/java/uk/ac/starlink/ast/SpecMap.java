@@ -659,8 +659,7 @@ public class SpecMap extends Mapping {
      * give each point's source position for the changes of rest frame.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         boolean fwd = effectiveForward(forward);
         boolean map3d = in.length == 3;
         double[] spec = copyAxis(in[0], npoint, out[0]);
@@ -671,6 +670,12 @@ public class SpecMap extends Mapping {
             Step s = steps.get(fwd ? k : ncvt - 1 - k);
             if (!frameChange(s, npoint, alpha, beta, spec, fwd)) {
                 systemChange(s.cvt, npoint, spec, s.args, fwd);
+            }
+        }
+        // The conversions work with AST__BAD, and leave no NaN.
+        if (bad != AST__BAD) {
+            for (int c = 0; c < in.length; c++) {
+                orBad(out[c], npoint, bad);
             }
         }
     }

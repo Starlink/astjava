@@ -194,61 +194,35 @@ public class GrismMap extends Mapping {
      * output that is a NaN is bad.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         double[] xin = in[0];
         double[] xout = out[0];
         if (k1 == AST__BAD || k2 == AST__BAD || k3 == AST__BAD) {
             for (int p = 0; p < npoint; p++) {
-                xout[p] = AST__BAD;
+                xout[p] = bad;
             }
         } else if (effectiveForward(forward)) {
             for (int p = 0; p < npoint; p++) {
                 double v = xin[p];
                 if (v == AST__BAD || k2 == 0.0) {
-                    xout[p] = AST__BAD;
+                    xout[p] = bad;
                 } else {
-                    xout[p] = nanToBad((k1 + Math.sin(Math.atan(v) + k3)) / k2);
+                    xout[p] = nanToBad((k1 + Math.sin(Math.atan(v) + k3)) / k2, bad);
                 }
             }
         } else {
             for (int p = 0; p < npoint; p++) {
                 double v = xin[p];
                 if (v == AST__BAD) {
-                    xout[p] = AST__BAD;
+                    xout[p] = bad;
                 } else {
                     double sinbeta = k2 * v - k1;
                     if (sinbeta < -1.0 || sinbeta > 1.0) {
-                        xout[p] = AST__BAD;
+                        xout[p] = bad;
                     } else {
-                        xout[p] = nanToBad(Math.tan(Math.asin(sinbeta) - k3));
+                        xout[p] = nanToBad(Math.tan(Math.asin(sinbeta) - k3), bad);
                     }
                 }
-            }
-        }
-    }
-
-    /**
-     * NaN protocol: {@link #transformInto} without the per-point checks of bad input, through
-     * whose arithmetic NaN propagates; the inverse's range check on the sine, which a NaN fails,
-     * gives NaN.
-     */
-    @Override
-    void transformIntoNan(double[][] in, int npoint, boolean forward, double[][] out) {
-        double[] xin = in[0];
-        double[] xout = out[0];
-        if (k1 == AST__BAD || k2 == AST__BAD || k3 == AST__BAD || (effectiveForward(forward) && k2 == 0.0)) {
-            for (int p = 0; p < npoint; p++) {
-                xout[p] = Double.NaN;
-            }
-        } else if (effectiveForward(forward)) {
-            for (int p = 0; p < npoint; p++) {
-                xout[p] = (k1 + Math.sin(Math.atan(xin[p]) + k3)) / k2;
-            }
-        } else {
-            for (int p = 0; p < npoint; p++) {
-                double sinbeta = k2 * xin[p] - k1;
-                xout[p] = sinbeta >= -1.0 && sinbeta <= 1.0 ? Math.tan(Math.asin(sinbeta) - k3) : Double.NaN;
             }
         }
     }

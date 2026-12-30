@@ -220,8 +220,7 @@ public class RateMap extends Mapping {
      * of some Mappings does not depend on the position.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         // validateTransformInto has refused the direction a RateMap does not define with
         // AST__TRNND, as C's parent Transform does, after which C's Transform does nothing more.
         int ncoord = in.length;
@@ -233,7 +232,7 @@ public class RateMap extends Mapping {
                 for (int c = 0; c < ncoord; c++) {
                     work[c] = in[c][p];
                 }
-                pout[p] = map.rate(work, iout + 1, iin + 1);
+                pout[p] = orBad(map.rate(work, iout + 1, iin + 1), bad);
             }
         } finally {
             map.restoreInvert(oldInv);

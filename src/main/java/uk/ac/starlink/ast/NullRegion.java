@@ -63,8 +63,7 @@ public class NullRegion extends Region {
      * contains every point as it is given, bad values and all.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         boolean neg = getNegated();
         for (int c = 0; c < in.length; c++) {
             double[] a = in[c];
@@ -72,9 +71,9 @@ public class NullRegion extends Region {
             for (int p = 0; p < npoint; p++) {
                 if (neg) {
                     double v = a[p];
-                    o[p] = Double.isNaN(v) ? AST__BAD : v;
+                    o[p] = orBad(v, bad);
                 } else {
-                    o[p] = AST__BAD;
+                    o[p] = bad;
                 }
             }
         }

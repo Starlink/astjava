@@ -834,8 +834,7 @@ public class MathMap extends Mapping {
      * so is a NaN output; a NaN that an intermediate function gives is passed on, as in C.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         boolean fwd = effectiveForward(forward);
         int ncoordIn = in.length;
         int ncoordOut = forward ? getNout() : getNin();
@@ -864,7 +863,7 @@ public class MathMap extends Mapping {
         }
         for (double[] values : out) {
             for (int point = 0; point < npoint; point++) {
-                values[point] = nanToBad(values[point]);
+                values[point] = orBad(values[point], bad);
             }
         }
     }

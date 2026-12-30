@@ -731,16 +731,15 @@ public class SplineMap extends Mapping {
      * outputs. A NaN is bad, and an infinite input a position outside the knots.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         if (effectiveForward(forward)) {
-            forwardInto(in[0], in[1], npoint, out[0], out[1]);
+            forwardInto(in[0], in[1], npoint, out[0], out[1], bad);
         } else {
             iterInverse(in[0], in[1], npoint, out[0], out[1]);
-            // One pass after the iteration, which carries a NaN on as C does.
+            // One pass after the iteration, which works with AST__BAD and carries a NaN on as C does.
             for (int point = 0; point < npoint; point++) {
-                out[0][point] = nanToBad(out[0][point]);
-                out[1][point] = nanToBad(out[1][point]);
+                out[0][point] = orBad(out[0][point], bad);
+                out[1][point] = orBad(out[1][point], bad);
             }
         }
     }
@@ -751,7 +750,7 @@ public class SplineMap extends Mapping {
      * outputs; otherwise each output is its spline's value, as {@link #db2val} gives it, with the
      * input value as the default outside the knots when OutUnit is set.
      */
-    private void forwardInto(double[] xin, double[] yin, int npoint, double[] xout, double[] yout) {
+    private void forwardInto(double[] xin, double[] yin, int npoint, double[] xout, double[] yout, double bad) {
         boolean outunit = getOutUnit();
         double[] work = new double[4 * MAX_K];
         int[] iw = new int[2];
@@ -759,11 +758,11 @@ public class SplineMap extends Mapping {
             double x = xin[point];
             double y = yin[point];
             if (!isBad(x) && !isBad(y)) {
-                xout[point] = nanToBad(db2val(outunit ? x : AST__BAD, x, y, 0, 0, cu, work, iw));
-                yout[point] = nanToBad(db2val(outunit ? y : AST__BAD, x, y, 0, 0, cv, work, iw));
+                xout[point] = orBad(db2val(outunit ? x : AST__BAD, x, y, 0, 0, cu, work, iw), bad);
+                yout[point] = orBad(db2val(outunit ? y : AST__BAD, x, y, 0, 0, cv, work, iw), bad);
             } else {
-                xout[point] = AST__BAD;
-                yout[point] = AST__BAD;
+                xout[point] = bad;
+                yout[point] = bad;
             }
         }
     }
@@ -847,7 +846,7 @@ public class SplineMap extends Mapping {
             }
 
             // The outputs of the current guesses, then their offsets from the required outputs.
-            forwardInto(px, py, npoint, wu, wv);
+            forwardInto(px, py, npoint, wu, wv, AST__BAD);
             offsets(pu, wu, npoint);
             offsets(pv, wv, npoint);
 

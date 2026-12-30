@@ -199,8 +199,7 @@ final class XphMap extends Mapping {
      * grid. A bad input value gives bad outputs; so does an infinite one, which is in no cell.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         boolean fwd = effectiveForward(forward);
         int nppf = 1 << order;
         double tol = AST__HPXTOL * nppf / 45.0;
@@ -217,8 +216,8 @@ final class XphMap extends Mapping {
             if (ok) {
                 ok = fwd ? forwardPoint(xy, nppf, tol, cells) : inversePoint(xy, nppf, tol, cells);
             }
-            xout[p] = ok ? xy[0] : AST__BAD;
-            yout[p] = ok ? xy[1] : AST__BAD;
+            xout[p] = ok ? xy[0] : bad;
+            yout[p] = ok ? xy[1] : bad;
         }
     }
 

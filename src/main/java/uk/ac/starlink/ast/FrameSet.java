@@ -1876,24 +1876,8 @@ public class FrameSet extends Frame {
 
     /** Transforms through the Mapping from the base Frame to the current Frame (C's {@code Transform}). */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
-        getMapping(AST__BASE, AST__CURRENT).transformInto(in, npoint, forward, out);
-    }
-
-    /** The NaN protocol: {@link #transformInto}, with the bad values it writes turned into NaN. */
-    @Override
-    void transformIntoNan(double[][] in, int npoint, boolean forward, double[][] out) {
-        transformInto(in, npoint, forward, out);
-        int ncoordOut = forward ? getNout() : getNin();
-        for (int c = 0; c < ncoordOut; c++) {
-            double[] axis = out[c];
-            for (int p = 0; p < npoint; p++) {
-                if (axis[p] == AST__BAD) {
-                    axis[p] = Double.NaN;
-                }
-            }
-        }
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
+        getMapping(AST__BASE, AST__CURRENT).transformWith(in, npoint, forward, out, bad);
     }
 
     /**

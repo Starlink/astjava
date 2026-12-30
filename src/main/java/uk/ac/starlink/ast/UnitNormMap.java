@@ -169,36 +169,35 @@ public class UnitNormMap extends Mapping {
      * other offset zero the norm is zero.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         boolean fwd = effectiveForward(forward);
         int ncoord = centre.length;
         int ncoordOut = fwd ? ncoord + 1 : ncoord;
         for (double c : centre) {
             if (isBad(c)) {
                 for (int k = 0; k < ncoordOut; k++) {
-                    Arrays.fill(out[k], 0, npoint, AST__BAD);
+                    Arrays.fill(out[k], 0, npoint, bad);
                 }
                 return;
             }
         }
         if (fwd) {
-            forward(in, npoint, out);
+            forward(in, npoint, out, bad);
         } else {
-            inverse(in, npoint, out);
+            inverse(in, npoint, out, bad);
         }
     }
 
     /** The forward transformation: vector to unit vector and norm. */
-    private void forward(double[][] in, int npoint, double[][] out) {
+    private void forward(double[][] in, int npoint, double[][] out, double bad) {
         int ncoord = centre.length;
         for (int p = 0; p < npoint; p++) {
             double maxRelin = 0.0;
-            boolean bad = false;
+            boolean badPoint = false;
             for (int c = 0; c < ncoord; c++) {
                 double v = in[c][p];
                 if (isBad(v)) {
-                    bad = true;
+                    badPoint = true;
                     break;
                 }
                 double absRelin = Math.abs(v - centre[c]);
@@ -206,15 +205,15 @@ public class UnitNormMap extends Mapping {
                     maxRelin = absRelin;
                 }
             }
-            if (bad) {
+            if (badPoint) {
                 for (int k = 0; k <= ncoord; k++) {
-                    out[k][p] = AST__BAD;
+                    out[k][p] = bad;
                 }
                 continue;
             }
             if (maxRelin == 0.0) {
                 for (int k = 0; k < ncoord; k++) {
-                    out[k][p] = AST__BAD;
+                    out[k][p] = bad;
                 }
                 out[ncoord][p] = 0.0;
                 continue;
@@ -227,7 +226,7 @@ public class UnitNormMap extends Mapping {
             double norm = maxRelin * Math.sqrt(scaledSum);
             if (Double.isNaN(norm)) {
                 for (int k = 0; k <= ncoord; k++) {
-                    out[k][p] = AST__BAD;
+                    out[k][p] = bad;
                 }
                 continue;
             }
@@ -239,14 +238,14 @@ public class UnitNormMap extends Mapping {
     }
 
     /** The inverse transformation: unit vector and norm to vector. */
-    private void inverse(double[][] in, int npoint, double[][] out) {
+    private void inverse(double[][] in, int npoint, double[][] out, double bad) {
         int ncoord = centre.length;
         double[] norms = in[ncoord];
         for (int p = 0; p < npoint; p++) {
             double norm = norms[p];
             if (isBad(norm)) {
                 for (int c = 0; c < ncoord; c++) {
-                    out[c][p] = AST__BAD;
+                    out[c][p] = bad;
                 }
             } else if (norm == 0.0) {
                 for (int c = 0; c < ncoord; c++) {
@@ -255,7 +254,7 @@ public class UnitNormMap extends Mapping {
             } else {
                 for (int c = 0; c < ncoord; c++) {
                     double v = in[c][p];
-                    out[c][p] = goodResult(v, v * norm + centre[c]);
+                    out[c][p] = goodResult(v, v * norm + centre[c], bad);
                 }
             }
         }

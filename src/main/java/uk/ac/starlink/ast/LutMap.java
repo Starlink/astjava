@@ -599,12 +599,11 @@ public class LutMap extends Mapping {
     // ------------------------------------------------------------------
 
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         if (effectiveForward(forward)) {
-            forwardInto(in[0], npoint, out[0]);
+            forwardInto(in[0], npoint, out[0], bad);
         } else {
-            inverseInto(in[0], npoint, out[0]);
+            inverseInto(in[0], npoint, out[0], bad);
         }
     }
 
@@ -615,7 +614,7 @@ public class LutMap extends Mapping {
      * extrapolating from the two end entries outside the table; an interpolation using a bad entry
      * is bad.
      */
-    private void forwardInto(double[] xin, int npoint, double[] xout) {
+    private void forwardInto(double[] xin, int npoint, double[] xout, double bad) {
         double[] table = lut;
         int nlut = table.length;
         boolean near = getLutInterp() == NEAR;
@@ -664,7 +663,7 @@ public class LutMap extends Mapping {
                     }
                 }
             }
-            xout[point] = valueOut;
+            xout[point] = valueOut == AST__BAD ? bad : valueOut;
             lastFwdIn = valueIn;
             lastFwdOut = valueOut;
         }
@@ -679,7 +678,7 @@ public class LutMap extends Mapping {
      * is the input coordinate of the nearer entry (bad outside the table), or interpolated linearly
      * between the pair, extrapolating from the first or last pair outside the table.
      */
-    private void inverseInto(double[] xin, int npoint, double[] xout) {
+    private void inverseInto(double[] xin, int npoint, double[] xout, double bad) {
         double[] table;
         boolean[] flags;
         int[] index;
@@ -754,7 +753,7 @@ public class LutMap extends Mapping {
                 }
             }
             valueOut = nanToBad(valueOut);
-            xout[point] = valueOut;
+            xout[point] = valueOut == AST__BAD ? bad : valueOut;
             lastInvIn = valueIn;
             lastInvOut = valueOut;
         }

@@ -707,24 +707,8 @@ public class CmpMap extends Mapping {
     // ------------------------------------------------------------------
 
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
-        apply(in, npoint, forward, out, false);
-    }
-
-    /** NaN protocol: each component transforms through its own {@link #transformIntoNan}. */
-    @Override
-    void transformIntoNan(double[][] in, int npoint, boolean forward, double[][] out) {
-        apply(in, npoint, forward, out, true);
-    }
-
-    /** One component's transformation, through the NaN protocol if {@code nan}. */
-    private static void stage(Mapping map, double[][] in, int npoint, boolean forward, double[][] out, boolean nan) {
-        if (nan) {
-            map.transformIntoNan(in, npoint, forward, out);
-        } else {
-            map.transformInto(in, npoint, forward, out);
-        }
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
+        apply(in, npoint, forward, out, bad);
     }
 
     /**
@@ -734,7 +718,7 @@ public class CmpMap extends Mapping {
      * a time, so that nested series do not each hold every point at once; in parallel, each
      * component transforms its own coordinates.
      */
-    private void apply(double[][] in, int npoint, boolean forward, double[][] out, boolean nan) {
+    private void apply(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         boolean fwd = effectiveForward(forward);
         boolean forward1 = fwd != (invert1 != map1.getInvert());
         boolean forward2 = fwd != (invert2 != map2.getInvert());
@@ -743,18 +727,17 @@ public class CmpMap extends Mapping {
             Mapping second = fwd ? map2 : map1;
             boolean dir1 = fwd ? forward1 : forward2;
             boolean dir2 = fwd ? forward2 : forward1;
-            applySeries(first, dir1, second, dir2, in, npoint, out, nan);
+            applySeries(first, dir1, second, dir2, in, npoint, out, bad);
         } else {
             int nin1 = forward1 ? map1.getNin() : map1.getNout();
             int nout1 = forward1 ? map1.getNout() : map1.getNin();
-            stage(map1, Arrays.copyOf(in, nin1), npoint, forward1, Arrays.copyOf(out, nout1), nan);
-            stage(
-                    map2,
+            map1.transformWith(Arrays.copyOf(in, nin1), npoint, forward1, Arrays.copyOf(out, nout1), bad);
+            map2.transformWith(
                     Arrays.copyOfRange(in, nin1, in.length),
                     npoint,
                     forward2,
                     Arrays.copyOfRange(out, nout1, out.length),
-                    nan);
+                    bad);
         }
     }
 
@@ -771,12 +754,12 @@ public class CmpMap extends Mapping {
             double[][] in,
             int npoint,
             double[][] out,
-            boolean nan) {
+            double bad) {
         int nmid = dir1 ? first.getNout() : first.getNin();
         if (npoint <= SERIES_BATCH) {
             double[][] mid = new double[nmid][npoint];
-            stage(first, in, npoint, dir1, mid, nan);
-            stage(second, mid, npoint, dir2, out, nan);
+            first.transformWith(in, npoint, dir1, mid, bad);
+            second.transformWith(mid, npoint, dir2, out, bad);
             return;
         }
         int nout = dir2 ? second.getNout() : second.getNin();
@@ -788,8 +771,8 @@ public class CmpMap extends Mapping {
             for (int c = 0; c < in.length; c++) {
                 System.arraycopy(in[c], start, inBatch[c], 0, np);
             }
-            stage(first, inBatch, np, dir1, mid, nan);
-            stage(second, mid, np, dir2, outBatch, nan);
+            first.transformWith(inBatch, np, dir1, mid, bad);
+            second.transformWith(mid, np, dir2, outBatch, bad);
             for (int c = 0; c < nout; c++) {
                 System.arraycopy(outBatch[c], 0, out[c], start, np);
             }

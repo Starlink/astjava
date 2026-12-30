@@ -2374,15 +2374,14 @@ public abstract class Region extends Frame {
      * #regBaseMask}. The forward and inverse transformations are the same.
      */
     @Override
-    void transformInto(double[][] in, int npoint, boolean forward, double[][] out) {
-        validateTransformInto(in, npoint, forward, out);
+    void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         int ncoord = in.length;
         for (int c = 0; c < ncoord; c++) {
             double[] a = in[c];
             double[] o = out[c];
             for (int p = 0; p < npoint; p++) {
                 double v = a[p];
-                o[p] = Double.isNaN(v) ? AST__BAD : v;
+                o[p] = orBad(v, bad);
             }
         }
         double[][] base = baseTransform(in, npoint);
@@ -2390,7 +2389,7 @@ public abstract class Region extends Frame {
         for (int p = 0; p < npoint; p++) {
             if (!mask[p]) {
                 for (int c = 0; c < ncoord; c++) {
-                    out[c][p] = AST__BAD;
+                    out[c][p] = bad;
                 }
             }
         }
@@ -2403,23 +2402,6 @@ public abstract class Region extends Frame {
             return in;
         }
         return smap.transform(in, npoint, false);
-    }
-
-    /**
-     * Transforms under the NaN protocol as a Mapping without its own does: {@link #transformInto},
-     * then each bad value written made NaN.
-     */
-    @Override
-    void transformIntoNan(double[][] in, int npoint, boolean forward, double[][] out) {
-        transformInto(in, npoint, forward, out);
-        for (int c = 0; c < out.length && c < in.length; c++) {
-            double[] axis = out[c];
-            for (int p = 0; p < npoint; p++) {
-                if (axis[p] == AST__BAD) {
-                    axis[p] = Double.NaN;
-                }
-            }
-        }
     }
 
     /**
