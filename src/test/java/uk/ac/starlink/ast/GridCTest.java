@@ -134,8 +134,12 @@ class GridCTest {
         assertTrue(failures.isEmpty(), String.join("\n", failures));
     }
 
+    /** Where the exclusion was found, an Apple-silicon Mac, the last bit still changes the log. */
     @Test
     void theExcludedLogStillDiffers() {
+        if (!(onCapturePlatform() && "aarch64".equals(System.getProperty("os.arch")))) {
+            return;
+        }
         for (JsonNode c : CASES) {
             if (LOG_TIE.equals(c.get(0).textValue())) {
                 assertNotEquals(c.get(4).textValue(), logOfGrid(LOG_TIE, LINES_ATTRS), LOG_TIE + " now matches C");
