@@ -294,9 +294,14 @@ class FitsProjectionsTest {
             }
         }
         // The reference point can be at a pole.
-        for (double lat : new double[] {90.0, -90.0}) {
-            checks.add(() -> checkGls(
-                    "GLS at a pole", FitsHeaders.readFrameSet(fitsChan(glsHeader("GLS", 80.0, lat, ' '))), 80.0, lat));
+        for (double lon : new double[] {80.0, 180.0}) {
+            for (double lat : new double[] {90.0, -90.0}) {
+                checks.add(() -> checkGls(
+                        "GLS at a pole",
+                        FitsHeaders.readFrameSet(fitsChan(glsHeader("GLS", lon, lat, ' '))),
+                        lon,
+                        lat));
+            }
         }
         assertAll(checks);
     }
@@ -403,8 +408,10 @@ class FitsProjectionsTest {
             }
         }
         // The reference point can be at a pole.
-        for (double lat : new double[] {90.0, -90.0}) {
-            checks.add(() -> checkGlsEncodings(fitsChan(glsHeader("GLS", 80.0, lat, ' ')), 80.0, lat));
+        for (double lon : new double[] {80.0, 180.0}) {
+            for (double lat : new double[] {90.0, -90.0}) {
+                checks.add(() -> checkGlsEncodings(fitsChan(glsHeader("GLS", lon, lat, ' ')), lon, lat));
+            }
         }
         assertAll(checks);
     }

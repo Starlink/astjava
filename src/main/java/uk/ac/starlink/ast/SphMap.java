@@ -261,7 +261,8 @@ public class SphMap extends Mapping {
      * elements have equal magnitudes, then by a SphMap applied forward, becomes a WinMap that
      * reflects or turns the longitude and latitude as the signs of the elements do, followed by a
      * copy of the SphMap whose PolarLong has been through the WinMap, provided that equals the
-     * PolarLong of the last SphMap; the two SphMaps then cancel on a later pass.
+     * PolarLong of the last SphMap, give or take a whole number of turns, which the WinMap then
+     * includes; the two SphMaps then cancel on a later pass.
      */
     @Override
     int mapMerge(MergeList list, int where, boolean series) {
@@ -302,14 +303,21 @@ public class SphMap extends Mapping {
                 }
                 a[1] = 0.0;
                 b[1] = diag[2] < 0.0 ? -1.0 : 1.0;
-                WinMap wm = new WinMap(a, b);
-                double polarlong = ((SphMap) list.map(where)).getPolarLong();
-                polarlong = a[0] + b[0] * polarlong;
-                if (MappingHelpers.astEqual(polarlong, ((SphMap) list.map(where + 2)).getPolarLong())) {
+
+                // The PolarLong of the first SphMap, through the WinMap. The longitude shift can include
+                // any whole number of turns, so choose the number that brings that value closest to the
+                // PolarLong of the second. The shift for the inverse of the three Mappings is then the
+                // exact opposite of this one, so the two cancel if they are combined.
+                double polarlong = a[0] + b[0] * ((SphMap) list.map(where)).getPolarLong();
+                double polarlong2 = ((SphMap) list.map(where + 2)).getPolarLong();
+                double turns = 2 * Math.PI * Math.floor((polarlong2 - polarlong) / (2 * Math.PI) + 0.5);
+                a[0] += turns;
+                polarlong += turns;
+                if (MappingHelpers.astEqual(polarlong, polarlong2)) {
                     SphMap sm = (SphMap) list.map(where).copy();
                     sm.setPolarLong(polarlong);
                     list.set(where + 1, sm, list.invert(where));
-                    list.set(where, wm, false);
+                    list.set(where, new WinMap(a, b), false);
                     result = where;
                 }
             }
