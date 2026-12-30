@@ -509,7 +509,7 @@ class SplineMapProbeTest {
 
     /**
      * On the upper edges in X and Y of a spline with a single knot interval along each, the values
-     * are the spline's: on the upper limit of Y, {@code Db2val} steps back to the last knot interval
+     * are the spline's: on the upper limit of Y, C steps back to the last knot interval
      * of non-zero width, the first here.
      */
     @Test
@@ -549,9 +549,8 @@ class SplineMapProbeTest {
 
     /**
      * Knots along X whose covered range has zero width, of order 2 (knots 0, 1, 1, 2) and of order
-     * 1 (knots 1, 1): on that range, x = 1, the values and rates are bad, since {@code Dbvalu} finds
-     * no knot interval of non-zero width to step back to. The rates of the order-1 spline with
-     * respect to x are zero, its derivatives of order 1.
+     * 1 (knots 1, 1): on that range, x = 1, the values and rates are bad, since no knot interval has
+     * a width.
      */
     @Test
     void transformsOnACoveredRangeOfZeroWidth() {

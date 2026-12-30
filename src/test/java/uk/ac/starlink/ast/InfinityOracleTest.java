@@ -249,8 +249,6 @@ class InfinityOracleTest {
         for (JsonNode c : ProbeData.load("infinity").get("CASES")) {
             names.add(c.get("name").textValue());
         }
-        // Its inverse of a point depends on the others: see splineInverseDependsOnTheOtherPointsAsInC.
-        names.remove("spline");
         for (String name : names) {
             for (boolean forward : new boolean[] {true, false}) {
                 Mapping map = build(name);
@@ -317,12 +315,11 @@ class InfinityOracleTest {
     }
 
     /**
-     * The inverse of a SplineMap gives an infinite target that converges at once a different value
-     * alone than among points that still iterate, as in C, which moves every guess into the domain
-     * of the knots at the start of each iteration.
+     * An infinite target has no position in the inverse of a SplineMap, alone or among others: the squares
+     * of its Newton-Raphson step and of the position it reaches both overflow.
      */
     @Test
-    void splineInverseDependsOnTheOtherPointsAsInC() {
+    void splineInverseOfAnInfiniteTargetIsBadAsInC() {
         JsonNode consts = ProbeData.load("infinity");
         Mapping map = spline();
         double[][] in = input(map, false);
@@ -353,20 +350,6 @@ class InfinityOracleTest {
         return in;
     }
 
-    /**
-     * The points of the simplification corpus whose transformation depends on the points given with
-     * them, as it does in C, as fixture, then the indices into {@link #oddPoints}: the inverses of
-     * SplineMaps ({@link #splineInverseDependsOnTheOtherPointsAsInC}).
-     */
-    private static final Set<String> TOGETHER = new HashSet<>(Arrays.asList(
-            "neg_spline_nonspline_neighbour.map 1",
-            "neg_spline_nonspline_neighbour.map 2",
-            "neg_spline_nonspline_neighbour.map 3",
-            "neg_spline_parallel.map 1",
-            "neg_spline_parallel.map 2",
-            "neg_spline_parallel.map 3",
-            "neg_spline_same_direction.map 1"));
-
     /** The number of transformations the Mappings of the corpus define. */
     private static final int CORPUS_TRANSFORMS = 1013;
 
@@ -382,25 +365,22 @@ class InfinityOracleTest {
             paths = files.filter(f -> f.toString().endsWith(".map")).sorted().collect(Collectors.toList());
         }
         List<String> failures = new ArrayList<>();
-        Set<String> dependent = new HashSet<>();
         int checked = 0;
         for (Path path : paths) {
             String name = path.getFileName().toString();
             Mapping map = (Mapping) ChannelText.read(Fixtures.read("simplify/" + name));
             for (boolean forward : new boolean[] {true, false}) {
                 if (forward ? map.getTranForward() : map.getTranInverse()) {
-                    checkContract(failures, dependent, name, map, forward);
+                    checkContract(failures, name, map, forward);
                     checked++;
                 }
             }
         }
         assertTrue(failures.isEmpty(), String.join("\n", failures));
-        assertEquals(TOGETHER, dependent);
         assertEquals(CORPUS_TRANSFORMS, checked);
     }
 
-    private static void checkContract(
-            List<String> failures, Set<String> dependent, String name, Mapping map, boolean forward) {
+    private static void checkContract(List<String> failures, String name, Mapping map, boolean forward) {
         String what = name + " forward=" + forward;
         double[][] in = oddPoints(forward ? map.getNin() : map.getNout());
         int npoint = in[0].length;
@@ -437,12 +417,8 @@ class InfinityOracleTest {
             double[][] alone = map.transform(one, 1, forward);
             for (int k = 0; k < direct.length; k++) {
                 if (Double.compare(alone[k][0], direct[k][p]) != 0) {
-                    String key = name + " " + p;
-                    dependent.add(key);
-                    if (forward || !TOGETHER.contains(key)) {
-                        failures.add(what + " point " + p + " axis " + (k + 1) + ": alone " + alone[k][0]
-                                + ", among others " + direct[k][p]);
-                    }
+                    failures.add(what + " point " + p + " axis " + (k + 1) + ": alone " + alone[k][0]
+                            + ", among others " + direct[k][p]);
                 }
             }
         }
