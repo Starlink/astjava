@@ -9,9 +9,10 @@ import java.util.Arrays;
  * testchebymapblock.c} and {@code testmatrixmapblock.c}: a Mapping must give the same results
  * however many points it transforms at once.
  *
- * <p>C also checks that one call raises no floating-point exception that small calls do not, and
- * transforms in place. Java can read no such flags and its transforms write to new arrays, so neither
- * check has a counterpart here.
+ * <p>C also checks that no call raises a floating-point exception for a bad value, and that small calls
+ * raise every exception that one call does. Java can read no such flags, so those checks have no
+ * counterpart here. Nor has a transformation whose output arrays overlap its input arrays in part,
+ * since two Java arrays are the same or have nothing in common.
  */
 final class BlockCheck {
 
@@ -83,25 +84,69 @@ final class BlockCheck {
         return h;
     }
 
+    /** The values of the polynomials of {@link PolyMap#getJacobian}, with bad values as {@code AST__BAD}. */
+    static double[][] jacobian(PolyMap map, double[][] in) {
+        PolyMap.Terms jac = map.getJacobian();
+        double[][] out = new double[jac.count()][in[0].length];
+        map.polyTransform(jac, in, in[0].length, out, AstObject.AST__BAD);
+        return out;
+    }
+
     /**
-     * Requires the outputs of a square map's {@link PolyMap#withDerivatives} to be, bit for bit, the
-     * map's own and then those of its {@link PolyMap#getJacobian}, output by output.
+     * Requires the first polynomials of {@link PolyMap#getJacobian} to give, bit for bit, the outputs of
+     * the map, and all of them to give the same for a block as for one point at a time.
      */
-    static void assertDerivatives(PolyMap map, double[][] in) {
-        int n = map.getNin();
+    static void assertJacobian(PolyMap map, double[][] in) {
         int np = in[0].length;
-        double[][] out = new double[n + n * n][np];
-        map.polyTransform(map.withDerivatives(), in, np, out, AstObject.AST__BAD, AstObject.AST__BAD);
-        double[][] want = new double[n + n * n][];
-        System.arraycopy(map.transform(in, np, true), 0, want, 0, n);
-        PolyMap[] jac = map.getJacobian();
-        for (int j = 0; j < n; j++) {
-            double[][] column = jac[j].transform(in, np, true);
-            for (int i = 0; i < n; i++) {
-                want[n + n * i + j] = column[i];
+        double[][] all = jacobian(map, in);
+        assertEquals(map.getNout() * (1 + map.getNin()), all.length);
+        assertSame("outputs", Arrays.copyOf(all, map.getNout()), map.transform(in, np, true), np);
+        double[][] single = new double[all.length][np];
+        for (int k = 0; k < np; k++) {
+            int point = k;
+            double[][] one = jacobian(
+                    map, Arrays.stream(in).map(a -> new double[] {a[point]}).toArray(double[][]::new));
+            for (int o = 0; o < all.length; o++) {
+                single[o][k] = one[o][0];
             }
         }
-        assertSame("derivatives", out, want, np);
+        assertSame("polynomials", all, single, 1);
+    }
+
+    /**
+     * Requires the inverse of the points to have the same bits when the map has been used, copied, dumped
+     * and read back, and inverted twice. (C also unlocks and locks it, which Java's objects do not need.)
+     */
+    static void assertInverseAfterUse(Mapping map, double[][] in) {
+        int np = in[0].length;
+        double[][] ref = map.transform(in, np, false);
+        assertSame("again", ref, map.transform(in, np, false), np);
+        assertSame("copy", ref, ((Mapping) map.copy()).transform(in, np, false), np);
+        Mapping read = (Mapping) ChannelText.read(ChannelText.dump(map));
+        assertSame("read back", ref, read.transform(in, np, false), np);
+        map.invert();
+        assertSame("inverted", ref, map.transform(in, np, true), np);
+        map.invert();
+        assertSame("inverted twice", ref, map.transform(in, np, false), np);
+    }
+
+    /**
+     * Requires a transformation of two coordinates to have the same bits when its output arrays are its
+     * input arrays, and when they are those arrays in the other order.
+     */
+    static void assertInPlace(String what, Mapping map, double[][] in, boolean forward) {
+        int np = in[0].length;
+        for (double bad : new double[] {AstObject.AST__BAD, Double.NaN}) {
+            double[][] want = new double[2][np];
+            map.kernel(in, np, forward, want, bad);
+            double[][] same = {in[0].clone(), in[1].clone()};
+            map.kernel(same, np, forward, same, bad);
+            assertSame(what + ", the same arrays", want, same, np);
+            double[][] given = {in[0].clone(), in[1].clone()};
+            double[][] swapped = {given[1], given[0]};
+            map.kernel(given, np, forward, swapped, bad);
+            assertSame(what + ", swapped arrays", want, swapped, np);
+        }
     }
 
     /** The points transformed in calls of at most {@code chunk} of them. */

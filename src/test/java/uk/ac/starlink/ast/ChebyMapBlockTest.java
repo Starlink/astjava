@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static uk.ac.starlink.ast.BlockCheck.assertAgree;
-import static uk.ac.starlink.ast.BlockCheck.assertDerivatives;
+import static uk.ac.starlink.ast.BlockCheck.assertInPlace;
+import static uk.ac.starlink.ast.BlockCheck.assertInverseAfterUse;
+import static uk.ac.starlink.ast.BlockCheck.assertJacobian;
 import static uk.ac.starlink.ast.BlockCheck.assertSame;
 import static uk.ac.starlink.ast.BlockCheck.bad;
 
@@ -85,14 +87,14 @@ class ChebyMapBlockTest {
     void degree3() {
         int np = 600;
         double[][] in = pair(np, BOX);
-        assertAgree("cheby3", cheby3(), in, true, 13);
+        assertAgree("cheby3", cheby3(), in, true, 7);
         in[0][0] = BAD;
-        in[0][12] = BAD;
-        in[0][13] = BAD;
+        in[0][6] = BAD;
+        in[0][7] = BAD;
         in[1][255] = BAD;
         in[1][256] = BAD;
         in[0][np - 1] = BAD;
-        double[][] out = assertAgree("cheby3 with bad inputs", cheby3(), in, true, 13);
+        double[][] out = assertAgree("cheby3 with bad inputs", cheby3(), in, true, 7);
         for (int i = 0; i < np; i++) {
             boolean anyBad = bad(in[0][i]) || bad(in[1][i]);
             assertEquals(anyBad, bad(out[0][i]), "output 1 of point " + i);
@@ -111,16 +113,28 @@ class ChebyMapBlockTest {
         in[1][511] = BOX;
         in[0][300] = Double.NaN;
         in[0][301] = Double.POSITIVE_INFINITY;
-        for (double[] axis : assertAgree("outside the box", cheby3(), in, true, 13)) {
+        for (double[] axis : assertAgree("outside the box", cheby3(), in, true, 7)) {
             assertTrue(bad(axis[0]) && bad(axis[12]) && bad(axis[256]) && bad(axis[300]) && bad(axis[301]));
             assertFalse(bad(axis[511]) || bad(axis[1]));
         }
 
         in = pair(600, BOX);
         in[0][5] = 9999.0;
-        double[][] out = assertAgree("one input outside the box", chebyMap(2, 2, SPLIT, BOX), in, true, 13);
+        double[][] out = assertAgree("one input outside the box", chebyMap(2, 2, SPLIT, BOX), in, true, 7);
         assertTrue(bad(out[0][5]));
         assertFalse(bad(out[1][5]));
+    }
+
+    /** A bad input is bad in a box so wide that the bad value lies within it. */
+    @Test
+    void boxHoldingTheBadValue() {
+        double[][] in = pair(300, 1.0E307);
+        in[0][20] = BAD;
+        in[1][280] = BAD;
+        double[][] out = assertAgree("wide box", chebyMap(2, 2, CHEBY3_COEFF, 1.7E308), in, true, 7);
+        for (int i = 0; i < 300; i++) {
+            assertEquals(i == 20 || i == 280, bad(out[0][i]), "output 1 of point " + i);
+        }
     }
 
     /** The ends of boxes whose normalised values rounding moves outside [-1, 1]. */
@@ -131,8 +145,83 @@ class ChebyMapBlockTest {
             ChebyMap cm =
                     new ChebyMap(1, 1, 2, ONE_ONE, 0, null, new double[] {box[0]}, new double[] {box[1]}, null, null);
             double[] x = IntStream.range(0, 32).mapToDouble(i -> box[i % 2]).toArray();
-            for (double v : assertAgree("rounded edges", cm, new double[][] {x}, true, 13)[0]) {
+            for (double v : assertAgree("rounded edges", cm, new double[][] {x}, true, 7)[0]) {
                 assertFalse(bad(v), Arrays.toString(box));
+            }
+        }
+    }
+
+    /**
+     * Positions on the edges of boxes whose scales and offsets are not exact, and the doubles just inside
+     * them, are good, and so are the inverses of their images.
+     */
+    @Test
+    void edges() {
+        double[][] boxes = {{0.1, 0.3}, {-3.0, 13.0}, {1.0E6, 1.0E6 + 0.7}};
+        double[] table = {
+            1.0, 1, 1, 0, //
+            0.05, 1, 2, 0, //
+            1.0, 2, 0, 1, //
+            0.1, 2, 1, 0, //
+            0.02, 2, 0, 3
+        };
+        for (double[] bx : boxes) {
+            for (double[] by : boxes) {
+                double[] lb = {bx[0], by[0]};
+                double[] ub = {bx[1], by[1]};
+                ChebyMap cm = new ChebyMap(2, 2, 5, table, 0, null, lb, ub, null, null);
+                double[][] in = new double[2][600];
+                for (int i = 0; i < 600; i++) {
+                    in[0][i] = edge(bx, i % 4);
+                    in[1][i] = edge(by, i / 4 % 4);
+                }
+                String what = "edges of " + Arrays.toString(bx) + " and " + Arrays.toString(by);
+                double[][] out = assertAgree(what, cm, in, true, 1);
+                double[][] back = assertAgree(what, cm, out, false, 1);
+                for (int a = 0; a < 2; a++) {
+                    for (int i = 0; i < 600; i++) {
+                        assertFalse(bad(out[a][i]), what + " point " + i);
+                        assertEquals(in[a][i], back[a][i], 0.5E-6 * (ub[a] - lb[a]), what + " point " + i);
+                    }
+                }
+            }
+        }
+    }
+
+    /** An end of a box, or the double just inside it. */
+    private static double edge(double[] box, int which) {
+        double end = box[which % 2];
+        return which < 2 ? end : Math.nextAfter(end, box[1 - which % 2]);
+    }
+
+    /**
+     * Many inputs that are bad or outside the box, with and without a bad coefficient. (C's {@code
+     * test_quiet} also checks that these raise no floating-point exception.)
+     */
+    @Test
+    void badInputsAndCoefficient() {
+        double[][] in = pair(600, BOX);
+        for (int i = 0; i < 600; i += 3) {
+            in[0][i] = BAD;
+        }
+        for (int i = 0; i < 600; i += 5) {
+            in[1][i] = BAD;
+        }
+        for (int i = 1; i < 600; i += 7) {
+            in[0][i] = 1.0E300;
+        }
+        double[] table = CHEBY3_COEFF.clone();
+        for (boolean badCoeff : new boolean[] {false, true}) {
+            if (badCoeff) {
+                table[44] = BAD;
+            }
+            ChebyMap cm = chebyMap(2, 2, table, BOX);
+            assertAgree("bad inputs", cm, in, true, 1);
+            double[][] out = assertAgree("bad inputs", cm, in, true, 7);
+            for (int i = 0; i < 600; i++) {
+                boolean good = i % 3 != 0 && i % 5 != 0 && i % 7 != 1;
+                assertEquals(!good, bad(out[0][i]), "output 1 of point " + i);
+                assertEquals(!good || badCoeff, bad(out[1][i]), "output 2 of point " + i);
             }
         }
     }
@@ -153,7 +242,7 @@ class ChebyMapBlockTest {
                 in[0][i] = BAD;
             }
         }
-        double[][] out = assertAgree("flagged blocks", chebyMap(2, 2, SPLIT, BOX), in, true, 13);
+        double[][] out = assertAgree("flagged blocks", chebyMap(2, 2, SPLIT, BOX), in, true, 7);
         for (int i = 0; i < 600; i++) {
             assertEquals(i < 256 || (i >= 512 && i % 2 == 0), bad(out[0][i]), "output 1 of point " + i);
             assertEquals(i >= 512 && i % 2 == 1, bad(out[1][i]), "output 2 of point " + i);
@@ -168,7 +257,7 @@ class ChebyMapBlockTest {
         }
         in[2][7] = 100.0;
         in[2][100] = Double.NaN;
-        for (double[] axis : assertAgree("unused input", chebyMap(3, 2, DEP3, 8.0), in, true, 13)) {
+        for (double[] axis : assertAgree("unused input", chebyMap(3, 2, DEP3, 8.0), in, true, 7)) {
             for (double v : axis) {
                 assertFalse(bad(v));
             }
@@ -180,13 +269,13 @@ class ChebyMapBlockTest {
         double[][] in = pair(300, 8.0);
         in[0][20] = BAD;
         in[1][40] = 9.0;
-        double[] out = assertAgree("two inputs, one output", chebyMap(2, 1, TWO_ONE, 8.0), in, true, 13)[0];
+        double[] out = assertAgree("two inputs, one output", chebyMap(2, 1, TWO_ONE, 8.0), in, true, 7)[0];
         assertTrue(bad(out[20]) && bad(out[40]) && !bad(out[41]));
 
         double[] x = u.fill(300, -4.0, 4.0);
         x[17] = BAD;
         x[40] = 5.0;
-        out = assertAgree("one input, one output", chebyMap(1, 1, ONE_ONE, 4.0), new double[][] {x}, true, 13)[0];
+        out = assertAgree("one input, one output", chebyMap(1, 1, ONE_ONE, 4.0), new double[][] {x}, true, 7)[0];
         assertTrue(bad(out[17]) && bad(out[40]) && !bad(out[18]));
     }
 
@@ -206,7 +295,7 @@ class ChebyMapBlockTest {
     void legacy() {
         double[][] in = pair(600, 1.0);
         in[0][30] = BAD;
-        double[][] out = assertAgree("legacy", legacyMap(), in, true, 13);
+        double[][] out = assertAgree("legacy", legacyMap(), in, true, 7);
         assertTrue(bad(out[0][30]) && !bad(out[0][31]));
         assertSame(
                 "legacy and PolyMap",
@@ -231,10 +320,10 @@ class ChebyMapBlockTest {
         double[][] in = pair(600, 1024.0);
         in[0][100] = BAD;
         in[1][200] = 1500.0;
-        double[][] out = assertAgree("inverse coefficients", cm, in, false, 13);
+        double[][] out = assertAgree("inverse coefficients", cm, in, false, 7);
         assertTrue(bad(out[0][100]) && bad(out[0][200]) && !bad(out[0][201]));
         cm.invert();
-        assertSame("inverted ChebyMap", out, assertAgree("inverted ChebyMap", cm, in, true, 13), 600);
+        assertSame("inverted ChebyMap", out, assertAgree("inverted ChebyMap", cm, in, true, 7), 600);
     }
 
     @Test
@@ -243,7 +332,7 @@ class ChebyMapBlockTest {
         assertTrue(cm.getIterInverse());
         double[][] in = pair(5000, BOX);
         double[][] fwd = cm.transform(in, 5000, true);
-        double[][] out = assertAgree("iterative inverse", cm, fwd, false, 13);
+        double[][] out = assertAgree("iterative inverse", cm, fwd, false, 7);
         assertAgree("iterative inverse", cm, fwd, false, 300);
         assertArrayEquals(in[0], out[0], 1.0e-2);
         assertArrayEquals(in[1], out[1], 1.0e-2);
@@ -263,22 +352,97 @@ class ChebyMapBlockTest {
 
     @Test
     void iterativeInverseWithUnsolvedPoints() {
-        double[] out = assertAgree("unsolved points", cheby3(), unsolvedTargets(u), false, 13)[0];
+        double[] out = assertAgree("unsolved points", cheby3(), unsolvedTargets(u), false, 7)[0];
         assertTrue(bad(out[97]) && bad(out[1024]) && bad(out[1025]));
         assertFalse(bad(out[98]));
 
         // T2 alone, whose slope is zero at the centre of the box, where the iteration starts.
         ChebyMap even = chebyMap(1, 1, new double[] {1.0, 1, 2}, 4.0);
-        out = assertAgree("singular start", even, new double[][] {u.fill(3000, -1.2, 1.0)}, false, 13)[0];
+        out = assertAgree("singular start", even, new double[][] {u.fill(3000, -1.2, 1.0)}, false, 7)[0];
         long nbad = Arrays.stream(out).filter(BlockCheck::bad).count();
         assertTrue(nbad > 0 && nbad < 3000, nbad + " bad");
     }
 
     @Test
+    void inverseAfterUse() {
+        assertInverseAfterUse(cheby3(), pair(600, 500.0));
+    }
+
+    /** Points that are bad, or have no solution, are bad and do not affect the others. */
+    @Test
+    void inverseFailures() {
+        double[][] in = {filled(600, BAD), filled(600, BAD)};
+        for (double[] axis : assertAgree("all bad", cheby3(), in, false, 1)) {
+            for (double v : axis) {
+                assertTrue(bad(v));
+            }
+        }
+        in = pair(600, 500.0);
+        for (int i = 0; i < 600; i += 10) {
+            in[0][i] = 1.0E6;
+        }
+        double[][] out = assertAgree("no solution", cheby3(), in, false, 1);
+        for (int i = 0; i < 600; i++) {
+            assertEquals(i % 10 == 0, bad(out[0][i]), "axis 1 of point " + i);
+            assertEquals(i % 10 == 0, bad(out[1][i]), "axis 2 of point " + i);
+        }
+    }
+
+    /**
+     * Targets that are bad, NaN or infinite, or that have no solution, in blocks with targets that have
+     * one, for each number of axes that has equations of its own, and for more. The steps of some are
+     * halved, and some start from a singular position.
+     */
+    @Test
+    void anyTargetsInABlock() {
+        double[] odd = {BAD, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, 1.0E300, -1.0E300, 5.0, 0.0
+        };
+        int np = 600;
+        for (int nax = 1; nax <= 4; nax++) {
+            double[][] in = new double[nax][];
+            for (int i = 0; i < nax; i++) {
+                in[i] = u.fill(np, -1.5, 1.5);
+                for (int k = 0; k < odd.length; k++) {
+                    in[i][(37 * k + 11 * i) % 256] = odd[k];
+                    in[i][256 + 13 * k + i] = odd[k];
+                }
+            }
+            for (int degree = 2; degree <= 3; degree++) {
+                // Each output is a series in its own input and a little of the next input.
+                double[] table = new double[2 * nax * (nax + 2)];
+                for (int i = 0; i < nax; i++) {
+                    int row = 2 * i * (nax + 2);
+                    table[row] = 1.0;
+                    table[row + 1] = i + 1;
+                    table[row + 2 + i] = degree;
+                    table[row + nax + 2] = 0.1;
+                    table[row + nax + 3] = i + 1;
+                    table[row + nax + 4 + (i + 1) % nax] = 1;
+                }
+                ChebyMap cm = chebyMap(nax, nax, table, 4.0);
+                for (int niter : new int[] {0, 1, 4, 30}) {
+                    cm.setNiterInverse(niter);
+                    double[] out = assertAgree(nax + " axes, degree " + degree, cm, in, false, 1)[0];
+                    long nbad = Arrays.stream(out).filter(BlockCheck::bad).count();
+                    assertTrue(nbad > 0 && (niter < 30 || nbad < np), nbad + " bad");
+                }
+            }
+        }
+    }
+
+    @Test
     void threshold() {
-        for (int np : new int[] {15, 16, 17}) {
+        for (int np : new int[] {7, 8, 9}) {
             assertAgree(np + " points", cheby3(), pair(np, BOX), true, 1);
         }
+    }
+
+    @Test
+    void inPlace() {
+        double[][] in = pair(600, BOX);
+        in[1][300] = BAD;
+        in[0][10] = 5000.0;
+        assertInPlace("in place", cheby3(), in, true);
     }
 
     /** The powers of a block are those of each point, and the points that cannot use them flagged. */
@@ -286,15 +450,16 @@ class ChebyMapBlockTest {
         int len = redoWanted.length;
         int start = 3;
         double[][] shifted = new double[in.length][start + len];
-        double[][][] rows = new double[in.length][][];
-        double[][] work = new double[in.length][];
         for (int a = 0; a < in.length; a++) {
             System.arraycopy(in[a], 0, shifted[a], start, len);
-            rows[a] = new double[maxPows[a] + 1][len];
-            work[a] = new double[Math.max(1, maxPows[a]) + 1];
         }
+        PolyMap.Terms t =
+                new PolyMap.Terms(true, new int[] {1}, new double[][] {{1.0}}, new int[][][] {{maxPows}}, in.length);
+        int nplace = t.place(1) + Math.max(1, maxPows[1]) + 1;
+        double[][] rows = new double[nplace][len];
+        double[] work = new double[nplace];
         boolean[] redo = new boolean[len];
-        int nredo = map.polyPowersBlock(rows, maxPows, shifted, start, len, true, redo);
+        int nredo = map.polyPowersBlock(rows, t, shifted, start, len, redo);
         assertArrayEquals(redoWanted, redo);
         int nwanted = 0;
         for (int i = 0; i < len; i++) {
@@ -302,14 +467,11 @@ class ChebyMapBlockTest {
                 nwanted++;
                 continue;
             }
-            double[] point = new double[in.length];
-            for (int a = 0; a < in.length; a++) {
-                point[a] = in[a][i];
-            }
-            assertTrue(map.polyPowers(work, maxPows, point, true));
+            assertTrue(map.polyPowers(work, t, new double[] {in[0][i], in[1][i]}));
             for (int a = 0; a < in.length; a++) {
                 for (int p = 1; p <= maxPows[a]; p++) {
-                    assertEquals(work[a][p], rows[a][p][i], "point " + i + " axis " + a + " power " + p);
+                    int place = t.place(a) + p;
+                    assertEquals(work[place], rows[place][i], "point " + i + " axis " + a + " power " + p);
                 }
             }
         }
@@ -347,13 +509,13 @@ class ChebyMapBlockTest {
     }
 
     @Test
-    void theDerivativesAreThoseOfTheJacobian() {
+    void jacobian() {
         for (int np : new int[] {5, 300}) {
             double[][] in = {u.fill(np, -9.0, 9.0), u.fill(np, -9.0, 9.0), u.fill(np, -9.0, 9.0)};
             in[0][1] = BAD;
             in[2][2] = 10.0;
             in[1][3] = Double.POSITIVE_INFINITY;
-            assertDerivatives(chebyMap(3, 3, PolyMapBlockTest.CUBE, 9.0), in);
+            assertJacobian(chebyMap(3, 3, PolyMapBlockTest.CUBE, 9.0), in);
         }
     }
 

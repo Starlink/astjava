@@ -53,6 +53,18 @@ final class MtrSolve {
     }
 
     /**
+     * Whether two equations can be solved with the direct formulae of {@link #mtrSolveVec}, which some
+     * iterative algorithms use in loops of their own: C's test of the same limits, {@code
+     * MTRSOLVE_MINSUM}, {@code MTRSOLVE_MAXSUM} and {@code MTRSOLVE_DETTOL} (matrixmap.h). A NaN fails it.
+     *
+     * @param sum the sum of the absolute values of the terms of the determinant
+     * @param det the determinant
+     */
+    static boolean isSolvable(double sum, double det) {
+        return sum > MINSUM && sum < MAXSUM && Math.abs(det) > DETTOL * sum;
+    }
+
+    /**
      * Solves {@code A.X = Y} without inverting the matrix if there are two or three equations, for
      * iterative algorithms that solve a different set of equations at every point.
      *

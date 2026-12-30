@@ -1,8 +1,6 @@
 package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -66,13 +64,13 @@ class ChebyInverseCTest {
         double[] x = {-3.0, -1.0, 5.0, 9.0, 13.0};
         for (int n = 0; n <= 12; n++) {
             ChebyMap cm = cheby(1, d(2.5, 1, n), d(-3.0), d(13.0));
-            PolyMap[] jac = cm.getJacobian();
-            assertTrue(jac[0].getTranForward(), "Zero derivative must be defined");
-            assertFalse(jac[0].getIterInverse(), "Derivative inverse must be disabled");
-            assertInstanceOf(ChebyMap.class, jac[0]);
-            double[] got = jac[0].tran1(5, x, true);
+            PolyMap.Terms jac = cm.getJacobian();
+            assertEquals(2, jac.count(), "One output and one derivative");
+            double[] own = cm.tran1(5, x, true);
+            double[][] got = BlockCheck.jacobian(cm, new double[][] {x});
             for (int i = 0; i < 5; i++) {
-                near(got[i], 2.5 / 8 * tprime(n, (x[i] - 5) / 8), "Scaled derivative");
+                assertEquals(own[i], got[0][i], "Same values as the ChebyMap's own");
+                near(got[1][i], 2.5 / 8 * tprime(n, (x[i] - 5) / 8), "Scaled derivative");
             }
             cm.invert();
             assertSame(jac, cm.getJacobian(), "Jacobian describes original forward");
@@ -89,17 +87,20 @@ class ChebyInverseCTest {
         double z = .2;
         double w = .25;
         double t = -.5;
-        PolyMap[] jac = cm.getJacobian();
+        double[][] at = {{6}, {2}, {10.5}};
+        double[][] own = cm.transform(at, 1, true);
+        double[][] value = BlockCheck.jacobian(cm, at);
+        assertEquals(12, value.length);
         for (int i = 0; i < 3; i++) {
-            double[][] value = jac[i].tranP(1, 3, new double[][] {{6}, {2}, {10.5}}, true, 3);
+            assertEquals(own[i][0], value[i][0], "Same values as the ChebyMap's own");
             near(
-                    value[0][0],
+                    value[3 + i][0],
                     i == 0
                             ? 3 * .2 * tprime(3, z) * (2 * w * w - 1)
                             : i == 1 ? 3 * .25 * (4 * z * z * z - 3 * z) * tprime(2, w) : 0,
                     "Mixed derivative");
-            near(value[1][0], i == 2 ? 2 * tprime(4, t) : 0, "Independent axis");
-            near(value[2][0], 0, "Constant output");
+            near(value[6 + i][0], i == 2 ? 2 * tprime(4, t) : 0, "Independent axis");
+            near(value[9 + i][0], 0, "Constant output");
         }
     }
 
@@ -397,12 +398,12 @@ class ChebyInverseCTest {
     void cachesAreDiscardedWhenTheCoefficientsChange() {
         ChebyMap cm = cheby(1, d(2, 1, 1), d(-1), d(1));
         Mapping guess = cm.linearGuess();
-        PolyMap[] jac = cm.getJacobian();
+        PolyMap.Terms jac = cm.getJacobian();
         assertSame(guess, cm.linearGuess());
         assertSame(jac, cm.getJacobian());
         cm.storeArrays(true, 1, d(3, 1, 1));
         assertNotSame(jac, cm.getJacobian(), "Jacobian rebuilt after the coefficients change");
         assertNotSame(guess, cm.linearGuess(), "Seed rebuilt after the coefficients change");
-        near(cm.getJacobian()[0].tran1(1, d(0.5), true)[0], 3, "Rebuilt Jacobian uses the new coefficients");
+        near(BlockCheck.jacobian(cm, new double[][] {{0.5}})[1][0], 3, "Rebuilt Jacobian uses the new coefficients");
     }
 }

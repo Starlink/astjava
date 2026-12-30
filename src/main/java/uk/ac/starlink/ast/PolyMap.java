@@ -49,10 +49,7 @@ public class PolyMap extends Mapping {
     private static final int UNSET = -Integer.MAX_VALUE;
 
     /** The fewest points {@link #polyTransform} evaluates a block at a time. */
-    private static final int BLOCKED_MIN = 16;
-
-    /** The number of points in a block of {@link #polyTransformBlocked}. */
-    private static final int BLOCK = 256;
+    static final int BLOCKED_MIN = 8;
 
     /** Per original output, the number of forward coefficients; null when there are none. */
     private int[] ncoeffF;
@@ -88,20 +85,17 @@ public class PolyMap extends Mapping {
     private double tolInverse = AST__BAD;
 
     /**
-     * C's {@code jacobian}: the PolyMaps whose forward transformations give the columns of the
-     * Jacobian of the original forward transformation ({@link #getJacobian}), made when first
-     * needed; not copied, and discarded when the coefficients are replaced.
+     * C's {@code jacobian}: the original forward transformation and its derivatives ({@link
+     * #getJacobian}), made when first needed; not copied, and discarded when the coefficients are
+     * replaced.
      */
-    private PolyMap[] jacobian;
+    private Terms jacobian;
 
     /** The terms of the original forward transformation, or null until they are needed. */
     private Terms termsF;
 
     /** The terms of the original inverse transformation, or null until they are needed. */
     private Terms termsI;
-
-    /** {@link #withDerivatives}, made from {@link #jacobian} and discarded with it, or null. */
-    private Terms derivatives;
 
     /**
      * C's {@code lintrunc}: the linear approximation ({@link #linearGuess}) the iterative inverse
@@ -464,7 +458,6 @@ public class PolyMap extends Mapping {
         termsF = null;
         termsI = null;
         jacobian = null;
-        derivatives = null;
         if (lintrunc != null) {
             lintrunc = (Mapping) lintrunc.copy();
         }
@@ -510,7 +503,6 @@ public class PolyMap extends Mapping {
         boolean origForward = forward != getInvert();
         Coeffs c = Coeffs.of(astClass(), origForward, createdNin(), createdNout(), ncoeff, coeff);
         jacobian = null;
-        derivatives = null;
         lintrunc = null;
         if (origForward) {
             setForward(c);
@@ -536,17 +528,22 @@ public class PolyMap extends Mapping {
     }
 
     /** The coefficient arrays C keeps for one original transformation. */
-    private static final class Coeffs {
+    static final class Coeffs {
         final int[] nco;
         final double[][] cof;
         final int[][][] pow;
         final int[] mxpow;
 
-        private Coeffs(int npoly, int nvar) {
+        Coeffs(int npoly, int nvar) {
             nco = new int[npoly];
             cof = new double[npoly][0];
             pow = new int[npoly][0][];
             mxpow = new int[nvar];
+        }
+
+        /** Appends a coefficient for output {@code iout}, as {@link #addCoeff} does. */
+        void add(int iout, double c, int[] pows) {
+            addCoeff(iout, c, pows, nco, cof, pow, mxpow);
         }
 
         /** Cuts the arrays of each output, which {@link #addCoeff} leaves room in, to its coefficients. */
@@ -672,14 +669,13 @@ public class PolyMap extends Mapping {
      * C's {@code jacobian} as it stands, or null when it has not been made since the coefficients
      * were last replaced; a subclass overriding {@link #getJacobian} keeps its own Jacobian here.
      */
-    final PolyMap[] cachedJacobian() {
+    final Terms cachedJacobian() {
         return jacobian;
     }
 
     /** Stores {@code jac} as C's {@code jacobian}, which {@link #storeArrays} discards. */
-    final void cacheJacobian(PolyMap[] jac) {
+    final void cacheJacobian(Terms jac) {
         jacobian = jac;
-        derivatives = null;
     }
 
     /**
@@ -770,7 +766,6 @@ public class PolyMap extends Mapping {
             result.clearIsSimple();
             result.lintrunc = null;
             result.jacobian = null;
-            result.derivatives = null;
 
             result.setForward(mergeShifts(nin, nout, force, ncoeffF, coeffF, powerF, mxpowF, shifts, bef));
 
@@ -1519,38 +1514,32 @@ public class PolyMap extends Mapping {
     void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
         boolean fwd = effectiveForward(forward);
         if (!fwd && getIterInverse()) {
-            iterInverse(in, npoint, out);
-            // The iteration works with AST__BAD, and can leave a NaN.
-            for (int c = 0; c < createdNin(); c++) {
-                orBad(out[c], npoint, bad);
-            }
+            iterInverse(in, npoint, out, bad);
         } else {
-            polyTransform(terms(fwd), in, npoint, out, bad, bad);
+            polyTransform(terms(fwd), in, npoint, out, bad);
         }
     }
 
     /**
-     * C's {@code PolyPowers} (polymap.c), which a subclass overrides: fills {@code work[axis][p]}
-     * with the value standing for input {@code axis} raised to power {@code p}, for {@code p} up to
-     * {@code maxPows[axis]}; here the plain power, with every power above zero of a bad input bad.
-     * {@code forward} says which original transformation the terms belong to.
+     * C's {@code PolyPowers} (polymap.c), which a subclass overrides: finds the value that stands for each
+     * power of each variable of {@code t} at one point; here the plain power, with every power above
+     * zero of a bad input bad. {@code work[t.place(axis) + p]} receives that of variable {@code axis}
+     * raised to power {@code p}, for {@code p} from 1 to {@code t.maxPower(axis)}; there is room for the
+     * first whatever the highest.
      *
      * @return whether every value is good
      */
-    boolean polyPowers(double[][] work, int[] maxPows, double[] input, boolean forward) {
+    boolean polyPowers(double[] work, Terms t, double[] input) {
         boolean allGood = true;
-        for (int axis = 0; axis < work.length; axis++) {
-            double[] pwork = work[axis];
-            pwork[0] = 1.0;
-            double x = input[axis];
-            int mp = maxPows[axis];
-            if (x == AST__BAD) {
-                Arrays.fill(pwork, 1, mp + 1, AST__BAD);
+        for (int axis = 0; axis < input.length; axis++) {
+            int first = t.place(axis);
+            int mp = t.maxPower(axis);
+            if (input[axis] == AST__BAD) {
+                Arrays.fill(work, first + 1, first + mp + 1, AST__BAD);
                 allGood &= mp == 0;
             } else {
-                for (int p = 1; p <= mp; p++) {
-                    pwork[p] = pwork[p - 1] * x;
-                }
+                work[first + 1] = input[axis];
+                VPoly.powers1(mp, work, first);
             }
         }
         return allGood;
@@ -1559,8 +1548,7 @@ public class PolyMap extends Mapping {
     /**
      * C's {@code PolyPowersBlock} (polymap.c), which a subclass that overrides {@link #polyPowers}
      * overrides too: {@link #polyPowers} for the {@code len} points of {@code in} from point {@code
-     * start}. {@code rows[axis][p][k]} receives the value for point {@code start + k}, for {@code p}
-     * from 1 to {@code maxPows[axis]}; row 0 is not used, since a zero power multiplies by 1.
+     * start}. {@code rows[t.place(axis) + p][k]} receives the value for point {@code start + k}.
      *
      * <p>A point with a value that {@link #polyPowers} would make bad is flagged in {@code redo},
      * which is clear on entry. Its values are those of a zero input, so that the caller's
@@ -1568,15 +1556,14 @@ public class PolyMap extends Mapping {
      *
      * @return the number of points flagged
      */
-    int polyPowersBlock(
-            double[][][] rows, int[] maxPows, double[][] in, int start, int len, boolean forward, boolean[] redo) {
+    int polyPowersBlock(double[][] rows, Terms t, double[][] in, int start, int len, boolean[] redo) {
         int nredo = 0;
-        for (int axis = 0; axis < rows.length; axis++) {
-            int mp = maxPows[axis];
+        for (int axis = 0; axis < t.nvar(); axis++) {
+            int mp = t.maxPower(axis);
             if (mp == 0) {
                 continue;
             }
-            double[] first = rows[axis][1];
+            double[] first = rows[t.place(axis) + 1];
             System.arraycopy(in[axis], start, first, 0, len);
             for (int k = 0; k < len; k++) {
                 if (first[k] == AST__BAD) {
@@ -1587,18 +1574,9 @@ public class PolyMap extends Mapping {
                     }
                 }
             }
-            for (int p = 2; p <= mp; p++) {
-                multiply(rows[axis][p], rows[axis][p - 1], first, len);
-            }
+            VPoly.powers(len, mp, rows, t.place(axis));
         }
         return nredo;
-    }
-
-    /** Sets {@code out = a * b} for the first {@code len} elements. */
-    private static void multiply(double[] out, double[] a, double[] b, int len) {
-        for (int k = 0; k < len; k++) {
-            out[k] = a[k] * b[k];
-        }
     }
 
     /** The highest power of each of the {@code naxes} variables in some terms. */
@@ -1620,60 +1598,129 @@ public class PolyMap extends Mapping {
 
     /**
      * Transforms {@code npoint} points through the polynomials {@code t}, those of the original
-     * forward or inverse transformation or of {@link #withDerivatives}, as C's {@code Transform}
-     * (polymap.c) does, writing {@code bad} for an output that
-     * is bad and {@code nan} for one that is NaN, which C leaves as NaN unless the environment
-     * variable {@code AST_REPLACE_NAN} is set (its {@code astTransform} then makes it bad,
-     * mapping.c:24815, pointset.c:1896). An infinite output is kept. With good coefficients and
-     * enough points, the points are evaluated a block at a time ({@link
-     * #polyTransformBlocked}), which gives the same values.
+     * forward or inverse transformation or of {@link #getJacobian}, as C's {@code Transform}
+     * (polymap.c) does, writing {@code bad} for an output that is bad or NaN. C leaves a NaN unless
+     * the environment variable {@code AST_REPLACE_NAN} is set (its {@code astTransform} then makes it
+     * bad, mapping.c:24815, pointset.c:1896). An infinite output is kept.
      */
-    final void polyTransform(Terms t, double[][] in, int npoint, double[][] out, double bad, double nan) {
-        double[][] work = new double[t.maxPows.length][];
-        for (int a = 0; a < work.length; a++) {
-            // C allocates at least two values per axis, since a subclass may store the first power
-            // whatever the highest (polymap.c Transform).
-            work[a] = new double[Math.max(1, t.maxPows[a]) + 1];
-        }
-        double[] inp = new double[in.length];
-        if (!t.badCoeff && npoint >= BLOCKED_MIN) {
-            polyTransformBlocked(t, in, npoint, out, bad, nan, work, inp);
-        } else {
+    final void polyTransform(Terms t, double[][] in, int npoint, double[][] out, double bad) {
+        if (npoint < BLOCKED_MIN) {
+            // An Evaluator would take a good part of the time of one point.
+            double[] inp = new double[t.nvar()];
+            double[] work = new double[t.nplace];
             for (int i = 0; i < npoint; i++) {
-                evalPoint(t, in, out, work, inp, i, bad, nan);
+                evalPoint(t, in, i, inp, work, out, i, bad);
             }
+            return;
+        }
+        Evaluator e = new Evaluator(this, t, npoint);
+        for (int start = 0; start < npoint; start += VPoly.BLOCK) {
+            e.transform(in, start, Math.min(VPoly.BLOCK, npoint - start), out, bad);
+        }
+        e.close();
+    }
+
+    /**
+     * Evaluates the polynomials {@code t} at one point, {@code i} of {@code in} and {@code j} of {@code out},
+     * as C's {@code TransformLoopScalar} (polymap.c) does.
+     *
+     * @param inp receives the variables at the point
+     * @param work receives their powers ({@link #polyPowers})
+     */
+    private void evalPoint(
+            Terms t, double[][] in, int i, double[] inp, double[] work, double[][] out, int j, double bad) {
+        for (int a = 0; a < inp.length; a++) {
+            inp[a] = in[a][i];
+        }
+        boolean allGood = polyPowers(work, t, inp);
+        for (int o = 0; o < t.series.length; o++) {
+            out[o][j] = t.sum(o, work, allGood, bad);
         }
     }
 
-    /** The terms of some polynomials of the same variables, with what {@link #polyTransform} needs of them. */
-    final class Terms {
+    /** Some polynomials of the same variables, with what {@link Evaluator} needs of them. */
+    static final class Terms {
         /** Whether the variables are the original inputs, and otherwise the original outputs. */
-        final boolean fwd;
+        private final boolean fwd;
 
-        final int[] nco;
-        final double[][] cof;
-        final int[][][] pow;
-        final int[] maxPows;
-        final boolean badCoeff;
+        private final VPoly.Series[] series;
+        private final int[] maxPows;
 
-        /** The original forward or inverse transformation. */
-        private Terms(boolean fwd) {
-            this(fwd, fwd ? ncoeffF : ncoeffI, fwd ? coeffF : coeffI, fwd ? powerF : powerI);
-        }
+        /** The place of the zeroth power of each variable among the powers of all, and the number of places. */
+        private final int[] places;
 
-        private Terms(boolean fwd, int[] nco, double[][] cof, int[][][] pow) {
+        private final int nplace;
+
+        /** Whether each polynomial has a bad coefficient, and so is bad everywhere. */
+        private final boolean[] badOut;
+
+        /** Whether any has. */
+        private final boolean badCoeff;
+
+        /**
+         * @param nco the number of terms of each polynomial
+         * @param cof the coefficient of each term
+         * @param pow the power of each of the {@code nvar} variables in each term
+         */
+        Terms(boolean fwd, int[] nco, double[][] cof, int[][][] pow, int nvar) {
             this.fwd = fwd;
-            this.nco = nco;
-            this.cof = cof;
-            this.pow = pow;
-            maxPows = maxPowers(pow, fwd ? createdNin() : createdNout());
+            maxPows = maxPowers(pow, nvar);
+            places = new int[nvar];
+            int n = 0;
+            for (int a = 0; a < nvar; a++) {
+                places[a] = n;
+                n += Math.max(1, maxPows[a]) + 1;
+            }
+            nplace = n;
+            series = new VPoly.Series[nco.length];
+            badOut = new boolean[nco.length];
             boolean anyBad = false;
-            for (double[] c : cof) {
-                for (double v : c) {
-                    anyBad |= v == AST__BAD;
+            for (int o = 0; o < nco.length; o++) {
+                series[o] = new VPoly.Series(nco[o], cof[o], pow[o], places);
+                for (double v : cof[o]) {
+                    badOut[o] |= v == AST__BAD;
                 }
+                anyBad |= badOut[o];
             }
             badCoeff = anyBad;
+        }
+
+        /** The number of polynomials. */
+        int count() {
+            return series.length;
+        }
+
+        /** Whether the variables are the original inputs, and otherwise the original outputs. */
+        boolean isForward() {
+            return fwd;
+        }
+
+        /** The number of variables. */
+        int nvar() {
+            return maxPows.length;
+        }
+
+        /** The highest power of a variable. */
+        int maxPower(int axis) {
+            return maxPows[axis];
+        }
+
+        /** The place of the zeroth power of a variable among the powers of all of them. */
+        int place(int axis) {
+            return places[axis];
+        }
+
+        /**
+         * Polynomial {@code o} at a point, which is {@code bad} if it is a NaN or uses a bad power.
+         *
+         * @param work the powers of the variables at the point
+         * @param allGood whether none of those is bad
+         */
+        private double sum(int o, double[] work, boolean allGood, double bad) {
+            if (badOut[o] || (!allGood && series[o].usesBad(work))) {
+                return bad;
+            }
+            return nanToBad(VPoly.sum1(series[o], work), bad);
         }
     }
 
@@ -1681,10 +1728,11 @@ public class PolyMap extends Mapping {
     private Terms terms(boolean fwd) {
         Terms t = fwd ? termsF : termsI;
         if (t == null) {
-            t = new Terms(fwd);
             if (fwd) {
+                t = new Terms(true, ncoeffF, coeffF, powerF, createdNin());
                 termsF = t;
             } else {
+                t = new Terms(false, ncoeffI, coeffI, powerI, createdNout());
                 termsI = t;
             }
         }
@@ -1692,193 +1740,175 @@ public class PolyMap extends Mapping {
     }
 
     /**
-     * The original forward transformation and its derivatives as one set of polynomials, so that the
-     * powers of a position are formed once for them all. With {@code n} original outputs, the first
-     * {@code n} polynomials are those outputs, and polynomial {@code n + nin * i + j} is the
-     * derivative of output {@code i} with respect to input {@code j}, with the terms {@link
-     * #getJacobian} gives it in the same order. It is kept as long as the Jacobian is.
-     */
-    final Terms withDerivatives() {
-        PolyMap[] jac = getJacobian();
-        if (derivatives == null) {
-            int nin = createdNin();
-            int nout = createdNout();
-            int[] nco = Arrays.copyOf(ncoeffF, nout + nout * nin);
-            double[][] cof = Arrays.copyOf(coeffF, nco.length);
-            int[][][] pow = Arrays.copyOf(powerF, nco.length);
-            for (int i = 0; i < nout; i++) {
-                for (int j = 0; j < nin; j++) {
-                    int o = nout + nin * i + j;
-                    nco[o] = jac[j].ncoeffF[i];
-                    cof[o] = jac[j].coeffF[i];
-                    pow[o] = jac[j].powerF[i];
-                }
-            }
-            derivatives = new Terms(true, nco, cof, pow);
-        }
-        return derivatives;
-    }
-
-    /** One point of {@link #polyTransform}: polymap.c {@code Transform} for point {@code i}. */
-    private void evalPoint(
-            Terms t, double[][] in, double[][] out, double[][] work, double[] inp, int i, double bad, double nan) {
-        for (int a = 0; a < inp.length; a++) {
-            inp[a] = in[a][i];
-        }
-        boolean allGood = polyPowers(work, t.maxPows, inp, t.fwd);
-        if (allGood && !t.badCoeff) {
-            // No term can be bad, so this is the loop below without its checks. A zero power's
-            // value is exactly 1, so multiplying by it changes nothing.
-            for (int o = 0; o < t.nco.length; o++) {
-                double outval = 0.0;
-                for (int ico = 0; ico < t.nco[o]; ico++) {
-                    double term = t.cof[o][ico];
-                    int[] p = t.pow[o][ico];
-                    for (int a = 0; a < p.length; a++) {
-                        term *= work[a][p[a]];
-                    }
-                    outval += term;
-                }
-                out[o][i] = Double.isNaN(outval) ? nan : outval;
-            }
-            return;
-        }
-        for (int o = 0; o < t.nco.length; o++) {
-            double outval = 0.0;
-            for (int ico = 0; ico < t.nco[o] && outval != AST__BAD; ico++) {
-                double term = t.cof[o][ico];
-                if (term == AST__BAD) {
-                    outval = AST__BAD;
-                } else {
-                    int[] p = t.pow[o][ico];
-                    for (int a = 0; a < p.length; a++) {
-                        if (p[a] > 0) {
-                            double xp = work[a][p[a]];
-                            if (xp == AST__BAD) {
-                                outval = AST__BAD;
-                                break;
-                            }
-                            term *= xp;
-                        }
-                    }
-                }
-                if (outval != AST__BAD) {
-                    outval += term;
-                }
-            }
-            if (outval == AST__BAD) {
-                out[o][i] = bad;
-            } else {
-                out[o][i] = Double.isNaN(outval) ? nan : outval;
-            }
-        }
-    }
-
-    /**
-     * {@link #polyTransform} for good coefficients, over blocks of points with the point loop
-     * innermost: each input's powers for the block ({@link #polyPowersBlock}), then each output's
-     * terms, one term at a time across the block. Each point's arithmetic is that of {@link
-     * #evalPoint}'s unchecked loop in the same order, so the results are identical. A point the
-     * powers flag is then evaluated again by {@link #evalPoint}, which applies C's per-term checks,
-     * so that an output using no power of the bad input stays good; if at least four fifths of
-     * a block are flagged, all of it is evaluated so and its terms are not summed (C does this only
-     * if every point is flagged).
+     * Evaluates some polynomials at blocks of points, which share its work space.
+     *
+     * <p>A block of a few points is evaluated one point at a time (C's {@code TransformLoopScalar}), and a
+     * larger one with the point loop innermost (C's {@code TransformLoopBlocked}). Each point's
+     * arithmetic is the same in the same order, so the results are identical.
      */
     // MODERN-JAVA(16): the Vector API could evaluate a block several points at a time.
-    private void polyTransformBlocked(
-            Terms t, double[][] in, int npoint, double[][] out, double bad, double nan, double[][] work, double[] inp) {
-        int blen = Math.min(BLOCK, npoint);
-        int naxes = t.maxPows.length;
-        double[][][] rows = new double[naxes][][];
-        for (int a = 0; a < naxes; a++) {
-            rows[a] = new double[t.maxPows[a] + 1][];
-            for (int p = 1; p <= t.maxPows[a]; p++) {
-                rows[a][p] = new double[blen];
+    static final class Evaluator {
+        private final PolyMap basis;
+        private final Terms t;
+
+        /** For one point: its variables, and the powers of them all; null until they are needed. */
+        private double[] inp;
+
+        private double[] work;
+
+        /** The arrays of a block, or null if there are too few points for one, and whose they are. */
+        private double[][] arrays;
+
+        private Scratch scratch;
+
+        /** For a block: the powers of the variables, of which those of zero are null. */
+        private double[][] rows;
+
+        private double[] sum;
+        private double[] product;
+        private boolean[] redo;
+
+        /** The inputs of the points of a block that are flagged, and which they are; null until there are any. */
+        private double[][] flagged;
+
+        private int[] flaggedAt;
+
+        /**
+         * @param basis the PolyMap whose {@link #polyPowers} the terms use
+         * @param npoint the number of points, of which a block can hold {@link VPoly#BLOCK}
+         */
+        Evaluator(PolyMap basis, Terms t, int npoint) {
+            this.basis = basis;
+            this.t = t;
+            if (npoint >= BLOCKED_MIN) {
+                openBlocks(Math.min(VPoly.BLOCK, npoint));
             }
         }
-        double[] acc = new double[blen];
-        double[] term = new double[blen];
-        double[][] used = new double[naxes][];
-        boolean[] redo = new boolean[blen];
-        for (int lo = 0; lo < npoint; lo += BLOCK) {
-            int len = Math.min(BLOCK, npoint - lo);
-            int nredo = polyPowersBlock(rows, t.maxPows, in, lo, len, t.fwd, redo);
+
+        private void openBlocks(int len) {
+            int nrow = 0;
+            for (int mp : t.maxPows) {
+                nrow += mp;
+            }
+            scratch = Scratch.own();
+            arrays = scratch.take(nrow + 2, len);
+            sum = arrays[nrow];
+            product = arrays[nrow + 1];
+            rows = new double[t.nplace][];
+            for (int a = t.maxPows.length - 1; a >= 0; a--) {
+                for (int p = t.maxPows[a]; p > 0; p--) {
+                    rows[t.places[a] + p] = arrays[--nrow];
+                }
+            }
+            redo = new boolean[len];
+        }
+
+        /** Gives back the work space, after which this object must not be used. */
+        void close() {
+            if (arrays != null) {
+                scratch.give(arrays);
+            }
+        }
+
+        /** Whether any polynomial has a bad coefficient. */
+        boolean anyBadCoeff() {
+            return t.badCoeff;
+        }
+
+        /**
+         * Transforms the {@code len} points of {@code in} from point {@code start}, at most {@link
+         * VPoly#BLOCK}, into the same elements of {@code out}, writing {@code bad} for an output that is
+         * bad or NaN. The arrays of {@code out} can be those of {@code in}, in any order.
+         */
+        void transform(double[][] in, int start, int len, double[][] out, double bad) {
+            if (rows == null || len < BLOCKED_MIN) {
+                for (int i = start; i < start + len; i++) {
+                    evalPoint(in, i, out, i, bad);
+                }
+            } else {
+                evalBlock(in, start, len, out, bad);
+            }
+        }
+
+        private void evalPoint(double[][] in, int i, double[][] out, int j, double bad) {
+            if (inp == null) {
+                inp = new double[t.nvar()];
+            }
+            basis.evalPoint(t, in, i, inp, powersOfPoint(), out, j, bad);
+        }
+
+        /** Evaluates every polynomial at the point {@code x}, giving NaN for a bad value. */
+        void evalPoint(double[] x, double[] values) {
+            double[] powers = powersOfPoint();
+            boolean allGood = basis.polyPowers(powers, t, x);
+            for (int o = 0; o < t.series.length; o++) {
+                values[o] = t.sum(o, powers, allGood, Double.NaN);
+            }
+        }
+
+        private double[] powersOfPoint() {
+            if (work == null) {
+                work = new double[t.nplace];
+            }
+            return work;
+        }
+
+        /**
+         * A block: each input's powers ({@link #polyPowersBlock}), then each polynomial's terms. A point
+         * the powers flag is then evaluated again by {@link #evalPoint}, which applies C's per-term checks,
+         * so that an output using no power of the bad input stays good; if at least four fifths of a block
+         * are flagged, all of it is evaluated so and its terms are not summed (C does this only if every
+         * point is flagged).
+         */
+        private void evalBlock(double[][] in, int start, int len, double[][] out, double bad) {
+            int nredo = basis.polyPowersBlock(rows, t, in, start, len, redo);
             // Where nearly all points must be evaluated alone, evaluating the others so too is
             // quicker than summing the block.
-            boolean alone = 5 * nredo >= 4 * len;
-            for (int o = 0; !alone && o < t.nco.length; o++) {
-                Arrays.fill(acc, 0, len, 0.0);
-                for (int ico = 0; ico < t.nco[o]; ico++) {
-                    int[] p = t.pow[o][ico];
-                    int nused = 0;
-                    for (int a = 0; a < naxes; a++) {
-                        if (p[a] > 0) {
-                            used[nused++] = rows[a][p[a]];
-                        }
-                    }
-                    addTerm(acc, t.cof[o][ico], used, nused, term, len);
+            if (5 * nredo >= 4 * len) {
+                Arrays.fill(redo, 0, len, false);
+                for (int i = start; i < start + len; i++) {
+                    evalPoint(in, i, out, i, bad);
                 }
-                double[] dest = out[o];
-                for (int k = 0; k < len; k++) {
-                    dest[lo + k] = Double.isNaN(acc[k]) ? nan : acc[k];
+                return;
+            }
+            if (nredo > 0) {
+                keepFlagged(in, start, len);
+            }
+            for (int o = 0; o < t.series.length; o++) {
+                if (t.badOut[o]) {
+                    Arrays.fill(out[o], start, start + len, bad);
+                } else {
+                    VPoly.sum(len, t.series[o], rows, product, sum);
+                    copySum(sum, len, out[o], start, bad);
                 }
             }
-            for (int k = 0; nredo > 0 && k < len; k++) {
-                if (alone || redo[k]) {
-                    evalPoint(t, in, out, work, inp, lo + k, bad, nan);
+            for (int j = 0; j < nredo; j++) {
+                evalPoint(flagged, j, out, start + flaggedAt[j], bad);
+            }
+        }
+
+        /** Copies the inputs of the flagged points, as {@code out} may hold the arrays of {@code in}. */
+        private void keepFlagged(double[][] in, int start, int len) {
+            if (flagged == null) {
+                flagged = new double[t.nvar()][redo.length];
+                flaggedAt = new int[redo.length];
+            }
+            int count = 0;
+            for (int k = 0; k < len; k++) {
+                if (redo[k]) {
                     redo[k] = false;
+                    for (int a = 0; a < flagged.length; a++) {
+                        flagged[a][count] = in[a][start + k];
+                    }
+                    flaggedAt[count++] = k;
                 }
             }
         }
-    }
 
-    /**
-     * Adds to each of the first {@code len} sums the product of a coefficient and the powers {@code
-     * used[0]} to {@code used[nused - 1]}, multiplied in that order. A term of up to three powers
-     * takes one pass over the sums, and a longer one is formed in {@code term} first.
-     */
-    private static void addTerm(double[] acc, double coeff, double[][] used, int nused, double[] term, int len) {
-        switch (nused) {
-            case 0:
-                for (int k = 0; k < len; k++) {
-                    acc[k] += coeff;
-                }
-                break;
-            case 1:
-                addTerm1(acc, coeff, used[0], len);
-                break;
-            case 2:
-                addTerm2(acc, coeff, used[0], used[1], len);
-                break;
-            case 3:
-                addTerm3(acc, coeff, used[0], used[1], used[2], len);
-                break;
-            default:
-                Arrays.fill(term, 0, len, coeff);
-                for (int i = 0; i < nused; i++) {
-                    multiply(term, term, used[i], len);
-                }
-                for (int k = 0; k < len; k++) {
-                    acc[k] += term[k];
-                }
-        }
-    }
-
-    private static void addTerm1(double[] acc, double coeff, double[] a, int len) {
-        for (int k = 0; k < len; k++) {
-            acc[k] += coeff * a[k];
-        }
-    }
-
-    private static void addTerm2(double[] acc, double coeff, double[] a, double[] b, int len) {
-        for (int k = 0; k < len; k++) {
-            acc[k] += coeff * a[k] * b[k];
-        }
-    }
-
-    private static void addTerm3(double[] acc, double coeff, double[] a, double[] b, double[] c, int len) {
-        for (int k = 0; k < len; k++) {
-            acc[k] += coeff * a[k] * b[k] * c[k];
+        private static void copySum(double[] sum, int len, double[] out, int start, double bad) {
+            for (int k = 0; k < len; k++) {
+                out[start + k] = nanToBad(sum[k], bad);
+            }
         }
     }
 
@@ -1888,61 +1918,40 @@ public class PolyMap extends Mapping {
 
     /**
      * C's protected virtual {@code astGetJacobian} (polymap.c {@code GetJacobian}, since {@code
-     * 10c639df}), the Jacobian of the original forward transformation, ignoring the Invert
-     * attribute, which {@link #iterInverse} takes its derivatives from. A subclass may override it to
-     * give derivatives in its own basis.
+     * d518d89d}): the original forward transformation and all its derivatives as one set of polynomials,
+     * so that the powers of a position are formed once for them all. {@link #iterInverse} uses it. The
+     * Invert attribute is ignored. A subclass may override it to give derivatives in its own basis.
      *
-     * <p>The Jacobian has {@code nout} rows and {@code nin} columns, the original numbers of outputs
-     * and inputs; row {@code i}, column {@code j} is the rate of change of output {@code i} with
-     * respect to input {@code j}. Element {@code j} of the array is a PolyMap of {@code nin} inputs
-     * and {@code nout} outputs whose forward transformation gives column {@code j} at an original
-     * input position. A column with no terms is a zero derivative, a PolyMap whose forward
-     * transformation is a single zero coefficient, so that it is defined (since {@code c0603536}).
-     * The array is made on the first call and kept for later ones until the coefficients are
-     * replaced; it and its PolyMaps belong to this PolyMap and must not be modified.
+     * <p>With {@code nin} original inputs and {@code nout} original outputs, the first {@code nout}
+     * polynomials are those outputs, and polynomial {@code nout + i*nin + j} is the rate of change of
+     * output {@code i} with respect to input {@code j}, so that the polynomials after the first {@code
+     * nout} are the rows of the Jacobian matrix, one after another. A derivative that is zero everywhere has
+     * no terms, and is evaluated as zero. C makes a PolyMap of them, which it cannot do for more than
+     * 255 axes (docs/c-library-bugs.md, "A PolyMap of more than 255 axes has no iterative inverse").
      *
-     * @return one PolyMap for each original input
+     * @return the polynomials, made on the first call and kept until the coefficients are replaced
      */
-    PolyMap[] getJacobian() {
+    Terms getJacobian() {
         if (jacobian == null) {
             int nin = createdNin();
             int nout = createdNout();
-            PolyMap[] jac = new PolyMap[nin];
-            int ncof = 0;
-            for (int n : ncoeffF) {
-                ncof += n;
-            }
-            // C allocates ncof groups, none when the forward transformation has no terms, and
-            // then writes the one zero coefficient of an empty column there (docs/c-library-bugs.md,
-            // "The Jacobian of a PolyMap whose forward transformation has no terms is written
-            // through a null pointer"); here there is always room for it.
-            double[] coeffs = new double[Math.max(ncof, 1) * (2 + nin)];
-            for (int icol = 0; icol < nin; icol++) {
-                int total = 0;
-                int pc = 0;
-                for (int irow = 0; irow < nout; irow++) {
-                    for (int icof = 0; icof < ncoeffF[irow]; icof++) {
-                        int power = powerF[irow][icof][icol];
-                        if (power > 0) {
-                            total++;
-                            coeffs[pc++] = coeffF[irow][icof] * power;
-                            coeffs[pc++] = irow + 1;
-                            for (int iin = 0; iin < nin; iin++) {
-                                coeffs[pc++] = iin != icol ? powerF[irow][icof][iin] : powerF[irow][icof][iin] - 1;
-                            }
+            Coeffs jac = new Coeffs(nout * (1 + nin), nin);
+            for (int i = 0; i < nout; i++) {
+                for (int ico = 0; ico < ncoeffF[i]; ico++) {
+                    double c = coeffF[i][ico];
+                    int[] pows = powerF[i][ico];
+                    jac.add(i, c, pows);
+                    for (int j = 0; j < nin; j++) {
+                        if (pows[j] > 0) {
+                            int[] reduced = pows.clone();
+                            reduced[j]--;
+                            jac.add(nout + i * nin + j, c == AST__BAD ? AST__BAD : c * pows[j], reduced);
                         }
                     }
                 }
-                // C: a column with no terms is a zero derivative, one zero coefficient for the
-                // first output with every power zero (polymap.c GetJacobian, since c0603536).
-                if (total == 0) {
-                    Arrays.fill(coeffs, 0, 2 + nin, 0.0);
-                    coeffs[1] = 1;
-                    total = 1;
-                }
-                jac[icol] = new PolyMap(nin, nout, total, coeffs, 0, null);
             }
-            jacobian = jac;
+            jac.trimmed();
+            jacobian = new Terms(true, jac.nco, jac.cof, jac.pow, nin);
         }
         return jacobian;
     }
@@ -2026,47 +2035,30 @@ public class PolyMap extends Mapping {
     }
 
     /**
-     * Makes NaN each bad value of the guesses {@code res} at a position whose target is good on every
-     * axis: with no bad coefficient the linear guess has no bad element, so such a value is a NaN of
-     * its arithmetic, which its Mappings make bad.
-     */
-    private static void badToNaN(double[][] target, double[][] res, int ncoord, int npoint) {
-        for (int p = 0; p < npoint; p++) {
-            boolean good = true;
-            for (int c = 0; c < ncoord; c++) {
-                good &= !isBad(target[c][p]);
-            }
-            for (int c = 0; good && c < ncoord; c++) {
-                if (res[c][p] == AST__BAD) {
-                    res[c][p] = Double.NaN;
-                }
-            }
-        }
-    }
-
-    /**
      * C's protected virtual {@code astIterInverse} (polymap.c {@code IterInverse}, since {@code
      * d5a3ea22}): the original inverse transformation of {@code npoint} positions in {@code target}
      * (original outputs) into {@code result} (original inputs), by Newton-Raphson iteration of the
      * original forward transformation, whatever the Invert attribute. {@link #kernel} calls it for the
-     * original inverse transformation when IterInverse is set, and gives its bad values the value in
-     * use; a subclass may override it to supply its own algorithm.
+     * original inverse transformation when IterInverse is set; a subclass may override it to supply its
+     * own algorithm.
      *
      * <p>{@code target} holds the original outputs, an array of at least {@code npoint} values per
-     * output, and is not modified; {@code result} receives the original inputs, at least {@code
-     * npoint} values per input. Bad values are AST__BAD on the way in and out, and a NaN in {@code
-     * target} is bad.
+     * output; {@code result} receives the original inputs, at least {@code npoint} values per input, with
+     * {@code bad} for a bad value. The arrays of the two can be the same, in any order: C copies the
+     * targets if so (since {@code 023106ef}), and here each block of targets is read before any of its
+     * results is written.
      *
      * <p>The first guess is the inverse transformation of {@link #linearGuess}. Each iteration
      * transforms the guesses with the forward transformation and its derivatives ({@link
-     * #withDerivatives}), and solves the Jacobian equation for each position not yet converged with
-     * {@link MtrSolve#mtrSolveVec}; a singular Jacobian, or a bad value in it or in the offset, makes the position bad on every axis. A position has converged when its
+     * #getJacobian}), and solves the Jacobian equation for each position not yet converged with the
+     * formulae of {@link MtrSolve#mtrSolveVec}; a singular Jacobian, or a bad value in it or in the target,
+     * makes the position bad on every axis. A position has converged when its
      * step {@code dx} satisfies {@code |dx|^2 <= tol^2 |x|^2}; one that has not converged after
      * NiterInverse iterations keeps its last position. A NaN, such as the offset of
      * an infinite target from an infinite guess, is carried through the iteration as C carries it,
      * which spreads it to every axis of the position, and is made bad in the result.
      */
-    void iterInverse(double[][] target, int npoint, double[][] result) {
+    void iterInverse(double[][] target, int npoint, double[][] result, double bad) {
         int ncoord = createdNin();
         if (ncoord != createdNout()) {
             throw Ast.err(
@@ -2080,74 +2072,10 @@ public class PolyMap extends Mapping {
                     "astTransform(" + astClass() + "): Supplied " + astClass() + " has no forward transformation "
                             + "and therefore an iterative inverse cannot be used (internal AST Programming error).");
         }
-        Terms poly = withDerivatives();
         double[][] res = result.length == ncoord ? result : Arrays.copyOf(result, ncoord);
-        linearGuess().transformInto(target, npoint, false, res);
-        if (!poly.badCoeff) {
-            badToNaN(target, res, ncoord, npoint);
-        }
-
-        int maxiter = getNiterInverse();
-        double maxerr = getTolInverse();
-        maxerr *= maxerr;
-        // The forward values, and then the derivatives, row by row of the Jacobian.
-        double[][] work = new double[ncoord + ncoord * ncoord][npoint];
-        boolean[] flags = new boolean[npoint];
-        double[] mat = new double[ncoord * ncoord];
-        double[] vec = new double[ncoord];
-        int nconv = 0;
-        for (int iter = 0; iter < maxiter && nconv < npoint; iter++) {
-            polyTransform(poly, res, npoint, work, AST__BAD, Double.NaN);
-            for (int ic = 0; ic < ncoord; ic++) {
-                double[] pa = target[ic];
-                double[] pb = work[ic];
-                for (int ip = 0; ip < npoint; ip++) {
-                    if (!isBad(pa[ip]) && pb[ip] != AST__BAD) {
-                        pb[ip] = pa[ip] - pb[ip];
-                    } else {
-                        pb[ip] = AST__BAD;
-                    }
-                }
-            }
-            for (int ip = 0; ip < npoint; ip++) {
-                if (flags[ip]) {
-                    continue;
-                }
-                boolean ok = true;
-                for (int irow = 0; irow < ncoord; irow++) {
-                    for (int icol = 0; icol < ncoord; icol++) {
-                        double el = work[ncoord + irow * ncoord + icol][ip];
-                        mat[irow * ncoord + icol] = el;
-                        if (el == AST__BAD) {
-                            ok = false;
-                        }
-                    }
-                    vec[irow] = work[irow][ip];
-                    if (vec[irow] == AST__BAD) {
-                        ok = false;
-                    }
-                }
-                if (!ok || !MtrSolve.mtrSolveVec(ncoord, mat, vec)) {
-                    for (int ic = 0; ic < ncoord; ic++) {
-                        res[ic][ip] = AST__BAD;
-                    }
-                    flags[ip] = true;
-                    nconv++;
-                } else {
-                    double vlensq = 0.0;
-                    double xlensq = 0.0;
-                    for (int ic = 0; ic < ncoord; ic++) {
-                        double xx = res[ic][ip] + vec[ic];
-                        res[ic][ip] = xx;
-                        xlensq += xx * xx;
-                        vlensq += vec[ic] * vec[ic];
-                    }
-                    if (vlensq <= maxerr * xlensq) {
-                        flags[ip] = true;
-                        nconv++;
-                    }
-                }
-            }
-        }
+        Evaluator poly = new Evaluator(this, getJacobian(), npoint);
+        new PolyMapInverse(poly, ncoord, getNiterInverse(), getTolInverse())
+                .invert(linearGuess(), target, npoint, res, bad);
+        poly.close();
     }
 }
