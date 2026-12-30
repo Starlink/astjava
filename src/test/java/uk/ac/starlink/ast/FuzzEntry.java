@@ -3,6 +3,7 @@ package uk.ac.starlink.ast;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -119,10 +120,15 @@ final class FuzzEntry {
      */
     static final long STACK_SIZE = 1L << 20;
 
+    /** How many times the limit on its processor time a thread is waited for. */
+    private static final int MAX_WAIT = 6;
+
     /**
      * Runs {@code target} on {@code data} on a new daemon thread with a stack of {@link
-     * #STACK_SIZE}, and waits at most {@code limitMillis} for it. A thread still running at the
-     * limit is interrupted and left to finish on its own, as Java has no way to stop it.
+     * #STACK_SIZE}, and waits until it has used {@code limitMillis} of processor time, which does not
+     * depend on what else the computer is doing, or for {@link #MAX_WAIT} times as long, in case it
+     * is waiting and not working. A thread still running then is interrupted and left to finish on
+     * its own, as Java has no way to stop it.
      *
      * @throws InterruptedException if the wait is interrupted
      */
@@ -133,8 +139,14 @@ final class FuzzEntry {
         t.setUncaughtExceptionHandler((th, e) -> failure.set(e));
         long start = System.nanoTime();
         t.start();
-        t.join(limitMillis);
-        long millis = (System.nanoTime() - start) / 1_000_000L;
+        long millis = 0;
+        long used = 0;
+        while (used < limitMillis && millis < MAX_WAIT * limitMillis && t.isAlive()) {
+            t.join(Math.max(limitMillis - used, 1));
+            millis = (System.nanoTime() - start) / 1_000_000L;
+            // -1 for a thread that has ended.
+            used = ManagementFactory.getThreadMXBean().getThreadCpuTime(t.getId()) / 1_000_000L;
+        }
         if (t.isAlive()) {
             t.interrupt();
             return new Outcome(Math.max(millis, limitMillis), true, null, t);
