@@ -3,6 +3,7 @@ package uk.ac.starlink.ast;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -19,7 +20,7 @@ import uk.ac.starlink.ast.testsupport.Fixtures;
  *
  * <p>Each Mapping, and each Mapping of which it is made, is given points whose coordinates are
  * good, bad, NaN and infinite, in calls of a few points and of enough for the classes that work
- * on blocks of points.
+ * on blocks of points. Which of the two values marks a bad input makes no difference either.
  */
 class KernelPathsTest {
 
@@ -45,6 +46,62 @@ class KernelPathsTest {
         maps.add(new LutMap(new double[] {1.0, BAD, 4.0, 5.0, 5.5}, 0.0, 1.0));
         maps.add(new PermMap(2, new int[] {-1, -2}, 2, new int[] {1, -2}, new double[] {BAD, Double.NaN}));
         maps.add(new NoInverseMap());
+        maps.addAll(regions());
+        maps.addAll(plots());
+        return maps;
+    }
+
+    /** A Region of each class, and each one negated. */
+    private static List<Mapping> regions() {
+        Frame frame = new Frame(2);
+        double[] zero = {0.0, 0.0};
+        Region box = new Box(frame, 1, zero, new double[] {300.0, 200.0}, null);
+        Region circle = new Circle(frame, 1, zero, new double[] {250.0}, null);
+        Region side = new Interval(new Frame(1), new double[] {-1.0}, new double[] {90.0}, null);
+        Moc moc = new Moc();
+        moc.set("MaxOrder=5");
+        moc.addRegion(
+                CmpRegion.AST__OR, new Circle(new SkyFrame(), 1, new double[] {0.1, 0.1}, new double[] {0.2}, null));
+        List<Region> regions = new ArrayList<>(Arrays.asList(
+                box,
+                circle,
+                side,
+                moc,
+                new Box(frame, 1, zero, new double[] {0.1, 0.2}, null),
+                new Ellipse(frame, 1, zero, new double[] {300.0, 100.0}, new double[] {0.5}, null),
+                new Polygon(frame, 3, new double[] {-100.0, 300.0, 100.0}, new double[] {-100.0, -50.0, 300.0}, null),
+                new Interval(frame, new double[] {-10.0, BAD}, new double[] {BAD, 200.0}, null),
+                new NullRegion(frame, null),
+                new PointList(frame, 2, new double[][] {{0.0, 1.0}, {0.0, 2.0}}, null),
+                new Prism(circle, side),
+                new CmpRegion(box, circle, CmpRegion.AST__AND),
+                new CmpRegion(box, circle, CmpRegion.AST__OR),
+                new Circle(new SkyFrame(), 1, new double[] {0.1, 0.1}, new double[] {0.3}, null),
+                new StcResourceProfile(circle, new AstroCoords[0])));
+        List<Mapping> maps = new ArrayList<>(regions);
+        for (Region region : regions) {
+            Region negated = (Region) region.copy();
+            negated.negate();
+            maps.add(negated);
+        }
+        return maps;
+    }
+
+    /** A Plot3D, and Plots that clip in their base and current Frames, or not at all, with each value of ClipOp. */
+    private static List<Mapping> plots() {
+        List<Mapping> maps = new ArrayList<>();
+        maps.add(new Plot3D(new Frame(3), new float[] {-1f, -1f, -1f, 1f, 1f, 1f}, new double[] {-1, -1, -1, 1, 1, 1}));
+        for (int iframe = 0; iframe < 3; iframe++) {
+            for (boolean clipOp : new boolean[] {false, true}) {
+                Plot plot = new Plot(
+                        new Frame(2), new Rectangle2D.Double(0.0, 0.0, 10.0, 10.0), new double[] {-5, -5, 5, 5});
+                if (iframe > 0) {
+                    plot.clip(iframe, new double[] {-1.0, -0.5}, new double[] {1.0, 0.7});
+                }
+                plot.setClipOp(clipOp);
+                maps.add(plot);
+            }
+        }
         return maps;
     }
 
@@ -90,17 +147,33 @@ class KernelPathsTest {
         return in;
     }
 
+    /** {@code in} with NaN for each {@code AST__BAD} and {@code AST__BAD} for each NaN. */
+    private static double[][] exchanged(double[][] in) {
+        double[][] out = new double[in.length][];
+        for (int c = 0; c < in.length; c++) {
+            out[c] = in[c].clone();
+            for (int p = 0; p < out[c].length; p++) {
+                if (out[c][p] == BAD) {
+                    out[c][p] = Double.NaN;
+                } else if (Double.isNaN(out[c][p])) {
+                    out[c][p] = BAD;
+                }
+            }
+        }
+        return out;
+    }
+
     /** The outputs of one of the two methods, or the status of the error it gives. */
     private static Object run(Mapping original, double[][] in, int npoint, boolean forward, boolean nan) {
         // A copy, since a MathMap can use random numbers, of which a copy starts the same sequence.
         Mapping map = (Mapping) original.copy();
         double[][] out = new double[forward ? map.getNout() : map.getNin()][npoint];
         try {
+            // Work arrays hold old values, so a kernel must write every output.
+            for (double[] axis : out) {
+                Arrays.fill(axis, nan ? -77.25 : 0.625);
+            }
             if (nan) {
-                // Work arrays hold old values, so a kernel must write every output.
-                for (double[] axis : out) {
-                    Arrays.fill(axis, -77.25);
-                }
                 map.transformIntoNan(in, npoint, forward, out);
             } else {
                 map.transformInto(in, npoint, forward, out);
@@ -144,10 +217,16 @@ class KernelPathsTest {
                     for (int c = 0; c < in.length; c++) {
                         kept[c] = in[c].clone();
                     }
-                    String problem = compare(run(map, in, npoint, forward, false), run(map, in, npoint, forward, true));
+                    String test = map.astClass() + " of " + what + " forward=" + forward + " npoint=" + npoint
+                            + " scale=" + scale;
+                    Object ordinary = run(map, in, npoint, forward, false);
+                    String problem = compare(ordinary, run(map, in, npoint, forward, true));
                     if (problem != null) {
-                        failures.add(map.astClass() + " of " + what + " forward=" + forward + " npoint=" + npoint
-                                + " scale=" + scale + ": " + problem);
+                        failures.add(test + ": " + problem);
+                    }
+                    problem = compare(ordinary, run(map, exchanged(in), npoint, forward, true));
+                    if (problem != null) {
+                        failures.add(test + " with bad and NaN exchanged: " + problem);
                     }
                     for (int c = 0; c < in.length; c++) {
                         for (int p = 0; p < npoint; p++) {
@@ -198,11 +277,51 @@ class KernelPathsTest {
         assertEquals(Collections.emptyList(), missing, "classes with no Mapping tested; tested " + seen);
     }
 
-    /** The classes with a kernel of their own, but for the Plots and the Region classes. */
+    /** The classes with a kernel of their own, and the Region classes. */
     private static final String[] CLASSES = {
-        "ChebyMap", "CmpFrame", "CmpMap", "DssMap", "Frame", "FrameSet", "GrismMap", "IntraMap", "LutMap",
-        "MathMap", "MatrixMap", "NormMap", "PcdMap", "PermMap", "PolyMap", "RateMap", "SelectorMap", "ShiftMap",
-        "SlaMap", "SpecMap", "SphMap", "SplineMap", "SwitchMap", "TimeMap", "TranMap", "UnitMap", "UnitNormMap",
-        "WcsMap", "WinMap", "XphMap", "ZoomMap"
+        "Box",
+        "ChebyMap",
+        "Circle",
+        "CmpFrame",
+        "CmpMap",
+        "CmpRegion",
+        "DssMap",
+        "Ellipse",
+        "Frame",
+        "FrameSet",
+        "GrismMap",
+        "Interval",
+        "IntraMap",
+        "LutMap",
+        "MathMap",
+        "MatrixMap",
+        "Moc",
+        "NormMap",
+        "NullRegion",
+        "PcdMap",
+        "PermMap",
+        "Plot",
+        "Plot3D",
+        "PointList",
+        "PolyMap",
+        "Polygon",
+        "Prism",
+        "RateMap",
+        "SelectorMap",
+        "ShiftMap",
+        "StcResourceProfile",
+        "SlaMap",
+        "SpecMap",
+        "SphMap",
+        "SplineMap",
+        "SwitchMap",
+        "TimeMap",
+        "TranMap",
+        "UnitMap",
+        "UnitNormMap",
+        "WcsMap",
+        "WinMap",
+        "XphMap",
+        "ZoomMap"
     };
 }
