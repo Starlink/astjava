@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -96,6 +97,10 @@ class KernelPathsTest {
         double[][] out = new double[forward ? map.getNout() : map.getNin()][npoint];
         try {
             if (nan) {
+                // Work arrays hold old values, so a kernel must write every output.
+                for (double[] axis : out) {
+                    Arrays.fill(axis, -77.25);
+                }
                 map.transformIntoNan(in, npoint, forward, out);
             } else {
                 map.transformInto(in, npoint, forward, out);
