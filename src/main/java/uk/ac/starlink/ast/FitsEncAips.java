@@ -15,8 +15,9 @@ import uk.ac.starlink.ast.internal.pal.Pal;
  * written in place of EQUINOX and RADECSYS, so the system must follow the IAU 1984 rule (FK4 before
  * 1984, FK5 after), and ICRS cannot be written; any rotation is in the celestial plane (or, with no
  * celestial axes, that of the first two non-spectral axes), with no shear, and is written as CROTA
- * and CDELT; a spectral axis has a CTYPE of {@code FREQ}, {@code VRAD} or {@code VOPT-F2W}, written
- * with the standard of rest in AIPS's form ({@code VELO-LSR} and so on), a standard of rest of LSRK,
+ * and CDELT; a spectral axis has a CTYPE of {@code FREQ}, {@code VRAD}, {@code VOPT} or {@code VOPT-F2W},
+ * written with the standard of rest in AIPS's form ({@code VELO-LSR} and so on) and with VELREF, which holds
+ * the standard of rest and the definition of velocity, a standard of rest of LSRK,
  * LSRD, BARYCENT or GEOCENTR, and units of Hz or m/s or a multiple of them; and there is no WCSAXES
  * keyword, so there must be as many WCS axes as pixel axes.
  *
@@ -42,10 +43,13 @@ final class FitsEncAips {
 
     private FitsEncAips() {}
 
-    /** What the checks of the spectral axis give: the AIPS CTYPE, units and unit factor. */
+    /** What the checks of the spectral axis give: the AIPS CTYPE and VELREF, units and unit factor. */
     private static final class Spectral {
-        /** The AIPS CTYPE, null until the FITS-WCS CTYPE is recognised. */
+        /** The AIPS CTYPE, null if AIPS has none. */
         String type;
+
+        /** The VELREF value. */
+        int velref;
 
         /** The AIPS units, empty until the units are recognised. */
         String unit = "";
@@ -171,27 +175,10 @@ final class FitsEncAips {
         // The spectral axis.
         Spectral spec = new Spectral();
         if (ok && axspec >= 0) {
-            String cval = at(st.ctype, axspec);
-            if (cval == null) {
+            if (!aipsSpectral(st, axspec, spec)) {
                 ok = false;
-            } else {
-                spec.type = specType(cval);
-                if (spec.type == null) {
-                    ok = false;
-                }
             }
-            cval = st.specsys;
-            if (cval == null) {
-                ok = false;
-            } else if (ok) {
-                String sor = standardOfRest(cval);
-                if (sor == null) {
-                    ok = false;
-                } else {
-                    spec.type += sor;
-                }
-            }
-            cval = at(st.cunit, axspec);
+            String cval = at(st.cunit, axspec);
             if (cval == null) {
                 ok = false;
             } else if (ok && !specUnit(cval, spec)) {
@@ -239,7 +226,7 @@ final class FitsEncAips {
             setFloat(cards, "EPOCH", epoch[0], "Epoch of reference equinox", rnd);
         }
         writeDate(cards, st, rnd);
-        writeRestFrequency(cards, st, axspec, rnd);
+        writeSpectral(cards, st, axspec, spec, rnd);
         return ok;
     }
 
@@ -318,27 +305,10 @@ final class FitsEncAips {
         // The spectral axis.
         Spectral spec = new Spectral();
         if (axspec >= 0) {
-            String cval = at(st.ctype, axspec);
-            if (cval == null) {
+            if (!aipsSpectral(st, axspec, spec)) {
                 ok = false;
-            } else {
-                spec.type = specType(cval);
-                if (spec.type == null) {
-                    ok = false;
-                }
             }
-            cval = st.specsys;
-            if (cval == null) {
-                ok = false;
-            } else {
-                String sor = standardOfRest(cval);
-                if (sor == null) {
-                    ok = false;
-                } else if (spec.type != null) {
-                    spec.type += sor;
-                }
-            }
-            cval = at(st.cunit, axspec);
+            String cval = at(st.cunit, axspec);
             if (cval == null) {
                 ok = false;
             } else if (ok && !specUnit(cval, spec)) {
@@ -416,7 +386,7 @@ final class FitsEncAips {
                 }
             }
         }
-        writeRestFrequency(cards, st, axspec, rnd);
+        writeSpectral(cards, st, axspec, spec, rnd);
         return ok;
     }
 
@@ -648,11 +618,16 @@ final class FitsEncAips {
         }
     }
 
-    /** The rest frequency, as RESTFREQ, when there is a spectral axis. */
-    private static void writeRestFrequency(FitsCardList cards, FitsStore st, int axspec, int rnd) {
-        if (axspec >= 0 && st.restfrq != null) {
+    /** The rest frequency, as RESTFREQ, and VELREF, when there is a spectral axis. */
+    private static void writeSpectral(FitsCardList cards, FitsStore st, int axspec, Spectral spec, int rnd) {
+        if (axspec < 0) {
+            return;
+        }
+        if (st.restfrq != null) {
             setFloat(cards, "RESTFREQ", st.restfrq, "[Hz] Rest frequency", rnd);
         }
+        String comment = "1 LSRK, 2 HEL, 4 LSRD, 5 GEO, +256 radio"; // codespell:ignore
+        cards.setValueAsWriter("VELREF", FitsCard.Value.ofInt(spec.velref), comment, rnd);
     }
 
     /** Whether a longitude CTYPE is one FITS-AIPS can hold: RA, galactic or ecliptic longitude. */
@@ -661,38 +636,63 @@ final class FitsEncAips {
     }
 
     /**
-     * The first four characters of the AIPS CTYPE of a spectral axis whose FITS-WCS CTYPE is {@code
-     * cval}, or null if AIPS has none: {@code FREQ}, {@code VELO} for {@code VRAD} and {@code FELO}
-     * for {@code VOPT-F2W}, each matched as C's {@code strncmp} over the length of {@code cval}
-     * without trailing spaces.
+     * C's {@code AIPSSpectral}: sets in {@code spec} the CTYPE and VELREF values that describe the spectral axis
+     * {@code axspec} in an AIPS header; false if the AIPS conventions cannot describe it. The standard of rest is
+     * included in both, since some software uses only one of them. {@link FitsGuessEncoding#isAipsSpectral} does
+     * the reverse.
+     *
+     * <p>A velocity that is linearly sampled is called {@code VELO}, and VELREF says which definition of velocity
+     * it uses. {@code FELO} is an optical velocity that is linearly sampled in frequency.
      */
-    private static String specType(String cval) {
-        if (FitsStore.namesStartOf(cval, "FREQ")) {
-            return "FREQ";
-        } else if (FitsStore.namesStartOf(cval, "VRAD")) {
-            return "VELO";
-        } else if (FitsStore.namesStartOf(cval, "VOPT-F2W")) {
-            return "FELO";
+    private static boolean aipsSpectral(FitsStore st, int axspec, Spectral spec) {
+        String ctype = at(st.ctype, axspec);
+        if (ctype == null) {
+            return false;
         }
-        return null;
-    }
-
-    /**
-     * The end of the AIPS CTYPE of a spectral axis for the SPECSYS {@code cval}, or null if AIPS has
-     * none: {@code -LSR} for LSRK, {@code -LSD} for LSRD, {@code -HEL} for BARYCENT and {@code
-     * -GEO} for GEOCENTR, matched as {@link #specType} matches.
-     */
-    private static String standardOfRest(String cval) {
-        if (FitsStore.namesStartOf(cval, "LSRK")) {
-            return "-LSR";
-        } else if (FitsStore.namesStartOf(cval, "LSRD")) {
-            return "-LSD";
-        } else if (FitsStore.namesStartOf(cval, "BARYCENT")) {
-            return "-HEL";
-        } else if (FitsStore.namesStartOf(cval, "GEOCENTR")) {
-            return "-GEO";
+        String name;
+        int velref = 0;
+        // MODERN-JAVA(21): switch expression
+        switch (ctype.substring(0, FitsCard.chrLen(ctype))) {
+            case "FREQ":
+                name = "FREQ";
+                break;
+            case "VRAD":
+                name = "VELO";
+                velref = 256;
+                break;
+            case "VOPT":
+                name = "VELO";
+                break;
+            case "VOPT-F2W":
+                name = "FELO";
+                break;
+            default:
+                return false;
         }
-        return null;
+        if (st.specsys == null) {
+            return false;
+        }
+        // MODERN-JAVA(21): switch expression
+        switch (st.specsys.substring(0, FitsCard.chrLen(st.specsys))) {
+            case "LSRK":
+                spec.type = name + "-LSR";
+                spec.velref = velref + 1;
+                return true;
+            case "BARYCENT":
+                spec.type = name + "-HEL";
+                spec.velref = velref + 2;
+                return true;
+            case "LSRD":
+                spec.type = name + "-LSD";
+                spec.velref = velref + 4;
+                return true;
+            case "GEOCENTR":
+                spec.type = name + "-GEO";
+                spec.velref = velref + 5;
+                return true;
+            default:
+                return false;
+        }
     }
 
     /**

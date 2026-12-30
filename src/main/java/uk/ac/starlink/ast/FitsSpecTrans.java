@@ -1734,9 +1734,9 @@ final class FitsSpecTrans {
         }
 
         /**
-         * The first AIPS spectral CTYPE becomes its FITS-WCS paper III equivalent, setting SPECSYS,
-         * and the first CTYPE of exactly {@code "LAMBDA  "} becomes WAVE (fitschan.c:32548-32575).
-         * C sets SPECSYS, not the keyword of the axis description, for every description.
+         * The first AIPS spectral CTYPE becomes its FITS-WCS paper III equivalent, setting SPECSYS if the header
+         * has no value for it, or a CTYPE of exactly {@code "LAMBDA  "} that is found first becomes WAVE. VELREF is
+         * read if it could affect the axis; it has no form for an alternate axis description.
          */
         private void aipsSpectral(char s) {
             FitsCardList.KeyFields kf = src.keyFields(versioned("CTYPE%d", s), 1);
@@ -1749,10 +1749,23 @@ final class FitsSpecTrans {
                 if (cval == null) {
                     continue;
                 }
-                String[] aips = FitsGuessEncoding.isAipsSpectral(cval);
+                int velref = -1;
+                if (s == ' ' && FitsGuessEncoding.isAipsSpectral(cval, 1) != null) {
+                    FitsCardValue.Got got = getValue2("VELREF", FitsCardValue.Want.INT, false);
+                    if (got != null) {
+                        velref = (int) got.i;
+                    }
+                }
+                String[] aips = FitsGuessEncoding.isAipsSpectral(cval, velref);
                 if (aips != null) {
                     replaceString(keyname, aips[0]);
-                    setString("SPECSYS", aips[1], "");
+                    String specsys = versioned("SPECSYS", s);
+                    if (aips[1] != null) {
+                        String given = getString2(specsys);
+                        if (given == null || FitsCard.chrLen(given) == 0) {
+                            setString(specsys, aips[1], "");
+                        }
+                    }
                     return;
                 } else if ("LAMBDA  ".equals(cval)) {
                     replaceString(keyname, "WAVE");

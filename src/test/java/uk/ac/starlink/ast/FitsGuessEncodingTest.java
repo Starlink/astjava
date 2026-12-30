@@ -141,10 +141,44 @@ class FitsGuessEncodingTest {
     void isAipsSpectralValid() {
         for (String s :
                 new String[] {"VELO-LSR", "FREQ-OBS", "FELO-HEL", "VELO-TOP", "FREQ-GEO", "FELO-EAR", "VELO-LSD"}) {
-            assertNotNull(FitsGuessEncoding.isAipsSpectral(s), s);
+            assertNotNull(FitsGuessEncoding.isAipsSpectral(s, -1), s);
         }
-        for (String s : new String[] {"VELO-XYZ", "RA---TAN", "VELO", "VELOCITY", "FREQ+LSR"}) {
-            assertNull(FitsGuessEncoding.isAipsSpectral(s), s);
+        for (String s : new String[] {"VELO-XYZ", "RA---TAN", "VELO", "VELOCITY", "FREQ+LSR", "FREQ", "WAVELENG"}) {
+            assertNull(FitsGuessEncoding.isAipsSpectral(s, -1), s);
+        }
+    }
+
+    @Test
+    void velrefGivesTheStandardOfRestAndTheDefinitionOfVelocity() {
+        Object[][] cases = {
+            {"VELO-LSR", 257, "VRAD", "LSRK"},
+            {"VELO-LSR", 1, "VOPT", "LSRK"},
+            {"VELO-LSR", 0, "VOPT", "LSRK"},
+            {"VELO-LSR", 256, "VRAD", "LSRK"},
+            {"VELO-LSR", 258, "VRAD", "BARYCENT"},
+            {"VELO", 257, "VRAD", "LSRK"},
+            {"VELO", 3, "VOPT", "TOPOCENT"},
+            {"VELO", 256, null, null},
+            {"FREQ", 7, "FREQ", "GALACTOC"},
+            {"FREQ", 256, null, null},
+            {"FELO", 256, "VOPT-F2W", null},
+            {"FELO", 262, "VOPT-F2W", "SOURCE"},
+            // Values that have no meaning.
+            {"VELO-HEL", 8, "VRAD", "BARYCENT"},
+            {"VELO-HEL", 513, "VRAD", "BARYCENT"},
+            {"FREQ-HEL", 513, "FREQ", "LSRK"},
+            {"VELO-HEL", -5, "VRAD", "BARYCENT"},
+        };
+        for (Object[] c : cases) {
+            String text = c[0] + " " + c[1];
+            String[] got = FitsGuessEncoding.isAipsSpectral((String) c[0], (Integer) c[1]);
+            if (c[2] == null) {
+                assertNull(got, text);
+            } else {
+                assertNotNull(got, text);
+                assertEquals(c[2], got[0].trim(), text);
+                assertEquals(c[3], got[1], text);
+            }
         }
     }
 
