@@ -339,6 +339,9 @@ final class FitsWcsCelestial {
         } else {
             WcsMap wcsmap = new WcsMap(naxes, latprj, axlon + 1, axlat + 1);
             setProjectionParameters(store, wcsmap, axlon, axlat, warnings);
+
+            // Any coordinates of the fiducial point that are ignored are removed.
+            FitsFiducial.check(wcsmap, s, warnings);
             wcsmap.invert();
             map3 = wcsNative(store, wcsmap, -1, -1, warnings, "astRead", "FitsChan");
             map2 = wcsmap;

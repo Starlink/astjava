@@ -24,8 +24,8 @@ final class FitsNativePole {
     /** C's {@code TOL1} (fitschan.c:1587): 10 times the machine precision. */
     private static final double TOL1 = 10.0 * Math.ulp(1.0);
 
-    /** C's {@code TOL2} (fitschan.c:1590). */
-    private static final double TOL2 = 1.0e-10;
+    /** C's {@code TOL2}. */
+    private static final double TOL2 = FitsFiducial.TOL2;
 
     /** C's {@code DBL_MIN}: the smallest positive normalised double. */
     private static final double DBL_MIN = Double.MIN_NORMAL;
@@ -61,7 +61,13 @@ final class FitsNativePole {
      * pole of {@code wcsmap}'s projection, given those of the fiducial point, {@code alpha0} and
      * {@code delta0}, the FITS LATPOLE, and the LONPOLE {@code phip}, each in radians and null
      * when the header gives none. A LONPOLE is chosen when none is given, so that celestial
-     * latitude increases with native latitude at the fiducial point, and is returned.
+     * latitude increases with native latitude at the fiducial point, and is returned. The FITS Standard
+     * (version 4.0, section 8.3) adds the native longitude of the fiducial point to the values of 0 and 180
+     * degrees given by FITS-WCS paper II, which does not consider the case in which it is not zero.
+     *
+     * <p>The equations in the paper use sines and cosines of angles that may be close to 90 degrees, or their
+     * inverses, which would lose half the available precision if the fiducial point is close to a native
+     * pole, or the native pole to a celestial pole. The forms used here are equivalent, but do not lose any.
      *
      * <p>Certain combinations of values leave the pole undefined; the returned pole is then null,
      * and no error is reported.
@@ -81,7 +87,7 @@ final class FitsNativePole {
         if (phip != null) {
             lonpole = phip;
         } else {
-            lonpole = delta0 >= theta0 ? 0.0 : AST__DPI;
+            lonpole = Pal.drange(phi0 + (delta0 >= theta0 ? 0.0 : AST__DPI));
             addWarning(
                     warnings,
                     "nolonpole",
@@ -90,14 +96,17 @@ final class FitsNativePole {
         }
 
         // A fiducial point at the native north pole is the pole; one at the native south pole is
-        // diametrically opposite it.
-        double sinTheta0 = Math.sin(theta0);
-        if (MappingHelpers.astEqual(sinTheta0, 1.0)) {
+        // diametrically opposite it. But if the latter is a celestial pole, the native north pole has the
+        // longitude of the fiducial point.
+        int pole = FitsFiducial.atNativePole(theta0);
+        if (pole == 1) {
             return new NativePole(lonpole, new double[] {alpha0, delta0});
-        } else if (MappingHelpers.astEqual(sinTheta0, -1.0)) {
-            return new NativePole(lonpole, new double[] {alpha0 + AST__DPI, -delta0});
+        } else if (pole == -1) {
+            double alphap = FitsFiducial.atPole(theta0, delta0) ? alpha0 : alpha0 + AST__DPI;
+            return new NativePole(lonpole, new double[] {alphap, -delta0});
         }
 
+        double sinTheta0 = Math.sin(theta0);
         double cosTheta0 = Math.cos(theta0);
         double cosDelta0 = Math.cos(delta0);
         double cosPhip = Math.cos(lonpole - phi0);
@@ -125,14 +134,12 @@ final class FitsNativePole {
             if (Math.abs(t3) > 1.0 + TOL1) {
                 return new NativePole(lonpole, null);
             }
-            double t4;
-            if (t3 < -1.0) {
-                t4 = AST__DPI;
-            } else if (t3 > 1.0) {
-                t4 = 0.0;
-            } else {
-                t4 = Math.acos(t3);
-            }
+
+            // The angle is the inverse cosine of t3. The square of its sine, multiplied by t2, is the
+            // difference between the squares of the two cosines below.
+            t3 = Math.abs(cosTheta0 * sinPhip);
+            t3 = (Math.abs(cosDelta0) - t3) * (Math.abs(cosDelta0) + t3);
+            double t4 = Math.atan2(t3 > 0.0 ? Math.sqrt(t3) : 0.0, sinDelta0);
             double deltap1 = Pal.drange(t1 + t4);
             double deltap2 = Pal.drange(t1 - t4);
 
@@ -167,19 +174,9 @@ final class FitsNativePole {
         if (Math.abs(cosDelta0) > TOL2) {
             double cosDeltap = Math.cos(deltap);
             double sinDeltap = Math.sin(deltap);
-            if (Math.abs(cosDeltap) > TOL2) {
-                double t1 = sinPhip * cosTheta0 / cosDelta0;
-                double t2 = (sinTheta0 - sinDeltap * sinDelta0) / (cosDelta0 * cosDeltap);
-                if (Math.abs(t1) > TOL2 || Math.abs(t2) > TOL2) {
-                    alphap = alpha0 - Math.atan2(t1, t2);
-                } else {
-                    alphap = alpha0;
-                }
-            } else if (sinDeltap > 0.0) {
-                alphap = alpha0 + (lonpole - phi0) - AST__DPI;
-            } else {
-                alphap = alpha0 - (lonpole - phi0);
-            }
+            double t1 = cosTheta0 * sinPhip;
+            double t2 = sinTheta0 * cosDeltap - cosTheta0 * sinDeltap * cosPhip;
+            alphap = alpha0 - Math.atan2(t1, t2);
         } else {
             alphap = alpha0;
         }

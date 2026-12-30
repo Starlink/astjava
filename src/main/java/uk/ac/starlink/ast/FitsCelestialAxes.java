@@ -135,8 +135,20 @@ final class FitsCelestialAxes {
 
             Split split = fc.getForceTab() == 0 ? splitMap(map, map.getInvert(), ilon, ilat) : null;
             if (split != null) {
-                WcsMap map2 = split.map2;
                 Mapping map3 = split.map3;
+
+                // Coordinates of the fiducial point that would be ignored when the header is read are not
+                // written, since other software would use them. If the fiducial point is the native north pole,
+                // its native longitude only affects the default value of LONPOLE, so that is not written either.
+                // LONPOLE then has the same default value for all software.
+                WcsMap map2 = (WcsMap) split.map2.copy();
+                FitsFiducial.check(map2, s, null);
+                double theta0 = FitsFiducial.getFiducialNsc(map2)[1];
+                if (map2.getWcsType() != WcsMap.AST__TPN
+                        && FitsFiducial.atNativePole(theta0) == 1
+                        && map2.isZenithal()) {
+                    map2.clearPV(map2.getWcsAxis(1) - 1, 1);
+                }
 
                 // The axes of latitude and longitude within the SkyFrame, which may be permuted.
                 int skylataxis = skyfrm.getLatAxis() - 1;

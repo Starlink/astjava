@@ -1,8 +1,10 @@
 package uk.ac.starlink.ast;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -10,14 +12,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
 /**
  * How a FitsChan reads and writes the projections whose meaning depends on more than the projection code: a
- * translation of {@code testgls}, {@code testglssfl}, {@code testshifted}, {@code testequator} and
- * {@code testclass} of C's {@code ast_tester/testfitschan.c}, and of
+ * translation of {@code testgls}, {@code testglssfl}, {@code testshifted}, {@code testfiducialpoint},
+ * {@code testzerofiducial}, {@code testequator} and {@code testclass} of C's {@code ast_tester/testfitschan.c}, and of
  * {@code testcar} and {@code testcarsize} of {@code ast_tester/testfitsaxes.c}.
  */
 class FitsProjectionsTest {
@@ -499,8 +502,12 @@ class FitsProjectionsTest {
             {"TAN", null, 35.0, 0.0, 90.0, null, pc + "DSS "},
             {"SIN", null, 35.0, 0.0, 90.0, null, sin},
             {"COE", "PV2_1   = 40.0", 35.0, 0.0, 40.0, null, pc},
-            // So are these, since a native pole has no definite longitude.
-            {"TAN", null, 35.0, 10.0, 90.0, null, pc + "DSS "},
+            // So are these, since a native pole has no definite longitude. But PV1_1 is included in the
+            // default value of LONPOLE, so the image is rotated by 10 degrees if LONPOLE is not given. A DSS
+            // header cannot describe that.
+            {"TAN", null, 35.0, 10.0, 90.0, "LONPOLE = 180.0", pc + "DSS "},
+            {"TAN", null, 35.0, 10.0, 90.0, null, pc},
+            {"SIN", null, 35.0, 10.0, 90.0, "LONPOLE = 180.0", pc},
             {"SIN", null, 35.0, 10.0, 90.0, null, sin},
             // Shifted fiducial points.
             {"CAR", null, 35.0, 0.0, 20.0, null, ""},
@@ -522,12 +529,12 @@ class FitsProjectionsTest {
             {"SFL", null, 35.0, 0.0, 35.0, "LONPOLE = 180.0", gls},
             {"SFL", null, 35.0, 0.0, 35.0, "LONPOLE = 30.0", gls},
             {"SFL", null, 90.0, 0.0, 90.0, "LONPOLE = 180.0", gls},
-            {"SFL", null, -90.0, 0.0, -90.0, null, gls},
+            {"SFL", null, -90.0, 0.0, -90.0, "LONPOLE = 180.0", gls},
             // SFL projections that have the fiducial point of an AIPS GLS projection, but a graticule that
             // is rotated by LONPOLE or LATPOLE.
             {"SFL", null, 35.0, 0.0, 35.0, "LATPOLE = -20.0", ""},
             {"SFL", null, 90.0, 0.0, 90.0, null, ""},
-            {"SFL", null, -90.0, 0.0, -90.0, "LONPOLE = 180.0", ""},
+            {"SFL", null, -90.0, 0.0, -90.0, null, ""},
             // AIPS GLS, but in an image with shear. FITS-AIPS++ needs CDi_j keywords for this, and GLS does
             // not mean the AIPS projection in a header that has them.
             {"SFL", null, 35.0, 0.0, 35.0, "PC1_2   = 0.1", ""},
@@ -579,6 +586,208 @@ class FitsProjectionsTest {
                     assertEquals(a[1], b[1], 1.0E-10, text);
                 }
             }
+        }
+    }
+
+    /**
+     * Adds projection parameters {@code PV1_0}, {@code PV1_1} and {@code PV1_2} to a header, for the axis
+     * description {@code alt}, unless they are bad.
+     */
+    private static void addPv(List<String> cards, double[] pv, String alt) {
+        for (int m = 0; m < 3; m++) {
+            if (pv[m] != BAD) {
+                cards.add(key("PV1_" + m + alt) + num(pv[m]));
+            }
+        }
+    }
+
+    /** The number of ASTWARN cards that contain {@code text}. */
+    private static int warningCards(FitsChan fc, String text) {
+        int n = 0;
+        fc.clear("Card");
+        for (String card = fc.findFits("ASTWARN", true); card != null; card = fc.findFits("ASTWARN", true)) {
+            if (card.contains(text)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private static void checkPixel(String test, FrameSet fs, double lon, double lat) {
+        double[] p = tran(fs, 17.0, 61.0);
+        assertNotEquals(BAD, p[0], test + ": bad position");
+        assertEquals(0.0, Math.sin(0.5 * (p[0] - Math.toRadians(lon))) * Math.cos(Math.toRadians(lat)), 1.0E-12, test);
+        assertEquals(Math.toRadians(lat), p[1], 1.0E-12, test);
+    }
+
+    /**
+     * Projection parameters 1 and 2 of the longitude axis give the native coordinates of the point that has
+     * the celestial coordinates given by CRVAL. That point is at CRPIX only if parameter 0 is not zero. Each
+     * case has the projection, CRVAL2, the three parameters, LONPOLE and the position of pixel (17,61) in
+     * degrees, which must also be right in the header written from the image. The positions are those of
+     * WCSLIB 8.10, except for a fiducial point close to a native pole.
+     */
+    @Test
+    void projectionParametersOfTheLongitudeAxisMoveTheFiducialPoint() {
+        Object[][] cases = {
+            // The default LONPOLE is PV1_1.
+            {"SFL", 50.0, new double[] {1.0, 20.0, 35.0}, BAD, 96.348738725995, 54.798634508919},
+            // The default LONPOLE is PV1_1 + 180.
+            {"SFL", 20.0, new double[] {1.0, 20.0, 35.0}, BAD, 90.359776048258, 25.536406049679},
+            {"CAR", -10.0, new double[] {1.0, -30.0, 20.0}, BAD, 87.480026386975, -4.480987251662},
+            {"ARC", 20.0, new double[] {1.0, 20.0, 35.0}, BAD, 88.854976582527, 21.461018979403},
+            // PV1_1 and PV1_2 are used without PV1_0.
+            {"SFL", 50.0, new double[] {BAD, 20.0, 35.0}, BAD, 67.580554310569, 19.922463094004},
+            {"SFL", 20.0, new double[] {BAD, 20.0, 35.0}, BAD, 68.17222173288, -9.438021474197},
+            {"TAN", 45.0, new double[] {BAD, 0.0, 60.0}, BAD, 120.212816073974, 77.300156949126},
+            {"TAN", 45.0, new double[] {0.0, BAD, 60.0}, BAD, 120.212816073974, 77.300156949126},
+            {"SIN", 45.0, new double[] {BAD, 20.0, 60.0}, BAD, 117.21584397669, 74.006459973584},
+            {"ARC", 20.0, new double[] {BAD, 20.0, 35.0}, BAD, 117.055514433508, 74.025569313846},
+            {"CAR", 35.0, new double[] {BAD, 0.0, 20.0}, BAD, 88.751283022061, 20.087199067345},
+            {"CAR", 35.0, new double[] {BAD, 10.0, BAD}, BAD, 77.71716458069, 40.230004406451},
+            {"SFL", 35.0, new double[] {BAD, 0.0, 0.0}, BAD, 90.76468364952, 39.804000450865},
+            // PV1_1 on its own rotates a zenithal projection.
+            {"TAN", 45.0, new double[] {BAD, 20.0, BAD}, BAD, 93.749565517564, 46.279321931204},
+            {"TAN", 45.0, new double[] {1.0, 20.0, 90.0}, BAD, 93.749565517564, 46.279321931204},
+            // A latitude of zero is used if PV1_0 is set.
+            {"ARC", 20.0, new double[] {1.0, 0.0, 0.0}, BAD, 86.102281105523, 24.748203225936},
+            // LONPOLE is given.
+            {"SFL", 20.0, new double[] {1.0, 20.0, 35.0}, 100.0, 75.790313948796, 30.359048640748},
+            // Fiducial point at the native south pole.
+            {"SFL", -90.0, new double[] {1.0, 0.0, -90.0}, BAD, 350.162339426458, -84.75},
+            {"SFL", 90.0, new double[] {1.0, 0.0, -90.0}, BAD, 349.837660573542, 84.75},
+            {"SFL", -90.0, new double[] {1.0, 30.0, -90.0}, BAD, 320.162339426458, -84.75},
+            {"SFL", -89.99, new double[] {1.0, 0.0, -90.0}, BAD, 170.053510192157, -84.75001883643},
+            {"SFL", 35.0, new double[] {1.0, 0.0, -90.0}, BAD, 86.399126288125, 34.817048069156},
+            {"CAR", -90.0, new double[] {BAD, 0.0, -90.0}, BAD, 268.25, 5.25},
+            {"SFL", -90.0, new double[] {1.0, 0.0, -90.0}, 180.0, 170.162339426458, -84.75},
+            // Fiducial point close to a native pole. These values were calculated from the equations in
+            // FITS-WCS paper II with 60 digits.
+            {"SFL", 45.0, new double[] {1.0, 20.0, -89.9998}, BAD, 87.19122785534444, 46.56029061307436},
+            {"SFL", -89.9999, new double[] {1.0, 0.0, -89.9998}, BAD, 170.1600026656826, -84.7497997216927},
+            {"SFL", -90.0, new double[] {1.0, 0.0, -89.9998}, BAD, 170.161090911777, -84.74979944148606},
+            {"SFL", 45.0, new double[] {1.0, 20.0, -89.99999999}, BAD, 87.19106271494053, 46.56020272046301},
+            {"ARC", 45.0, new double[] {1.0, 0.0, 89.9998}, BAD, 92.7676069355632, 49.57991066335691},
+            {"ARC", 45.0, new double[] {1.0, 0.0, 89.9998}, 60.0, 66.78362002869363, 48.79368445067003},
+            {"ARC", 45.0, new double[] {1.0, 20.0, 89.99999999}, 60.0, 66.78360557783701, 48.79365489568052},
+            {"TAN", 45.0, new double[] {1.0, 20.0, 89.9998}, BAD, 93.74956728439282, 46.27932198700906},
+            {"TAN", 45.0, new double[] {1.0, 0.0, 89.9998}, 100.0, 73.74939639966068, 53.7998376825136},
+            {"TAN", 89.9999, new double[] {1.0, 0.0, 89.9998}, BAD, 202.4706979715659, 80.31457039513452},
+            {"TAN", 89.99999, new double[] {1.0, 0.0, 89.9999}, BAD, 202.4711428591364, 80.31452359624755},
+            {"CAR", 10.0, new double[] {1.0, 0.0, -89.9997}, BAD, 80.7796026781843, 15.19462401877117}
+        };
+        List<Executable> checks = new ArrayList<>();
+        for (Object[] c : cases) {
+            String prj = (String) c[0];
+            double[] pv = (double[]) c[2];
+            double lonpole = (Double) c[3];
+            List<String> cards = glsHeader(prj, 80.0, (Double) c[1], ' ');
+            addPv(cards, pv, "");
+            if (lonpole != BAD) {
+                cards.add("LONPOLE = " + num(lonpole));
+            }
+            checks.add(() -> checkFiducialPoint(
+                    prj + " CRVAL2=" + c[1] + " PV1_m=" + Arrays.toString(pv) + " LONPOLE=" + lonpole,
+                    cards,
+                    (Double) c[4],
+                    (Double) c[5]));
+        }
+        assertAll(checks);
+    }
+
+    private static void checkFiducialPoint(String test, List<String> cards, double lon, double lat) {
+        FitsChan fc = fitsChan(cards);
+        FrameSet fs = FitsHeaders.readFrameSet(fc);
+        checkPixel(test, fs, lon, lat);
+        assertEquals(0, warningCards(fc, "PV1_1"), test + ": warnings");
+
+        FitsChan out = write(fs, "FITS-WCS");
+        assertNotNull(out, test + ": header not written");
+        // Software may take the default LONPOLE to be 0 or 180 degrees, as FITS-WCS paper II does, without
+        // adding PV1_1 as the FITS Standard does. So there must be a value if they differ.
+        Double phi0 = out.getFitsF("PV1_1");
+        if (phi0 != null && phi0 != 0.0) {
+            assertTrue(out.testFits("LONPOLE"), test + ": no LONPOLE in the header written");
+        }
+        out.clear("Card");
+        checkPixel(test + " written by AST", FitsHeaders.readFrameSet(out), lon, lat);
+    }
+
+    /**
+     * A value of zero for {@code PV1_2} without {@code PV1_0} puts the fiducial point of a zenithal
+     * projection 90 degrees from the image. It is found in headers in which the parameters have no meaning,
+     * or hold the coefficients of a polynomial, so it is ignored, with a warning.
+     */
+    @Test
+    void aNativeLatitudeOfZeroIsIgnoredForAZenithalProjection() {
+        double[][] zero = {{BAD, 0.0, 0.0}, {0.0, 0.0, 0.0}, {BAD, 1.0, 0.0}, {BAD, BAD, 0.0}};
+        List<Executable> checks = new ArrayList<>();
+        for (String prj : new String[] {"TAN", "SIN", "ARC", "STG", "ZEA", "ZPN"}) {
+            for (char alt : new char[] {' ', 'B'}) {
+                for (double[] pv : zero) {
+                    checks.add(() -> checkZeroFiducial(prj, alt, pv));
+                }
+            }
+        }
+        assertAll(checks);
+    }
+
+    private static void checkZeroFiducial(String prj, char alt, double[] pv) {
+        String version = alt == ' ' ? "" : String.valueOf(alt);
+        String test = prj + version + " PV1_m=" + Arrays.toString(pv);
+
+        // Read a header without the parameters, and then one with them.
+        FitsChan[] fc = new FitsChan[2];
+        FrameSet[] fs = new FrameSet[2];
+        double[][] p = new double[2][];
+        for (int k = 0; k < 2; k++) {
+            List<String> cards = glsHeader(prj, 80.0, 45.0, alt);
+            if ("ZPN".equals(prj)) {
+                cards.add(key("PV2_1" + version) + "1.0");
+            }
+            if (k == 1) {
+                addPv(cards, pv, version);
+            }
+            fc[k] = fitsChan(cards);
+            fs[k] = FitsHeaders.readFrameSet(fc[k]);
+            if (alt != ' ') {
+                for (int m = fs[k].getNframe(); m > 0; m--) {
+                    if (version.equals(fs[k].getFrame(m).getIdent())) {
+                        fs[k].setCurrent(m);
+                        break;
+                    }
+                }
+            }
+            p[k] = tran(fs[k], 17.0, 61.0);
+        }
+        assertNotEquals(BAD, p[0][0], test + ": bad position");
+        assertArrayEquals(p[0], p[1], 1.0E-12, test + ": zero native latitude not ignored");
+        assertEquals(0, warningCards(fc[0], "PV1_1" + version), test + ": warnings without the parameters");
+        assertEquals(1, warningCards(fc[1], "PV1_1" + version), test + ": warnings");
+
+        // Other software does not ignore them, so they must not be written.
+        FitsChan out = write(fs[1], "FITS-WCS");
+        assertNotNull(out, test + ": header not written");
+        assertNull(out.getFitsF("PV1_1" + version), test + ": PV1_1 is written");
+        assertNull(out.getFitsF("PV1_2" + version), test + ": PV1_2 is written");
+    }
+
+    /**
+     * A CAR header read with CarLin set has no projection, so its projection parameters are ignored without a
+     * warning, whether or not a CAR projection uses them.
+     */
+    @Test
+    void noWarningIsGivenForTheParametersOfALinearCarImage() {
+        List<String> cards = glsHeader("CAR", 80.0, 20.0, ' ');
+        cards.add("PV2_1   = 3.0");
+        cards.add("PV1_7   = 3.0");
+        for (boolean carLin : new boolean[] {false, true}) {
+            FitsChan fc = fitsChan(cards);
+            fc.setWarnings("BadPV");
+            fc.setCarLin(carLin);
+            FitsHeaders.readFrameSet(fc);
+            assertEquals(carLin ? 0 : 1, warningCards(fc, "PV2_1"), "CarLin=" + carLin);
+            assertEquals(carLin ? 0 : 1, warningCards(fc, "PV1_7"), "CarLin=" + carLin);
         }
     }
 
