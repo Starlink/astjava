@@ -461,7 +461,7 @@ final class FitsStore {
             if (ct == null) {
                 continue;
             }
-            if (isSpectral(ct) != null || FitsGuessEncoding.isAipsSpectral(ct) != null) {
+            if (isSpectral(ct) != null || FitsGuessEncoding.isAipsSpectral(ct, -1) != null) {
                 axspec = i;
             } else if (ct.length() > 4 && ct.charAt(4) == '-') {
                 if (ct.startsWith("RA--")
@@ -595,18 +595,6 @@ final class FitsStore {
         // The reference point of a zenithal projection is a native pole, which has no definite longitude.
         return (phi0 != null && !map.isZenithal() && !equalAng(phi0 * DD2R, map.natLon()))
                 || (theta0 != null && !equalAng(theta0 * DD2R, map.natLat()));
-    }
-
-    /**
-     * C's {@code !strncmp( cval, target, astChrLen( cval ) )}: whether {@code cval}, without its
-     * trailing blanks, is the start of {@code target}.
-     */
-    static boolean namesStartOf(String cval, String target) {
-        int n = cval.length();
-        while (n > 0 && cval.charAt(n - 1) == ' ') {
-            n--;
-        }
-        return n <= target.length() && target.regionMatches(0, cval, 0, n);
     }
 
     /**

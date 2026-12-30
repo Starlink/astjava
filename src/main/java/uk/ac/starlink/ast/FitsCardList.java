@@ -1463,6 +1463,7 @@ final class FitsCardList {
             "SSYSSRC%0c",
             "ZSOURCE%0c",
             "VELOSYS%0c",
+            "VELREF",
             "RESTFRQ%0c",
             "MJD_AVG%0c",
             "OBSGEO-X",

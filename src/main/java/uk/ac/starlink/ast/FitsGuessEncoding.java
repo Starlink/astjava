@@ -66,7 +66,7 @@ final class FitsGuessEncoding {
                         || kf(cards, "VELO-LSR"));
     }
 
-    /** C's {@code HasAIPSSpecAxis}: whether a single-digit CTYPE holds an AIPS spectral axis type. */
+    /** C's {@code HasAIPSSpecAxis}: whether a single-digit CTYPE holds an AIPS spectral axis type with a standard of rest. */
     private static boolean hasAipsSpecAxis(FitsCardList cards) {
         FitsCardList.KeyFields k = cards.keyFields("CTYPE%1d", 1);
         if (k.n == 0) {
@@ -83,56 +83,85 @@ final class FitsGuessEncoding {
             } catch (AstException e) {
                 continue;
             }
-            if (got != null && isAipsSpectral(got.s) != null) {
+            String[] aips = got == null ? null : isAipsSpectral(got.s, -1);
+            if (aips != null && aips[1] != null) {
                 return true;
             }
         }
         return false;
     }
 
-    private static boolean startsWith(String s, int from, String prefix) {
-        return s.startsWith(prefix, from);
-    }
+    /** The SPECSYS values that VELREF values of 1 to 7 stand for. */
+    private static final String[] VELREF_FRAMES = {
+        "LSRK", "BARYCENT", "TOPOCENT", "LSRD", "GEOCENTR", "SOURCE", "GALACTOC"
+    };
 
     /**
-     * C's {@code IsAIPSSpectral}: for a CTYPE of 8 characters (ignoring trailing spaces) of the form
-     * {@code AAAA-BBB} AIPS uses for a spectral axis, the FITS-WCS CTYPE and SPECSYS it stands for;
-     * otherwise null.
+     * C's {@code IsAIPSSpectral}: the FITS-WCS equivalent of a CTYPE that AIPS uses for a spectral axis.
+     *
+     * <p>It has the form {@code AAAA} or {@code AAAA-BBB}, where {@code AAAA} is the type of the axis and {@code
+     * BBB} the standard of rest. The VELREF keyword also gives the standard of rest, and takes precedence. It is the
+     * sum of one of the codes 1 (LSRK), 2 (BARYCENT), 3 (TOPOCENT), 4 (LSRD), 5 (GEOCENTR), 6 (SOURCE) or 7
+     * (GALACTOC), or zero if it does not specify a standard of rest, and 256 if a velocity follows the radio
+     * definition rather than the optical one.
+     *
+     * <p>{@code FREQ} and {@code VELO} are also FITS-WCS CTYPE values ({@code VELO} is then a relativistic
+     * velocity), so they are only taken to be AIPS values if the standard of rest is specified in one of the AIPS
+     * ways. {@code FELO} is used only by AIPS. A {@code VELO} axis is taken to be a radio velocity if there is no
+     * VELREF value; WCSLIB takes it to be an optical velocity.
+     *
+     * @param ctype the CTYPE value; trailing spaces are ignored
+     * @param velref the VELREF value, negative if there is none; a value that has no meaning is ignored
+     * @return the FITS-WCS CTYPE, and SPECSYS or null if the standard of rest is not known; or null if the CTYPE is
+     *     not an AIPS one
      */
-    static String[] isAipsSpectral(String ctype) {
-        int n = ctype.length();
-        while (n > 0 && ctype.charAt(n - 1) == ' ') {
-            n--;
-        }
-        if (n != 8) {
+    static String[] isAipsSpectral(String ctype, int velref) {
+        int nc = FitsCard.chrLen(ctype);
+        if (nc != 4 && nc != 8) {
             return null;
         }
-        String wctype;
+        String specsys = null;
+        if (nc == 8) {
+            // "HEL" is used for the barycentre. codespell:ignore
+            // MODERN-JAVA(21): switch expression
+            switch (ctype.substring(4, 8)) {
+                case "-LSR":
+                case "LSRK":
+                    specsys = "LSRK";
+                    break;
+                case "-LSD":
+                    specsys = "LSRD";
+                    break;
+                case "-HEL":
+                    specsys = "BARYCENT";
+                    break;
+                case "-EAR":
+                case "-GEO":
+                    specsys = "GEOCENTR";
+                    break;
+                case "-OBS":
+                case "-TOP":
+                    specsys = "TOPOCENT";
+                    break;
+                default:
+                    return null;
+            }
+        }
+
+        // The definition of velocity is only used by a VELO axis.
+        boolean isvelo = ctype.startsWith("VELO");
+        int vref = velref % 256 > VELREF_FRAMES.length || (isvelo && velref >= 512) ? -1 : velref;
+        if (vref > 0 && vref % 256 != 0) {
+            specsys = VELREF_FRAMES[vref % 256 - 1];
+        }
+
         if (ctype.startsWith("FREQ")) {
-            wctype = "FREQ    ";
-        } else if (ctype.startsWith("VELO")) {
-            wctype = "VRAD    ";
+            return specsys != null ? new String[] {"FREQ    ", specsys} : null;
+        } else if (isvelo) {
+            return specsys != null ? new String[] {vref >= 0 && vref < 256 ? "VOPT    " : "VRAD    ", specsys} : null;
         } else if (ctype.startsWith("FELO")) {
-            wctype = "VOPT-F2W";
-        } else if (ctype.startsWith("WAVELENG")) {
-            wctype = "WAVE    ";
-        } else {
-            return null;
+            return new String[] {"VOPT-F2W", specsys};
         }
-        String wspecsys;
-        if (startsWith(ctype, 4, "-LSR") || startsWith(ctype, 4, "LSRK")) {
-            wspecsys = "LSRK";
-        } else if (startsWith(ctype, 4, "-LSD")) {
-            wspecsys = "LSRD";
-        } else if (startsWith(ctype, 4, "-HEL")) {
-            wspecsys = "BARYCENT";
-        } else if (startsWith(ctype, 4, "-EAR") || startsWith(ctype, 4, "-GEO")) {
-            wspecsys = "GEOCENTR";
-        } else if (startsWith(ctype, 4, "-OBS") || startsWith(ctype, 4, "-TOP")) {
-            wspecsys = "TOPOCENT";
-        } else {
-            return null;
-        }
-        return new String[] {wctype, wspecsys};
+        return null;
     }
 }

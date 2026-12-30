@@ -761,6 +761,35 @@ class FitsSpecTransTest {
     }
 
     @Test
+    void theNamesOfFitsPcReplaceTheStandardOnes() {
+        FitsCardList cards = pc("C1VAL1  = 30.0\nCRVAL1A = 100.0\nLONPOLE = 180.0\nLONGPOLE= 170.0\nEND");
+        assertEquals(30.0, cards.getStoredFloat("CRVAL1A"));
+        assertEquals(170.0, cards.getStoredFloat("LONPOLE"));
+    }
+
+    @Test
+    void everyDescriptionOfAFitsPcHeaderHasItsMatrix() {
+        FitsCardList cards = pc("CDELT1  = -0.1\nCDELT2  = 0.1\n"
+                + "PC001001= 0.8\nPC001002= -0.6\nPC002001= 0.6\nPC002002= 0.8\n"
+                + "C2ELT1  = -0.2\nC2ELT2  = 0.2\nC3ELT1  = -0.3\nC3ELT2  = 0.3\nEND");
+        for (String s : new String[] {"", "A", "B"}) {
+            assertEquals(0.8, cards.getStoredFloat("PC1_1" + s));
+            assertEquals(-0.6, cards.getStoredFloat("PC1_2" + s));
+            assertEquals(0.6, cards.getStoredFloat("PC2_1" + s));
+            assertEquals(0.8, cards.getStoredFloat("PC2_2" + s));
+        }
+        // The first number in use is that of version A.
+        assertEquals(-0.2, cards.getStoredFloat("CDELT1A"));
+        assertEquals(-0.3, cards.getStoredFloat("CDELT1B"));
+    }
+
+    @Test
+    void aFitsPcDescriptionNeedsTheScaleOfEveryAxis() {
+        AstException e = assertThrows(AstException.class, () -> pc("C1ELT2  = 0.2\nEND"));
+        assertEquals(AstException.AST__BDFTS, e.getStatus());
+    }
+
+    @Test
     void cdMatrixSizeIsTheHighestColumnIndex() {
         // astKeyFields( this, "CD%d_%d", 1, &naxis, ... ) (fitschan.c:31767) returns one field, and
         // C's Match stores the fields from the last (fitschan.c:22790), so naxis is the highest
