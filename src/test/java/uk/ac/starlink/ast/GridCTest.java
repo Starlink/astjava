@@ -35,10 +35,12 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * unpatched colours. {@code hpxsky-gal} has a label tie that macOS breaks differently from Linux
  * (C's check skips it, {@code skip_text_compare}), so it is a named exclusion from the comparison
  * with the capture, which was made on macOS; Java breaks it as the references do. A grid line that
- * runs along the edge between two faces of a cube or HEALPix projection ({@code cobe}, {@code
- * hpxsky-gal}) is drawn on one face or the other according to the last bit of the sines and
- * cosines of the projection, which Java's {@code Math} does not reproduce, so those two are
- * named exclusions from the comparison of call logs.
+ * runs along the edge between two faces of a cube or HEALPix projection ({@code cobe}, {@code hpx},
+ * {@code hpxsky-gal}) is drawn on one face or the other according to the last bit of the sines and
+ * cosines of the projection, or for {@code hpx} of the arc tangent that gives the latitude of the
+ * native pole ({@code WcsNatPole} of fitschan.c), which Java's {@code Math} does not reproduce, so
+ * those three are named exclusions from the comparison of call logs. {@link GridGeomCTest} checks
+ * that every line of their grids is where it should be.
  */
 class GridCTest {
 
@@ -54,7 +56,7 @@ class GridCTest {
      * Cases whose call logs are not compared with C's, each drawn along the edge between two faces
      * of its projection; {@code theExcludedLogsStillDiffer} fails when one starts to match.
      */
-    private static final List<String> LOG_TIES = Arrays.asList("cobe", "hpxsky-gal");
+    private static final List<String> LOG_TIES = Arrays.asList("cobe", "hpx", "hpxsky-gal");
 
     private static final String LINES_ATTRS = "NumLab=0,TextLab=0,DrawTitle=0";
 
