@@ -391,6 +391,7 @@ static void intervals( void ) {
    double zy[ 8 ] = { 1.5, 5.0, 1.5, 5.000001, 0.5, 5.0, 1.5, 4.0 };
    double x1[ 7 ] = { 1.0, 2.0, 2.5, 5.0, 8.0, 9.0, BAD };
    double xh[ 10 ] = { 1.0, -1.0e30, 0.5, 0.0, 2.0, 1.0e30, BAD, 1.0, 4.0, BAD };
+   double xv[ 10 ] = { BAD, -1.0, 5.0, BAD, 0.5, -1.0, 0.5, BAD, 0.5, 1.0 };
    int lone[ 1 ] = { 1 }, uten[ 1 ] = { 10 };
    double lb3[ 1 ] = { 3.0 }, ub3[ 1 ] = { BAD };
    double lb7[ 1 ] = { BAD }, ub7[ 1 ] = { 7.0 };
@@ -436,6 +437,11 @@ static void intervals( void ) {
    tran( r, 2, 5, xh );
    bounded( r );
    bounds( r );
+
+   title( "interval_half_negated_values" );
+   r = interval2( 0.0, 0.0, 1.0, BAD );
+   astNegate( r );
+   values( r, 5, xv );
 
    title( "interval_negated_bounded" );
    r = interval2( 0.0, 0.0, 1.0, 1.0 );

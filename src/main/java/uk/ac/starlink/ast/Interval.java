@@ -270,7 +270,7 @@ public class Interval extends Region {
                     lb -= wid;
                     ub += wid;
                 }
-                if (p == AST__BAD) {
+                if (isBad(p)) {
                     setbad = true;
                     break;
                 }

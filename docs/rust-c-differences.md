@@ -1606,6 +1606,13 @@ Java returns a blank label unchanged (`UnitsTest.aBlankLabelIsReturnedUnchanged`
 - Rust: as C for an infinity since `0769c947` (`test_interval.rs`); a NaN is bad.
 - Java: as Rust: an infinite value is kept (`RegionInfinitePointTest.anInfiniteValueOfAnIntervalOrPointListIsAValueAsInC`), and a NaN limit is a missing one and a NaN coordinate of a PointList is `AST__BAD`, which C's code then handles as it handles `AST__BAD`.
 
+### A point with a bad value tested against a negated Interval with a limit missing
+
+- C: interval.c `Transform` looks at the axes in turn, and a negated Interval that is not a Box keeps a point as soon as a value fails the limits of its axis, so a point is kept, bad value and all, if the bad value is on a later axis than that, and is bad if it is on an earlier one.
+  A NaN is a number that fails no limit, so the next axis is looked at, and a point kept for that keeps its NaN: of the negated Interval 0 to 1 by y >= 0, (`AST__BAD`, -1) is bad and (NaN, -1) is kept.
+- Rust: a point with a bad value or a NaN is outside (`RegionGeometry::reg_base_mask`), so (5, `AST__BAD`), which C keeps, is bad on both axes.
+- Java: as C for a bad value, and a NaN is one, as in every Mapping (`Interval.regBaseMask`); `IntervalTest.aBadOrNanValueOfANegatedIntervalIsBadAsInC` takes its values from `src/test/resources/probes/region_null_interval_pointlist_probe.c`.
+
 ### A point with a bad value tested against a PointList
 
 - C: pointlist.c `Transform` passes the points through the PointList's uncertainty, negated and centred on each of its points in turn, and then looks at the first axis alone of the result: a point whose first value is bad is kept as given by a PointList that is not negated (so that `astPointInRegion`, which looks at the first good value, finds (bad, 2) inside the PointList (1, 2), (3, 4)), and one whose first value is good and outside every uncertainty is kept, bad values and all, by a negated PointList. **C quirk.**
