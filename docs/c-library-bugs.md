@@ -387,6 +387,8 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
   So the input `fuzz/open/fitschan_read_write/slow-write-of-ten-axes` of `src/test/resources`, which `OpenFindingsTest` holds, is these cards with `WCSAXES = 10`, well over the limit.
   A SIP distortion makes each split slower: `fuzz/open/fitschan_read_write/write-of-nine-axes-with-sip`, which the fuzz driver made from a header of three axes, a SIP distortion and a frequency axis by adding `WCSAXES = 9`, has not finished its write after 80 s here, nor after 100 s in C at `8f08a9bd`, where Java and C split the CmpMap holding the SIP PolyMap for each output.
   `fuzz/open/fitschan_read_write/write-of-nine-axes-with-sip-and-an-undefined-crval` is a second such header, with a CRVAL1 that cannot be read, whose write has not finished after 45 s here nor after 60 s in C at `c0962e3d`.
+  Two more, made from images of two axes with a SIP distortion by adding `WCSAXES`, have not finished their write after 100 s in C 9.7.0 (`77e916f2`) nor within the limit here: `fuzz/open/fitschan_read_write/write-of-an-image-with-sip-given-nine-axes` and `fuzz/open/fitschan_read_write/write-of-99-axes-with-sip`.
+  With `WCSAXES` changed to 5, 6 and 7, the first takes 0.05 s, 0.31 s and 4.2 s in C 9.7.0 and 0.04 s, 0.13 s and 0.79 s here, and the second 0.03 s, 0.21 s and 1.8 s in C and 0.03 s, 0.08 s and 0.40 s here.
 - Rust: the same; its `docs/issues/c-library-quirks.md` records it as "Writing a FITS header takes about eight times as long for each axis WCSAXES adds", with the five cards above among its fuzz targets' open findings (`slow-write-of-nine-axes`).
 - Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/slow-write-of-ten-axes`, run from this directory: `write to a FitsChan 306.528 s` with the build of the pin with the default flags; with `write-of-nine-axes-with-sip` in its place the write has not finished after 100 s at `8f08a9bd`.
 
@@ -421,6 +423,7 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Consequence: a header of a few cards makes any program that writes the WCS it reads run for minutes or longer.
 - Java: as C (`FitsFsetToStore.setReferencePosition`, `FrameSet.restoreIntegrity`, `CmpFrame.match`), though faster: 3.2 s and 9.8 s for 20 and 30 axes on the same machine.
   Three headers of `WCSAXES = 99` that the fuzz driver made have not finished their write after 50 s in C nor within the limit here: `fuzz/open/fitschan_read_write/write-of-99-axes-with-a-velocity-axis`, `fuzz/open/fitschan_read_write/write-of-99-axes-with-a-velocity-axis-and-car-cards` and `fuzz/open/fitschan_read_write/write-of-99-axes-after-a-velocity-card` of `src/test/resources`, which `OpenFindingsTest` holds.
+  A fourth, `fuzz/open/fitschan_read_write/write-of-99-axes-from-nine-cards`, has not finished after 100 s in C 9.7.0; with `WCSAXES` changed to 12 and 20 it takes 1.9 s and 9.6 s there, and 1.1 s and 2.3 s here.
 - Rust: not in its quirks file; its write follows the same C functions.
 - Reproducer: `fuzz_entry fits ../../src/test/resources/fuzz/open/fitschan_read_write/write-of-99-axes-with-a-velocity-axis-and-car-cards`, run from this directory: the write has not finished after 50 s at `c0962e3d`.
 
