@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import uk.ac.starlink.ast.UnitsTree.Node;
 import uk.ac.starlink.ast.UnitsTree.Oper;
 import uk.ac.starlink.ast.testsupport.ProbeOutput;
@@ -639,6 +640,44 @@ class UnitsTest {
         // astUnitNormaliser reports a blank string as one it cannot parse, which astNormUnit recovers from.
         assertThrows(AstException.class, () -> Units.unitNormaliser(" "));
         assertEquals(" ", Units.normUnit(" "));
+    }
+
+    /**
+     * C's {@code test_no_units} of {@code testunit.c}: a units string that is not blank but holds
+     * no units is an error, reported by every function that reads one but {@code normUnit}, which
+     * returns a string it cannot parse unchanged.
+     */
+    @Test
+    void unitsWithNothingInTheParenthesesAreAnError() {
+        for (String bad : new String[] {"()", "( )", " () ", "(())", "( ( ) )", "m()", "()m", "sqrt()", "()**2"}) {
+            for (Executable read : new Executable[] {
+                () -> Units.unitMapper(bad, "m"),
+                () -> Units.unitMapper("m", bad),
+                () -> Units.unitMapper(bad, ""),
+                () -> UnitsDimAnal.dimAnal(UnitsParser.createTree(bad, true)),
+                () -> Units.unitNormaliser(bad)
+            }) {
+                AstException e = assertThrows(AstException.class, read, bad);
+                assertEquals(AstException.AST__BADUN, e.getStatus(), bad);
+            }
+            assertEquals(bad, Units.normUnit(bad));
+        }
+    }
+
+    /** The message for a string that holds no units, and the one that names a function with no argument. */
+    @Test
+    void theMessagesForMissingUnitsAreCs() {
+        String[][] table = {
+            {"()", "No units found within the parentheses."},
+            {"sqrt()", "Missing argument for 'sqrt'."},
+            {"LOG()", "Missing argument for 'LOG'."},
+            {"m*exp()", "Missing argument for 'exp'."},
+            {"m()", "Missing operand after ''."},
+        };
+        for (String[] row : table) {
+            AstException e = assertThrows(AstException.class, () -> Units.unitNormaliser(row[0]), row[0]);
+            assertEquals(row[1], e.getMsgText(), row[0]);
+        }
     }
 
     /** Blank strings on both sides convert with a UnitMap; one blank side does not convert. */

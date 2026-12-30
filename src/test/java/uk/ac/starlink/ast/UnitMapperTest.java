@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
 import uk.ac.starlink.ast.testsupport.ProbeData;
@@ -21,6 +22,9 @@ import uk.ac.starlink.ast.testsupport.ProbeData;
  * Mapping between them from {@code astUnitMapper}, and simplifying a lone UnitMap or ZoomMap
  * leaves its scale factor as it is. The cases are checked both on {@link Units#unitMapper} and
  * through {@code convert}, whose Mapping is simplified as C's is (frame.c {@code ConvertX}).
+ *
+ * <p>C's {@code INVALID_CASES} are what {@code astConvert} does with units strings that hold no units
+ * or cannot be parsed: the first message C reports, or none if it finds no conversion.
  *
  * <p>C's {@code ZOOM_CASES} are chains of ZoomMaps, each perhaps inverted, nested as the probe
  * nests them, {@code ((z1 z2) z3)}, and simplified.
@@ -91,6 +95,38 @@ class UnitMapperTest {
             }
         }
         assertEquals(70, cases.size());
+        assertTrue(failures.isEmpty(), failures.size() + " cases differ from C:\n" + String.join("\n", failures));
+    }
+
+    /**
+     * A units string that cannot be parsed, or that holds only parentheses, is an error with C's
+     * message, and not merely units with no conversion.
+     */
+    @Test
+    void invalidUnitsAreReportedAsTheCLibraryDoes() {
+        JsonNode cases = ProbeData.load("unit_mapper").get("INVALID_CASES");
+        List<String> failures = new ArrayList<>();
+        int errors = 0;
+        for (JsonNode c : cases) {
+            String from = c.get(0).asText();
+            String to = c.get(1).asText();
+            String want = c.get(2).isNull() ? null : c.get(2).asText();
+            String got = null;
+            try {
+                if (byConvert(from, to) != null) {
+                    failures.add("\"" + from + "\" -> \"" + to + "\" has a conversion");
+                }
+            } catch (AstException e) {
+                assertEquals(AstException.AST__BADUN, e.getStatus(), from + " -> " + to);
+                got = e.getMsgText().split("\n", 2)[0];
+                errors++;
+            }
+            if (!Objects.equals(want, got)) {
+                failures.add("\"" + from + "\" -> \"" + to + "\": " + got + ", C gives " + want);
+            }
+        }
+        assertEquals(158, cases.size());
+        assertTrue(errors > 100, errors + " errors");
         assertTrue(failures.isEmpty(), failures.size() + " cases differ from C:\n" + String.join("\n", failures));
     }
 

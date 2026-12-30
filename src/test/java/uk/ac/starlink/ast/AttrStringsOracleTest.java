@@ -292,10 +292,10 @@ class AttrStringsOracleTest {
 
     /**
      * Rust {@code units_that_are_not_ascii_do_not_panic}: text that is not ASCII, where a unit is
-     * read, gives an error or a value, never any other exception. Rust also requires a Unit of
-     * {@code é} to be accepted: C reads such a Unit through {@code isalpha} of a {@code char} that
-     * is negative, which is undefined, so here, where the unit parser refuses the character, an
-     * error is allowed too.
+     * read, gives an error or a value, never any other exception. A Unit of {@code é} is accepted
+     * unless there is a Label that is set, which is changed to suit the new Unit and so reads it.
+     * C reads such a Unit through {@code isalpha} of a {@code char} that is negative, which is
+     * undefined.
      */
     @Test
     void unitsThatAreNotAsciiGiveAnErrorOrAValue() {
@@ -330,9 +330,12 @@ class AttrStringsOracleTest {
             "10**\u00e9"
         };
         for (Frame frame : new Frame[] {spec, dsb, time}) {
-            frame.set("Label(1)=\u00e9");
-            assertTrue(doneOrAstError(() -> frame.set("Unit(1)=\u00e9")));
+            frame.set("Unit(1)=\u00e9");
+            assertEquals("\u00e9", frame.getC("Unit(1)"));
             frame.clear("Unit(1)");
+            frame.set("Label(1)=\u00e9");
+            AstException e = assertThrows(AstException.class, () -> frame.set("Unit(1)=\u00e9"));
+            assertEquals("Illegal character '\u00e9' found.", e.getMsgText().split("\n", 2)[0]);
             for (String unit : units) {
                 for (Runnable r : new Runnable[] {
                     () -> frame.set("Unit(1)=" + unit),

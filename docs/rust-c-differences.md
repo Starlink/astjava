@@ -1180,8 +1180,6 @@ Rust's `src/units/` departs from C's `unit.c` in the following ways; Java follow
 - Numbers: C reads them with `sscanf`; Rust has its own reader.
 - pi and e: C keeps them as their own node types; Rust turns them into plain constants.
 - Complicating the tree: C does it at every level of formatting; Rust does it once.
-- Equal cleaned strings: Rust returns a UnitMap at once; C has no such shortcut.
-- Unparsable units: C's `astUnitMapper` raises AST__BADUN with a message; Rust returns `None`.
 
 One departure Java follows: C's `MakeTree` recurses with no limit, so a units string nested deeply enough overflows the stack, where Rust refuses one nested more than `MAX_UNIT_NESTING` (100) deep, counting each parenthesis, function and operator that splits it, with AST__BADUN, "The units string is nested more than 100 deep." (`7d6c843a`).
 A port-only limit: C has none.
