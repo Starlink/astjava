@@ -94,7 +94,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - [Checking the lock of a TranMap or CmpMap takes twice as long for each one that holds one Mapping twice](#checking-the-lock-of-a-tranmap-or-cmpmap-takes-twice-as-long-for-each-one-that-holds-one-mapping-twice)
 - [A YamlChan writes a bad element of a matrix as a number](#a-yamlchan-writes-a-bad-element-of-a-matrix-as-a-number)
 - [The inverse of a TPN projection can fail at the reference pixel](#the-inverse-of-a-tpn-projection-can-fail-at-the-reference-pixel)
-- [An image centred on the south pole at a longitude of 180 degrees is not written with the SFL projection](#an-image-centred-on-the-south-pole-at-a-longitude-of-180-degrees-is-not-written-with-the-sfl-projection)
 - [A write that returns 0 leaves its table in the FitsChan](#a-write-that-returns-0-leaves-its-table-in-the-fitschan)
 - [The reference position of an offset SkyFrame is written with its axes exchanged](#the-reference-position-of-an-offset-skyframe-is-written-with-its-axes-exchanged)
 - [A singular matrix has an inverse if the scales of its axes differ enough](#a-singular-matrix-has-an-inverse-if-the-scales-of-its-axes-differ-enough)
@@ -1159,18 +1158,6 @@ When an upstream commit in the pin fixes a bug, its entry says so and names the 
 - Java: as C, so which positions are bad depends on the last bit of the elementary functions (`FitsFiducialOracleTest`, header `TPN_at_20_35`).
 - Rust: as C; not in its quirks file.
 - Reproducer: `tpn_reference_pixel`, with a library compiled with `-ffp-contract=off`; built with fused multiply-add the library finds every position of this header.
-
-### An image centred on the south pole at a longitude of 180 degrees is not written with the SFL projection
-
-- C location: `sphmap.c` `MapMerge` (816-905) at the pin, `b8c42f7b`.
-- What happens: a half turn about the polar axis between two SphMaps is replaced by a shift of longitude by pi, which, unlike the SphMaps, does not bring the result into one turn.
-  `CelestialAxes` makes the same rotation again with the poles of the header, and the two no longer cancel, so pixels beyond the edge of the projection, more than half a turn from its reference longitude, make the Mapping to intermediate world coordinates look non-linear.
-- Consequence: `astWrite` returns 0 for an image with the AIPS GLS projection (or the equal SFL projection) and its reference point at right ascension 180 and declination -90, in every encoding, though it writes one at 179.999999 or 180.000001.
-  Whether it does depends on the size of the image, which decides the pixels that are tested.
-  The fix: do not make the shift, or test the linearity only at pixels inside the projection.
-- Java: as C (`SphMap`; `FitsProjectionsTest.glsIsWrittenWhereTheEncodingHasIt` leaves the case out, as C's `testgls` does).
-- Rust: not in its quirks file; not tried.
-- Reproducer: `gls_pole_half_turn`.
 
 ### A write that returns 0 leaves its table in the FitsChan
 

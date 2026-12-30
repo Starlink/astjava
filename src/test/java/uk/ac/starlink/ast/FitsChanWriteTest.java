@@ -291,8 +291,6 @@ class FitsChanWriteTest {
     private static Map<String, String> notRoundTripped() {
         Map<String, String> m = new LinkedHashMap<>();
         for (String h : Arrays.asList(
-                "programs/joye_car_headers/CHIPASS_Equ.head",
-                "wcsconv/inputs/car6.head",
                 "wcsconv/inputs/class-spec-hel.head",
                 "wcsconv/inputs/class-spec.head",
                 "wcsconv/inputs/crota-3d.head",
@@ -308,11 +306,13 @@ class FitsChanWriteTest {
             m.put(h, WRITE_FAILS);
         }
         for (String h : Arrays.asList(
+                "programs/joye_car_headers/CHIPASS_Equ.head",
                 "programs/joye_car_headers/car1.head",
                 "programs/joye_car_headers/car2.head",
                 "wcsconv/inputs/hpx-chipass.head",
                 "wcsconv/inputs/car1.head",
                 "wcsconv/inputs/car2.head",
+                "wcsconv/inputs/car6.head",
                 "wcsconv/inputs/offset-sky-pole.head",
                 "wcsconv/inputs/offset-sky.head",
                 "wcsconv/inputs/offset-sref.head",
