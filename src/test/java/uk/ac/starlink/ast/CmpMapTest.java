@@ -442,6 +442,25 @@ class CmpMapTest {
     }
 
     /**
+     * testcmpmap.c Error 16: two parallel CmpMaps in series are merged if that allows any of their
+     * components to be simplified. Neither pair of MathMaps here can be, so C gives the CmpMap itself.
+     * C checks that the attempt leaves no unused CmpMap behind, by the number in existence; Objects here
+     * are not counted, and what is checked is that the attempt changes nothing but the mark that a Mapping
+     * has been simplified, which C sets in each of the three CmpMaps.
+     */
+    @Test
+    void parallelCmpMapsThatCannotMergeAreLeftAsTheyAre() {
+        MathMap cube = new MathMap(1, 1, new String[] {"y=x**3"}, new String[] {"x=y**(1/3)"});
+        MathMap exp = new MathMap(1, 1, new String[] {"y=exp(x)"}, new String[] {"x=log(y)"});
+        CmpMap map = new CmpMap(new CmpMap(cube, exp, false), new CmpMap(exp, cube, false), true);
+        String before = ChannelText.dump(map);
+        assertSame(map, map.simplify());
+        String[] after = ChannelText.dump(map).split("(?m)^ *IsSimp = 1.*\\n", -1);
+        assertEquals(4, after.length, "three CmpMaps are marked");
+        assertEquals(before, String.join("", after));
+    }
+
+    /**
      * Rust {@code nested_cmpmap_counts_axes_quickly}: the numbers of inputs and outputs of a
      * deeply nested CmpMap are found within 10 s. Each level adds one input and two outputs, then
      * swaps them by inverting, so a count that confused inputs with outputs is caught.
