@@ -876,6 +876,97 @@ public class SpecMap extends Mapping {
         }
     }
 
+    /**
+     * C's {@code SystemRate}: the derivative, at {@code value}, of the conversion that {@link
+     * #systemChange} does, or {@link #AST__BAD} if it is undefined or infinite.
+     *
+     * @param value the value to be converted, which is not bad
+     */
+    private static double systemRate(Cvt cvt, double value, double[] args, boolean forward) {
+        Cvt c = forward ? cvt : cvt.inverse();
+        // The conversions from relativistic velocity all depend on sqrt((C - V)/(C + V)), or its inverse,
+        // which can be written in terms of this root. It is defined between -C and +C, and is zero, giving
+        // an infinite rate, at both.
+        double square = (AST__C - value) * (AST__C + value);
+        double root = square > 0.0 ? Math.sqrt(square) : 0.0;
+        double temp;
+        double d;
+        // MODERN-JAVA(14): switch with arrow labels
+        switch (c) {
+            case FRTOVL:
+                if (args[0] == AST__BAD) {
+                    return AST__BAD;
+                }
+                temp = args[0] * args[0];
+                d = temp + value * value;
+                return d > 0.0 ? finite(-4.0 * AST__C * (temp / d) * (value / d)) : AST__BAD;
+            case VLTOFR:
+                return args[0] != AST__BAD && root > 0.0
+                        ? finite(-args[0] * AST__C / ((AST__C + value) * root))
+                        : AST__BAD;
+            case ENTOFR:
+                return 1.0 / AST__H;
+            case FRTOEN:
+                return AST__H;
+            case WNTOFR:
+            case BTTOVL:
+                return AST__C;
+            case FRTOWN:
+            case VLTOBT:
+                return 1.0 / AST__C;
+            case WVTOFR:
+            case FRTOWV:
+                return value != 0.0 ? finite(-AST__C / (value * value)) : AST__BAD;
+            case AWTOFR: {
+                if (value == 0.0) {
+                    return AST__BAD;
+                }
+                double n = refrac(value);
+                d = value * n;
+                return finite(-AST__C * (n + value * refracRate(value)) / (d * d));
+            }
+            case FRTOAW: {
+                if (value == 0.0) {
+                    return AST__BAD;
+                }
+                // The wavelength in air is found by iteration from the vacuum wavelength, so each step is
+                // differentiated with respect to the vacuum wavelength.
+                temp = AST__C / value;
+                double airwave = temp;
+                double rate = 1.0;
+                for (int iter = 0; iter < 3; iter++) {
+                    double n = refrac(airwave);
+                    rate = (1.0 - (temp / n) * refracRate(airwave) * rate) / n;
+                    airwave = temp / n;
+                }
+                return finite(-rate * AST__C / (value * value));
+            }
+            case VRTOVL:
+                temp = 1.0 - value / AST__C;
+                d = 1.0 + temp * temp;
+                return finite(4.0 * temp / (d * d));
+            case VLTOVR:
+                return root > 0.0 ? finite(AST__C * AST__C / ((AST__C + value) * root)) : AST__BAD;
+            case VOTOVL:
+                temp = 1.0 + value / AST__C;
+                d = 1.0 + temp * temp;
+                return finite(4.0 * temp / (d * d));
+            case VLTOVO:
+                return root > 0.0 ? finite(AST__C * AST__C / ((AST__C - value) * root)) : AST__BAD;
+            case ZOTOVL:
+                temp = 1.0 + value;
+                d = 1.0 + temp * temp;
+                return finite(4.0 * AST__C * temp / (d * d));
+            case VLTOZO:
+                return root > 0.0 ? finite(AST__C / ((AST__C - value) * root)) : AST__BAD;
+            default:
+                throw Ast.err(
+                        AstException.AST__INTER,
+                        "astRate(SpecMap): Corrupt SpecMap contains invalid spectral coordinate conversion " + c
+                                + " (internal AST programming error).");
+        }
+    }
+
     /** {@code v}, or {@link #AST__BAD} if it is not finite (C's {@code astISFINITE} check). */
     private static double finite(double v) {
         return Double.isFinite(v) ? v : AST__BAD;
@@ -901,6 +992,19 @@ public class SpecMap extends Mapping {
         // The squared wave number in units of (per um)**2.
         double w2 = 1.0E-12 / (wavelen * wavelen);
         return 1.0 + 1.0E-6 * (287.6155 + 1.62887 * w2 + 0.01360 * w2 * w2);
+    }
+
+    /**
+     * C's {@code RefracRate}: the derivative of {@link #refrac} with respect to the wavelength, per
+     * metre.
+     */
+    private static double refracRate(double wavelen) {
+        if (wavelen == 0.0) {
+            return 0.0;
+        }
+        // The squared wave number in units of (per um)**2.
+        double w2 = 1.0E-12 / (wavelen * wavelen);
+        return -1.0E-6 * (2.0 * 1.62887 * w2 + 4.0 * 0.01360 * w2 * w2) / wavelen;
     }
 
     /**
@@ -1127,21 +1231,48 @@ public class SpecMap extends Mapping {
     }
 
     /**
-     * The rate of change of the output with respect to the input, as C's {@code Rate} (specmap.c)
-     * finds it: one for a SpecMap with no conversions; for a 1-dimensional SpecMap whose only
-     * conversion is between frequency and wavelength, the derivative -c/x^2, which holds in both
-     * directions, so the Invert attribute is not consulted; and otherwise the numerical estimate of
-     * the Mapping class.
+     * The rate of change of an output with respect to an input, as C's {@code Rate} (specmap.c)
+     * finds it. That of the spectral axis with respect to itself is the product of the exact
+     * derivatives of the conversions: a FitsChan scales spectral axes by it, which a numerical
+     * estimate would not be accurate enough for, and a SpecFluxFrame needs it quickly. That of the
+     * spectral axis of a 3-dimensional SpecMap with respect to a sky axis is the numerical estimate
+     * of the Mapping class. The sky axes are not changed. The rate is {@link #AST__BAD} where the
+     * output is bad or the rate is infinite.
      */
     @Override
     double rateAt(double[] at, int ax1, int ax2) {
-        if (steps.isEmpty()) {
-            return 1.0;
+        if (ax1 != 0) {
+            return ax1 == ax2 ? 1.0 : 0.0;
         }
-        Cvt cvt = steps.get(0).cvt;
-        if (getNin() != 1 || steps.size() != 1 || (cvt != Cvt.WVTOFR && cvt != Cvt.FRTOWV)) {
-            return super.rateAt(at, ax1, ax2);
+        // Without conversions the spectral axis does not depend on the sky position.
+        if (ax2 != 0) {
+            return steps.isEmpty() ? 0.0 : super.rateAt(at, ax1, ax2);
         }
-        return isBad(at[0]) ? AST__BAD : -AST__C / (at[0] * at[0]);
+
+        boolean map3d = getNin() == 3;
+        double[] ra = map3d ? new double[] {isBad(at[1]) ? AST__BAD : at[1]} : null;
+        double[] dec = map3d ? new double[] {isBad(at[2]) ? AST__BAD : at[2]} : null;
+        boolean forward = !getInvert();
+        int ncvt = steps.size();
+        double[] value = {at[0]};
+        double[] factor = new double[1];
+        double result = 1.0;
+        for (int k = 0; k < ncvt && !isBad(value[0]); k++) {
+            Step s = steps.get(forward ? k : ncvt - 1 - k);
+            // A change of rest frame multiplies the frequency by a factor, so the rate is the value
+            // to which a frequency of one is converted.
+            factor[0] = 1.0;
+            if (frameChange(s, 1, ra, dec, factor, forward)) {
+                value[0] = factor[0] != AST__BAD ? value[0] * factor[0] : AST__BAD;
+            } else {
+                factor[0] = systemRate(s.cvt, value[0], s.args, forward);
+                systemChange(s.cvt, 1, value, s.args, forward);
+            }
+            if (factor[0] == AST__BAD) {
+                return AST__BAD;
+            }
+            result *= factor[0];
+        }
+        return isBad(value[0]) ? AST__BAD : finite(result);
     }
 }
