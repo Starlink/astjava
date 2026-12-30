@@ -96,6 +96,10 @@ import java.util.List;
  * A bad result is also produced in response to any numerical error (such as division by zero or
  * numerical overflow), or if an invalid argument value is provided to a function or operator.
  *
+ * <p>A NaN is also treated as a bad value, whether it is supplied as a coordinate or is the result
+ * of an operation that has no value, such as the difference of two infinite values, and {@code
+ * isbad} of it is 1. It is never returned as a result. An infinite value is not bad.
+ *
  * <p>The arithmetic operators are {@code +}, {@code -}, {@code *}, {@code /} and {@code **}
  * (power), with unary {@code +} and {@code -}. The boolean operators, for which zero is false,
  * other values true and {@link #AST__BAD} "unknown", are {@code &&} ({@code .and.}) and {@code ||}
@@ -830,8 +834,8 @@ public class MathMap extends Mapping {
     /**
      * C's {@code Transform} (mathmap.c): each function of the direction applied is evaluated in
      * turn, the intermediate ones into workspace and the last ones into the output, each having
-     * the inputs and the results of the functions before it to refer to. A NaN input is bad, and
-     * so is a NaN output; a NaN that an intermediate function gives is passed on, as in C.
+     * the inputs and the results of the functions before it to refer to. The evaluator takes a NaN
+     * and {@link #AST__BAD} alike and may give either, so only its last results are made one of them.
      */
     @Override
     void kernel(double[][] in, int npoint, boolean forward, double[][] out, double bad) {
@@ -845,12 +849,9 @@ public class MathMap extends Mapping {
         double[][] data = new double[ncoordIn + nfun][];
         int ndata = 0;
         for (int idata = 0; idata < ncoordIn; idata++) {
-            double[] values = new double[npoint];
-            for (int point = 0; point < npoint; point++) {
-                double v = in[idata][point];
-                values[point] = isBad(v) ? AST__BAD : v;
-            }
-            data[ndata++] = values;
+            // An input that is also an output is copied, as it may be read after it is written to.
+            double[] values = in[idata];
+            data[ndata++] = isOneOf(values, out) ? Arrays.copyOf(values, npoint) : values;
         }
         for (int idata = 0; idata < nfun - ncoordOut; idata++) {
             data[ndata++] = new double[npoint];
@@ -866,5 +867,16 @@ public class MathMap extends Mapping {
                 values[point] = orBad(values[point], bad);
             }
         }
+    }
+
+    /** Whether {@code values} is one of {@code arrays}. */
+    @SuppressWarnings({"ReferenceEquality", "PMD.CompareObjectsWithEquals"}) // whether they share storage
+    private static boolean isOneOf(double[] values, double[][] arrays) {
+        for (double[] array : arrays) {
+            if (array == values) {
+                return true;
+            }
+        }
+        return false;
     }
 }

@@ -3,8 +3,8 @@
  * the symbol table at a set of arguments, bad and out-of-domain ones
  * included; the status and messages of each malformed function; the
  * random-number functions for a given Seed, on copies and on two MathMaps
- * used in turn; the attribute strings; and native dumps through a Channel
- * and a FitsChan, read back.
+ * used in turn; the attribute strings; native dumps through a Channel and
+ * a FitsChan, read back; and powers whose base or exponent is infinite.
  *
  * Each case starts with a line "== <name>"; error reports, which the error
  * module writes to standard error, are merged in order (stdout unbuffered).
@@ -17,15 +17,15 @@
  * space removed from every line (MathMapTest compares lines without it).
  * It was run on macOS, whose maths library does not set errno, so where
  * mathmap.c traps an error through errno (CATCH_MATHS_OVERFLOW and
- * CATCH_MATHS_ERROR) the output holds the library's infinity or NaN, not
- * the bad value; MathMapTest overrides those values (ERRNO_TRAPPED,
- * ERRNO_CASES). */
+ * CATCH_MATHS_ERROR) the output holds the library's infinity, not the bad
+ * value; MathMapTest overrides those values (ERRNO_TRAPPED, ERRNO_CASES).
+ */
 #include <float.h>
 #include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include "ast.h"
-
 static void head( const char *name ) {
    printf( "== %s\n", name );
 }
@@ -582,6 +582,25 @@ int main( void ) {
       make( 1, 1, f, iy );
       printf( "-- invalid_name\n" );
       make( 1, 1, f, iq );
+   }
+
+   head( "infinite_powers" );
+   {
+      static const double inf = INFINITY;
+      const double base[] = { inf, -inf, 0.0, -0.0, 0.5, -0.5, 1.0, -1.0, 2.0,
+                              -2.0 };
+      const double power[] = { inf, -inf, 0.0, 3.0, -3.0, 0.5, -0.5 };
+      const char *f[] = { "z = x**y", NULL };
+      const char *i[] = { "x", "y", NULL };
+      AstMathMap *m = astMathMap( 2, 1, 1, f, 2, i, " " );
+      for( int k = 0; k < 10; k++ ) {
+         for( int l = 0; l < 7; l++ ) {
+            if( k > 1 && l > 1 ) continue;
+            double in[ 2 ] = { base[ k ], power[ l ] }, out;
+            astTranN( m, 1, 2, 1, in, 1, 1, 1, &out );
+            printf( "%.17g ** %.17g = %.17g\n", in[ 0 ], in[ 1 ], out );
+         }
+      }
    }
 
    astEnd;

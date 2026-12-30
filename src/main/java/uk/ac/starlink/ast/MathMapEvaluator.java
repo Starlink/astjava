@@ -1,5 +1,6 @@
 package uk.ac.starlink.ast;
 
+import static uk.ac.starlink.ast.Mapping.isBad;
 import static uk.ac.starlink.ast.MathMapToken.OP_ABS;
 import static uk.ac.starlink.ast.MathMapToken.OP_ACOS;
 import static uk.ac.starlink.ast.MathMapToken.OP_ACOSD;
@@ -93,11 +94,14 @@ import static uk.ac.starlink.ast.MathMapToken.OP_XOR;
  * element per point, and the result is left in the bottom element, which is the output.
  *
  * <p>Unless an operation says otherwise, a bad argument gives a bad result, and so do numerical
- * errors, such as division by zero and overflow, and arguments outside a function's domain. C
- * traps the errors of some maths library functions ({@code exp}, {@code pow}, {@code ldexp} and
- * others) through {@code errno}; here a finite argument whose result is not finite stands for the
- * error C's library reports, as a library that sets {@code errno} (glibc) reports it. The macOS
- * library does not set {@code errno}, so C built there gives the infinity or NaN instead.
+ * errors, such as division by zero and overflow, and arguments outside a function's domain. A NaN
+ * is a bad value too, whether it is a coordinate or the result of an operation that has no value,
+ * such as the difference of two infinities; an infinity is not.
+ *
+ * <p>C traps the errors of some maths library functions ({@code exp}, {@code pow}, {@code ldexp}
+ * and others) through {@code errno}; here a finite argument whose result is not finite stands for
+ * the error C's library reports, as a library that sets {@code errno} (glibc) reports it. The macOS
+ * library does not set {@code errno}, so C built there gives the infinity instead.
  *
  * <p>Ported from Rust {@code mappings/mathmap/evaluator.rs} and C {@code mathmap.c}.
  */
@@ -159,7 +163,8 @@ final class MathMapEvaluator {
      * @param code the opcodes, the first element being the number that follow
      * @param con the constants the opcodes consume
      * @param stacksize the size of evaluation stack the opcodes need
-     * @param out receives the result for each point
+     * @param out receives the result for each point, of which a bad one is either {@link
+     *     Mapping#AST__BAD} or NaN
      */
     static void evaluate(
             MathMapRandom rcontext,
@@ -253,7 +258,7 @@ final class MathMapEvaluator {
                     double[] xv = stack[tos];
                     for (int point = 0; point < npoint; point++) {
                         double x = xv[point];
-                        if (x != BAD) {
+                        if (!isBad(x)) {
                             xv[point] = function1(op, x, rcontext);
                         }
                     }
@@ -264,12 +269,22 @@ final class MathMapEvaluator {
                 case OP_ISBAD: {
                     double[] xv = stack[tos];
                     for (int point = 0; point < npoint; point++) {
-                        xv[point] = xv[point] == BAD ? 1.0 : 0.0;
+                        xv[point] = isBad(xv[point]) ? 1.0 : 0.0;
                     }
                     break;
                 }
 
-                // Functions and operators of two arguments, which a bad argument makes bad.
+                // The arithmetic operators, which a bad argument makes bad.
+                case OP_ADD:
+                case OP_SUB:
+                case OP_MUL:
+                case OP_DIV: {
+                    double[] xv2 = stack[tos--];
+                    arithmetic(op, stack[tos], xv2, npoint);
+                    break;
+                }
+
+                // Functions and the other operators of two arguments, which a bad argument makes bad.
                 case OP_ATAN2:
                 case OP_ATAN2D:
                 case OP_DIM:
@@ -278,10 +293,6 @@ final class MathMapEvaluator {
                 case OP_POW:
                 case OP_RAND:
                 case OP_SIGN:
-                case OP_ADD:
-                case OP_SUB:
-                case OP_MUL:
-                case OP_DIV:
                 case OP_SHFTL:
                 case OP_SHFTR:
                 case OP_EQ:
@@ -299,9 +310,9 @@ final class MathMapEvaluator {
                     double[] xv1 = stack[tos];
                     for (int point = 0; point < npoint; point++) {
                         double x1 = xv1[point];
-                        if (x1 != BAD) {
+                        if (!isBad(x1)) {
                             double x2 = xv2[point];
-                            xv1[point] = x2 != BAD ? function2(op, x1, x2, rcontext) : BAD;
+                            xv1[point] = isBad(x2) ? BAD : function2(op, x1, x2, rcontext);
                         }
                     }
                     break;
@@ -339,9 +350,9 @@ final class MathMapEvaluator {
                         double[] xv1 = stack[tos];
                         for (int point = 0; point < npoint; point++) {
                             double x1 = xv1[point];
-                            if (x1 != BAD) {
+                            if (!isBad(x1)) {
                                 double x2 = xv2[point];
-                                if (x2 == BAD) {
+                                if (isBad(x2)) {
                                     xv1[point] = BAD;
                                 } else if (op == OP_MAX) {
                                     xv1[point] = x1 >= x2 ? x1 : x2;
@@ -356,6 +367,47 @@ final class MathMapEvaluator {
                 default:
                     throw Ast.err(AstException.AST__INTER, "EvaluateFunction(MathMap): unknown opcode " + op + ".");
             }
+        }
+    }
+
+    /**
+     * Applies an arithmetic operator to {@code npoint} pairs of values, leaving the results in
+     * {@code xv1}. Each operator has a loop of its own, so that none chooses the operator again for
+     * each point.
+     */
+    private static void arithmetic(int op, double[] xv1, double[] xv2, int npoint) {
+        switch (op) {
+            case OP_ADD:
+                for (int point = 0; point < npoint; point++) {
+                    double x1 = xv1[point];
+                    double x2 = xv2[point];
+                    xv1[point] = isBad(x1) || isBad(x2) ? BAD : safeAdd(x1, x2);
+                }
+                break;
+            case OP_SUB:
+                for (int point = 0; point < npoint; point++) {
+                    double x1 = xv1[point];
+                    double x2 = xv2[point];
+                    xv1[point] = isBad(x1) || isBad(x2) ? BAD : safeSub(x1, x2);
+                }
+                break;
+            case OP_MUL:
+                for (int point = 0; point < npoint; point++) {
+                    double x1 = xv1[point];
+                    double x2 = xv2[point];
+                    xv1[point] = isBad(x1) || isBad(x2) ? BAD : safeMul(x1, x2);
+                }
+                break;
+            case OP_DIV:
+                for (int point = 0; point < npoint; point++) {
+                    double x1 = xv1[point];
+                    double x2 = xv2[point];
+                    xv1[point] = isBad(x1) || isBad(x2) ? BAD : safeDiv(x1, x2);
+                }
+                break;
+            default:
+                throw Ast.err(
+                        AstException.AST__INTER, "EvaluateFunction(MathMap): unknown arithmetic opcode " + op + ".");
         }
     }
 
@@ -572,21 +624,13 @@ final class MathMapEvaluator {
                 // Java's remainder of doubles is C's fmod.
                 return x2 != 0.0 ? x1 % x2 : BAD;
             case OP_POW:
-                return catchError(Math.pow(x1, x2), Double.isFinite(x1) && Double.isFinite(x2));
+                return catchError(CMath.pow(x1, x2), Double.isFinite(x1) && Double.isFinite(x2));
             case OP_RAND: {
                 double ran = rcontext.rand();
                 return x1 * ran + x2 * (1.0 - ran);
             }
             case OP_SIGN:
                 return (x1 >= 0.0) == (x2 >= 0.0) ? x1 : -x1;
-            case OP_ADD:
-                return safeAdd(x1, x2);
-            case OP_SUB:
-                return safeSub(x1, x2);
-            case OP_MUL:
-                return safeMul(x1, x2);
-            case OP_DIV:
-                return safeDiv(x1, x2);
             case OP_SHFTL:
                 return shiftBits(x1, x2);
             case OP_SHFTR:
@@ -619,9 +663,9 @@ final class MathMapEvaluator {
 
     /** C's {@code TRISTATE_AND}: false if either argument is false, even when the other is bad. */
     private static double tristateAnd(double x1, double x2) {
-        if (x1 == BAD) {
+        if (isBad(x1)) {
             return x2 != 0.0 ? BAD : 0.0;
-        } else if (x2 == BAD) {
+        } else if (isBad(x2)) {
             return x1 != 0.0 ? BAD : 0.0;
         }
         return x1 != 0.0 && x2 != 0.0 ? 1.0 : 0.0;
@@ -629,9 +673,9 @@ final class MathMapEvaluator {
 
     /** C's {@code TRISTATE_OR}: true if either argument is true, even when the other is bad. */
     private static double tristateOr(double x1, double x2) {
-        if (x1 == BAD) {
-            return x2 == 0.0 || x2 == BAD ? BAD : 1.0;
-        } else if (x2 == BAD) {
+        if (isBad(x1)) {
+            return x2 == 0.0 || isBad(x2) ? BAD : 1.0;
+        } else if (isBad(x2)) {
             return x1 == 0.0 ? BAD : 1.0;
         }
         return x1 != 0.0 || x2 != 0.0 ? 1.0 : 0.0;
@@ -674,7 +718,9 @@ final class MathMapEvaluator {
 
     /**
      * C's {@code GAUSS}: a value from a Gaussian distribution with mean {@code x1} and standard
-     * deviation {@code |x2|}, drawn again until it does not overflow.
+     * deviation {@code |x2|}, drawn again until it does not overflow. An infinite mean gives an
+     * infinite value, which is not an overflow, as no other value would be found by drawing again.
+     * A NaN, which infinite arguments can give, ends the search, as they may give nothing else.
      */
     private static double gauss(double x1, double x2, MathMapRandom rcontext) {
         double result;
@@ -683,7 +729,7 @@ final class MathMapEvaluator {
             result = abs(x2);
             result = safeMul(ran, result);
             if (result != BAD) {
-                result = safeAdd(result, x1);
+                result = Double.isInfinite(x1) ? result + x1 : safeAdd(result, x1);
             }
         } while (result == BAD);
         return result;

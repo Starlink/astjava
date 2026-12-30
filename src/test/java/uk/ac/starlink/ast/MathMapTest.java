@@ -6,9 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -36,8 +38,8 @@ import uk.ac.starlink.ast.testsupport.ProbeOutput;
  *
  * <p>Two kinds of probe value differ from Java's by ruling. C traps the errors of {@code exp},
  * {@code cosh}, {@code sinh} and {@code pow} through {@code errno}, which the macOS library the
- * probe was built with does not set, so the probe gives an infinity or a NaN where a library that
- * sets {@code errno} gives the bad value, as Java does ({@link #ERRNO_TRAPPED}). And C keeps the
+ * probe was built with does not set, so the probe gives an infinity where a library that sets
+ * {@code errno} gives the bad value, as Java does ({@link #ERRNO_TRAPPED}). And C keeps the
  * second value of each Gaussian pair in variables shared by every MathMap, where Java keeps it in
  * each MathMap's random-number context, so that a copy, or another MathMap, does not take it.
  */
@@ -52,8 +54,7 @@ class MathMapTest {
 
     /**
      * The expressions whose maths library errors C traps through {@code errno}: where the probe,
-     * built with a library that does not set it, gives an infinity or a NaN, Java gives the bad
-     * value.
+     * built with a library that does not set it, gives an infinity, Java gives the bad value.
      */
     private static final Set<String> ERRNO_TRAPPED = new HashSet<>(Arrays.asList(
             "cosh(x)",
@@ -74,7 +75,7 @@ class MathMapTest {
      * {@code errno} gives, which Java gives. These values are derived from mathmap.c's {@code
      * CATCH_MATHS_OVERFLOW} and {@code CATCH_MATHS_ERROR} traps, not observed: the probe ran
      * against the macOS maths library (named in the probe's header), which does not set {@code
-     * errno}, and its infinities and NaNs for these cases are what this list overrides.
+     * errno}, and its infinities for these cases are what this list overrides.
      */
     private static final Map<String, Double> ERRNO_CASES = new LinkedHashMap<>();
 
@@ -610,8 +611,7 @@ class MathMapTest {
     /**
      * Each expression of the probe's "evaluate" case at each argument gives C's value. Values of
      * the maths library functions may differ from C's in the last bits, as the two libraries
-     * round differently; every other value, and every bad value, is C's exactly, except that a NaN is
-     * bad.
+     * round differently; every other value, and every bad value, is C's exactly.
      */
     @Test
     void everySymbolGivesCsValue() {
@@ -628,9 +628,6 @@ class MathMapTest {
             String key = line.substring(0, eq);
             double x = parseC(line.substring(atSign + 3, eq));
             double expected = parseC(line.substring(eq + 3));
-            if (Double.isNaN(expected)) {
-                expected = BAD;
-            }
             double[] out = results.computeIfAbsent(expr, e -> map1(e).tran1(XS.length, XS, true));
             double got = out[indexOf(x)];
             boolean ok;
@@ -690,12 +687,92 @@ class MathMapTest {
         assertEquals(1.0, evalAt("x || 1", Double.NaN));
     }
 
-    /** An infinite input is a number, as in C, which tests an input only for {@code AST__BAD}. */
+    /** An infinite input is a number, as in C. */
     @Test
     void infiniteInputIsANumber() {
         assertEquals(0.0, evalAt("isbad(x)", Double.POSITIVE_INFINITY));
         assertEquals(Double.NEGATIVE_INFINITY, evalAt("x + 1", Double.NEGATIVE_INFINITY));
         assertEquals(BAD, evalAt("x - x", Double.POSITIVE_INFINITY));
+    }
+
+    /**
+     * C's {@code check_values} table of {@code testmathmap.c}: expressions at a finite value (2.0),
+     * at both infinities and at a bad value, given as NaN and as {@link Mapping#AST__BAD}. A NaN is
+     * a bad value, whether it is a coordinate or the result of an operation that has no value; an
+     * infinity is a good one.
+     */
+    @Test
+    void aNanIsABadValueAndAnInfinityIsNot() {
+        final double inf = Double.POSITIVE_INFINITY;
+        Object[][] table = {
+            {"y = x - x", 0.0, BAD, BAD, BAD},
+            {"y = x*0", 0.0, BAD, BAD, BAD},
+            {"y = x/x", 1.0, BAD, BAD, BAD},
+            {"y = 0*sin(x)", 0.0, BAD, BAD, BAD},
+            {"y = sin(x) - sin(x)", 0.0, BAD, BAD, BAD},
+            {"y = x + x", 4.0, BAD, BAD, BAD},
+            {"y = isbad(x - x)", 0.0, 1.0, 1.0, 1.0},
+            {"y = isbad(x*0)", 0.0, 1.0, 1.0, 1.0},
+            {"y = isbad(x/x)", 0.0, 1.0, 1.0, 1.0},
+            {"y = isbad(sin(x))", 0.0, 1.0, 1.0, 1.0},
+            {"y = isbad(x + x)", 0.0, 1.0, 1.0, 1.0},
+            {"y = (x - x) == 0", 1.0, BAD, BAD, BAD},
+            {"y = (x - x) != 0", 0.0, BAD, BAD, BAD},
+            {"y = !(x - x)", 1.0, BAD, BAD, BAD},
+            {"y = min(3, x - x)", 0.0, BAD, BAD, BAD},
+            {"y = max(x - x, 3)", 3.0, BAD, BAD, BAD},
+            {"y = 3*(x - x)", 0.0, BAD, BAD, BAD},
+            {"y = (x - x) || 1", 1.0, 1.0, 1.0, 1.0},
+            {"y = 1 || (x - x)", 1.0, 1.0, 1.0, 1.0},
+            {"y = (x - x) || 0", 0.0, BAD, BAD, BAD},
+            {"y = (x - x) || <bad>", BAD, BAD, BAD, BAD},
+            {"y = (x - x) && 1", 0.0, BAD, BAD, BAD},
+            {"y = 1 && (x - x)", 0.0, BAD, BAD, BAD},
+            {"y = (x - x) && 0", 0.0, 0.0, 0.0, 0.0},
+            {"y = (x - x) ^^ 1", 1.0, BAD, BAD, BAD},
+            {"y = qif(isbad(x - x), 7, 8)", 8.0, 7.0, 7.0, 7.0},
+            {"y = x", 2.0, inf, -inf, BAD},
+            {"y = isbad(x)", 0.0, 0.0, 0.0, 1.0},
+            {"y = -x", -2.0, -inf, inf, BAD},
+            {"y = 1/x", 0.5, 0.0, 0.0, BAD},
+            {"y = x == x", 1.0, 1.0, 1.0, BAD},
+            {"y = x > 0", 1.0, 1.0, 0.0, BAD},
+            {"y = max(x, 3)", 3.0, inf, 3.0, BAD},
+            {"y = gauss(x, 0)", 2.0, inf, -inf, BAD},
+        };
+        for (Object[] row : table) {
+            MathMap map = new MathMap(1, 1, new String[] {(String) row[0]}, new String[] {"x"});
+            double[] want = new double[5];
+            for (int i = 0; i < 5; i++) {
+                want[i] = (Double) row[Math.min(i + 1, 4)];
+            }
+            double[] in = {2.0, inf, -inf, Double.NaN, BAD};
+            // A bound on the time, as a function that draws random numbers may do so without end.
+            double[] got =
+                    assertTimeoutPreemptively(Duration.ofSeconds(20), () -> map.tran1(5, in, true), (String) row[0]);
+            for (int i = 0; i < 5; i++) {
+                // Adding zero makes a negative zero positive, as C takes the two to be equal.
+                assertEquals(want[i], got[i] + 0.0, row[0] + " at " + in[i]);
+            }
+        }
+    }
+
+    /** A power whose base or exponent is infinite, among them those of 1 and -1, which are 1 in C. */
+    @Test
+    void infinitePowersAreCs() {
+        MathMap map = new MathMap(2, 1, new String[] {"z = x**y"}, new String[] {"x", "y"});
+        String[] lines = probe("infinite_powers").split("\n", -1);
+        int checked = 0;
+        for (String line : lines) {
+            if (line.isEmpty()) {
+                continue;
+            }
+            String[] f = line.split(" ", -1);
+            double[][] in = {{parseC(f[0])}, {parseC(f[2])}};
+            assertEquals(parseC(f[4]), map.tranP(1, 2, in, true, 1)[0][0], line);
+            checked++;
+        }
+        assertEquals(30, checked);
     }
 
     // ------------------------------------------------------------------

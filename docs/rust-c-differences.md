@@ -689,15 +689,9 @@ The entries are grouped by area, in the order the Java classes were ported.
 ### Maths library errors in a MathMap
 
 - C: traps the errors of `exp`, `cosh`, `sinh`, `tan`, `pow` and `ldexp` (in `<<` and `>>`) through `errno`, giving a bad value for an overflow and for an argument outside the domain (a negative number to a fractional power); `csch` and `sech` are then 0.
-  The macOS maths library sets no `errno`, so C built there gives the infinity or NaN instead, and a later operator acts on it: `!x**2` at 1e300 is 0 there (probe case `evaluate`).
-- Rust: gives a bad value for any of these results that is not finite.
-- Java: as C with a library that sets `errno` (glibc): a result that is not finite from finite arguments is bad.
-
-### A NaN made inside a MathMap expression
-
-- C: passes a NaN that an expression makes (such as `1e999-1e999`, whose constant overflows to infinity) to the output.
-- Rust: replaces a NaN output by AST__BAD.
-- Java: as Rust (`MathMapTest.everySymbolGivesCsValue`); an intermediate function passes its NaN on to the functions that use it, as in C.
+  The macOS maths library sets no `errno`, so C built there gives the infinity instead, and a later operator acts on it: `!x**2` at 1e300 is 0 there (probe case `evaluate`).
+- Rust: gives a bad value for a result that is not finite from finite arguments, as C with a library that sets `errno` (glibc).
+- Java: as Rust.
 
 ### The second value of a Gaussian pair
 
