@@ -70,12 +70,17 @@ class FitsSipTest {
     /** The largest acceptable error, in pixels, for a position that is given exactly by the header. */
     private static final double TOL = 1.0E-8;
 
-    /**
-     * The same for a position that involves a transformation which AST finds itself, by fitting a
-     * polynomial or by iteration. This includes every position in a header that is written, since the
-     * reference pixel is found from the inverse.
-     */
+    /** The same for a position that involves a transformation which AST finds itself, by iteration. */
+    private static final double ITERTOL = 1.0E-7;
+
+    /** The same for a header that has been written, in which the matrix includes some of the distortion. */
+    private static final double MATTOL = 1.0E-6;
+
+    /** The same for an inverse that AST finds by fitting a polynomial, inside the image. */
     private static final double FITTOL = 1.0E-3;
+
+    /** The same within a tenth of the width of the image from its edge. */
+    private static final double EDGETOL = 1.0E-2;
 
     /** The four sets of coefficients. */
     private static final int A = 0;
@@ -500,7 +505,7 @@ class FitsSipTest {
                     fc.clear("Card");
                     FrameSet fs2 = readHeader(written, fc);
                     if (fs2 != null) {
-                        checkForward(written, fs2, sip, FITTOL, FITTOL);
+                        checkForward(written, fs2, sip, ITERTOL, FITTOL);
                     }
                 }
             });
@@ -561,15 +566,15 @@ class FitsSipTest {
         }
 
         // By default, a header that has polynomials only for the inverse direction is given a forward
-        // transformation that is fitted to them. The last two cases have a cross term for one axis and
-        // nothing for the other.
+        // transformation that is found from them by iteration. The last two cases have a cross term for
+        // one axis and nothing for the other.
         for (int mask = 1; mask < 18; mask++) {
             List<Coeff> sip = mask < 16 ? quadratics(AP, mask) : sip(c(mask == 16 ? AP : BP, 1, 1, 1.0E-4));
-            String test = describe(sip) + " with a fitted forward transformation";
+            String test = describe(sip) + " with a forward transformation found by iteration";
             guard(test, () -> {
                 FrameSet fs = readHeader(test, header(sip, null));
                 if (fs != null) {
-                    checkInverse(test, fs, sip, FITTOL, FITTOL);
+                    checkInverse(test, fs, sip, TOL, ITERTOL);
                 }
             });
         }
@@ -583,7 +588,384 @@ class FitsSipTest {
                 fc.set("SipReplace=0");
                 FrameSet fs = readHeader(test, fc);
                 if (fs != null) {
-                    checkForward(test, fs, sip, TOL, FITTOL);
+                    checkForward(test, fs, sip, TOL, ITERTOL);
+                }
+            });
+        }
+    }
+
+    /**
+     * The largest error in pixels when a Mapping transforms the pixel positions of an image of the given
+     * size, and of the given margin around it, to the sky and back.
+     */
+    private static double roundTrip(Mapping map, int npix, double margin) {
+        double[] x = new double[121];
+        double[] y = new double[121];
+        for (int i = 0; i < 121; i++) {
+            x[i] = 0.5 - margin + (i % 11) * (npix + 2.0 * margin) / 10.0;
+            int row = i / 11;
+            y[i] = 0.5 - margin + row * (npix + 2.0 * margin) / 10.0;
+        }
+        double[][] out = map.tran2(121, x, y, true);
+        double[][] back = map.tran2(121, out[0], out[1], false);
+        double maxdist = 0.0;
+        for (int i = 0; i < 121; i++) {
+            maxdist = Math.max(maxdist, pixelDistance(back[0][i], back[1][i], x[i], y[i]));
+        }
+        return maxdist;
+    }
+
+    private static final String[] CUBIC_NAME = {"0_2", "0_3", "1_1", "1_2", "2_0", "2_1", "3_0"};
+    private static final double[] CUBIC_VALUE = {
+        2.9656E-06, 3.7746E-09, 2.1886E-05, -1.6847E-07, -2.3863E-05, -8.561E-09, -1.4172E-07
+    };
+
+    /**
+     * A FitsChan that holds a header with a strong cubic distortion. If {@code poor} is set it also has AP
+     * and BP coefficients that just reverse the signs of A and B, which is only a rough inverse. The
+     * coefficients are multiplied by {@code scale}. There are no NAXIS keywords if {@code naxis1} is zero.
+     */
+    private static FitsChan cubicHeader(
+            double crpix1, double crpix2, boolean poor, double scale, int naxis1, int naxis2) {
+        FitsChan fc = new FitsChan();
+        if (naxis1 != 0) {
+            put(fc, "NAXIS", 2);
+            put(fc, "NAXIS1", naxis1);
+            put(fc, "NAXIS2", naxis2);
+        }
+        put(fc, "CTYPE1", "'RA---TAN-SIP'");
+        put(fc, "CTYPE2", "'DEC--TAN-SIP'");
+        put(fc, "CRPIX1", crpix1);
+        put(fc, "CRPIX2", crpix2);
+        put(fc, "CD1_1", -0.0003);
+        put(fc, "CD1_2", 0.0001);
+        put(fc, "CD2_1", 0.0001);
+        put(fc, "CD2_2", 0.0003);
+        put(fc, "CRVAL1", 202.5);
+        put(fc, "CRVAL2", 47.2);
+        put(fc, "RADESYS", "'ICRS'");
+        for (int axis = 0; axis < 2; axis++) {
+            String ab = axis == 0 ? "A" : "B";
+            put(fc, ab + "_ORDER", 3);
+            if (poor) {
+                put(fc, ab + "P_ORDER", 3);
+            }
+            for (int i = 0; i < CUBIC_NAME.length; i++) {
+                double value = scale * (axis == 0 ? 1.0 : 0.7) * CUBIC_VALUE[i];
+                put(fc, ab + "_" + CUBIC_NAME[i], value);
+                if (poor) {
+                    put(fc, ab + "P_" + CUBIC_NAME[i], -value);
+                }
+            }
+        }
+        fc.clear("Card");
+        return fc;
+    }
+
+    /**
+     * The inverse of a distortion that a low order polynomial cannot describe exactly, and the header
+     * that a write creates for it.
+     */
+    @Test
+    void accuracy() {
+        double[][] crpix = {{128.0, 128.0}, {1.0, 256.0}, {600.0, 128.0}, {-400.0, 700.0}};
+        for (double[] ref : crpix) {
+            for (boolean poor : new boolean[] {false, true}) {
+                for (int replace = 1; replace >= -1; replace--) {
+                    String test = "a cubic distortion with CRPIX = (" + ref[0] + "," + ref[1] + ")"
+                            + (poor ? ", a poor AP and BP" : "") + ", SipReplace = " + replace;
+                    int rep = replace;
+                    guard(test, () -> checkAccuracy(test, ref, poor, rep));
+                }
+            }
+        }
+    }
+
+    private void checkAccuracy(String test, double[] ref, boolean poor, int replace) {
+        FitsChan fc = cubicHeader(ref[0], ref[1], poor, 1.0, 256, 256);
+        if (replace != 1) {
+            fc.set("SipReplace=" + replace);
+        }
+        FrameSet fs = readHeader(test, fc);
+        if (fs == null) {
+            return;
+        }
+
+        // The inverse is exact unless it is a polynomial.
+        if (replace != 0 || !poor) {
+            double dist = roundTrip(fs, 256, 0.0);
+            if (isOver(dist, replace == 1 ? FITTOL : ITERTOL)) {
+                fail(test, "pixel positions are not recovered: they are wrong by up to %g pixels", dist);
+            }
+        }
+
+        // Write it to another header. The reference pixel must not change.
+        FitsChan out = target("Encoding=FITS-WCS,SipOK=1,FitsDigits=17", 256);
+        if (!write(test, out, fs)) {
+            return;
+        }
+        double crpix1 = out.getFitsF("CRPIX1");
+        out.clear("Card");
+        double crpix2 = out.getFitsF("CRPIX2");
+        if (isOver(Math.abs(crpix1 - ref[0]), ITERTOL) || isOver(Math.abs(crpix2 - ref[1]), ITERTOL)) {
+            fail(test, "the reference pixel in the header written by astWrite is (%.9g,%.9g)", crpix1, crpix2);
+        }
+
+        // Read the new header using its AP and BP coefficients. The sky positions must be the original ones.
+        // The coefficients must be accurate, unless they are those of the original header.
+        out.set("SipReplace=0");
+        if (!hasCard(out, "AP_ORDER")) {
+            fail(test, "astWrite put no AP coefficients in the header");
+        }
+        FrameSet fs2 = readHeader(test, out);
+        if (fs2 == null) {
+            return;
+        }
+        double[] x = new double[121];
+        double[] y = new double[121];
+        for (int j = 0; j < 121; j++) {
+            x[j] = 0.5 + (j % 11) * 25.6;
+            int row = j / 11;
+            y[j] = 0.5 + row * 25.6;
+        }
+        double[][] pos1 = fs.tran2(121, x, y, true);
+        double[][] pos2 = fs2.tran2(121, x, y, true);
+        double maxdist = 0.0;
+        for (int j = 0; j < 121; j++) {
+            maxdist = Math.max(maxdist, skyDistance(pos1[0][j], pos1[1][j], pos2[0][j], pos2[1][j]));
+        }
+        if (isOver(maxdist, ITERTOL)) {
+            fail(
+                    test,
+                    "sky positions given by the header written by astWrite are wrong by up to %g pixels",
+                    maxdist * CDELT2 / 3.0E-4);
+        }
+        if (replace != 0 || !poor) {
+            double dist = roundTrip(fs2, 256, 0.0);
+            if (isOver(dist, FITTOL)) {
+                fail(test, "the AP and BP coefficients written by astWrite are wrong by up to %g pixels", dist);
+            }
+        }
+    }
+
+    /**
+     * The AP and BP coefficients that a write fits to a distortion must be accurate over the whole image,
+     * however strong the distortion is, or be left out.
+     */
+    @Test
+    void strong() {
+        int[] nfound = {0};
+        int[] nscale = {0};
+        for (int scale = 2; scale <= 30; scale++) {
+            String test = "a distortion " + scale + " times larger, written by astWrite";
+            FitsChan in = cubicHeader(128.0, 128.0, false, scale, 256, 256);
+            guard(test, () -> {
+                in.set("SipReplace=-1");
+                FrameSet fs = readHeader(test, in);
+                FitsChan fc = target("Encoding=FITS-WCS,SipOK=1,SipReplace=0,FitsDigits=17", 256);
+                if (fs != null && write(test, fc, fs)) {
+                    nscale[0]++;
+                    boolean found = hasCard(fc, "AP_ORDER");
+                    FrameSet fs2 = readHeader(test, fc);
+                    if (found) {
+                        nfound[0]++;
+                        if (fs2 != null) {
+                            double dist = roundTrip(fs2, 256, 0.0);
+                            if (isOver(dist, EDGETOL)) {
+                                fail(test, "AP and BP are wrong by up to %g pixels", dist);
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        if (nfound[0] == 0 || nfound[0] == nscale[0]) {
+            fail(
+                    "strong distortions",
+                    "%d of %d headers have AP and BP, but only some of them should",
+                    nfound[0],
+                    nscale[0]);
+        }
+    }
+
+    /**
+     * The number of coefficients that the PolyMap in a Mapping has for the inverse transformation, or -1
+     * if there is no PolyMap.
+     */
+    private static int inverseTerms(Mapping map) {
+        if (map instanceof PolyMap) {
+            return ((PolyMap) map).polyCoeffs(false).length / 4;
+        }
+        if (map instanceof FrameSet) {
+            return inverseTerms(((FrameSet) map).getMapping(FrameSet.AST__BASE, FrameSet.AST__CURRENT));
+        }
+        if (map instanceof CmpMap) {
+            Mapping[] parts = map.decompose(new boolean[1], new boolean[2]);
+            int result = inverseTerms(parts[0]);
+            return result < 0 ? inverseTerms(parts[1]) : result;
+        }
+        return -1;
+    }
+
+    /**
+     * How the inverse transformation is found. A polynomial is fitted if SipReplace is positive, the image
+     * is large enough and the fit is good. Otherwise, the inverse is found by iteration, and must then be
+     * exact for any position, since nothing is known about which positions will be used.
+     */
+    @Test
+    void method() {
+        // SipReplace, NAXIS1 (zero if the header has no image size), NAXIS2, ZNAXIS1 (zero if the image is not
+        // compressed), the factor by which to multiply the distortion, and whether a polynomial is fitted.
+        int[][] cases = {
+            {1, 256, 256, 0, 1, 1},
+            {5, 256, 256, 0, 1, 1},
+            {-1, 256, 256, 0, 1, 0},
+            {-5, 256, 256, 0, 1, 0},
+            {0, 256, 256, 0, 1, 0},
+            {1, 0, 0, 0, 1, 0},
+            {1, 1, 1, 0, 1, 0},
+            {1, 256, 1, 0, 1, 0},
+            {1, 24, 256, 0, 1, 0},
+
+            // NAXIS1 and NAXIS2 are the size of the table that holds a compressed image.
+            {1, 120, 256, 256, 1, 1},
+            {1, 8, 256, 256, 1, 1},
+
+            // No polynomial is accurate enough for a distortion as strong as this.
+            {1, 256, 256, 0, 10, 0}
+        };
+        for (int[] k : cases) {
+            boolean fitted = k[5] == 1;
+            String test = "SipReplace = " + k[0] + " for an image of " + (k[3] != 0 ? k[3] : k[1]) + " by " + k[2]
+                    + " with a distortion " + k[4] + " times larger";
+            guard(test, () -> {
+                FitsChan fc = cubicHeader(128.0, 128.0, false, k[4], k[1], k[2]);
+                if (k[3] != 0) {
+                    put(fc, "ZIMAGE", "T");
+                    put(fc, "ZNAXIS", 2);
+                    put(fc, "ZNAXIS1", k[3]);
+                    put(fc, "ZNAXIS2", k[2]);
+                    fc.clear("Card");
+                }
+                fc.set("SipReplace=" + k[0]);
+                FrameSet fs = readHeader(test, fc);
+                if (fs == null) {
+                    return;
+                }
+                int nterm = inverseTerms(fs);
+                if ((nterm > 0) != fitted) {
+                    fail(test, "the PolyMap has %d coefficients for its inverse", nterm);
+                }
+                double dist = roundTrip(fs, 256, 0.0);
+                if (isOver(dist, fitted ? FITTOL : ITERTOL)) {
+                    fail(test, "pixel positions are wrong by up to %g pixels", dist);
+                }
+                dist = roundTrip(fs, 256, 25.6);
+                if (isOver(dist, fitted ? EDGETOL : ITERTOL)) {
+                    fail(test, "pixel positions near the edge of the image are wrong by up to %g pixels", dist);
+                }
+            });
+        }
+    }
+
+    /**
+     * The header that a write creates must give the original positions if the polynomials are unusual. A
+     * constant term moves the position that has the CRVAL coordinates away from the reference pixel, and a
+     * coefficient of -1 for the main term of a polynomial removes the linear term, so that the inverse is
+     * undefined at the reference pixel.
+     */
+    @Test
+    void written() {
+        checkWritten(sip(c(A, 0, 0, 5.0), c(A, 2, 0, 1.0E-4), c(B, 0, 0, -3.0)), " ", FITTOL);
+
+        // The same, with an inverse that is used as supplied.
+        checkWritten(
+                sip(c(A, 0, 0, 5.0), c(A, 2, 0, 1.0E-4), c(B, 0, 0, -3.0), c(AP, 0, 0, -4.9975), c(BP, 0, 0, 3.0)),
+                "SipReplace=0",
+                0.0);
+        checkWritten(sip(c(A, 1, 0, -1.0), c(A, 0, 2, 1.0E-4), c(B, 0, 1, -1.0), c(B, 2, 0, 1.0E-4)), " ", 0.0);
+    }
+
+    private void checkWritten(List<Coeff> sip, String attrs, double invtol) {
+        String test = describe(sip);
+        guard(test, () -> {
+            FitsChan fc = header(sip, null);
+            fc.set(attrs);
+            FrameSet fs = readHeader(test, fc);
+            if (fs == null) {
+                return;
+            }
+            checkForward(test, fs, sip, TOL, invtol);
+            String written = test + ", written by astWrite";
+            FitsChan out = target("Encoding=FITS-WCS,SipOK=1,FitsDigits=17", NPIX);
+            if (write(written, out, fs)) {
+                FrameSet fs2 = readHeader(written, out);
+                if (fs2 != null) {
+                    checkForward(written, fs2, sip, MATTOL, invtol);
+                }
+            }
+        });
+    }
+
+    /**
+     * The coefficients that are of second order or higher. The others change the reference pixel and the
+     * matrix in a header that is written, so there are no SIP keywords for them.
+     */
+    private static List<Coeff> highOrder(List<Coeff> sip) {
+        List<Coeff> high = new ArrayList<>();
+        for (Coeff c : sip) {
+            if (c.p + c.q > 1) {
+                high.add(c);
+            }
+        }
+        return high;
+    }
+
+    /**
+     * The constant and linear terms of A and B are not allowed in a SIP header, so a write must move them
+     * into CRPIX and the matrix. If the header has its own inverse, and it is used, AP and BP must change
+     * to match. The inverses here are not close to the inverse of A and B, so that the test fails if the
+     * header has anything other than an equivalent of the original polynomial.
+     */
+    @Test
+    void linear() {
+        List<List<Coeff>> sips = Arrays.asList(
+                sip(c(A, 0, 0, 5.0), c(A, 2, 0, 1.0E-4), c(B, 0, 0, -3.0), c(AP, 0, 0, -4.0), c(BP, 1, 2, 2.0E-6)),
+                sip(
+                        c(A, 1, 0, 1.0E-2),
+                        c(A, 0, 1, -2.0E-2),
+                        c(B, 1, 0, 3.0E-2),
+                        c(B, 0, 2, 1.0E-4),
+                        c(AP, 3, 1, 1.0E-8),
+                        c(BP, 0, 2, -1.0E-4)),
+                sip(
+                        c(A, 0, 0, 2.0),
+                        c(A, 0, 1, 1.0E-2),
+                        c(A, 1, 2, 1.0E-6),
+                        c(B, 0, 1, -3.0E-2),
+                        c(B, 1, 1, 1.0E-4),
+                        c(AP, 1, 0, 1.0E-2),
+                        c(AP, 2, 2, -1.0E-8),
+                        c(BP, 1, 1, -2.0E-4)));
+        for (List<Coeff> sip : sips) {
+            String test = describe(sip) + ", written by astWrite";
+            guard(test, () -> {
+                FitsChan in = header(sip, null);
+                in.set("SipReplace=0");
+                FrameSet fs = readHeader(test, in);
+                FitsChan fc = target("Encoding=FITS-WCS,SipOK=1,SipReplace=0,FitsDigits=17", NPIX);
+                if (fs == null || !write(test, fc, fs)) {
+                    return;
+                }
+                for (String banned : new String[] {"A_0_0", "A_1_0", "A_0_1", "B_0_0", "B_1_0", "B_0_1"}) {
+                    if (hasCard(fc, banned)) {
+                        fail(test, "the header has an %s", banned);
+                    }
+                }
+                FrameSet fs2 = readHeader(test, fc);
+                if (fs2 != null) {
+                    checkForward(test, fs2, sip, MATTOL, 0.0);
+                    checkInverse(test, fs2, sip, MATTOL, 0.0);
                 }
             });
         }
@@ -592,26 +974,24 @@ class FitsSipTest {
     /**
      * The keywords that give the orders of the polynomials, in other headers that are written: the
      * coefficients in the primary description and in alternate description "A", and the orders in an old
-     * header that is written over (zero if there is none). The last argument says that the coefficients
-     * only change the reference pixel and the matrix, so that they are not in the new header.
+     * header that is written over (zero if there is none).
      */
     @Test
     void orders() {
-        checkOldOrders(sip(c(A, 1, 0, 1.0E-2), c(B, 0, 2, 1.0E-4)), NOSIP, 0, false);
-        checkOldOrders(sip(c(A, 0, 2, 1.0E-4), c(B, 0, 1, 1.0E-2)), NOSIP, 0, false);
-        checkOldOrders(sip(c(A, 1, 0, 1.0E-2), c(B, 0, 1, -0.7E-2)), NOSIP, 0, true);
-        checkOldOrders(sip(c(A, 0, 0, 1.0E-4), c(B, 0, 2, 1.0E-4)), NOSIP, 0, false);
-        checkOldOrders(sip(c(A, 0, 0, 1.0E-4)), NOSIP, 0, true);
-        checkOldOrders(sip(c(A, 3, 0, 1.0E-6)), NOSIP, 0, false);
-        checkOldOrders(sip(c(A, 3, 0, 1.0E-6), c(B, 0, 2, 1.0E-4)), NOSIP, 0, false);
-        checkOldOrders(sip(c(A, 2, 0, 1.0E-4)), NOSIP, 5, false);
-        checkOldOrders(NOSIP, sip(c(A, 2, 0, 1.0E-4)), 0, false);
-        checkOldOrders(sip(c(A, 3, 0, 1.0E-6), c(B, 0, 3, 1.0E-6)), sip(c(A, 2, 0, 1.0E-4)), 0, false);
-        checkOldOrders(
-                sip(c(A, 2, 0, 1.0E-4), c(B, 0, 3, 1.0E-6)), sip(c(A, 3, 0, 1.0E-6), c(B, 0, 2, 1.0E-4)), 0, false);
+        checkOldOrders(sip(c(A, 1, 0, 1.0E-2), c(B, 0, 2, 1.0E-4)), NOSIP, 0);
+        checkOldOrders(sip(c(A, 0, 2, 1.0E-4), c(B, 0, 1, 1.0E-2)), NOSIP, 0);
+        checkOldOrders(sip(c(A, 1, 0, 1.0E-2), c(B, 0, 1, -0.7E-2)), NOSIP, 0);
+        checkOldOrders(sip(c(A, 0, 0, 1.0E-4), c(B, 0, 2, 1.0E-4)), NOSIP, 0);
+        checkOldOrders(sip(c(A, 0, 0, 1.0E-4)), NOSIP, 0);
+        checkOldOrders(sip(c(A, 3, 0, 1.0E-6)), NOSIP, 0);
+        checkOldOrders(sip(c(A, 3, 0, 1.0E-6), c(B, 0, 2, 1.0E-4)), NOSIP, 0);
+        checkOldOrders(sip(c(A, 2, 0, 1.0E-4)), NOSIP, 5);
+        checkOldOrders(NOSIP, sip(c(A, 2, 0, 1.0E-4)), 0);
+        checkOldOrders(sip(c(A, 3, 0, 1.0E-6), c(B, 0, 3, 1.0E-6)), sip(c(A, 2, 0, 1.0E-4)), 0);
+        checkOldOrders(sip(c(A, 2, 0, 1.0E-4), c(B, 0, 3, 1.0E-6)), sip(c(A, 3, 0, 1.0E-6), c(B, 0, 2, 1.0E-4)), 0);
     }
 
-    private void checkOldOrders(List<Coeff> sip, List<Coeff> alt, int old, boolean linear) {
+    private void checkOldOrders(List<Coeff> sip, List<Coeff> alt, int old) {
         String test = describe(sip) + ", written by astWrite" + (old != 0 ? " over an old header" : "")
                 + (alt.isEmpty() ? "" : ", with an alternate description that has " + describe(alt));
         guard(test, () -> {
@@ -624,17 +1004,17 @@ class FitsSipTest {
             if (fs == null || !write(test, fc, fs)) {
                 return;
             }
-            checkOrders(test, fc, linear ? NOSIP : sip, alt);
+            checkOrders(test, fc, highOrder(sip), highOrder(alt));
             fc.clear("Card");
             FrameSet fs2 = readHeader(test, fc);
             if (fs2 == null) {
                 return;
             }
-            checkForward(test, fs2, sip, FITTOL, FITTOL);
+            checkForward(test, fs2, sip, ITERTOL, FITTOL);
             if (!alt.isEmpty()) {
                 Mapping map = identMapping(fs2, "A");
                 if (map != null) {
-                    checkForward(test, map, alt, FITTOL, FITTOL);
+                    checkForward(test, map, alt, ITERTOL, FITTOL);
                 } else {
                     fail(test, "there is no Frame for the alternate description");
                 }

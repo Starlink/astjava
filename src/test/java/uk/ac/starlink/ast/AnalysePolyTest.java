@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static uk.ac.starlink.ast.PolyTerms.flat;
@@ -118,7 +119,7 @@ class AnalysePolyTest {
         assertNull(maps[2]);
     }
 
-    /** A PolyMap whose inverse is not iterative is not analysed (fitschan.c AnalysePoly). */
+    /** A PolyMap with no inverse is not analysed (fitschan.c AnalysePoly). */
     @Test
     void noIterInverseReturnsFalse() {
         PolyMap pm = new PolyMap(2, 2, 3, new double[] {1.0, 1, 1, 0, 1.0, 2, 0, 1, 0.001, 1, 1, 1}, 0, null);
@@ -126,6 +127,85 @@ class AnalysePolyTest {
         Mapping[] maps = new Mapping[3];
         assertFalse(AnalysePoly.analysePoly(pm, maps));
         assertNull(maps[1]);
+    }
+
+    /** A PolyMap that shifts and scales its inputs, with coefficients that approximate its inverse. */
+    private static PolyMap polyWithInverse(double constant) {
+        double[] forward = {constant, 1, 0, 0, 2.0, 1, 1, 0, 0.002, 1, 2, 0, 4.0, 2, 0, 1};
+        double[] inverse = {-0.5 * constant, 1, 0, 0, 0.5, 1, 1, 0, -0.00025, 1, 2, 0, 0.25, 2, 0, 1};
+        return new PolyMap(2, 2, 4, forward, 4, inverse);
+    }
+
+    /**
+     * If the inverse of a PolyMap is defined by coefficients, so is that of the middle Mapping, and both
+     * transformations of the three Mappings in series are those of the PolyMap.
+     */
+    @Test
+    void theInverseCoefficientsAreKept() {
+        for (double constant : new double[] {0.0, 0.5}) {
+            PolyMap pm = polyWithInverse(constant);
+            Mapping[] maps = analyse(pm);
+            assertFalse(((PolyMap) maps[1]).getIterInverse());
+            assertInstanceOf(MatrixMap.class, maps[2]);
+            Mapping series = new CmpMap(new CmpMap(maps[0], maps[1], true), maps[2], true);
+            double[] x = {0.0, 3.0, 40.0};
+            double[] y = {0.0, -5.0, 20.0};
+            for (boolean forward : new boolean[] {true, false}) {
+                double[][] want = pm.tran2(3, x, y, forward);
+                double[][] got = series.tran2(3, x, y, forward);
+                assertArrayEquals(want[0], got[0], 1.0e-9);
+                assertArrayEquals(want[1], got[1], 1.0e-9);
+            }
+        }
+    }
+
+    /** A PolyMap that already has the form of a SIP distortion is itself the middle Mapping. */
+    @Test
+    void aCanonicalPolyMapIsKeptAsItIs() {
+        double[] forward = {1.0, 1, 1, 0, 0.001, 1, 1, 1, 1.0, 2, 0, 1};
+        double[] inverse = {0.25, 1, 0, 0, 1.0, 1, 1, 0, -0.001, 1, 1, 1, 1.0, 2, 0, 1};
+        PolyMap pm = new PolyMap(2, 2, 3, forward, 4, inverse);
+        Mapping[] maps = analyse(pm);
+        assertInstanceOf(UnitMap.class, maps[2]);
+        assertArrayEquals(pm.polyCoeffs(true), ((PolyMap) maps[1]).polyCoeffs(true));
+        assertArrayEquals(pm.polyCoeffs(false), ((PolyMap) maps[1]).polyCoeffs(false));
+    }
+
+    /** The higher terms are lost when they are divided by linear terms that are too large. */
+    @Test
+    void linearTermsThatAreTooLargeLeaveNoPolyMap() {
+        PolyMap pm = polyWithIterInverse(1.0e200, 1, 1, 0, 1.0e-200, 1, 2, 0, 1.0, 2, 0, 1);
+        assertFalse(AnalysePoly.analysePoly(pm, new Mapping[3]));
+    }
+
+    private static double[] evaluate(double[] terms, double x, double y) {
+        double[] out = new double[2];
+        for (int k = 0; k < terms.length; k += 4) {
+            out[(int) terms[k + 1] - 1] += terms[k] * Math.pow(x, terms[k + 2]) * Math.pow(y, terms[k + 3]);
+        }
+        return out;
+    }
+
+    /** C's {@code MatrixPolyInputs}: a polynomial of a matrix times the inputs, plus a shift. */
+    @Test
+    void aMatrixAndAShiftAreIncludedInAPolynomial() {
+        double[] terms = {0.5, 1, 0, 0, 1.0, 1, 1, 0, 0.25, 1, 1, 2, 1.0, 2, 0, 1, -0.5, 2, 2, 0};
+        double[] m = {2.0, -1.0, 0.5, 4.0};
+        double[] changed = AnalysePoly.matrixPolyInputs(terms, m, new double[] {10.0, -20.0});
+        for (double[] x : new double[][] {{0.0, 0.0}, {1.0, 0.0}, {0.0, 1.0}, {-3.0, 2.0}, {0.5, 7.0}}) {
+            double[] want = evaluate(terms, m[0] * x[0] + m[1] * x[1], m[2] * x[0] + m[3] * x[1]);
+            double[] got = evaluate(changed, x[0], x[1]);
+            assertEquals(want[0] + 10.0, got[0], 1.0e-9);
+            assertEquals(want[1] - 20.0, got[1], 1.0e-9);
+        }
+    }
+
+    /** The names of the keywords in a SIP header allow for powers that add up to 9. */
+    @Test
+    void powersTooLargeForASipHeaderHaveNoPolynomial() {
+        double[] unit = {1.0, 0.0, 0.0, 1.0};
+        assertNotNull(AnalysePoly.matrixPolyInputs(new double[] {1.0, 1, 4, 5}, unit, new double[2]));
+        assertNull(AnalysePoly.matrixPolyInputs(new double[] {1.0, 1, 5, 5}, unit, new double[2]));
     }
 
     /** The supplied PolyMap's Invert attribute is cleared while it is analysed, then set again. */

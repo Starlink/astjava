@@ -288,22 +288,19 @@ class FitsWriteCTest {
         checkWrite(fitsChan("Encoding=FITS-WCS", "NAXIS1  = 100", "NAXIS2  = 200"), fs2, 1);
     }
 
-    /**
-     * The inverse of a polynomial with no linear terms is undefined at the reference point, so the
-     * CRPIX values cannot be found.
-     */
+    /** The inverse of a polynomial with no linear terms is undefined at the reference point. */
     @Test
     void aPolynomialWithNoLinearTerms() {
         FrameSet fs = tanFrameSet();
         FrameSet fs2 = twoFrames(base(fs), polySky(fs, COEFFS3), current(fs));
-        checkWrite(fitsChan("Encoding=FITS-WCS", "NAXIS1  = 100", "NAXIS2  = 200"), fs2, 0);
+        checkWrite(fitsChan("Encoding=FITS-WCS", "NAXIS1  = 100", "NAXIS2  = 200"), fs2, 1);
     }
 
     /** The coefficients cancel the linear terms. */
     @Test
     void aSipHeaderWithNoLinearTerms() {
         FitsChan fc = fitsChan("Encoding=FITS-WCS", "NAXIS1  = 100", "NAXIS2  = 200");
-        checkWrite(fc, readCards(SIP_CARDS), 0);
+        checkWrite(fc, readCards(SIP_CARDS), 1);
     }
 
     /** The other terms are lost when they are divided by the linear ones, so the polynomial is kept as it is. */

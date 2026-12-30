@@ -79,6 +79,71 @@ class FitsChanCInlineTest {
         assertFalse(fc.test("TabOK"), "Error 135");
     }
 
+    /** 100-138: each integer attribute is set, read back and cleared. */
+    @Test
+    void integerAttributesSetAndClear() {
+        String[] names = {
+            "DefB1950",
+            "CarLin",
+            "CDMatrix",
+            "FitsDigits",
+            "FitsRounding",
+            "ForceTab",
+            "IgnoreBadAlt",
+            "Iwc",
+            "PolyTan",
+            "SipOK",
+            "SipReplace",
+            "SipReplace",
+            "TabOK"
+        };
+        int[] values = {1, 1, 1, 10, 5, 1, 1, 1, 1, 0, 0, -1, 1};
+        FitsChan fc = new FitsChan();
+        for (int i = 0; i < names.length; i++) {
+            fc.setI(names[i], values[i]);
+            assertTrue(fc.test(names[i]), names[i] + " not set after setI");
+            assertEquals(values[i], fc.getI(names[i]), names[i] + " after setI");
+            fc.clear(names[i]);
+            assertFalse(fc.test(names[i]), names[i] + " still set after clear");
+        }
+    }
+
+    /**
+     * SipReplace is stored as 1, 0 or -1, and any other integer as the one of these with its sign, whether it
+     * is set or read from a dump.
+     */
+    @Test
+    void sipReplaceKeepsTheSignOfItsValue() {
+        FitsChan fc = new FitsChan();
+        assertEquals(1, fc.getI("SipReplace"));
+        for (int value : new int[] {5, 1, 0, -1, -7}) {
+            fc.setI("SipReplace", value);
+            assertEquals(Integer.signum(value), fc.getI("SipReplace"));
+            FitsChan back = (FitsChan) ChannelText.read(ChannelText.dump(fc).replace("SipRpl = 1", "SipRpl = 7"));
+            assertEquals(Integer.signum(value), back.getI("SipReplace"));
+        }
+    }
+
+    /**
+     * 1071: a FitsChan dumped to a Channel reads back with its SipReplace value, its 64 bit integer card values,
+     * and PolyTan and SipOK unset.
+     */
+    @Test
+    void aDumpKeepsSipReplaceAndLongIntegers() {
+        for (int sipReplace : new int[] {0, -1}) {
+            FitsChan fc = new FitsChan();
+            fc.set("SipReplace=" + sipReplace);
+            fc.setFitsK("BIGINT", 123456789012L, null, false);
+            FitsChan back = (FitsChan) ChannelText.read(ChannelText.dump(fc));
+            assertTrue(back.test("SipReplace"), "Error 1071");
+            assertEquals(sipReplace, back.getI("SipReplace"), "Error 1071");
+            assertFalse(back.test("PolyTan"), "Error 1071");
+            assertFalse(back.test("SipOK"), "Error 1071");
+            back.clear("Card");
+            assertEquals(123456789012L, back.getFitsK("BIGINT"), "Error 1071");
+        }
+    }
+
     /** 804-805: a bad floating-point value reads back as the string {@code <bad>}. */
     @Test
     void badFloatReadsAsTheBadString() {
