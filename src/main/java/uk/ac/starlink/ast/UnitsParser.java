@@ -100,7 +100,8 @@ final class UnitsParser {
      * known derived unit is replaced by its definition in basic units; null for a blank
      * expression (C {@code CreateTree}).
      *
-     * @throws AstException with status {@code AST__BADUN} if the expression cannot be parsed
+     * @throws AstException with status {@code AST__BADUN} if the expression cannot be parsed, or
+     *     holds nothing but parentheses
      */
     static Node createTree(String exp, boolean basic) {
         return createTree(exp, basic, UnitsTable.knownUnits());
@@ -113,6 +114,9 @@ final class UnitsParser {
             return null;
         }
         Node result = makeTree(cleanex, 0, cleanex.length(), 0, units);
+        if (result == null) {
+            throw Ast.err(AstException.AST__BADUN, "No units found within the parentheses.");
+        }
         UnitsSimplify.fixConstants(result, false);
         UnitsSimplify.invertConstants(result);
         if (basic) {
@@ -325,7 +329,8 @@ final class UnitsParser {
     /**
      * The tree of the {@code nc} characters of the cleaned expression {@code s} from {@code off},
      * whose units refer to the symbols in the expression rather than to their definitions; null
-     * if {@code nc} is not positive (C {@code MakeTree}).
+     * if {@code nc} is not positive or the characters are only parentheses, as in {@code "()"} (C
+     * {@code MakeTree}).
      *
      * @param level how many calls of this method enclose this one
      * @throws AstException with status {@code AST__BADUN} if the expression cannot be parsed or is
@@ -495,7 +500,7 @@ final class UnitsParser {
             Node result = UnitsTree.newNode(op);
             result.arg[0] = makeTree(s, off + oplen, nc - oplen, level + 1, units);
             if (result.arg[0] == null) {
-                throw Ast.err(AstException.AST__BADUN, "Missing argument for '" + opText(s, c, oplen) + "'.");
+                throw Ast.err(AstException.AST__BADUN, "Missing argument for '" + opText(s, off, oplen) + "'.");
             }
             return result;
         }
